@@ -26,7 +26,9 @@ test.describe('Speedo M2 Workbench Smoke E2E (L4)', () => {
 		await page.getByRole('button', { name: 'Playground', exact: true }).click()
 		await expect(page.getByRole('heading', { name: 'Model Playground' }).last()).toBeVisible()
 		await page.getByRole('button', { name: /Run Live Test/i }).click()
-		await expect(page.getByText(/Persisted Playground History \(1\)/i)).toBeVisible()
+		await expect(
+			page.getByRole('heading', { name: /Persisted Playground History\s*1/i }),
+		).toBeVisible()
 
 		// Replay & Compare: Bootstrap CI + Sentence Replay + Stream Timeline Scrubber
 		await page.getByRole('button', { name: 'Replay & Compare', exact: true }).click()
@@ -61,7 +63,7 @@ test.describe('Speedo M2 Workbench Smoke E2E (L4)', () => {
 		await page.getByRole('button', { name: 'AI Reports', exact: true }).click()
 		await expect(page.getByRole('heading', { name: /Magpie AI Reports/i }).last()).toBeVisible()
 		await page.getByRole('button', { name: /Evaluate with group\/workflow/i }).click()
-		await expect(page.getByText(/Saved AI Reports \(2\)/i)).toBeVisible()
+		await expect(page.getByRole('heading', { name: /Saved AI Reports\s*2/i })).toBeVisible()
 
 		// Settings + Probe
 		await page.getByRole('button', { name: 'Settings', exact: true }).click()

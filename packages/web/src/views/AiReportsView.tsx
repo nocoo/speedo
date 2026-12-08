@@ -1,8 +1,8 @@
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
+import { Code } from '@nocoo/basalt/components/code'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
-import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import {
 	Select,
 	SelectContent,
@@ -16,6 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import { Sparkles } from '@nocoo/basalt/icons'
 import type { AiEvaluationRecord, EvalGroupRecord, RunSummaryItem } from '@speedo/shared'
 import { useEffect, useState } from 'react'
+import { CountPill, MetricPill, SimpleMarkdownView } from '../components/MetricBadges.tsx'
 import { triggerAiEvaluation } from '../services/api-client.ts'
 
 export function AiReportsView({
@@ -93,72 +94,74 @@ export function AiReportsView({
 			: (activeEval?.structured?.recommendedRunId ?? runs[0]?.run.runId ?? '')
 
 	return (
-		<div className="space-y-6">
+		<div className="space-y-basalt-layout">
 			<PageHeader
 				title="Magpie AI Reports (group/workflow)"
 				description="Invoke local Magpie group/workflow on any single Eval Run or multi-run Eval Group, with all evidence snapshots and structured conclusions archived for replay."
+				filters={
+					<div className="flex w-full flex-wrap items-center gap-2.5">
+						<ToggleGroup
+							type="single"
+							value={scope}
+							onValueChange={(v) => {
+								if (v === 'run' || v === 'group') setScope(v)
+							}}
+						>
+							<ToggleGroupItem value="run">Single Run</ToggleGroupItem>
+							<ToggleGroupItem value="group" disabled={groups.length === 0}>
+								Eval Group ({groups.length})
+							</ToggleGroupItem>
+						</ToggleGroup>
+
+						<Select value={targetId} onValueChange={setTargetId}>
+							<SelectTrigger className="min-w-[280px] flex-1 [&>span]:truncate">
+								<SelectValue placeholder="Select Run or Group" />
+							</SelectTrigger>
+							<SelectContent>
+								{scope === 'group'
+									? groups.map((g) => (
+											<SelectItem key={g.groupId} value={g.groupId}>
+												Group: {g.name} ({g.runIds.length} runs)
+											</SelectItem>
+										))
+									: runs.map((r) => (
+											<SelectItem key={r.run.runId} value={r.run.runId}>
+												Run: {r.run.providerId} ({r.run.mode}) · {r.run.runId}
+											</SelectItem>
+										))}
+							</SelectContent>
+						</Select>
+
+						<Button type="button" disabled={evaluating || !targetId} onClick={handleEvaluate}>
+							<Sparkles className="mr-1.5 size-4" />
+							{evaluating ? 'Magpie Analyzing...' : 'Evaluate with group/workflow'}
+						</Button>
+					</div>
+				}
 			/>
 
-			<LayerCard padding="md">
-				<LayerCard.Body className="flex flex-wrap items-center gap-3">
-					<ToggleGroup
-						type="single"
-						value={scope}
-						onValueChange={(v) => {
-							if (v === 'run' || v === 'group') setScope(v)
-						}}
-					>
-						<ToggleGroupItem value="run">Single Run</ToggleGroupItem>
-						<ToggleGroupItem value="group" disabled={groups.length === 0}>
-							Eval Group ({groups.length})
-						</ToggleGroupItem>
-					</ToggleGroup>
-
-					<Select value={targetId} onValueChange={setTargetId}>
-						<SelectTrigger className="min-w-[280px] flex-1">
-							<SelectValue placeholder="Select Run or Group" />
-						</SelectTrigger>
-						<SelectContent>
-							{scope === 'group'
-								? groups.map((g) => (
-										<SelectItem key={g.groupId} value={g.groupId}>
-											Group: {g.name} ({g.runIds.length} runs)
-										</SelectItem>
-									))
-								: runs.map((r) => (
-										<SelectItem key={r.run.runId} value={r.run.runId}>
-											Run: {r.run.providerId} ({r.run.mode}) · {r.run.runId}
-										</SelectItem>
-									))}
-						</SelectContent>
-					</Select>
-
-					<Button type="button" disabled={evaluating || !targetId} onClick={handleEvaluate}>
-						<Sparkles className="mr-1.5 size-4" />
-						{evaluating ? 'Magpie Analyzing...' : 'Evaluate with group/workflow'}
-					</Button>
-				</LayerCard.Body>
-			</LayerCard>
-
 			{evaluating && aiDeltaText ? (
-				<LayerCard padding="md">
+				<LayerCard>
 					<LayerCard.Header divided>
 						<LayerCard.Title>Streaming Live Diagnostic Output (group/workflow)</LayerCard.Title>
 					</LayerCard.Header>
-					<LayerCard.Body className="pt-3">
-						<pre className="max-h-[240px] overflow-y-auto whitespace-pre-wrap text-xs font-mono">
+					<LayerCard.Body>
+						<pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap font-mono text-basalt-md leading-relaxed">
 							{aiDeltaText}
 						</pre>
 					</LayerCard.Body>
 				</LayerCard>
 			) : null}
 
-			<div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-				<LayerCard className="xl:col-span-4" padding="md">
+			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
+				<LayerCard className="xl:col-span-4">
 					<LayerCard.Header divided>
-						<LayerCard.Title>Saved AI Reports ({evaluations.length})</LayerCard.Title>
+						<LayerCard.Title className="flex items-center gap-2">
+							<span>Saved AI Reports</span>
+							<CountPill count={evaluations.length} />
+						</LayerCard.Title>
 					</LayerCard.Header>
-					<LayerCard.Body className="space-y-2 pt-3">
+					<LayerCard.Body className="space-y-2.5">
 						{evaluations.length === 0 ? (
 							<LayerCard.Empty
 								title="No Magpie evaluations yet"
@@ -172,7 +175,7 @@ export function AiReportsView({
 									variant={activeEval?.evalId === ev.evalId ? 'secondary' : 'outline'}
 									size="sm"
 									onClick={() => setSelectedEvalId(ev.evalId)}
-									className="h-auto w-full flex-col items-start gap-1 py-2 text-left"
+									className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
 								>
 									<div className="flex w-full items-center justify-between gap-2">
 										<Badge
@@ -184,23 +187,24 @@ export function AiReportsView({
 														: 'info'
 											}
 											variant="soft"
+											dot
 										>
 											{ev.scope.toUpperCase()} · {ev.verdictLevel ?? ev.status}
 										</Badge>
-										<span className="tabular-nums text-[11px] text-basalt-muted-foreground">
-											{ev.elapsedMs !== null ? `${(ev.elapsedMs / 1000).toFixed(1)}s` : ''}
-										</span>
+										{ev.elapsedMs !== null ? (
+											<MetricPill value={`${(ev.elapsedMs / 1000).toFixed(1)}s`} />
+										) : null}
 									</div>
-									<div className="w-full truncate text-xs font-medium">{ev.title}</div>
+									<div className="w-full truncate text-basalt-md font-medium">{ev.title}</div>
 								</Button>
 							))
 						)}
 					</LayerCard.Body>
 				</LayerCard>
 
-				<LayerCard className="xl:col-span-8" padding="md">
+				<LayerCard className="xl:col-span-8">
 					<LayerCard.Header divided>
-						<div className="min-w-0 space-y-1">
+						<div className="min-w-0 space-y-0.5">
 							<LayerCard.Title>{activeEval ? activeEval.title : 'Report Details'}</LayerCard.Title>
 							<LayerCard.Description>
 								{activeEval
@@ -210,9 +214,9 @@ export function AiReportsView({
 						</div>
 					</LayerCard.Header>
 					{activeEval?.structured ? (
-						<LayerCard.Body className="space-y-5 pt-4">
-							<LayerCard.Well outlined className="space-y-2 p-3">
-								<div className="flex items-center gap-2">
+						<LayerCard.Body className="space-y-5">
+							<div className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
+								<div className="flex flex-wrap items-center gap-2">
 									<Badge
 										tone={
 											activeEval.structured.verdictLevel === 'pass'
@@ -226,19 +230,25 @@ export function AiReportsView({
 										{activeEval.structured.verdictLevel.toUpperCase()}
 									</Badge>
 									{activeEval.structured.recommendedRunId ? (
-										<TagBadge
-											name={`Winner: ${activeEval.structured.recommendedRunId}`}
-											size="sm"
-										/>
+										<div className="flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
+											<span>Winner:</span>
+											<Code className="text-basalt-sm">
+												{activeEval.structured.recommendedRunId}
+											</Code>
+										</div>
 									) : null}
 								</div>
-								<p className="text-sm font-semibold">{activeEval.structured.headline}</p>
-							</LayerCard.Well>
+								<p className="text-basalt-base font-semibold leading-basalt-relaxed">
+									{activeEval.structured.headline}
+								</p>
+							</div>
 
 							{activeEval.structured.strengths.length > 0 ? (
-								<div className="space-y-1.5">
-									<SectionRule variant="label" title="Verified Strengths" />
-									<ul className="list-disc space-y-1 pl-5 text-xs">
+								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
+									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+										Verified Strengths
+									</div>
+									<ul className="list-disc space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed">
 										{activeEval.structured.strengths.map((s, idx) => (
 											<li key={`${idx}-${s.slice(0, 12)}`}>{s}</li>
 										))}
@@ -247,15 +257,16 @@ export function AiReportsView({
 							) : null}
 
 							{activeEval.structured.rootCauses.length > 0 ? (
-								<div className="space-y-2">
-									<SectionRule variant="label" title="Root Causes & Sample Citations" />
+								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+										Root Causes & Sample Citations
+									</div>
 									{activeEval.structured.rootCauses.map((rc, idx) => (
-										<LayerCard.Well
+										<div
 											key={`${rc.category}-${idx}`}
-											outlined
-											className="space-y-2 p-3"
+											className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
 										>
-											<div className="flex items-center gap-2">
+											<div className="flex flex-wrap items-center gap-2">
 												<Badge
 													tone={
 														rc.severity === 'high'
@@ -265,11 +276,13 @@ export function AiReportsView({
 																: 'neutral'
 													}
 													variant="soft"
+													dot
 												>
-													{rc.severity.toUpperCase()} · {rc.category}
+													{rc.severity.toUpperCase()}
 												</Badge>
+												<TagBadge name={rc.category} size="sm" />
 											</div>
-											<p className="text-xs leading-relaxed">{rc.summary}</p>
+											<p className="text-basalt-base leading-basalt-relaxed">{rc.summary}</p>
 											{rc.sampleIds.length > 0 && fallbackRunIdForCitations ? (
 												<div className="flex flex-wrap gap-1.5">
 													{rc.sampleIds.map((sid) => (
@@ -279,55 +292,58 @@ export function AiReportsView({
 															size="sm"
 															variant="outline"
 															onClick={() => onReplaySample(fallbackRunIdForCitations, sid)}
-															className="h-auto px-2 py-0.5 font-mono text-xs"
+															className="h-auto gap-1.5 px-2 py-1"
 														>
-															Replay {sid}
+															<span>Replay</span>
+															<Code className="text-basalt-xs">{sid}</Code>
 														</Button>
 													))}
 												</div>
 											) : null}
-										</LayerCard.Well>
+										</div>
 									))}
 								</div>
 							) : null}
 
 							{activeEval.structured.scenarioRouting &&
 							activeEval.structured.scenarioRouting.length > 0 ? (
-								<div className="space-y-2">
-									<SectionRule variant="label" title="Scenario Routing Recommendations" />
-									<div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+										Scenario Routing Recommendations
+									</div>
+									<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 										{activeEval.structured.scenarioRouting.map((route, idx) => (
-											<LayerCard.Well
+											<div
 												key={`${route.scenario}-${idx}`}
-												outlined
-												className="space-y-1 p-3 text-xs"
+												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
 											>
-												<div className="font-semibold">{route.scenario}</div>
+												<div className="text-basalt-md font-semibold">{route.scenario}</div>
 												<Badge tone="info" variant="soft">
 													{route.recommendedProvider}
 												</Badge>
-												<p className="text-basalt-muted-foreground">{route.rationale}</p>
-											</LayerCard.Well>
+												<p className="text-basalt-md leading-basalt-relaxed text-basalt-muted-foreground">
+													{route.rationale}
+												</p>
+											</div>
 										))}
 									</div>
 								</div>
 							) : null}
 
 							{activeEval.markdownReport ? (
-								<div className="space-y-2">
-									<SectionRule variant="label" title="Full Diagnostic Narrative" />
-									<LayerCard.Well
-										outlined
-										className="max-h-[420px] overflow-y-auto whitespace-pre-wrap p-3 text-xs leading-relaxed"
-									>
-										{activeEval.markdownReport}
-									</LayerCard.Well>
+								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+										Full Diagnostic Narrative
+									</div>
+									<div className="max-h-[480px] overflow-y-auto rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
+										<SimpleMarkdownView markdown={activeEval.markdownReport} />
+									</div>
 								</div>
 							) : null}
 						</LayerCard.Body>
 					) : activeEval?.errorMessage ? (
-						<LayerCard.Body className="pt-4">
-							<Badge tone="danger" variant="soft">
+						<LayerCard.Body>
+							<Badge tone="danger" variant="soft" dot>
 								Failed: {activeEval.errorMessage}
 							</Badge>
 						</LayerCard.Body>

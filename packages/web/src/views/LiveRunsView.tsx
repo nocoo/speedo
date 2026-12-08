@@ -1,7 +1,9 @@
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Checkbox } from '@nocoo/basalt/components/checkbox'
+import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
+import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
@@ -14,6 +16,7 @@ import {
 	SelectValue,
 } from '@nocoo/basalt/components/select'
 import { Switch } from '@nocoo/basalt/components/switch'
+import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Play, Plus, RefreshCw, Trash2 } from '@nocoo/basalt/icons'
 import type {
@@ -25,6 +28,7 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
+import { CountPill, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
 import {
 	groupExistingRuns,
 	launchEvalGroup,
@@ -234,30 +238,31 @@ export function LiveRunsView({
 			),
 		},
 		{
-			id: 'runId',
-			header: 'Run ID',
-			accessor: (r) => <span className="font-mono text-xs">{r.run.runId}</span>,
-			sortValue: (r) => r.run.startedAt,
-		},
-		{
 			id: 'provider',
-			header: 'Provider / Track',
+			header: 'Provider & Run',
 			accessor: (r) => (
-				<div className="flex items-center gap-1.5">
-					<span className="text-xs font-medium">{r.run.providerId}</span>
-					<Badge tone={r.run.mode === 'streaming' ? 'info' : 'neutral'} variant="soft">
-						{r.run.mode}
-					</Badge>
+				<div className="space-y-1">
+					<div className="flex items-center gap-1.5">
+						<span className="text-basalt-md font-semibold">{r.run.providerId}</span>
+						<Badge tone={r.run.mode === 'streaming' ? 'info' : 'neutral'} variant="soft">
+							{r.run.mode}
+						</Badge>
+					</div>
+					<div>
+						<Code className="text-basalt-xs">{r.run.runId}</Code>
+					</div>
 				</div>
 			),
+			sortValue: (r) => r.run.startedAt,
 		},
 		{
 			id: 'dataset',
 			header: 'Dataset',
 			accessor: (r) => (
-				<span className="text-xs tabular-nums">
-					{r.run.datasetId} ({r.run.selectedSampleCount})
-				</span>
+				<div className="flex items-center gap-1.5">
+					<Code className="text-basalt-sm">{r.run.datasetId}</Code>
+					<CountPill count={r.run.selectedSampleCount} />
+				</div>
 			),
 		},
 		{
@@ -265,15 +270,10 @@ export function LiveRunsView({
 			header: 'Norm / Fmt MER',
 			textAlign: 'end',
 			accessor: (r) => (
-				<span className="text-xs tabular-nums">
-					{r.overall?.normMer !== null && r.overall?.normMer !== undefined
-						? `${(r.overall.normMer * 100).toFixed(2)}%`
-						: 'N/A'}{' '}
-					/{' '}
-					{r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined
-						? `${(r.overall.fmtMer * 100).toFixed(2)}%`
-						: 'N/A'}
-				</span>
+				<div className="flex items-center justify-end gap-1.5">
+					<MerBadge rate={r.overall?.normMer} prefix="Norm" />
+					<MerBadge rate={r.overall?.fmtMer} prefix="Fmt" variant="outline" />
+				</div>
 			),
 		},
 		{
@@ -304,7 +304,7 @@ export function LiveRunsView({
 	]
 
 	return (
-		<div className="space-y-6">
+		<div className="space-y-basalt-layout">
 			<PageHeader
 				title="Live Execution & Runs Manager"
 				description="Launch single evaluations or sequential multi-model Eval Groups at arbitrary dataset granularity, monitor real-time SSE results, or rescore traces offline."
@@ -328,90 +328,114 @@ export function LiveRunsView({
 				}
 			/>
 
-			<div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-				<LayerCard className="xl:col-span-5" padding="md">
+			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+				<LayerCard className="xl:col-span-5">
 					<LayerCard.Header divided>
 						<LayerCard.Title>Launch Eval Run or Group</LayerCard.Title>
 					</LayerCard.Header>
-					<LayerCard.Body className="space-y-4 pt-4">
-						<div className="grid grid-cols-2 gap-2">
-							<Select
-								value={effectiveSelector.datasetId}
-								onValueChange={(datasetId) => setSelector((p) => ({ ...p, datasetId }))}
-							>
-								<SelectTrigger>
-									<SelectValue placeholder="Dataset" />
-								</SelectTrigger>
-								<SelectContent>
-									{datasets.map((d) => (
-										<SelectItem key={d.datasetId} value={d.datasetId}>
-											{d.datasetId}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Select value={sliceFilter} onValueChange={setSliceFilter}>
-								<SelectTrigger>
-									<SelectValue placeholder="Slice" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="all">All slices</SelectItem>
-									{availableSlices.map((sl) => (
-										<SelectItem key={sl} value={sl}>
-											{sl}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+					<LayerCard.Body className="space-y-4">
+						<div className="grid grid-cols-2 gap-3">
+							<Field label="Dataset">
+								<Select
+									value={effectiveSelector.datasetId}
+									onValueChange={(datasetId) => setSelector((p) => ({ ...p, datasetId }))}
+								>
+									<SelectTrigger className="[&>span]:truncate">
+										<SelectValue placeholder="Dataset" />
+									</SelectTrigger>
+									<SelectContent>
+										{datasets.map((d) => (
+											<SelectItem key={d.datasetId} value={d.datasetId}>
+												{d.datasetId}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
+							<Field label="Slice">
+								<Select value={sliceFilter} onValueChange={setSliceFilter}>
+									<SelectTrigger className="[&>span]:truncate">
+										<SelectValue placeholder="Slice" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="all">All slices</SelectItem>
+										{availableSlices.map((sl) => (
+											<SelectItem key={sl} value={sl}>
+												{sl}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
 						</div>
 
-						<div className="grid grid-cols-2 gap-2">
-							<Input
-								value={maxSamplesInput}
-								onChange={(e) => setMaxSamplesInput(e.target.value)}
-								placeholder="Max samples (optional)"
-							/>
-							<div className="flex items-center justify-between rounded-basalt-md border border-basalt-border/70 px-3 py-1.5">
-								<span className="text-xs">MFA Aligned Only</span>
-								<Switch
-									checked={Boolean(effectiveSelector.requireWordAlignments)}
-									onCheckedChange={(v) => setSelector((p) => ({ ...p, requireWordAlignments: v }))}
+						<div className="grid grid-cols-2 gap-3">
+							<Field label="Max Samples" required={false}>
+								<Input
+									value={maxSamplesInput}
+									onChange={(e) => setMaxSamplesInput(e.target.value)}
+									placeholder="All matched"
 								/>
-							</div>
+							</Field>
+							<Field label="Alignment Filter">
+								<div className="flex h-basalt-control items-center justify-between rounded-basalt-md border border-basalt-border/70 px-3">
+									<span className="text-basalt-md">MFA Aligned</span>
+									<Switch
+										checked={Boolean(effectiveSelector.requireWordAlignments)}
+										onCheckedChange={(v) =>
+											setSelector((p) => ({ ...p, requireWordAlignments: v }))
+										}
+									/>
+								</div>
+							</Field>
 						</div>
 
 						{preview ? (
-							<LayerCard.Well outlined className="space-y-1 p-2.5 text-xs tabular-nums">
-								<div className="font-medium">
-									Matched: {preview.matchedCount} samples (
-									{formatDurationCompact(preview.totalDurationMs)} · {preview.mfaAlignedCount} MFA)
+							<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2.5">
+								<div className="flex flex-wrap items-center gap-1.5">
+									<Badge tone="info" variant="soft" className="tabular-nums">
+										{preview.matchedCount} samples
+									</Badge>
+									<MetricPill value={formatDurationCompact(preview.totalDurationMs)} />
+									<Badge tone="success" variant="soft" className="tabular-nums">
+										{preview.mfaAlignedCount} MFA
+									</Badge>
 								</div>
-								<div className="font-mono text-[11px] text-basalt-muted-foreground">
-									Sha256: {preview.selectedSamplesSha256.slice(0, 16)}
-								</div>
-							</LayerCard.Well>
+								<Code className="text-basalt-xs">{preview.selectedSamplesSha256.slice(0, 12)}</Code>
+							</div>
 						) : null}
 
-						<div className="space-y-2 border-t border-basalt-border/60 pt-3">
-							<div className="text-xs font-medium text-basalt-muted-foreground">
-								Run Specs ({specs.length > 1 ? 'Will Create Eval Group' : 'Single Run'})
+						<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+							<div className="flex items-center justify-between gap-2">
+								<span className="text-basalt-base font-medium">Run Specs</span>
+								<Badge tone={specs.length > 1 ? 'info' : 'neutral'} variant="soft">
+									{specs.length > 1 ? `Eval Group (${specs.length})` : 'Single Run'}
+								</Badge>
 							</div>
 							{specs.length > 1 ? (
-								<Input
-									value={groupName}
-									onChange={(e) => setGroupName(e.target.value)}
-									placeholder="Eval Group Name"
-								/>
+								<Field label="Eval Group Name">
+									<Input
+										value={groupName}
+										onChange={(e) => setGroupName(e.target.value)}
+										placeholder="Eval Group Name"
+									/>
+								</Field>
 							) : null}
 							{specs.map((spec, idx) => (
 								<div
 									key={spec.id}
-									className="flex flex-col gap-2 rounded-basalt-md border border-basalt-border/70 p-2.5"
+									className="flex flex-col gap-2 rounded-basalt-md border border-basalt-border/70 p-3"
 								>
-									<div className="flex items-center justify-between gap-2 text-xs">
-										<span className="font-semibold">
-											#{idx + 1} {spec.providerId} ({spec.mode})
-										</span>
+									<div className="flex items-center justify-between gap-2">
+										<div className="flex min-w-0 items-center gap-2">
+											<CountPill count={`#${idx + 1}`} />
+											<span className="truncate text-basalt-md font-semibold">
+												{spec.providerId}
+											</span>
+											<Badge tone={spec.mode === 'streaming' ? 'info' : 'neutral'} variant="soft">
+												{spec.mode}
+											</Badge>
+										</div>
 										<Button
 											type="button"
 											size="sm"
@@ -434,35 +458,32 @@ export function LiveRunsView({
 									/>
 								</div>
 							))}
-							<div className="flex flex-wrap items-center gap-2">
-								<div className="w-[120px] shrink-0">
-									<Select value={addMode} onValueChange={(v) => setAddMode(v as EvalMode)}>
-										<SelectTrigger>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="batch">Batch</SelectItem>
-											<SelectItem value="streaming">Streaming</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-								<div className="min-w-[140px] flex-1">
-									<Select value={addProviderId} onValueChange={setAddProviderId}>
-										<SelectTrigger>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{modeProviders.map((p) => (
-												<SelectItem key={p.providerId} value={p.providerId}>
-													{p.providerId}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</div>
+							<div className="flex items-center gap-2">
+								<Select value={addMode} onValueChange={(v) => setAddMode(v as EvalMode)}>
+									<SelectTrigger className="w-[116px] shrink-0 [&>span]:truncate">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="batch">Batch</SelectItem>
+										<SelectItem value="streaming">Streaming</SelectItem>
+									</SelectContent>
+								</Select>
+								<Select value={addProviderId} onValueChange={setAddProviderId}>
+									<SelectTrigger className="min-w-0 flex-1 [&>span]:truncate">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{modeProviders.map((p) => (
+											<SelectItem key={p.providerId} value={p.providerId}>
+												{p.providerId}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
 								<Button
 									type="button"
-									variant="outline"
+									size="sm"
+									variant="secondary"
 									className="shrink-0 whitespace-nowrap"
 									onClick={handleAddSpec}
 								>
@@ -488,42 +509,47 @@ export function LiveRunsView({
 					</LayerCard.Body>
 				</LayerCard>
 
-				<LayerCard className="xl:col-span-7" padding="md">
+				<LayerCard className="xl:col-span-7">
 					<LayerCard.Header divided>
-						<div className="min-w-0 space-y-1">
+						<div className="min-w-0 space-y-0.5">
 							<LayerCard.Title>Live Execution Stream & SSE Console</LayerCard.Title>
 							<LayerCard.Description>
 								Real-time per-sample output, normMER / fmtMER, and LoopLagProbe health
 							</LayerCard.Description>
 						</div>
+						<Badge
+							tone={
+								lagHealth === 'saturated'
+									? 'danger'
+									: lagHealth === 'healthy'
+										? 'success'
+										: 'neutral'
+							}
+							variant="soft"
+							dot
+							className="shrink-0 tabular-nums"
+						>
+							LoopLag P99:{' '}
+							{liveState.loopLagP99Ms !== null ? `${liveState.loopLagP99Ms.toFixed(1)}ms` : 'idle'}
+						</Badge>
 					</LayerCard.Header>
-					<LayerCard.Body className="space-y-4 pt-4">
+					<LayerCard.Body className="space-y-4">
 						<div className="flex flex-wrap items-center justify-between gap-2">
-							<div className="text-xs font-medium">
+							<div className="text-basalt-md font-medium">
 								{liveState.activeRunId
 									? `${liveState.activeGroupName ? `${liveState.activeGroupName} · ` : ''}${liveState.providerId} (${liveState.mode})`
 									: 'No active benchmark running'}
 							</div>
-							<Badge
-								tone={
-									lagHealth === 'saturated'
-										? 'danger'
-										: lagHealth === 'healthy'
-											? 'success'
-											: 'neutral'
-								}
-								variant="soft"
-							>
-								LoopLag P99:{' '}
-								{liveState.loopLagP99Ms !== null
-									? `${liveState.loopLagP99Ms.toFixed(1)}ms`
-									: 'idle'}
-							</Badge>
+							{liveState.total > 0 ? (
+								<Badge tone="info" variant="soft" className="tabular-nums">
+									{liveState.completed} / {liveState.total} ({progressPct}%)
+								</Badge>
+							) : null}
 						</div>
 
 						<Progress value={progressPct} />
 
-						<div className="max-h-[340px] space-y-2 overflow-y-auto pr-1">
+						<div className="max-h-[360px] space-y-2.5 overflow-y-auto pr-1">
 							{liveState.feed.length === 0 ? (
 								<LayerCard.Empty
 									title="Waiting for live execution events"
@@ -531,38 +557,40 @@ export function LiveRunsView({
 								/>
 							) : (
 								liveState.feed.map((item) => (
-									<LayerCard.Well
+									<div
 										key={`${item.runId}-${item.sampleId}-${item.index}`}
-										outlined
-										className="space-y-1 p-2.5 text-xs"
+										className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
 									>
-										<div className="flex items-center justify-between gap-2">
-											<span className="font-mono font-semibold">
-												[{item.index}/{item.total}] {item.sampleId} ({item.slice})
-											</span>
-											<div className="flex items-center gap-1.5 tabular-nums">
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<div className="flex flex-wrap items-center gap-1.5">
+												<CountPill count={`${item.index}/${item.total}`} />
+												<Code className="text-basalt-sm">{item.sampleId}</Code>
+												<TagBadge name={item.slice} size="sm" />
+											</div>
+											<div className="flex items-center gap-1.5">
 												<Badge
 													tone={item.callStatus === 'ok' ? 'success' : 'danger'}
 													variant="soft"
+													dot
 												>
 													{item.callStatus}
 												</Badge>
 												{item.normErrorRate !== null ? (
-													<span>norm {(item.normErrorRate * 100).toFixed(1)}%</span>
+													<MerBadge rate={item.normErrorRate} prefix="Norm" />
 												) : null}
-												<span>{Math.round(item.elapsedMs)}ms</span>
+												<MetricPill value={`${Math.round(item.elapsedMs)}ms`} />
 											</div>
 										</div>
-										<div className="text-basalt-muted-foreground">
+										<div className="text-basalt-sm text-basalt-muted-foreground">
 											Ref: {item.refFormatted || '(Non-Speech)'}
 										</div>
-										<div>
+										<div className="text-basalt-base">
 											Hyp:{' '}
 											{item.errorMessage
 												? `ERR: ${item.errorMessage}`
 												: item.previewText || '(empty)'}
 										</div>
-									</LayerCard.Well>
+									</div>
 								))
 							)}
 						</div>
@@ -571,62 +599,73 @@ export function LiveRunsView({
 			</div>
 
 			{groups.length > 0 ? (
-				<LayerCard padding="md">
+				<LayerCard>
 					<LayerCard.Header divided>
-						<LayerCard.Title>Eval Groups ({groups.length})</LayerCard.Title>
+						<div className="flex items-center gap-2">
+							<LayerCard.Title>Eval Groups</LayerCard.Title>
+							<CountPill count={groups.length} />
+						</div>
 					</LayerCard.Header>
-					<LayerCard.Body className="grid grid-cols-1 gap-3 pt-4 md:grid-cols-2">
+					<LayerCard.Body className="grid grid-cols-1 gap-3 md:grid-cols-2">
 						{groups.map((grp) => (
-							<LayerCard.Well
+							<div
 								key={grp.groupId}
-								outlined
-								className="flex items-center justify-between gap-3 p-3"
+								className="flex items-center justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
 							>
-								<div className="min-w-0 space-y-1">
-									<div className="truncate text-sm font-semibold">{grp.name}</div>
-									<div className="text-xs text-basalt-muted-foreground tabular-nums">
-										{grp.datasetId} · {grp.runIds.length} runs · {grp.status}
+								<div className="min-w-0 space-y-1.5">
+									<div className="truncate text-basalt-base font-semibold">{grp.name}</div>
+									<div className="flex flex-wrap items-center gap-1.5">
+										<Code className="text-basalt-sm">{grp.datasetId}</Code>
+										<CountPill count={`${grp.runIds.length} runs`} />
+										<Badge
+											tone={grp.status === 'completed' ? 'success' : 'info'}
+											variant="soft"
+											dot
+										>
+											{grp.status}
+										</Badge>
 									</div>
 								</div>
 								<Button
 									type="button"
 									size="sm"
 									variant="secondary"
+									className="shrink-0"
 									onClick={() => onOpenAiEval('group', grp.groupId)}
 								>
 									Magpie Group Judge
 								</Button>
-							</LayerCard.Well>
+							</div>
 						))}
 					</LayerCard.Body>
 				</LayerCard>
 			) : null}
 
-			<LayerCard padding="md">
+			<LayerCard>
 				<LayerCard.Header divided>
-					<div className="flex flex-wrap items-center justify-between gap-2">
-						<LayerCard.Title>Historical Runs ({runs.length})</LayerCard.Title>
-						<Button
-							type="button"
-							size="sm"
-							variant="secondary"
-							disabled={selectedRunIds.length < 2}
-							onClick={handleGroupExisting}
-						>
-							Group Selected ({selectedRunIds.length})
-						</Button>
+					<div className="flex items-center gap-2">
+						<LayerCard.Title>Historical Runs</LayerCard.Title>
+						<CountPill count={runs.length} />
 					</div>
+					<Button
+						type="button"
+						size="sm"
+						variant="secondary"
+						disabled={selectedRunIds.length < 2}
+						onClick={handleGroupExisting}
+					>
+						Group Selected ({selectedRunIds.length})
+					</Button>
 				</LayerCard.Header>
-				<LayerCard.Body className="pt-3">
-					<DataTable
-						data={[...runs]}
-						columns={runColumns}
-						pageSize={8}
-						density="compact"
-						getRowId={(r) => r.run.runId}
-						aria-label="Historical eval runs"
-					/>
-				</LayerCard.Body>
+				<DataTable
+					edge="attached"
+					data={[...runs]}
+					columns={runColumns}
+					pageSize={runs.length > 8 ? 8 : undefined}
+					density="compact"
+					getRowId={(r) => r.run.runId}
+					aria-label="Historical eval runs"
+				/>
 			</LayerCard>
 		</div>
 	)

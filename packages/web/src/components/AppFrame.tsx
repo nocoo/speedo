@@ -2,6 +2,7 @@ import { AppHeader } from '@nocoo/basalt/components/app-header'
 import { AppMain, AppShell, AppSkipLink } from '@nocoo/basalt/components/app-shell'
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
+import { Code } from '@nocoo/basalt/components/code'
 import {
 	ContentIsland,
 	Sidebar,
@@ -31,6 +32,7 @@ import {
 import type { ReactNode } from 'react'
 import { type LiveExecutionState, classifyLoopLagHealth } from '../viewmodels/live-runs.state.ts'
 import { WORKSPACE_LABELS, type WorkspaceRoute } from '../viewmodels/navigation.state.ts'
+import { CountPill } from './MetricBadges.tsx'
 
 const NAV_ITEMS: Array<{
 	route: WorkspaceRoute
@@ -147,16 +149,18 @@ export function AppFrame({
 					</SidebarNav>
 					<SidebarFooter>
 						{!collapsed ? (
-							<div className="space-y-1.5 px-2 text-xs text-basalt-muted-foreground">
-								<div className="flex items-center justify-between tabular-nums">
+							<div className="space-y-2 px-2 text-basalt-sm text-basalt-muted-foreground">
+								<div className="flex items-center justify-between gap-2">
 									<span>Datasets</span>
-									<span className="font-medium text-basalt-foreground">{totalDatasets}</span>
+									<CountPill count={totalDatasets} />
 								</div>
-								<div className="flex items-center justify-between tabular-nums">
+								<div className="flex items-center justify-between gap-2">
 									<span>Eval Runs</span>
-									<span className="font-medium text-basalt-foreground">{totalRuns}</span>
+									<CountPill count={totalRuns} />
 								</div>
-								<div className="truncate text-[11px] opacity-80">{normalizerVersion}</div>
+								<div className="pt-0.5">
+									<Code className="max-w-full truncate text-basalt-xs">{normalizerVersion}</Code>
+								</div>
 							</div>
 						) : null}
 					</SidebarFooter>
@@ -197,7 +201,7 @@ export function AppFrame({
 					/>
 					<div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
 						<ContentIsland>
-							<div className="mx-auto max-w-[1440px] space-y-6 p-4 md:p-6">{children}</div>
+							<div className="mx-auto max-w-[1440px] space-y-basalt-layout-lg">{children}</div>
 						</ContentIsland>
 					</div>
 				</AppMain>

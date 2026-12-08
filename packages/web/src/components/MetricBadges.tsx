@@ -1,0 +1,300 @@
+import { Badge, type BadgeTone, type BadgeVariant } from '@nocoo/basalt/components/badge'
+import { Code } from '@nocoo/basalt/components/code'
+import type { ReactNode } from 'react'
+
+export function MerBadge({
+	rate,
+	pct,
+	prefix,
+	variant = 'soft',
+}: {
+	rate?: number | null | undefined
+	pct?: number | null | undefined
+	prefix?: string
+	variant?: BadgeVariant
+}) {
+	const resolvedPct =
+		pct !== undefined && pct !== null
+			? pct
+			: rate !== undefined && rate !== null
+				? rate * 100
+				: null
+
+	if (resolvedPct === null || !Number.isFinite(resolvedPct)) {
+		return (
+			<Badge tone="neutral" variant={variant} className="tabular-nums">
+				{prefix ? `${prefix} N/A` : 'N/A'}
+			</Badge>
+		)
+	}
+
+	const tone: BadgeTone = resolvedPct <= 5 ? 'success' : resolvedPct <= 15 ? 'warning' : 'danger'
+
+	return (
+		<Badge tone={tone} variant={variant} className="tabular-nums">
+			{prefix ? `${prefix} ` : ''}
+			{resolvedPct.toFixed(2)}%
+		</Badge>
+	)
+}
+
+export function MetricPill({
+	label,
+	value,
+	tone = 'neutral',
+	variant = 'outline',
+}: {
+	label?: string
+	value: ReactNode
+	tone?: BadgeTone
+	variant?: BadgeVariant
+}) {
+	return (
+		<Badge tone={tone} variant={variant} className="tabular-nums">
+			{label ? <span className="text-basalt-muted-foreground">{label}</span> : null}
+			<span>{value}</span>
+		</Badge>
+	)
+}
+
+export function CountPill({
+	count,
+	tone = 'neutral',
+	variant = 'soft',
+}: {
+	count: ReactNode
+	tone?: BadgeTone
+	variant?: BadgeVariant
+}) {
+	return (
+		<Badge tone={tone} variant={variant} className="tabular-nums">
+			{count}
+		</Badge>
+	)
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+	const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
+	return parts.map((part, idx) => {
+		if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+			return (
+				<Code key={`${idx}-${part}`} className="text-basalt-sm">
+					{part.slice(1, -1)}
+				</Code>
+			)
+		}
+		if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
+			return (
+				<strong key={`${idx}-${part}`} className="font-semibold text-basalt-foreground">
+					{part.slice(2, -2)}
+				</strong>
+			)
+		}
+		return <span key={`${idx}-${part}`}>{part}</span>
+	})
+}
+
+function isTableRow(line: string): boolean {
+	const trimmed = line.trim()
+	return trimmed.startsWith('|') && trimmed.endsWith('|') && trimmed.includes('|')
+}
+
+function isTableSeparator(line: string): boolean {
+	const trimmed = line.trim()
+	return /^\|[\s:|-]+\|$/.test(trimmed)
+}
+
+function parseTableCells(line: string): string[] {
+	return line
+		.trim()
+		.slice(1, -1)
+		.split('|')
+		.map((c) => c.trim())
+}
+
+export function SimpleMarkdownView({ markdown }: { markdown: string }) {
+	const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+	const blocks: ReactNode[] = []
+	let i = 0
+
+	while (i < lines.length) {
+		const rawLine = lines[i] ?? ''
+		const trimmed = rawLine.trim()
+
+		if (!trimmed) {
+			i += 1
+			continue
+		}
+
+		if (trimmed.startsWith('```')) {
+			const codeLines: string[] = []
+			i += 1
+			while (i < lines.length && !(lines[i] ?? '').trim().startsWith('```')) {
+				codeLines.push(lines[i] ?? '')
+				i += 1
+			}
+			if (i < lines.length) i += 1
+			blocks.push(
+				<pre
+					key={`code-${i}`}
+					className="overflow-x-auto rounded-basalt-md border border-basalt-border/70 bg-basalt-background/60 p-3 font-mono text-basalt-sm leading-relaxed text-basalt-foreground"
+				>
+					{codeLines.join('\n')}
+				</pre>,
+			)
+			continue
+		}
+
+		const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/)
+		if (headingMatch) {
+			const level = headingMatch[1]?.length ?? 2
+			const headingText = headingMatch[2] ?? ''
+			blocks.push(
+				<h4
+					key={`h-${i}`}
+					className={
+						level <= 2
+							? 'pt-2 text-basalt-lg font-semibold text-basalt-foreground'
+							: 'pt-1.5 text-basalt-base font-semibold text-basalt-foreground'
+					}
+				>
+					{renderInlineMarkdown(headingText)}
+				</h4>,
+			)
+			i += 1
+			continue
+		}
+
+		if (
+			isTableRow(trimmed) &&
+			i + 1 < lines.length &&
+			isTableSeparator((lines[i + 1] ?? '').trim())
+		) {
+			const headerLine = i
+			const headers = parseTableCells(trimmed).map((label, colOffset) => ({
+				key: `h-${headerLine}-${colOffset}-${label}`,
+				label,
+			}))
+			i += 2
+			const rows: Array<{ key: string; cells: string[] }> = []
+			while (i < lines.length && isTableRow((lines[i] ?? '').trim())) {
+				const rawRow = lines[i] ?? ''
+				rows.push({ key: `row-${i}-${rawRow}`, cells: parseTableCells(rawRow) })
+				i += 1
+			}
+			blocks.push(
+				<div
+					key={`tbl-${i}`}
+					className="overflow-x-auto rounded-basalt-md border border-basalt-border/70"
+				>
+					<table className="w-full border-collapse text-left text-basalt-md">
+						<thead className="border-b border-basalt-border bg-basalt-control text-basalt-sm font-medium text-basalt-muted-foreground">
+							<tr>
+								{headers.map((h) => (
+									<th key={h.key} className="px-3 py-2">
+										{renderInlineMarkdown(h.label)}
+									</th>
+								))}
+							</tr>
+						</thead>
+						<tbody className="divide-y divide-basalt-border/60">
+							{rows.map((row) => (
+								<tr key={row.key}>
+									{headers.map((h, cIdx) => (
+										<td key={`${row.key}-${h.key}`} className="px-3 py-2 text-basalt-foreground">
+											{renderInlineMarkdown(row.cells[cIdx] ?? '')}
+										</td>
+									))}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>,
+			)
+			continue
+		}
+
+		if (/^[-*+]\s+/.test(trimmed)) {
+			const items: Array<{ key: string; text: string }> = []
+			while (i < lines.length && /^[-*+]\s+/.test((lines[i] ?? '').trim())) {
+				const text = (lines[i] ?? '').trim().replace(/^[-*+]\s+/, '')
+				items.push({ key: `li-${i}-${text}`, text })
+				i += 1
+			}
+			blocks.push(
+				<ul
+					key={`ul-${i}`}
+					className="list-disc space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed text-basalt-foreground"
+				>
+					{items.map((item) => (
+						<li key={item.key}>{renderInlineMarkdown(item.text)}</li>
+					))}
+				</ul>,
+			)
+			continue
+		}
+
+		if (/^\d+\.\s+/.test(trimmed)) {
+			const items: Array<{ key: string; text: string }> = []
+			while (i < lines.length && /^\d+\.\s+/.test((lines[i] ?? '').trim())) {
+				const text = (lines[i] ?? '').trim().replace(/^\d+\.\s+/, '')
+				items.push({ key: `oli-${i}-${text}`, text })
+				i += 1
+			}
+			blocks.push(
+				<ol
+					key={`ol-${i}`}
+					className="list-decimal space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed text-basalt-foreground"
+				>
+					{items.map((item) => (
+						<li key={item.key}>{renderInlineMarkdown(item.text)}</li>
+					))}
+				</ol>,
+			)
+			continue
+		}
+
+		if (trimmed.startsWith('>')) {
+			const quoteLines: string[] = []
+			while (i < lines.length && (lines[i] ?? '').trim().startsWith('>')) {
+				quoteLines.push((lines[i] ?? '').trim().replace(/^>\s?/, ''))
+				i += 1
+			}
+			blocks.push(
+				<blockquote
+					key={`bq-${i}`}
+					className="border-l-2 border-basalt-primary/50 pl-3 text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground"
+				>
+					{renderInlineMarkdown(quoteLines.join(' '))}
+				</blockquote>,
+			)
+			continue
+		}
+
+		const paraLines: string[] = [trimmed]
+		i += 1
+		while (i < lines.length) {
+			const next = (lines[i] ?? '').trim()
+			if (
+				!next ||
+				next.startsWith('#') ||
+				next.startsWith('```') ||
+				next.startsWith('>') ||
+				/^[-*+]\s+/.test(next) ||
+				/^\d+\.\s+/.test(next) ||
+				isTableRow(next)
+			) {
+				break
+			}
+			paraLines.push(next)
+			i += 1
+		}
+		blocks.push(
+			<p key={`p-${i}`} className="text-basalt-base leading-basalt-relaxed text-basalt-foreground">
+				{renderInlineMarkdown(paraLines.join(' '))}
+			</p>,
+		)
+	}
+
+	return <div className="space-y-3">{blocks}</div>
+}

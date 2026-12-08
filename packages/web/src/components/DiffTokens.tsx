@@ -17,11 +17,13 @@ export function AlignmentTokenList({
 }) {
 	const tokens = buildInteractiveDiffTokens(steps, sample, 1500)
 	if (tokens.length === 0) {
-		return <p className="text-xs text-basalt-muted-foreground">No alignment tokens available.</p>
+		return (
+			<p className="text-basalt-md text-basalt-muted-foreground">No alignment tokens available.</p>
+		)
 	}
 
 	return (
-		<div className="space-y-2">
+		<div className="space-y-2.5">
 			<div className="flex flex-wrap items-center gap-1.5">
 				{tokens.map((tok) => {
 					const toneClass =
@@ -46,7 +48,7 @@ export function AlignmentTokenList({
 									`${(tok.clipStartMs / 1000).toFixed(2)}s–${(tok.clipEndMs / 1000).toFixed(2)}s`,
 								)
 							}
-							className={`h-auto rounded-basalt-sm px-2 py-1 text-xs font-medium ${toneClass}`}
+							className={`h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium ${toneClass}`}
 							title={`Play ±1.5s slice (${tok.clipStartMs}ms–${tok.clipEndMs}ms)`}
 						>
 							{tok.label}
@@ -55,10 +57,10 @@ export function AlignmentTokenList({
 				})}
 			</div>
 			{activeRangeLabel ? (
-				<div className="flex items-center gap-2 text-xs text-basalt-muted-foreground">
-					<Volume2 className="size-3.5" />
-					<span className="tabular-nums">Playing HTTP 206 Range slice: {activeRangeLabel}</span>
-				</div>
+				<Badge tone="info" variant="soft" dot className="tabular-nums">
+					<Volume2 className="mr-1 size-3.5" />
+					Playing HTTP 206 slice: {activeRangeLabel}
+				</Badge>
 			) : null}
 		</div>
 	)
@@ -95,10 +97,10 @@ export function MfaWordChips({
 							`${w.unit} (${w.startMs}–${w.endMs}ms)`,
 						)
 					}
-					className="h-auto rounded-basalt-sm px-2 py-1 text-xs tabular-nums"
+					className="h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium tabular-nums"
 				>
 					<span>{w.unit}</span>
-					<span className="ml-1 text-[11px] text-basalt-muted-foreground">
+					<span className="ml-1.5 rounded-basalt-sm bg-basalt-secondary px-1.5 py-0.5 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{Math.round(w.startMs)}ms
 					</span>
 				</Button>
