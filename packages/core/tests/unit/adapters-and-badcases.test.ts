@@ -21,6 +21,7 @@ import {
 	buildMagpiePrompt,
 	invokeMagpieJudge,
 	parseMagpieJudgeResponse,
+	summarizeStreamTraceRecords,
 } from '../../src/judge/magpie-judge.ts'
 import { analyzeBadCases } from '../../src/scoring/bad-cases.ts'
 
@@ -226,6 +227,117 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 				ac.signal,
 			),
 		).rejects.toThrow(/Aborted/)
+	})
+
+	test('isolates per-item_id state against out-of-order empty completed events while preserving fallback and multi-item order', async () => {
+		const listeners = new Map<string, Array<(ev: { data?: unknown; message?: unknown }) => void>>()
+		const emit = (type: string, ev: { data?: unknown; message?: unknown } = {}) => {
+			for (const fn of listeners.get(type) ?? []) fn(ev)
+		}
+
+		const createAdapter = () =>
+			new AzureMaiStreamAdapter({
+				host: 'example.services.ai.azure.com',
+				tenantId: '00000000-0000-0000-0000-000000000000',
+				drainQuietMs: 5,
+				drainEmptyMs: 5,
+				drainMaxMs: 40,
+				tokenProvider: { getToken: async () => 'fake-token' } as never,
+				wsFactory: () => {
+					listeners.clear()
+					queueMicrotask(() => emit('open'))
+					return {
+						readyState: 1,
+						send(raw: string) {
+							const msg = JSON.parse(raw) as Record<string, unknown>
+							if (msg.type === 'session.update') {
+								queueMicrotask(() =>
+									emit('message', { data: JSON.stringify({ type: 'session.updated' }) }),
+								)
+							}
+						},
+						close() {},
+						addEventListener(type, listener) {
+							const list = listeners.get(type) ?? []
+							list.push(listener)
+							listeners.set(type, list)
+						},
+					}
+				},
+			})
+
+		// 1) Out-of-order empty completed on a separate item_id must not hijack active deltas
+		const s1 = await createAdapter().openStreamSession(
+			{ sampleId: 'ooo_empty', durationMs: 400, sampleRate: 16000 },
+			{ language: 'zh' },
+			new AbortController().signal,
+		)
+		emit('message', {
+			data: JSON.stringify({
+				type: 'conversation.item.input_audio_transcription.delta',
+				item_id: 'item_main',
+				delta: '如果那个节目',
+			}),
+		})
+		emit('message', {
+			data: JSON.stringify({
+				type: 'conversation.item.input_audio_transcription.intermediate',
+				item_id: 'item_main',
+				intermediate: '但凡有别人',
+			}),
+		})
+		emit('message', {
+			data: JSON.stringify({
+				type: 'conversation.item.input_audio_transcription.completed',
+				item_id: 'item_empty_vad',
+				transcript: '',
+			}),
+		})
+		emit('message', {
+			data: JSON.stringify({
+				type: 'conversation.item.input_audio_transcription.completed',
+				item_id: 'item_main',
+				transcript: '如果那个节目但凡有别人做你们就去让他做',
+			}),
+		})
+		await s1.finishAudio()
+		const events1 = []
+		for await (const ev of s1.events()) events1.push(ev)
+		expect(events1[events1.length - 1]?.cumulativeText).toBe(
+			'如果那个节目但凡有别人做你们就去让他做',
+		)
+
+		// 2) Same item_id empty completed falls back cleanly to its own deltas; multiple items join cleanly
+		const s2 = await createAdapter().openStreamSession(
+			{ sampleId: 'multi_item', durationMs: 600, sampleRate: 16000 },
+			{ language: 'en' },
+			new AbortController().signal,
+		)
+		emit('message', {
+			data: JSON.stringify({
+				type: 'conversation.item.input_audio_transcription.delta',
+				item_id: 'item_1',
+				delta: 'First part.',
+			}),
+		})
+		emit('message', {
+			data: JSON.stringify({
+				type: 'conversation.item.input_audio_transcription.completed',
+				item_id: 'item_1',
+				transcript: '',
+			}),
+		})
+		emit('message', {
+			data: JSON.stringify({
+				type: 'conversation.item.input_audio_transcription.completed',
+				item_id: 'item_2',
+				transcript: 'Second part.',
+			}),
+		})
+		await s2.finishAudio()
+		const events2 = []
+		for await (const ev of s2.events()) events2.push(ev)
+		expect(events2[events2.length - 1]?.cumulativeText).toBe('First part. Second part.')
 	})
 
 	test('rejects disallowed MAI streaming hosts cleanly', async () => {
@@ -760,7 +872,7 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 							subslice: 'sub',
 							domain: 'd',
 							acoustic: 'clean',
-							phenomena: [],
+							phenomena: ['spoken_only_gt'],
 							speakerId: 'spk1',
 							source: 't',
 							hasWordAlignments: false,
@@ -789,7 +901,7 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 						entityHits: 0,
 						tail3ExactMatch: 0,
 						falseEmission: 0,
-						hasLooping: 0,
+						hasLooping: 1,
 						wallElapsedMs: 10,
 						engineDecodeMs: 5,
 						ttftMs: null,
@@ -801,10 +913,44 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 						neNormalized: null,
 						wordTimings: [],
 					},
+					streamSummary: summarizeStreamTraceRecords([
+						{
+							kind: 'event_recv',
+							seq: 1,
+							recvOffsetMs: 100,
+							eventType: 'final',
+							isFinal: true,
+							cumulativeText: 'hello',
+							rawPayload: {
+								type: 'conversation.item.input_audio_transcription.completed',
+								item_id: 'item_empty',
+								transcript: '',
+							},
+						},
+						{
+							kind: 'event_recv',
+							seq: 2,
+							recvOffsetMs: 120,
+							eventType: 'final',
+							isFinal: true,
+							cumulativeText: 'hello',
+							rawPayload: {
+								type: 'conversation.item.input_audio_transcription.completed',
+								item_id: 'item_main',
+								transcript: 'hello world',
+							},
+						},
+					]),
 				},
 			],
 		}
-		expect(buildMagpiePrompt(runInput)).toContain('single_run_evaluation')
+		const runPrompt = buildMagpiePrompt(runInput)
+		expect(runPrompt).toContain('single_run_evaluation')
+		expect(runPrompt).toContain('spoken_only_gt')
+		expect(runPrompt).toContain('"hasLooping": true')
+		expect(runPrompt).toContain('"emptyCompletedCount": 1')
+		expect(runPrompt).toContain('"distinctItemIds": 2')
+		expect(runPrompt).toContain('"serverTranscript": "hello world"')
 		expect(buildEvaluatedTitle(runInput)).toBe('Run · mock (batch) · d1')
 
 		const groupInput: MagpieGroupEvidenceInput = {

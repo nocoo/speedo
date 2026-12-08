@@ -459,6 +459,12 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				body: JSON.stringify({ scope: 'run', targetId: r1.run.runId }),
 			})
 			expect(aiRunRes.status).toBe(201)
+			const aiStreamRes = await call('/api/ai-evaluations', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ scope: 'run', targetId: r2.run.runId }),
+			})
+			expect(aiStreamRes.status).toBe(201)
 			const aiRunJson = await aiRunRes.json()
 			expect((await call('/api/ai-evaluations')).status).toBe(200)
 			expect((await call(`/api/ai-evaluations/${aiRunJson.evaluation.evalId}`)).status).toBe(200)

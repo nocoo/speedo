@@ -15,3 +15,9 @@ Accident narratives for this repo.
 - **What:** In `Streaming` WFC unit testing on `"我在家不在店"` (repeated `'在'` at index 1 and 4), an early partial prefix `"我在"` aligned `'在'` to index 4 instead of index 1 because backward trace from `(n, m)` preferred diagonal `eq` near the sentence tail over trailing deletions.
 - **Why:** Prefix DP with backward tie-breaking (`eq > del` from `(n, m)`) is right-greedy on tied edit paths, causing short streaming prefixes to bind to the last occurrence of a repeated word.
 - **Follow-up:** Switched `alignMerUnits()` to a suffix DP table with forward trace from `(0, 0) -> (n, m)`, making `eq` tie-breaking strictly left-greedy and covered by `scoring-and-audio.test.ts`.
+
+## 2026-12-09: `AzureMaiStreamAdapter` global `deltas` hijacked by out-of-order empty `item_id` `.completed` events
+
+- **What:** During live `azure-mai-2-stream` runs on `zh-realworld-120-v1.0`, `en-realworld-120-v1.0`, and `acoustic-redline-80-v1.0`, 5 of 47 samples (`zh_kespeech_003`, `zh_speechio_004`, `en_multimed_002`, `en_wv5a_002`, `snr_01_zh_clean`) emitted duplicated prefixes or full utterances (e.g., `84.62%`–`109.09%` Norm MER) even though Azure's server `.completed` transcripts were completely clean.
+- **Why:** `openStreamSession` maintained a single shared `deltas`/`intermediate` buffer without tracking `msg.item_id`. When an auxiliary empty VAD/commit item emitted `.completed` with `transcript: ""` ~15–38ms before the primary speech `item_id` finished, the handler fell back to `deltas.join('')` from the active speech item and pushed it to `finalizedSegments`, and then pushed the full transcript again when the primary `item_id` completed.
+- **Follow-up:** Isolated `deltas`/`intermediate`/`finalText` per `item_id` inside `openStreamSession()` and allowed empty-transcript fallback only on the matching item's own deltas, covered by the out-of-order multi-`item_id` regression test in `adapters-and-badcases.test.ts`.

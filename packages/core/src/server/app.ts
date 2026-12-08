@@ -42,8 +42,10 @@ import { LoopLagProbe } from '../harness/loop-lag-probe.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
 import {
 	type MagpieEvidenceInput,
+	type StreamTraceSummary,
 	buildEvaluatedTitle,
 	invokeMagpieJudge,
+	summarizeStreamTraceRecords,
 } from '../judge/magpie-judge.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
@@ -1168,7 +1170,24 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 						samples: scores
 							.map((score) => {
 								const sample = byId.get(score.sampleId)
-								return sample ? { sample, score } : null
+								if (!sample) return null
+								let streamSummary: StreamTraceSummary | undefined
+								if (run.mode === 'streaming') {
+									const tracePath = join(run.traceDir, `${sample.sampleId}.stream.jsonl`)
+									if (existsSync(tracePath)) {
+										try {
+											const records = readFileSync(tracePath, 'utf8')
+												.split('\n')
+												.map((ln) => ln.trim())
+												.filter(Boolean)
+												.map((ln) => JSON.parse(ln) as StreamTraceRecord)
+											streamSummary = summarizeStreamTraceRecords(records)
+										} catch {
+											streamSummary = undefined
+										}
+									}
+								}
+								return streamSummary ? { sample, score, streamSummary } : { sample, score }
 							})
 							.filter((x): x is NonNullable<typeof x> => x !== null),
 					}

@@ -180,20 +180,52 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 		}
 
 		const segmenter = new PcmSilenceSegmenter()
-		const finalizedSegments: string[] = []
-		let deltas: string[] = []
-		let intermediate = ''
+		interface ItemStreamState {
+			deltas: string[]
+			intermediate: string
+			finalText: string | null
+		}
+		const items = new Map<string, ItemStreamState>()
+		let anonSeq = 0
+		const resolveItemKey = (msg: Record<string, unknown>): string => {
+			if (typeof msg.item_id === 'string' && msg.item_id.trim()) {
+				return msg.item_id.trim()
+			}
+			return `__anon_${anonSeq}`
+		}
+		const getOrCreateItem = (key: string): ItemStreamState => {
+			let item = items.get(key)
+			if (!item) {
+				item = { deltas: [], intermediate: '', finalText: null }
+				items.set(key, item)
+			}
+			return item
+		}
+		const hasPendingSpeech = (): boolean => {
+			for (const item of items.values()) {
+				if (item.finalText === null && (item.deltas.length > 0 || item.intermediate.length > 0)) {
+					return true
+				}
+			}
+			return false
+		}
 		let finishing = false
 		let onServerDrainActivity: ((kind: 'completed' | 'empty_commit' | 'activity') => void) | null =
 			null
 
 		const buildCumulative = () => {
-			const confirmed = deltas.join('')
-			const hyp = dedupeHypothesis(confirmed, intermediate)
-			const active = `${confirmed.trimStart()}${hyp}`.trim()
-			return active
-				? joinStreamSegments([...finalizedSegments, active])
-				: joinStreamSegments(finalizedSegments)
+			const segments: string[] = []
+			for (const item of items.values()) {
+				if (item.finalText !== null) {
+					if (item.finalText) segments.push(item.finalText)
+					continue
+				}
+				const confirmed = item.deltas.join('')
+				const hyp = dedupeHypothesis(confirmed, item.intermediate)
+				const active = `${confirmed.trimStart()}${hyp}`.trim()
+				if (active) segments.push(active)
+			}
+			return joinStreamSegments(segments)
 		}
 
 		await new Promise<void>((resolveReady, rejectReady) => {
@@ -320,15 +352,17 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 								? msg.transcript
 								: ''
 					if (chunk) {
-						deltas.push(chunk)
-						if (intermediate) {
-							const trimmed = dedupeHypothesis(deltas.join(''), intermediate)
-							intermediate = trimmed.length < intermediate.length ? trimmed : ''
+						const item = getOrCreateItem(resolveItemKey(msg))
+						item.deltas.push(chunk)
+						const confirmed = item.deltas.join('')
+						if (item.intermediate) {
+							const trimmed = dedupeHypothesis(confirmed, item.intermediate)
+							item.intermediate = trimmed.length < item.intermediate.length ? trimmed : ''
 						}
 						pushEvent({
 							type: 'partial',
 							cumulativeText: buildCumulative(),
-							segmentText: `${deltas.join('').trimStart()}${dedupeHypothesis(deltas.join(''), intermediate)}`,
+							segmentText: `${confirmed.trimStart()}${dedupeHypothesis(confirmed, item.intermediate)}`,
 							isFinal: false,
 							receivedAtMonoMs: nowMono,
 							rawPayload: msg,
@@ -342,7 +376,8 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 							: typeof msg.transcript === 'string'
 								? msg.transcript
 								: ''
-					intermediate = nextInt
+					const item = getOrCreateItem(resolveItemKey(msg))
+					item.intermediate = nextInt
 					const cum = buildCumulative()
 					if (cum) {
 						pushEvent({
@@ -355,12 +390,25 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 					}
 					if (finishing) onServerDrainActivity?.('activity')
 				} else if (type.endsWith('input_audio_transcription.completed')) {
-					const fallback = deltas.join('')
+					const hasExplicitItemId = typeof msg.item_id === 'string' && msg.item_id.trim().length > 0
+					const key = resolveItemKey(msg)
+					const existing = items.get(key)
 					const rawTranscript = typeof msg.transcript === 'string' ? msg.transcript : ''
-					const text = (rawTranscript.trim() ? rawTranscript : fallback).trim()
-					deltas = []
-					intermediate = ''
-					if (text) finalizedSegments.push(text)
+					let text = rawTranscript.trim()
+					if (text) {
+						const item = getOrCreateItem(key)
+						item.deltas = []
+						item.intermediate = ''
+						item.finalText = text
+					} else if (existing) {
+						text = existing.deltas.join('').trim()
+						existing.deltas = []
+						existing.intermediate = ''
+						existing.finalText = text
+					}
+					if (!hasExplicitItemId) {
+						anonSeq++
+					}
 					pushEvent({
 						type: 'final',
 						cumulativeText: buildCumulative(),
@@ -408,11 +456,10 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 							resolveDrain()
 						}
 						const maxTimer = setTimeout(finish, drainMaxMs)
-						const hasPendingSpeech = deltas.length > 0 || intermediate.length > 0
-						let idleTimer = setTimeout(finish, hasPendingSpeech ? drainMaxMs : drainEmptyMs)
+						let idleTimer = setTimeout(finish, hasPendingSpeech() ? drainMaxMs : drainEmptyMs)
 						onServerDrainActivity = (kind) => {
 							clearTimeout(idleTimer)
-							if (kind === 'empty_commit' && deltas.length === 0 && !intermediate) {
+							if (kind === 'empty_commit' && !hasPendingSpeech()) {
 								finish()
 								return
 							}

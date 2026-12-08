@@ -8,14 +8,61 @@ import type {
 	ManifestSample,
 	SampleScoreRecord,
 	SliceAggregateRecord,
+	StreamTraceRecord,
 } from '@speedo/shared'
+import { joinStreamSegments } from '../adapters/azure-mai-stream.ts'
+
+export interface StreamTraceSummary {
+	completedCount: number
+	emptyCompletedCount: number
+	distinctItemIds: number
+	serverTranscript: string
+}
+
+export function summarizeStreamTraceRecords(
+	records: readonly StreamTraceRecord[],
+): StreamTraceSummary {
+	const completed = records.filter(
+		(rec): rec is Extract<StreamTraceRecord, { kind: 'event_recv' }> => {
+			if (rec.kind !== 'event_recv') return false
+			const payload = rec.rawPayload as Record<string, unknown> | undefined
+			return typeof payload?.type === 'string' && payload.type.endsWith('.completed')
+		},
+	)
+	const itemIds = new Set<string>()
+	const segments: string[] = []
+	let emptyCompletedCount = 0
+
+	for (const rec of completed) {
+		const payload = rec.rawPayload as Record<string, unknown> | undefined
+		const itemId = typeof payload?.item_id === 'string' ? payload.item_id.trim() : ''
+		if (itemId) itemIds.add(itemId)
+		const transcript = typeof payload?.transcript === 'string' ? payload.transcript.trim() : ''
+		if (!transcript) {
+			emptyCompletedCount++
+		} else {
+			segments.push(transcript)
+		}
+	}
+
+	return {
+		completedCount: completed.length,
+		emptyCompletedCount,
+		distinctItemIds: itemIds.size,
+		serverTranscript: joinStreamSegments(segments),
+	}
+}
 
 export interface MagpieRunEvidenceInput {
 	scope: 'run'
 	run: EvalRunRecord
 	slices: SliceAggregateRecord[]
 	badCases: BadCaseAnalysisReport
-	samples: Array<{ sample: ManifestSample; score: SampleScoreRecord }>
+	samples: Array<{
+		sample: ManifestSample
+		score: SampleScoreRecord
+		streamSummary?: StreamTraceSummary
+	}>
 }
 
 export interface MagpieGroupEvidenceInput {
@@ -71,7 +118,7 @@ Given structured evaluation metrics, Bad Case buckets, and sample diffs, produce
   ]
 }
 2. Immediately after </verdict_json>, a well-structured Chinese Markdown diagnostic report with headings, concise comparison tables, exact sampleId citations, and concrete next steps.
-Rules: Only cite metrics, sampleIds, and hypotheses that appear verbatim in the evidence.`
+Rules: Only cite metrics, sampleIds, and hypotheses that appear verbatim in the evidence. Distinguish reference-format divergence (e.g. spoken_only_gt or ALL-CAPS/punctuationless ground truth) from acoustic errors, and classify streaming duplication or truncation under "streaming_endpoint" rather than "acoustic".`
 
 export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 	if (input.scope === 'run') {
@@ -82,18 +129,22 @@ export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 			)
 			.sort((a, b) => (b.score.normErrorRate ?? 0) - (a.score.normErrorRate ?? 0))
 			.slice(0, 10)
-			.map(({ sample, score }) => ({
+			.map(({ sample, score, streamSummary }) => ({
 				sampleId: sample.sampleId,
 				slice: sample.tags.slice,
 				language: sample.groundTruth.language,
+				phenomena: sample.tags.phenomena,
 				refFormatted: sample.groundTruth.refFormatted,
 				refSpoken: sample.groundTruth.refSpoken,
 				hypRaw: score.hypRaw,
 				normErrorRate: Number(((score.normErrorRate ?? 0) * 100).toFixed(2)),
 				fmtErrorRate: Number(((score.fmtErrorRate ?? 0) * 100).toFixed(2)),
+				hasLooping: Boolean(score.hasLooping),
+				prematureCutoff: Boolean(score.prematureCutoff),
 				ttftMs: score.ttftMs,
 				wfcMedianMs: score.wfcMedianMs,
 				neNormalized: score.neNormalized,
+				...(streamSummary ? { streamSummary } : {}),
 			}))
 
 		return JSON.stringify(
