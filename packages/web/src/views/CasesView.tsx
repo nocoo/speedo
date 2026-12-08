@@ -1,7 +1,7 @@
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
-import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
+import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
@@ -12,12 +12,23 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@nocoo/basalt/components/select'
-import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
-import { FlaskConical, Play, Square } from '@nocoo/basalt/icons'
-import type { DatasetCatalogEntry, DatasetRunSelector, ManifestSample } from '@speedo/shared'
+import {
+	ChevronLeft,
+	ChevronRight,
+	FlaskConical,
+	Play,
+	RotateCcw,
+	Square,
+} from '@nocoo/basalt/icons'
+import type {
+	DatasetCatalogEntry,
+	DatasetRunSelector,
+	DatasetTier,
+	ManifestSample,
+} from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import { MfaWordChips } from '../components/DiffTokens.tsx'
 import { CountPill, MetricPill } from '../components/MetricBadges.tsx'
@@ -29,12 +40,13 @@ import {
 } from '../services/audio-clip-player.ts'
 import {
 	type CasesFilterState,
-	buildDatasetHierarchy,
 	casesFilterToRunSelector,
 	defaultCasesFilter,
 	filterDatasetCases,
 	formatDurationCompact,
 } from '../viewmodels/cases.state.ts'
+
+const PAGE_SIZE = 10
 
 export function CasesView({
 	datasets,
@@ -60,11 +72,14 @@ export function CasesView({
 	}>({ tiers: [], slices: [], subslices: [], languages: [] })
 	const [loading, setLoading] = useState(false)
 	const [selectedSampleId, setSelectedSampleId] = useState<string | null>(initialSampleId ?? null)
+	const [playingSampleId, setPlayingSampleId] = useState<string | null>(null)
 	const [playingState, setPlayingState] = useState<string | null>(null)
+	const [page, setPage] = useState(1)
 
 	useEffect(() => {
 		if (initialDatasetId && initialDatasetId !== filter.datasetId) {
 			setFilter(defaultCasesFilter(initialDatasetId))
+			setPage(1)
 		}
 	}, [initialDatasetId, filter.datasetId])
 
@@ -81,10 +96,18 @@ export function CasesView({
 					subslices: detail.facets.subslices,
 					languages: detail.facets.languages,
 				})
+				const preferred =
+					initialSampleId && detail.samples.some((s) => s.sampleId === initialSampleId)
+						? initialSampleId
+						: (detail.samples[0]?.sampleId ?? null)
 				setSelectedSampleId((prev) => {
 					if (prev && detail.samples.some((s) => s.sampleId === prev)) return prev
-					return detail.samples[0]?.sampleId ?? null
+					return preferred
 				})
+				if (preferred) {
+					const idx = detail.samples.findIndex((s) => s.sampleId === preferred)
+					if (idx >= 0) setPage(Math.floor(idx / PAGE_SIZE) + 1)
+				}
 			})
 			.catch((err) => {
 				if (!cancelled) toast.danger(err instanceof Error ? err.message : String(err))
@@ -95,91 +118,98 @@ export function CasesView({
 		return () => {
 			cancelled = true
 		}
-	}, [filter.datasetId])
+	}, [filter.datasetId, initialSampleId])
 
 	useEffect(() => () => stopAudioPlayback(), [])
 
-	const hierarchy = useMemo(() => buildDatasetHierarchy(samples), [samples])
+	const sliceCounts = useMemo(() => {
+		const map = new Map<string, number>()
+		for (const s of samples) {
+			map.set(s.tags.slice, (map.get(s.tags.slice) ?? 0) + 1)
+		}
+		return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+	}, [samples])
+
+	const subsliceCounts = useMemo(() => {
+		if (filter.slice === 'all') return []
+		const map = new Map<string, number>()
+		for (const s of samples) {
+			if (s.tags.slice === filter.slice) {
+				map.set(s.tags.subslice, (map.get(s.tags.subslice) ?? 0) + 1)
+			}
+		}
+		return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+	}, [samples, filter.slice])
+
 	const filteredSamples = useMemo(() => filterDatasetCases(samples, filter), [samples, filter])
 
-	const selectedSample = useMemo(
-		() =>
-			filteredSamples.find((s) => s.sampleId === selectedSampleId) ?? filteredSamples[0] ?? null,
-		[filteredSamples, selectedSampleId],
-	)
+	const totalPages = Math.max(1, Math.ceil(filteredSamples.length / PAGE_SIZE))
+	const safePage = Math.min(page, totalPages)
+	const pagedSamples = useMemo(() => {
+		const start = (safePage - 1) * PAGE_SIZE
+		return filteredSamples.slice(start, start + PAGE_SIZE)
+	}, [filteredSamples, safePage])
+
+	const selectedIndex = useMemo(() => {
+		if (!selectedSampleId) return filteredSamples.length > 0 ? 0 : -1
+		const idx = filteredSamples.findIndex((s) => s.sampleId === selectedSampleId)
+		return idx >= 0 ? idx : filteredSamples.length > 0 ? 0 : -1
+	}, [filteredSamples, selectedSampleId])
+
+	const selectedSample = selectedIndex >= 0 ? (filteredSamples[selectedIndex] ?? null) : null
 
 	const totalFilteredDuration = useMemo(
 		() => filteredSamples.reduce((acc, s) => acc + s.audio.durationMs, 0),
 		[filteredSamples],
 	)
+	const mfaFilteredCount = useMemo(
+		() => filteredSamples.filter((s) => s.tags.hasWordAlignments).length,
+		[filteredSamples],
+	)
 
-	const columns: DataTableColumn<ManifestSample>[] = [
-		{
-			id: 'sampleId',
-			header: 'Sample ID',
-			accessor: (row) => (
-				<Button
-					type="button"
-					variant={selectedSample?.sampleId === row.sampleId ? 'secondary' : 'ghost'}
-					size="sm"
-					onClick={() => setSelectedSampleId(row.sampleId)}
-					className="h-auto px-1.5 py-0.5"
-				>
-					<Code className="text-basalt-sm">{row.sampleId}</Code>
-				</Button>
-			),
-			sortValue: (row) => row.sampleId,
-		},
-		{
-			id: 'slice',
-			header: 'Slice / Subslice',
-			accessor: (row) => (
-				<div className="flex flex-col items-start gap-1">
-					<TagBadge name={row.tags.slice} size="sm" />
-					<span className="text-basalt-xs text-basalt-muted-foreground">{row.tags.subslice}</span>
-				</div>
-			),
-			sortValue: (row) => `${row.tags.slice}:${row.tags.subslice}`,
-		},
-		{
-			id: 'meta',
-			header: 'Lang · Dur · MFA',
-			accessor: (row) => (
-				<div className="flex items-center gap-1">
-					<Badge tone={row.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'} variant="soft">
-						{row.groundTruth.language}
-					</Badge>
-					<MetricPill value={`${(row.audio.durationMs / 1000).toFixed(1)}s`} />
-					{row.tags.hasWordAlignments ? (
-						<Badge tone="success" variant="soft" className="tabular-nums">
-							{row.wordAlignments.length}w
-						</Badge>
-					) : null}
-				</div>
-			),
-			sortValue: (row) => row.audio.durationMs,
-		},
-		{
-			id: 'ref',
-			header: 'Formatted Reference',
-			wrap: true,
-			accessor: (row) => (
-				<span className="line-clamp-2 text-basalt-md text-basalt-foreground">
-					{row.groundTruth.isNonSpeechFixture
-						? '(Non-Speech Redline Fixture)'
-						: row.groundTruth.refFormatted}
-				</span>
-			),
-		},
-	]
+	const isFiltered =
+		filter.tier !== 'all' ||
+		filter.slice !== 'all' ||
+		filter.subslice !== 'all' ||
+		filter.language !== 'all' ||
+		filter.fixtureMode !== 'include' ||
+		filter.onlyMfa ||
+		filter.search.trim().length > 0
 
-	const handlePlayFull = async () => {
-		if (!selectedSample) return
+	const updateFilter = (updater: (prev: CasesFilterState) => CasesFilterState) => {
+		setFilter(updater)
+		setPage(1)
+	}
+
+	const selectSampleAt = (idx: number) => {
+		const next = filteredSamples[idx]
+		if (!next) return
+		setSelectedSampleId(next.sampleId)
+		setPage(Math.floor(idx / PAGE_SIZE) + 1)
+	}
+
+	const handleStopAudio = () => {
+		stopAudioPlayback()
+		setPlayingSampleId(null)
+		setPlayingState(null)
+	}
+
+	const handlePlaySample = async (sample: ManifestSample) => {
+		setSelectedSampleId(sample.sampleId)
+		if (playingSampleId === sample.sampleId && playingState === 'Full') {
+			handleStopAudio()
+			return
+		}
 		try {
-			const url = `/api/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(selectedSample.sampleId)}`
-			setPlayingState('Full utterance')
-			await playFullAudioUrl(url, () => setPlayingState(null))
+			const url = `/api/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(sample.sampleId)}`
+			setPlayingSampleId(sample.sampleId)
+			setPlayingState('Full')
+			await playFullAudioUrl(url, () => {
+				setPlayingSampleId(null)
+				setPlayingState(null)
+			})
 		} catch (err) {
+			setPlayingSampleId(null)
 			setPlayingState(null)
 			toast.danger(err instanceof Error ? err.message : String(err))
 		}
@@ -189,6 +219,7 @@ export function CasesView({
 		if (!selectedSample) return
 		try {
 			const url = `/api/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(selectedSample.sampleId)}`
+			setPlayingSampleId(selectedSample.sampleId)
 			setPlayingState(label)
 			await playWavSliceRange({
 				url,
@@ -196,24 +227,43 @@ export function CasesView({
 				clipEndMs: endMs,
 				sampleRate: selectedSample.audio.sampleRate,
 				totalDurationMs: selectedSample.audio.durationMs,
-				onEnded: () => setPlayingState(null),
+				onEnded: () => {
+					setPlayingSampleId(null)
+					setPlayingState(null)
+				},
 			})
 		} catch (err) {
+			setPlayingSampleId(null)
 			setPlayingState(null)
 			toast.danger(err instanceof Error ? err.message : String(err))
 		}
 	}
 
+	const speechWindow = useMemo(() => {
+		if (!selectedSample || selectedSample.audio.durationMs <= 0) return null
+		const onset = selectedSample.audio.speechOnsetMs
+		const offset = selectedSample.audio.speechOffsetMs
+		if (onset === null || offset === null || offset <= onset) return null
+		const leftPct = Math.max(0, Math.min(100, (onset / selectedSample.audio.durationMs) * 100))
+		const rightPct = Math.max(
+			leftPct,
+			Math.min(100, (offset / selectedSample.audio.durationMs) * 100),
+		)
+		return { leftPct, widthPct: Math.max(2, rightPct - leftPct), onset, offset }
+	}, [selectedSample])
+
 	return (
 		<div className="space-y-basalt-layout">
 			<PageHeader
-				title="Cases Explorer"
-				description="Read-only hierarchical browser for local audio datasets, MFA word alignments, and dual-track ground truth. Datasets are managed on disk via CLI/skills."
+				title="Cases"
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<Select
 							value={filter.datasetId}
-							onValueChange={(val) => setFilter(defaultCasesFilter(val))}
+							onValueChange={(val) => {
+								setFilter(defaultCasesFilter(val))
+								setPage(1)
+							}}
 						>
 							<SelectTrigger className="w-[220px] [&>span]:truncate">
 								<SelectValue placeholder="Dataset" />
@@ -239,265 +289,408 @@ export function CasesView({
 				}
 			/>
 
-			<StatGrid columns={4}>
-				<StatCard
-					label="Matched Cases"
-					value={filteredSamples.length}
-					subtitle={`of ${samples.length} in ${filter.datasetId}`}
-				/>
-				<StatCard
-					label="Total Audio"
-					value={formatDurationCompact(totalFilteredDuration)}
-					subtitle="16kHz PCM16 Mono WAV"
-				/>
-				<StatCard
-					label="MFA Word-Aligned"
-					value={filteredSamples.filter((s) => s.tags.hasWordAlignments).length}
-					subtitle="Physical word boundary anchors"
-				/>
-				<StatCard
-					label="Non-Speech Fixtures"
-					value={filteredSamples.filter((s) => s.groundTruth.isNonSpeechFixture).length}
-					subtitle="Silence / Noise redline probes"
-				/>
-			</StatGrid>
-
-			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-4">
-					<LayerCard.Header divided>
-						<div className="min-w-0 space-y-0.5">
-							<LayerCard.Title>Dataset Hierarchy & Filters</LayerCard.Title>
-							<LayerCard.Description>
-								Tier → Slice → Subslice tree navigation (read-only)
-							</LayerCard.Description>
-						</div>
-					</LayerCard.Header>
-					<LayerCard.Body className="space-y-3.5">
+			<LayerCard>
+				<LayerCard.Body className="space-y-3">
+					<div className="flex flex-wrap items-center gap-2">
 						<Input
 							value={filter.search}
-							onChange={(e) => setFilter((prev) => ({ ...prev, search: e.target.value }))}
-							placeholder="Search sampleId, transcript, entity..."
+							onChange={(e) => updateFilter((prev) => ({ ...prev, search: e.target.value }))}
+							placeholder="Search ID, transcript, entity..."
+							className="min-w-[220px] flex-1"
 						/>
-						<div className="grid grid-cols-2 gap-2">
-							<Select
-								value={filter.language}
-								onValueChange={(v) => setFilter((prev) => ({ ...prev, language: v }))}
-							>
-								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Language" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="all">All languages</SelectItem>
-									{facets.languages.map((lang) => (
-										<SelectItem key={lang} value={lang}>
-											{lang}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Select
-								value={filter.fixtureMode}
-								onValueChange={(v) =>
-									setFilter((prev) => ({
-										...prev,
-										fixtureMode: v as CasesFilterState['fixtureMode'],
-									}))
-								}
-							>
-								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Fixtures" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="include">Include Fixtures</SelectItem>
-									<SelectItem value="exclude">Speech Only</SelectItem>
-									<SelectItem value="only">Fixtures Only</SelectItem>
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="flex items-center justify-between rounded-basalt-md border border-basalt-border/70 px-3 py-2">
-							<span className="text-basalt-md font-medium">MFA Word-Aligned Only</span>
+						<Select
+							value={filter.tier}
+							onValueChange={(v) =>
+								updateFilter((prev) => ({ ...prev, tier: v as DatasetTier | 'all' }))
+							}
+						>
+							<SelectTrigger className="w-[140px] [&>span]:truncate">
+								<SelectValue placeholder="Tier" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All tiers</SelectItem>
+								{facets.tiers.map((t) => (
+									<SelectItem key={t} value={t}>
+										{t}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select
+							value={filter.language}
+							onValueChange={(v) => updateFilter((prev) => ({ ...prev, language: v }))}
+						>
+							<SelectTrigger className="w-[130px] [&>span]:truncate">
+								<SelectValue placeholder="Lang" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All langs</SelectItem>
+								{facets.languages.map((lang) => (
+									<SelectItem key={lang} value={lang}>
+										{lang}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select
+							value={filter.fixtureMode}
+							onValueChange={(v) =>
+								updateFilter((prev) => ({
+									...prev,
+									fixtureMode: v as CasesFilterState['fixtureMode'],
+								}))
+							}
+						>
+							<SelectTrigger className="w-[136px] [&>span]:truncate">
+								<SelectValue placeholder="Cases" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="include">All cases</SelectItem>
+								<SelectItem value="exclude">Speech only</SelectItem>
+								<SelectItem value="only">Non-speech</SelectItem>
+							</SelectContent>
+						</Select>
+						<div className="flex h-basalt-control items-center gap-2 rounded-basalt-md border border-basalt-border/70 px-3">
+							<span className="text-basalt-sm font-medium">MFA</span>
 							<Switch
 								checked={filter.onlyMfa}
-								onCheckedChange={(checked) => setFilter((prev) => ({ ...prev, onlyMfa: checked }))}
+								onCheckedChange={(checked) =>
+									updateFilter((prev) => ({ ...prev, onlyMfa: checked }))
+								}
 							/>
 						</div>
-
-						<div className="max-h-[420px] space-y-1.5 overflow-y-auto pr-1">
+						{isFiltered ? (
 							<Button
 								type="button"
-								variant={filter.tier === 'all' && filter.slice === 'all' ? 'secondary' : 'ghost'}
 								size="sm"
-								onClick={() =>
-									setFilter((prev) => ({ ...prev, tier: 'all', slice: 'all', subslice: 'all' }))
-								}
-								className="w-full justify-between text-basalt-md"
+								variant="ghost"
+								onClick={() => {
+									setFilter(defaultCasesFilter(filter.datasetId))
+									setPage(1)
+								}}
 							>
-								<span>All Tiers & Slices</span>
+								<RotateCcw className="mr-1 size-3.5" />
+								Reset
+							</Button>
+						) : null}
+					</div>
+
+					<div className="flex flex-wrap items-center justify-between gap-2 border-t border-basalt-border/60 pt-3">
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Button
+								type="button"
+								size="sm"
+								variant={filter.slice === 'all' ? 'secondary' : 'outline'}
+								onClick={() => updateFilter((prev) => ({ ...prev, slice: 'all', subslice: 'all' }))}
+								className="gap-1.5"
+							>
+								<span>All</span>
 								<CountPill count={samples.length} />
 							</Button>
-							{hierarchy.map((tierNode) => (
-								<div key={tierNode.tier} className="space-y-1 border-l border-basalt-border pl-2">
-									<Button
-										type="button"
-										variant={
-											filter.tier === tierNode.tier && filter.slice === 'all'
-												? 'secondary'
-												: 'ghost'
-										}
-										size="sm"
-										onClick={() =>
-											setFilter((prev) => ({
-												...prev,
-												tier: tierNode.tier,
-												slice: 'all',
-												subslice: 'all',
-											}))
-										}
-										className="w-full justify-between text-basalt-md font-semibold"
-									>
-										<span className="truncate">{tierNode.tier}</span>
-										<CountPill count={tierNode.count} />
-									</Button>
-									{tierNode.slices.map((sliceNode) => (
-										<div key={sliceNode.slice} className="space-y-0.5 pl-2">
-											<Button
-												type="button"
-												variant={
-													filter.slice === sliceNode.slice && filter.subslice === 'all'
-														? 'secondary'
-														: 'ghost'
-												}
-												size="sm"
-												onClick={() =>
-													setFilter((prev) => ({
-														...prev,
-														tier: tierNode.tier,
-														slice: sliceNode.slice,
-														subslice: 'all',
-													}))
-												}
-												className="w-full justify-between text-basalt-md"
-											>
-												<span className="truncate">{sliceNode.slice}</span>
-												<CountPill count={sliceNode.count} />
-											</Button>
-											{sliceNode.subslices.map((sub) => (
-												<Button
-													key={sub.subslice}
-													type="button"
-													variant={filter.subslice === sub.subslice ? 'secondary' : 'ghost'}
-													size="sm"
-													onClick={() =>
-														setFilter((prev) => ({
-															...prev,
-															tier: tierNode.tier,
-															slice: sliceNode.slice,
-															subslice: sub.subslice,
-														}))
-													}
-													className="w-full justify-between pl-4 text-basalt-sm text-basalt-muted-foreground"
-												>
-													<span className="truncate">{sub.subslice}</span>
-													<CountPill count={sub.count} />
-												</Button>
-											))}
-										</div>
-									))}
-								</div>
+							{sliceCounts.map(([sliceName, count]) => (
+								<Button
+									key={sliceName}
+									type="button"
+									size="sm"
+									variant={filter.slice === sliceName ? 'secondary' : 'outline'}
+									onClick={() =>
+										updateFilter((prev) => ({
+											...prev,
+											slice: prev.slice === sliceName ? 'all' : sliceName,
+											subslice: 'all',
+										}))
+									}
+									className="gap-1.5"
+								>
+									<span>{sliceName}</span>
+									<CountPill count={count} />
+								</Button>
 							))}
 						</div>
-					</LayerCard.Body>
+
+						<div className="flex shrink-0 flex-wrap items-center gap-1.5">
+							<MetricPill value={`${filteredSamples.length} cases`} tone="info" />
+							<MetricPill value={formatDurationCompact(totalFilteredDuration)} />
+							<MetricPill value={`${mfaFilteredCount} MFA`} tone="success" />
+						</div>
+					</div>
+
+					{subsliceCounts.length > 1 ? (
+						<div className="flex flex-wrap items-center gap-1.5">
+							<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+								Subslice:
+							</span>
+							<Button
+								type="button"
+								size="sm"
+								variant={filter.subslice === 'all' ? 'secondary' : 'ghost'}
+								onClick={() => updateFilter((prev) => ({ ...prev, subslice: 'all' }))}
+							>
+								All
+							</Button>
+							{subsliceCounts.map(([subName, count]) => (
+								<Button
+									key={subName}
+									type="button"
+									size="sm"
+									variant={filter.subslice === subName ? 'secondary' : 'ghost'}
+									onClick={() =>
+										updateFilter((prev) => ({
+											...prev,
+											subslice: prev.subslice === subName ? 'all' : subName,
+										}))
+									}
+									className="gap-1.5"
+								>
+									<span>{subName}</span>
+									<CountPill count={count} />
+								</Button>
+							))}
+						</div>
+					) : null}
+				</LayerCard.Body>
+			</LayerCard>
+
+			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
+				<LayerCard className="xl:col-span-7">
+					<LayerCard.Header divided>
+						<div className="flex items-center gap-2">
+							<LayerCard.Title>Cases</LayerCard.Title>
+							<CountPill count={filteredSamples.length} />
+						</div>
+						{totalPages > 1 ? (
+							<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+								Page {safePage} / {totalPages}
+							</span>
+						) : null}
+					</LayerCard.Header>
+					{loading ? (
+						<LayerCard.Loading label="Loading dataset cases..." />
+					) : pagedSamples.length === 0 ? (
+						<LayerCard.Empty
+							title="No matching cases"
+							description="Adjust search or slice filters."
+						/>
+					) : (
+						<div className="divide-y divide-basalt-border/60">
+							{pagedSamples.map((row) => {
+								const isSelected = selectedSample?.sampleId === row.sampleId
+								const isPlayingRow = playingSampleId === row.sampleId && playingState === 'Full'
+								return (
+									<div
+										key={row.sampleId}
+										className={`flex items-center gap-2.5 px-basalt-card py-2.5 transition-colors ${
+											isSelected
+												? 'bg-basalt-selected text-basalt-selected-foreground'
+												: 'hover:bg-basalt-hover'
+										}`}
+									>
+										<Button
+											type="button"
+											size="icon-sm"
+											variant={isPlayingRow ? 'default' : 'outline'}
+											aria-label={isPlayingRow ? `Stop ${row.sampleId}` : `Play ${row.sampleId}`}
+											onClick={() => {
+												void handlePlaySample(row)
+											}}
+											className="shrink-0"
+										>
+											{isPlayingRow ? (
+												<Square className="size-3.5" />
+											) : (
+												<Play className="size-3.5" />
+											)}
+										</Button>
+										<button
+											type="button"
+											onClick={() => setSelectedSampleId(row.sampleId)}
+											className="min-w-0 flex-1 text-left"
+										>
+											<div className="line-clamp-1 text-basalt-base font-medium">
+												{row.groundTruth.isNonSpeechFixture ? (
+													<span className="text-basalt-muted-foreground">
+														(Non-speech · {row.tags.subslice})
+													</span>
+												) : (
+													row.groundTruth.refFormatted
+												)}
+											</div>
+											<div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+												<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+													<Code className="text-basalt-xs">{row.sampleId}</Code>
+													<TagBadge name={row.tags.slice} size="sm" />
+													<Badge
+														tone={row.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
+														variant="soft"
+													>
+														{row.groundTruth.language}
+													</Badge>
+												</div>
+												<span className="shrink-0 text-basalt-sm text-basalt-muted-foreground tabular-nums">
+													{(row.audio.durationMs / 1000).toFixed(1)}s
+													{row.tags.hasWordAlignments ? ` · ${row.wordAlignments.length}w` : ''}
+												</span>
+											</div>
+										</button>
+									</div>
+								)
+							})}
+						</div>
+					)}
+					{totalPages > 1 ? (
+						<LayerCard.Footer className="justify-between">
+							<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+								{(safePage - 1) * PAGE_SIZE + 1}–
+								{Math.min(safePage * PAGE_SIZE, filteredSamples.length)} of {filteredSamples.length}
+							</span>
+							<div className="flex items-center gap-1.5">
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={safePage <= 1}
+									onClick={() => setPage((p) => Math.max(1, p - 1))}
+								>
+									Prev
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={safePage >= totalPages}
+									onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+								>
+									Next
+								</Button>
+							</div>
+						</LayerCard.Footer>
+					) : null}
 				</LayerCard>
 
-				<div className="space-y-basalt-layout xl:col-span-8">
+				<div className="xl:col-span-5 xl:sticky xl:top-4">
 					<LayerCard>
 						<LayerCard.Header divided>
-							<div className="min-w-0 space-y-1">
-								<LayerCard.Title className="flex flex-wrap items-center gap-2">
+							<div className="min-w-0">
+								<LayerCard.Title className="flex flex-wrap items-center gap-1.5">
 									{selectedSample ? (
 										<>
 											<Code className="text-basalt-md">{selectedSample.sampleId}</Code>
-											<TagBadge name={selectedSample.tags.slice} size="sm" />
-											<Badge tone="neutral" variant="outline">
-												{selectedSample.tags.subslice}
+											<Badge
+												tone={selectedSample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
+												variant="soft"
+											>
+												{selectedSample.groundTruth.language}
 											</Badge>
+											<MetricPill
+												value={`${(selectedSample.audio.durationMs / 1000).toFixed(2)}s`}
+											/>
 										</>
 									) : (
-										'Select a Case'
+										'Case Inspector'
 									)}
 								</LayerCard.Title>
-								<LayerCard.Description>
-									{selectedSample
-										? 'Audio playback, dual-track ground truth & MFA physical word alignment anchors'
-										: 'Choose any sample below to inspect audio and dual-track ground truth'}
-								</LayerCard.Description>
 							</div>
 							{selectedSample ? (
-								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
-									<Badge
-										tone={selectedSample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
-										variant="soft"
-									>
-										{selectedSample.groundTruth.language}
-									</Badge>
-									<MetricPill
-										label="Dur"
-										value={`${(selectedSample.audio.durationMs / 1000).toFixed(2)}s`}
-									/>
-								</div>
+								<Button
+									type="button"
+									size="sm"
+									variant="secondary"
+									className="shrink-0"
+									onClick={() => onTestInPlayground(filter.datasetId, selectedSample.sampleId)}
+								>
+									<FlaskConical className="mr-1.5 size-3.5" />
+									Playground
+								</Button>
 							) : null}
 						</LayerCard.Header>
+
 						{selectedSample ? (
 							<LayerCard.Body className="space-y-4">
-								<div className="flex flex-wrap items-center justify-between gap-2">
-									<div className="flex flex-wrap items-center gap-2">
-										<Button type="button" size="sm" onClick={handlePlayFull}>
-											<Play className="mr-1.5 size-3.5" />
-											Play Full Utterance
-										</Button>
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											onClick={() => {
-												stopAudioPlayback()
-												setPlayingState(null)
-											}}
-										>
-											<Square className="mr-1.5 size-3.5" />
-											Stop
-										</Button>
-										{playingState ? (
-											<Badge tone="info" variant="soft" dot>
-												Playing: {playingState}
-											</Badge>
-										) : null}
+								<div className="space-y-2.5">
+									<div className="flex flex-wrap items-center justify-between gap-2">
+										<div className="flex flex-wrap items-center gap-1.5">
+											<Button
+												type="button"
+												size="sm"
+												onClick={() => void handlePlaySample(selectedSample)}
+											>
+												<Play className="mr-1.5 size-3.5" />
+												Play
+											</Button>
+											<Button type="button" size="sm" variant="outline" onClick={handleStopAudio}>
+												<Square className="mr-1.5 size-3.5" />
+												Stop
+											</Button>
+											{playingState ? (
+												<Badge tone="info" variant="soft" dot className="tabular-nums">
+													{playingState}
+												</Badge>
+											) : null}
+										</div>
+										<div className="flex items-center gap-1">
+											<Button
+												type="button"
+												size="icon-sm"
+												variant="outline"
+												aria-label="Previous case"
+												disabled={selectedIndex <= 0}
+												onClick={() => selectSampleAt(selectedIndex - 1)}
+											>
+												<ChevronLeft className="size-4" />
+											</Button>
+											<Button
+												type="button"
+												size="icon-sm"
+												variant="outline"
+												aria-label="Next case"
+												disabled={selectedIndex < 0 || selectedIndex >= filteredSamples.length - 1}
+												onClick={() => selectSampleAt(selectedIndex + 1)}
+											>
+												<ChevronRight className="size-4" />
+											</Button>
+										</div>
 									</div>
-									<Button
-										type="button"
-										size="sm"
-										variant="secondary"
-										onClick={() => onTestInPlayground(filter.datasetId, selectedSample.sampleId)}
-									>
-										<FlaskConical className="mr-1.5 size-3.5" />
-										Test Case in Playground
-									</Button>
+
+									{speechWindow ? (
+										<div className="space-y-1.5">
+											<div className="relative h-2 w-full overflow-hidden rounded-basalt-full bg-basalt-control">
+												<div
+													className="absolute top-0 h-full rounded-basalt-full bg-basalt-primary/70"
+													style={{
+														left: `${speechWindow.leftPct}%`,
+														width: `${speechWindow.widthPct}%`,
+													}}
+												/>
+											</div>
+											<div className="flex items-center justify-between text-basalt-xs text-basalt-muted-foreground tabular-nums">
+												<span>Onset {Math.round(speechWindow.onset)}ms</span>
+												<span>Offset {Math.round(speechWindow.offset)}ms</span>
+											</div>
+										</div>
+									) : null}
 								</div>
 
-								<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-									<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
-										<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-											Formatted Reference (Track B)
+								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="space-y-1 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
+										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+											Formatted
 										</div>
 										<p className="text-basalt-base leading-basalt-relaxed">
 											{selectedSample.groundTruth.isNonSpeechFixture
-												? '(Non-Speech Fixture — expected empty output)'
+												? '(Non-Speech Fixture)'
 												: selectedSample.groundTruth.refFormatted}
 										</p>
+										{selectedSample.groundTruth.entities.length > 0 ? (
+											<div className="flex flex-wrap gap-1.5 pt-1">
+												{selectedSample.groundTruth.entities.map((ent) => (
+													<TagBadge key={ent} name={ent} size="sm" />
+												))}
+											</div>
+										) : null}
 									</div>
-									<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
-										<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-											Spoken Reference (Track A)
+									<div className="space-y-1 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
+										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+											Spoken
 										</div>
 										<p className="text-basalt-base leading-basalt-relaxed">
 											{selectedSample.groundTruth.isNonSpeechFixture
@@ -507,38 +700,12 @@ export function CasesView({
 									</div>
 								</div>
 
-								<div className="flex flex-wrap items-center gap-2">
-									<MetricPill label="Tier" value={selectedSample.tier} />
-									<MetricPill label="Acoustic" value={selectedSample.tags.acoustic} />
-									<MetricPill
-										label="Onset"
-										value={
-											selectedSample.audio.speechOnsetMs !== null
-												? `${Math.round(selectedSample.audio.speechOnsetMs)}ms`
-												: 'N/A'
-										}
-									/>
-									<MetricPill
-										label="Offset"
-										value={
-											selectedSample.audio.speechOffsetMs !== null
-												? `${Math.round(selectedSample.audio.speechOffsetMs)}ms`
-												: 'N/A'
-										}
-									/>
-									{selectedSample.groundTruth.entities.map((ent) => (
-										<TagBadge key={ent} name={ent} size="sm" />
-									))}
-								</div>
-
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
-									<div className="flex flex-wrap items-center justify-between gap-2">
+									<div className="flex items-center gap-2">
 										<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-											MFA Physical Word Boundaries
+											Word Timestamps
 										</span>
-										<span className="text-basalt-sm text-basalt-muted-foreground">
-											Click word to hear HTTP 206 audio slice
-										</span>
+										<CountPill count={`${selectedSample.wordAlignments.length}w`} />
 									</div>
 									<MfaWordChips
 										words={selectedSample.wordAlignments}
@@ -546,32 +713,25 @@ export function CasesView({
 										onPlayWord={handlePlayWord}
 									/>
 								</div>
+
+								<div className="border-t border-basalt-border/60 pt-3">
+									<DescriptionList columns={2}>
+										<DescriptionList.Item term="Slice">
+											{selectedSample.tags.slice} / {selectedSample.tags.subslice}
+										</DescriptionList.Item>
+										<DescriptionList.Item term="Tier">{selectedSample.tier}</DescriptionList.Item>
+										<DescriptionList.Item term="Acoustic">
+											{selectedSample.tags.acoustic}
+										</DescriptionList.Item>
+										<DescriptionList.Item term="Speaker">
+											{selectedSample.tags.speakerId}
+										</DescriptionList.Item>
+									</DescriptionList>
+								</div>
 							</LayerCard.Body>
 						) : (
-							<LayerCard.Empty
-								title="No matching cases"
-								description="Adjust your tier, slice, or search filters."
-							/>
+							<LayerCard.Empty title="Select a case" />
 						)}
-					</LayerCard>
-
-					<LayerCard>
-						<LayerCard.Header divided>
-							<div className="flex items-center gap-2">
-								<LayerCard.Title>Filtered Cases</LayerCard.Title>
-								<CountPill count={filteredSamples.length} />
-							</div>
-						</LayerCard.Header>
-						<DataTable
-							edge="attached"
-							data={filteredSamples}
-							columns={columns}
-							loading={loading}
-							pageSize={filteredSamples.length > 10 ? 10 : undefined}
-							density="compact"
-							getRowId={(r) => r.sampleId}
-							aria-label="Dataset cases table"
-						/>
 					</LayerCard>
 				</div>
 			</div>

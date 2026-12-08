@@ -13,7 +13,6 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { Field } from '@nocoo/basalt/components/field'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
-import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import {
 	Select,
 	SelectContent,
@@ -27,7 +26,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/componen
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { Pause, Play, Sparkles, Square } from '@nocoo/basalt/icons'
+import {
+	ArrowLeftRight,
+	ChevronLeft,
+	ChevronRight,
+	Pause,
+	Play,
+	Sparkles,
+	Square,
+} from '@nocoo/basalt/icons'
 import type {
 	CompareRunsResponse,
 	EvalMode,
@@ -49,7 +56,13 @@ import {
 	YAxis,
 } from 'recharts'
 import { AlignmentTokenList } from '../components/DiffTokens.tsx'
-import { CountPill, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
+import {
+	CountPill,
+	MerBadge,
+	MetricPill,
+	RunBadge,
+	RunSelectOption,
+} from '../components/MetricBadges.tsx'
 import { compareRuns, fetchRunSamples, fetchSampleTrace } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
@@ -64,6 +77,7 @@ import {
 	pickDefaultComparablePair,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import { computeStreamTimelineState } from '../viewmodels/replay-inspector.state.ts'
+import { formatRunTimestamp, formatShortRunId } from '../viewmodels/run-identity.state.ts'
 
 export function ReplayCompareView({
 	runs,
@@ -78,7 +92,15 @@ export function ReplayCompareView({
 	initialSampleId?: string
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 }) {
-	const [tab, setTab] = useState<'compare' | 'sentence'>(initialSampleId ? 'sentence' : 'compare')
+	const [tab, setTab] = useState<'leaderboard' | 'compare' | 'replay'>(
+		initialSampleId
+			? 'replay'
+			: initialCompareRunId
+				? 'compare'
+				: initialRunId
+					? 'replay'
+					: 'leaderboard',
+	)
 	const [trackMode, setTrackMode] = useState<EvalMode>('batch')
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
 
@@ -103,11 +125,15 @@ export function ReplayCompareView({
 
 	useEffect(() => {
 		if (initialRunId) setInspectRunId(initialRunId)
-		if (initialSampleId) {
+		if (initialCompareRunId) {
+			if (initialRunId) setBaselineRunId(initialRunId)
+			setCandidateRunId(initialCompareRunId)
+			setTab('compare')
+		} else if (initialSampleId) {
 			setInspectSampleId(initialSampleId)
-			setTab('sentence')
+			setTab('replay')
 		}
-	}, [initialRunId, initialSampleId])
+	}, [initialRunId, initialCompareRunId, initialSampleId])
 
 	useEffect(() => {
 		if (!baselineRunId && defaultPair) setBaselineRunId(defaultPair.baselineRunId)
@@ -221,7 +247,7 @@ export function ReplayCompareView({
 	const paretoData = leaderboardRows
 		.filter((r) => r.paretoX !== null && r.merPct !== null)
 		.map((r) => ({
-			name: `${r.providerId} (${r.runId.slice(-6)})`,
+			name: `${r.providerId} ${formatShortRunId(r.runId)} · ${formatRunTimestamp(r.startedAt, r.runId)}`,
 			x: r.paretoX ?? 0,
 			y: r.merPct ?? 0,
 			optimal: r.isParetoOptimal,
@@ -239,10 +265,11 @@ export function ReplayCompareView({
 
 	const leaderboardCols: DataTableColumn<LeaderboardRow>[] = [
 		{
-			id: 'provider',
-			header: 'Provider & Run',
+			id: 'run',
+			header: 'Run · Model',
 			accessor: (row) => (
 				<div className="space-y-1">
+					<RunBadge runId={row.runId} startedAt={row.startedAt} showTime />
 					<div className="flex items-center gap-1.5">
 						<span className="text-basalt-md font-semibold">{row.providerId}</span>
 						{row.isParetoOptimal ? (
@@ -251,11 +278,9 @@ export function ReplayCompareView({
 							</Badge>
 						) : null}
 					</div>
-					<div>
-						<Code className="text-basalt-xs">{row.runId}</Code>
-					</div>
 				</div>
 			),
+			sortValue: (row) => row.startedAt,
 		},
 		{
 			id: 'mer',
@@ -327,10 +352,10 @@ export function ReplayCompareView({
 					variant="outline"
 					onClick={() => {
 						setInspectRunId(row.runId)
-						setTab('sentence')
+						setTab('replay')
 					}}
 				>
-					Inspect
+					Replay
 				</Button>
 			),
 		},
@@ -383,7 +408,7 @@ export function ReplayCompareView({
 		},
 		{
 			id: 'open',
-			header: 'Audio Diff',
+			header: 'Replay',
 			sortable: false,
 			accessor: (o) => (
 				<Button
@@ -393,10 +418,10 @@ export function ReplayCompareView({
 					onClick={() => {
 						setInspectRunId(candidateRunId)
 						setInspectSampleId(o.sampleId)
-						setTab('sentence')
+						setTab('replay')
 					}}
 				>
-					Replay Audio
+					Replay
 				</Button>
 			),
 		},
@@ -424,12 +449,12 @@ export function ReplayCompareView({
 	}
 
 	const inspectRunMeta = runs.find((r) => r.run.runId === inspectRunId)?.run
+	const inspectSampleIdx = runSamples.findIndex((s) => s.sample.sampleId === inspectSampleId)
 
 	return (
 		<div className="space-y-basalt-layout">
 			<PageHeader
 				title="Replay & Compare"
-				description="Dual-track Pareto leaderboard, speaker-clustered 95% Paired Bootstrap comparisons, and sentence-by-sentence HTTP 206 audio & streaming timeline replay."
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<ToggleGroup
@@ -439,8 +464,8 @@ export function ReplayCompareView({
 								if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
 							}}
 						>
-							<ToggleGroupItem value="normalized">Normalized MER</ToggleGroupItem>
-							<ToggleGroupItem value="formatted">Formatted MER</ToggleGroupItem>
+							<ToggleGroupItem value="normalized">Norm MER</ToggleGroupItem>
+							<ToggleGroupItem value="formatted">Fmt MER</ToggleGroupItem>
 						</ToggleGroup>
 						{inspectRunId ? (
 							<Button
@@ -450,20 +475,21 @@ export function ReplayCompareView({
 								onClick={() => onOpenAiEval('run', inspectRunId)}
 							>
 								<Sparkles className="mr-1.5 size-3.5" />
-								Magpie Judge Run
+								AI Judge
 							</Button>
 						) : null}
 					</div>
 				}
 			/>
 
-			<Tabs value={tab} onValueChange={(v) => setTab(v as 'compare' | 'sentence')}>
+			<Tabs value={tab} onValueChange={(v) => setTab(v as 'leaderboard' | 'compare' | 'replay')}>
 				<TabsList>
-					<TabsTrigger value="compare">Leaderboard & Head-to-Head Compare</TabsTrigger>
-					<TabsTrigger value="sentence">Sentence-by-Sentence Replay</TabsTrigger>
+					<TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
+					<TabsTrigger value="compare">Compare</TabsTrigger>
+					<TabsTrigger value="replay">Replay</TabsTrigger>
 				</TabsList>
 
-				<TabsContent value="compare" className="space-y-basalt-layout pt-3">
+				<TabsContent value="leaderboard" className="space-y-basalt-layout pt-3">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<ToggleGroup
 							type="single"
@@ -472,20 +498,36 @@ export function ReplayCompareView({
 								if (v === 'batch' || v === 'streaming') setTrackMode(v)
 							}}
 						>
-							<ToggleGroupItem value="batch">Batch Track</ToggleGroupItem>
-							<ToggleGroupItem value="streaming">Streaming Track</ToggleGroupItem>
+							<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
+							<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
 						</ToggleGroup>
 					</div>
 
-					<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
+						<LayerCard className="xl:col-span-8">
+							<LayerCard.Header divided>
+								<div className="flex items-center gap-2">
+									<LayerCard.Title>Runs</LayerCard.Title>
+									<CountPill count={leaderboardRows.length} />
+								</div>
+							</LayerCard.Header>
+							<DataTable
+								edge="attached"
+								data={leaderboardRows}
+								columns={leaderboardCols}
+								pageSize={leaderboardRows.length > 8 ? 8 : undefined}
+								density="compact"
+								getRowId={(r) => r.runId}
+								aria-label="Track leaderboard"
+							/>
+						</LayerCard>
+
 						<LayerCard className="xl:col-span-4">
 							<LayerCard.Header divided>
 								<div className="min-w-0 space-y-0.5">
-									<LayerCard.Title>Pareto Efficiency Frontier</LayerCard.Title>
+									<LayerCard.Title>Pareto</LayerCard.Title>
 									<LayerCard.Description>
-										{trackMode === 'batch'
-											? 'X: Decode Cost (ms/audio-sec) vs Y: MER (%)'
-											: 'X: Stable Latency P90 (ms) vs Y: MER (%)'}
+										{trackMode === 'batch' ? 'Cost (ms/s) vs MER %' : 'Stable P90 (ms) vs MER %'}
 									</LayerCard.Description>
 								</div>
 							</LayerCard.Header>
@@ -496,7 +538,7 @@ export function ReplayCompareView({
 										size="md"
 										legend={
 											<ChartLegend
-												items={[{ key: 'runs', label: 'Evaluation Runs', color: getChartColor(0) }]}
+												items={[{ key: 'runs', label: 'Runs', color: getChartColor(0) }]}
 											/>
 										}
 									>
@@ -516,59 +558,51 @@ export function ReplayCompareView({
 										</ResponsiveContainer>
 									</ChartFrame>
 								) : (
-									<LayerCard.Empty title={`No ${trackMode} runs with MER + latency data yet`} />
+									<LayerCard.Empty title={`No ${trackMode} runs`} />
 								)}
 							</LayerCard.Body>
 						</LayerCard>
-
-						<LayerCard className="xl:col-span-8">
-							<LayerCard.Header divided>
-								<div className="flex items-center gap-2">
-									<LayerCard.Title>Runs Leaderboard</LayerCard.Title>
-									<CountPill count={leaderboardRows.length} />
-								</div>
-							</LayerCard.Header>
-							<DataTable
-								edge="attached"
-								data={leaderboardRows}
-								columns={leaderboardCols}
-								pageSize={leaderboardRows.length > 8 ? 8 : undefined}
-								density="compact"
-								getRowId={(r) => r.runId}
-								aria-label="Track leaderboard"
-							/>
-						</LayerCard>
 					</div>
+				</TabsContent>
 
-					<SectionRule
-						variant="heading"
-						title="Head-to-Head Clustered Paired Bootstrap (2,000 resamples)"
-					/>
-
-					<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-						<Field label="Baseline Run">
+				<TabsContent value="compare" className="space-y-basalt-layout pt-3">
+					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_auto_1fr]">
+						<Field label="Baseline">
 							<Select value={baselineRunId} onValueChange={setBaselineRunId}>
 								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Baseline Run" />
+									<SelectValue placeholder="Baseline" />
 								</SelectTrigger>
 								<SelectContent>
 									{runs.map((r) => (
 										<SelectItem key={r.run.runId} value={r.run.runId}>
-											{r.run.providerId} ({r.run.mode}) · {r.run.runId}
+											<RunSelectOption run={r.run} />
 										</SelectItem>
 									))}
 								</SelectContent>
 							</Select>
 						</Field>
-						<Field label="Candidate Run">
+						<Button
+							type="button"
+							size="icon"
+							variant="outline"
+							aria-label="Swap baseline and candidate"
+							onClick={() => {
+								setBaselineRunId(candidateRunId)
+								setCandidateRunId(baselineRunId)
+							}}
+							className="justify-self-center"
+						>
+							<ArrowLeftRight className="size-4" />
+						</Button>
+						<Field label="Candidate">
 							<Select value={candidateRunId} onValueChange={setCandidateRunId}>
 								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Candidate Run" />
+									<SelectValue placeholder="Candidate" />
 								</SelectTrigger>
 								<SelectContent>
 									{runs.map((r) => (
 										<SelectItem key={r.run.runId} value={r.run.runId}>
-											{r.run.providerId} ({r.run.mode}) · {r.run.runId}
+											<RunSelectOption run={r.run} />
 										</SelectItem>
 									))}
 								</SelectContent>
@@ -585,7 +619,7 @@ export function ReplayCompareView({
 									dot
 								>
 									{compareResult.guard.comparable
-										? 'Comparability Guard: PASS (Exact Sample Hash Match)'
+										? 'Comparability Guard: PASS'
 										: (compareResult.guard.hardBlocks[0] ?? 'Not Comparable')}
 								</Badge>
 								{compareResult.guard.disclosures.map((d) => (
@@ -596,7 +630,7 @@ export function ReplayCompareView({
 							{compareResult.overall ? (
 								<StatGrid columns={4}>
 									<StatCard
-										label="Δ MER (Candidate − Baseline)"
+										label="Δ MER"
 										value={`${(compareResult.overall.deltaMer * 100).toFixed(2)}%`}
 										trendContent={
 											<Badge
@@ -615,14 +649,13 @@ export function ReplayCompareView({
 										}
 									/>
 									<StatCard
-										label="95% Paired Bootstrap CI"
+										label="95% Bootstrap CI"
 										value={`[${(compareResult.overall.ci95Low * 100).toFixed(2)}%, ${(compareResult.overall.ci95High * 100).toFixed(2)}%]`}
-										subtitle={`${compareResult.overall.clusterCount} speaker clusters`}
+										subtitle={`${compareResult.overall.clusterCount} clusters`}
 									/>
 									<StatCard
-										label="One-Sided p-Value"
+										label="p-Value"
 										value={compareResult.overall.pValueOneSided.toFixed(4)}
-										subtitle="2,000 speaker-clustered resamples"
 									/>
 									<StatCard
 										label="Win / Tie / Loss"
@@ -644,31 +677,10 @@ export function ReplayCompareView({
 								</StatGrid>
 							) : null}
 
-							{sliceCompareData.length > 0 ? (
-								<LayerCard>
-									<LayerCard.Header divided>
-										<LayerCard.Title>Slice Δ MER Breakdown (%)</LayerCard.Title>
-									</LayerCard.Header>
-									<LayerCard.Body>
-										<ChartFrame ariaLabel="Slice Delta MER Chart" size="sm">
-											<ResponsiveContainer width="100%" height="100%">
-												<BarChart data={sliceCompareData}>
-													<CartesianGrid {...GRID_PROPS} />
-													<XAxis dataKey="slice" {...cartesianAxisProps()} />
-													<YAxis {...cartesianAxisProps()} />
-													<Tooltip contentStyle={chartTooltipContentStyle()} />
-													<Bar dataKey="deltaPct" fill={getChartColor(1)} />
-												</BarChart>
-											</ResponsiveContainer>
-										</ChartFrame>
-									</LayerCard.Body>
-								</LayerCard>
-							) : null}
-
 							<LayerCard>
 								<LayerCard.Header divided>
 									<div className="flex items-center gap-2">
-										<LayerCard.Title>Sample-Level Outcomes</LayerCard.Title>
+										<LayerCard.Title>Sample Diffs</LayerCard.Title>
 										<CountPill count={filteredOutcomes.length} />
 									</div>
 									<ToggleGroup
@@ -696,53 +708,107 @@ export function ReplayCompareView({
 									aria-label="Sample diff outcomes"
 								/>
 							</LayerCard>
+
+							{sliceCompareData.length > 0 ? (
+								<LayerCard>
+									<LayerCard.Header divided>
+										<LayerCard.Title>Slice Δ MER (%)</LayerCard.Title>
+									</LayerCard.Header>
+									<LayerCard.Body>
+										<ChartFrame ariaLabel="Slice Delta MER Chart" size="sm">
+											<ResponsiveContainer width="100%" height="100%">
+												<BarChart data={sliceCompareData}>
+													<CartesianGrid {...GRID_PROPS} />
+													<XAxis dataKey="slice" {...cartesianAxisProps()} />
+													<YAxis {...cartesianAxisProps()} />
+													<Tooltip contentStyle={chartTooltipContentStyle()} />
+													<Bar dataKey="deltaPct" fill={getChartColor(1)} />
+												</BarChart>
+											</ResponsiveContainer>
+										</ChartFrame>
+									</LayerCard.Body>
+								</LayerCard>
+							) : null}
 						</div>
 					) : null}
 				</TabsContent>
 
-				<TabsContent value="sentence" className="space-y-basalt-layout pt-3">
-					<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-						<Field label="Eval Run">
+				<TabsContent value="replay" className="space-y-basalt-layout pt-3">
+					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
+						<Field label="Run">
 							<Select value={inspectRunId} onValueChange={setInspectRunId}>
 								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Select Eval Run" />
+									<SelectValue placeholder="Select Run" />
 								</SelectTrigger>
 								<SelectContent>
 									{runs.map((r) => (
 										<SelectItem key={r.run.runId} value={r.run.runId}>
-											{r.run.providerId} ({r.run.mode}) · {r.run.runId}
+											<RunSelectOption run={r.run} />
 										</SelectItem>
 									))}
 								</SelectContent>
 							</Select>
 						</Field>
-						<Field label="Sample">
-							<Select value={inspectSampleId} onValueChange={setInspectSampleId}>
-								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Select Sample" />
-								</SelectTrigger>
-								<SelectContent>
-									{runSamples.map(({ sample, score }) => (
-										<SelectItem key={sample.sampleId} value={sample.sampleId}>
-											{sample.sampleId} · {sample.tags.slice} ·{' '}
-											{score.normErrorRate !== null
-												? `norm ${(score.normErrorRate * 100).toFixed(1)}%`
-												: score.falseEmission
-													? 'FALSE_EMISSION'
-													: 'NON_SPEECH'}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</Field>
+						<div className="flex items-end gap-2">
+							<div className="min-w-0 flex-1">
+								<Field label="Sample">
+									<Select value={inspectSampleId} onValueChange={setInspectSampleId}>
+										<SelectTrigger className="[&>span]:truncate">
+											<SelectValue placeholder="Select Sample" />
+										</SelectTrigger>
+										<SelectContent>
+											{runSamples.map(({ sample, score }) => (
+												<SelectItem key={sample.sampleId} value={sample.sampleId}>
+													{sample.sampleId} · {sample.tags.slice} ·{' '}
+													{score.normErrorRate !== null
+														? `${(score.normErrorRate * 100).toFixed(1)}%`
+														: score.falseEmission
+															? 'FALSE_EMISSION'
+															: 'NON_SPEECH'}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</Field>
+							</div>
+							<div className="flex shrink-0 items-center gap-1">
+								<Button
+									type="button"
+									size="icon"
+									variant="outline"
+									aria-label="Previous sample"
+									disabled={inspectSampleIdx <= 0}
+									onClick={() => {
+										const prev = runSamples[inspectSampleIdx - 1]
+										if (prev) setInspectSampleId(prev.sample.sampleId)
+									}}
+								>
+									<ChevronLeft className="size-4" />
+								</Button>
+								<Button
+									type="button"
+									size="icon"
+									variant="outline"
+									aria-label="Next sample"
+									disabled={inspectSampleIdx < 0 || inspectSampleIdx >= runSamples.length - 1}
+									onClick={() => {
+										const next = runSamples[inspectSampleIdx + 1]
+										if (next) setInspectSampleId(next.sample.sampleId)
+									}}
+								>
+									<ChevronRight className="size-4" />
+								</Button>
+							</div>
+						</div>
 					</div>
 
 					{activeDetail && inspectRunMeta ? (
 						<div className="space-y-basalt-layout">
 							<LayerCard>
 								<LayerCard.Header divided>
-									<div className="min-w-0 space-y-1">
+									<div className="min-w-0">
 										<LayerCard.Title className="flex flex-wrap items-center gap-2">
+											<RunBadge runId={inspectRunMeta.runId} />
 											<Code className="text-basalt-md">{activeDetail.sample.sampleId}</Code>
 											<TagBadge name={activeDetail.sample.tags.slice} size="sm" />
 											<Badge tone="neutral" variant="outline">
@@ -767,7 +833,7 @@ export function ReplayCompareView({
 											}
 										>
 											<Play className="mr-1.5 size-3.5" />
-											Play Full Audio
+											Play
 										</Button>
 										<Button type="button" size="sm" variant="outline" onClick={stopAudioPlayback}>
 											<Square className="mr-1.5 size-3.5" />
@@ -778,8 +844,8 @@ export function ReplayCompareView({
 								<LayerCard.Body className="space-y-4">
 									<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
-											<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-												Reference ({metricTrack === 'formatted' ? 'Formatted' : 'Spoken'})
+											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+												Reference ({metricTrack === 'formatted' ? 'Fmt' : 'Norm'})
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
 												{activeDetail.sample.groundTruth.isNonSpeechFixture
@@ -790,8 +856,8 @@ export function ReplayCompareView({
 											</p>
 										</div>
 										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
-											<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-												Model Output ({inspectRunMeta.providerId})
+											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+												Output ({inspectRunMeta.providerId})
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
 												{metricTrack === 'formatted'
@@ -804,10 +870,10 @@ export function ReplayCompareView({
 									<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 										<div className="flex flex-wrap items-center justify-between gap-2">
 											<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-												Interactive Alignment Diff
+												Alignment Diff
 											</span>
 											<span className="text-basalt-sm text-basalt-muted-foreground">
-												Click any token to play ±1.5s HTTP 206 audio slice
+												Click token to play ±1.5s clip
 											</span>
 										</div>
 										<AlignmentTokenList
@@ -827,12 +893,7 @@ export function ReplayCompareView({
 							{streamTimeline ? (
 								<LayerCard>
 									<LayerCard.Header divided>
-										<div className="min-w-0 space-y-0.5">
-											<LayerCard.Title>Streaming Timeline Scrubber</LayerCard.Title>
-											<LayerCard.Description>
-												Replay saved partials and final hypothesis against MFA word boundaries
-											</LayerCard.Description>
-										</div>
+										<LayerCard.Title>Stream Timeline</LayerCard.Title>
 										<div className="flex shrink-0 items-center gap-2">
 											<ToggleGroup
 												type="single"
@@ -882,24 +943,24 @@ export function ReplayCompareView({
 										/>
 										<div className="flex flex-wrap items-center justify-between gap-2">
 											<MetricPill
-												label="Cursor"
+												label="t"
 												value={`${Math.round(streamTimeline.cursorMs)} / ${streamTimeline.maxOffsetMs} ms`}
 												tone="info"
 											/>
 											<div className="flex flex-wrap items-center gap-1.5">
 												<MetricPill
-													label="Sent Audio"
+													label="Sent"
 													value={`${Math.round(streamTimeline.sentAudioEndMs)}ms`}
 												/>
-												<MetricPill label="Revisions" value={streamTimeline.partialRevisions} />
-												<MetricPill label="Erased Chars" value={streamTimeline.erasedCharsCount} />
+												<MetricPill label="Rev" value={streamTimeline.partialRevisions} />
+												<MetricPill label="Erased" value={streamTimeline.erasedCharsCount} />
 											</div>
 										</div>
 
 										{streamTimeline.activeWords.length > 0 ? (
 											<div className="space-y-2">
 												<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-													MFA Ground-Truth Timeline
+													Word Timeline
 												</div>
 												<div className="flex flex-wrap gap-1.5">
 													{streamTimeline.activeWords.map((w, idx) => (
@@ -918,7 +979,7 @@ export function ReplayCompareView({
 										<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
 											<div className="flex items-center justify-between gap-2">
 												<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-													Hypothesis Bubble at t = {Math.round(streamTimeline.cursorMs)}ms
+													Hypothesis @ {Math.round(streamTimeline.cursorMs)}ms
 												</span>
 												{streamTimeline.lastEventType ? (
 													<Badge
@@ -942,7 +1003,7 @@ export function ReplayCompareView({
 						</div>
 					) : (
 						<LayerCard>
-							<LayerCard.Empty title="Select a run and sample to inspect" />
+							<LayerCard.Empty title="Select a run and sample" />
 						</LayerCard>
 					)}
 				</TabsContent>

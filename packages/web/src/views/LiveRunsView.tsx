@@ -18,7 +18,7 @@ import {
 import { Switch } from '@nocoo/basalt/components/switch'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
-import { Play, Plus, RefreshCw, Trash2 } from '@nocoo/basalt/icons'
+import { Play, Plus, Trash2 } from '@nocoo/basalt/icons'
 import type {
 	DatasetCatalogEntry,
 	DatasetRunSelector,
@@ -28,13 +28,12 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
-import { CountPill, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
+import { CountPill, MerBadge, MetricPill, RunBadge } from '../components/MetricBadges.tsx'
 import {
 	groupExistingRuns,
 	launchEvalGroup,
 	launchSingleRun,
 	previewDatasetSelector,
-	triggerRescore,
 } from '../services/api-client.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import {
@@ -42,6 +41,7 @@ import {
 	classifyLoopLagHealth,
 	filterProvidersForMode,
 } from '../viewmodels/live-runs.state.ts'
+import { formatRunTimestamp, hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
 
 interface QueuedSpecItem {
 	id: string
@@ -224,10 +224,12 @@ export function LiveRunsView({
 	const runColumns: DataTableColumn<RunSummaryItem>[] = [
 		{
 			id: 'select',
-			header: 'Group',
+			header: '',
+			width: '36px',
 			sortable: false,
 			accessor: (r) => (
 				<Checkbox
+					aria-label={`Select ${r.run.runId}`}
 					checked={selectedRunIds.includes(r.run.runId)}
 					onCheckedChange={(val) =>
 						setSelectedRunIds((prev) =>
@@ -238,41 +240,47 @@ export function LiveRunsView({
 			),
 		},
 		{
-			id: 'provider',
-			header: 'Provider & Run',
+			id: 'run',
+			header: 'Run',
+			accessor: (r) => <RunBadge runId={r.run.runId} startedAt={r.run.startedAt} showTime />,
+			sortValue: (r) => r.run.startedAt,
+		},
+		{
+			id: 'model',
+			header: 'Model · Dataset',
 			accessor: (r) => (
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5">
 						<span className="text-basalt-md font-semibold">{r.run.providerId}</span>
 						<Badge tone={r.run.mode === 'streaming' ? 'info' : 'neutral'} variant="soft">
-							{r.run.mode}
+							{r.run.mode === 'streaming' ? 'stream' : 'batch'}
 						</Badge>
+						{hasHotwordsConfig(r.run) ? (
+							<Badge tone="info" variant="outline">
+								+HW
+							</Badge>
+						) : null}
 					</div>
-					<div>
-						<Code className="text-basalt-xs">{r.run.runId}</Code>
+					<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+						<Code className="text-basalt-xs">{r.run.datasetId}</Code>
+						<span className="tabular-nums">· {r.run.selectedSampleCount} cases</span>
 					</div>
-				</div>
-			),
-			sortValue: (r) => r.run.startedAt,
-		},
-		{
-			id: 'dataset',
-			header: 'Dataset',
-			accessor: (r) => (
-				<div className="flex items-center gap-1.5">
-					<Code className="text-basalt-sm">{r.run.datasetId}</Code>
-					<CountPill count={r.run.selectedSampleCount} />
 				</div>
 			),
 		},
 		{
 			id: 'mer',
-			header: 'Norm / Fmt MER',
+			header: 'MER',
 			textAlign: 'end',
 			accessor: (r) => (
-				<div className="flex items-center justify-end gap-1.5">
+				<div className="flex flex-col items-end gap-0.5">
 					<MerBadge rate={r.overall?.normMer} prefix="Norm" />
-					<MerBadge rate={r.overall?.fmtMer} prefix="Fmt" variant="outline" />
+					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+						Fmt{' '}
+						{r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined
+							? `${(r.overall.fmtMer * 100).toFixed(2)}%`
+							: 'N/A'}
+					</span>
 				</div>
 			),
 		},
@@ -296,42 +304,23 @@ export function LiveRunsView({
 						variant="ghost"
 						onClick={() => onOpenAiEval('run', r.run.runId)}
 					>
-						Magpie Judge
+						AI Judge
 					</Button>
 				</div>
 			),
 		},
 	]
 
+	const showLiveCard = Boolean(liveState.activeRunId) || liveState.feed.length > 0
+
 	return (
 		<div className="space-y-basalt-layout">
-			<PageHeader
-				title="Live Execution & Runs Manager"
-				description="Launch single evaluations or sequential multi-model Eval Groups at arbitrary dataset granularity, monitor real-time SSE results, or rescore traces offline."
-				actions={
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						onClick={() =>
-							triggerRescore({ all: true })
-								.then((r) => {
-									toast.success(`Rescored ${r.rescoredCount} runs in ${r.elapsedMs}ms`)
-									onRefreshOverview()
-								})
-								.catch((e) => toast.danger(e instanceof Error ? e.message : String(e)))
-						}
-					>
-						<RefreshCw className="mr-1.5 size-3.5" />
-						Zero-Cost Rescore All
-					</Button>
-				}
-			/>
+			<PageHeader title="Eval Runs" />
 
-			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-5">
+			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
+				<LayerCard className="xl:col-span-4">
 					<LayerCard.Header divided>
-						<LayerCard.Title>Launch Eval Run or Group</LayerCard.Title>
+						<LayerCard.Title>New Run</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
 						<div className="grid grid-cols-2 gap-3">
@@ -370,16 +359,16 @@ export function LiveRunsView({
 						</div>
 
 						<div className="grid grid-cols-2 gap-3">
-							<Field label="Max Samples" required={false}>
+							<Field label="Limit" required={false}>
 								<Input
 									value={maxSamplesInput}
 									onChange={(e) => setMaxSamplesInput(e.target.value)}
-									placeholder="All matched"
+									placeholder="All"
 								/>
 							</Field>
-							<Field label="Alignment Filter">
+							<Field label="MFA Only">
 								<div className="flex h-basalt-control items-center justify-between rounded-basalt-md border border-basalt-border/70 px-3">
-									<span className="text-basalt-md">MFA Aligned</span>
+									<span className="text-basalt-md">Aligned</span>
 									<Switch
 										checked={Boolean(effectiveSelector.requireWordAlignments)}
 										onCheckedChange={(v) =>
@@ -391,43 +380,40 @@ export function LiveRunsView({
 						</div>
 
 						{preview ? (
-							<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2.5">
-								<div className="flex flex-wrap items-center gap-1.5">
-									<Badge tone="info" variant="soft" className="tabular-nums">
-										{preview.matchedCount} samples
-									</Badge>
-									<MetricPill value={formatDurationCompact(preview.totalDurationMs)} />
-									<Badge tone="success" variant="soft" className="tabular-nums">
-										{preview.mfaAlignedCount} MFA
-									</Badge>
-								</div>
-								<Code className="text-basalt-xs">{preview.selectedSamplesSha256.slice(0, 12)}</Code>
+							<div className="flex flex-wrap items-center gap-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2">
+								<Badge tone="info" variant="soft" className="tabular-nums">
+									{preview.matchedCount} cases
+								</Badge>
+								<MetricPill value={formatDurationCompact(preview.totalDurationMs)} />
+								<Badge tone="success" variant="soft" className="tabular-nums">
+									{preview.mfaAlignedCount} MFA
+								</Badge>
 							</div>
 						) : null}
 
 						<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 							<div className="flex items-center justify-between gap-2">
-								<span className="text-basalt-base font-medium">Run Specs</span>
+								<span className="text-basalt-base font-medium">Models</span>
 								<Badge tone={specs.length > 1 ? 'info' : 'neutral'} variant="soft">
-									{specs.length > 1 ? `Eval Group (${specs.length})` : 'Single Run'}
+									{specs.length > 1 ? `Group (${specs.length})` : 'Single'}
 								</Badge>
 							</div>
 							{specs.length > 1 ? (
-								<Field label="Eval Group Name">
+								<Field label="Group Name">
 									<Input
 										value={groupName}
 										onChange={(e) => setGroupName(e.target.value)}
-										placeholder="Eval Group Name"
+										placeholder="Group name"
 									/>
 								</Field>
 							) : null}
 							{specs.map((spec, idx) => (
 								<div
 									key={spec.id}
-									className="flex flex-col gap-2 rounded-basalt-md border border-basalt-border/70 p-3"
+									className="flex flex-col gap-2 rounded-basalt-md border border-basalt-border/70 p-2.5"
 								>
 									<div className="flex items-center justify-between gap-2">
-										<div className="flex min-w-0 items-center gap-2">
+										<div className="flex min-w-0 items-center gap-1.5">
 											<CountPill count={`#${idx + 1}`} />
 											<span className="truncate text-basalt-md font-semibold">
 												{spec.providerId}
@@ -438,8 +424,9 @@ export function LiveRunsView({
 										</div>
 										<Button
 											type="button"
-											size="sm"
+											size="icon-sm"
 											variant="ghost"
+											aria-label={`Remove ${spec.providerId}`}
 											onClick={() => setSpecs((prev) => prev.filter((x) => x.id !== spec.id))}
 										>
 											<Trash2 className="size-3.5" />
@@ -454,18 +441,18 @@ export function LiveRunsView({
 												),
 											)
 										}
-										placeholder="Optional hotwords (csv)"
+										placeholder="Hotwords (comma separated)"
 									/>
 								</div>
 							))}
 							<div className="flex items-center gap-2">
 								<Select value={addMode} onValueChange={(v) => setAddMode(v as EvalMode)}>
-									<SelectTrigger className="w-[116px] shrink-0 [&>span]:truncate">
+									<SelectTrigger className="w-[104px] shrink-0 [&>span]:truncate">
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
 										<SelectItem value="batch">Batch</SelectItem>
-										<SelectItem value="streaming">Streaming</SelectItem>
+										<SelectItem value="streaming">Stream</SelectItem>
 									</SelectContent>
 								</Select>
 								<Select value={addProviderId} onValueChange={setAddProviderId}>
@@ -501,172 +488,173 @@ export function LiveRunsView({
 						>
 							<Play className="mr-1.5 size-4" />
 							{liveState.activeRunId
-								? 'Execution In Progress...'
+								? 'Running...'
 								: specs.length > 1
-									? `Launch Eval Group (${specs.length} runs)`
-									: 'Launch Single Run'}
+									? `Start Group (${specs.length})`
+									: 'Start Run'}
 						</Button>
 					</LayerCard.Body>
 				</LayerCard>
 
-				<LayerCard className="xl:col-span-7">
-					<LayerCard.Header divided>
-						<div className="min-w-0 space-y-0.5">
-							<LayerCard.Title>Live Execution Stream & SSE Console</LayerCard.Title>
-							<LayerCard.Description>
-								Real-time per-sample output, normMER / fmtMER, and LoopLagProbe health
-							</LayerCard.Description>
-						</div>
-						<Badge
-							tone={
-								lagHealth === 'saturated'
-									? 'danger'
-									: lagHealth === 'healthy'
-										? 'success'
-										: 'neutral'
-							}
-							variant="soft"
-							dot
-							className="shrink-0 tabular-nums"
-						>
-							LoopLag P99:{' '}
-							{liveState.loopLagP99Ms !== null ? `${liveState.loopLagP99Ms.toFixed(1)}ms` : 'idle'}
-						</Badge>
-					</LayerCard.Header>
-					<LayerCard.Body className="space-y-4">
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<div className="text-basalt-md font-medium">
-								{liveState.activeRunId
-									? `${liveState.activeGroupName ? `${liveState.activeGroupName} · ` : ''}${liveState.providerId} (${liveState.mode})`
-									: 'No active benchmark running'}
-							</div>
-							{liveState.total > 0 ? (
-								<Badge tone="info" variant="soft" className="tabular-nums">
-									{liveState.completed} / {liveState.total} ({progressPct}%)
+				<div className="space-y-basalt-layout xl:col-span-8">
+					{showLiveCard ? (
+						<LayerCard>
+							<LayerCard.Header divided>
+								<LayerCard.Title>Live Progress</LayerCard.Title>
+								<Badge
+									tone={
+										lagHealth === 'saturated'
+											? 'danger'
+											: lagHealth === 'healthy'
+												? 'success'
+												: 'neutral'
+									}
+									variant="soft"
+									dot
+									className="shrink-0 tabular-nums"
+								>
+									Lag P99:{' '}
+									{liveState.loopLagP99Ms !== null
+										? `${liveState.loopLagP99Ms.toFixed(1)}ms`
+										: 'idle'}
 								</Badge>
-							) : null}
-						</div>
+							</LayerCard.Header>
+							<LayerCard.Body className="space-y-3">
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<div className="text-basalt-md font-medium">
+										{liveState.activeRunId
+											? `${liveState.activeGroupName ? `${liveState.activeGroupName} · ` : ''}${liveState.providerId} (${liveState.mode})`
+											: 'Completed'}
+									</div>
+									{liveState.total > 0 ? (
+										<Badge tone="info" variant="soft" className="tabular-nums">
+											{liveState.completed} / {liveState.total} ({progressPct}%)
+										</Badge>
+									) : null}
+								</div>
 
-						<Progress value={progressPct} />
+								<Progress value={progressPct} />
 
-						<div className="max-h-[360px] space-y-2.5 overflow-y-auto pr-1">
-							{liveState.feed.length === 0 ? (
-								<LayerCard.Empty
-									title="Waiting for live execution events"
-									description="Launch any single run or multi-model Eval Group to inspect sample results as they finish."
-								/>
-							) : (
-								liveState.feed.map((item) => (
-									<div
-										key={`${item.runId}-${item.sampleId}-${item.index}`}
-										className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
-									>
-										<div className="flex flex-wrap items-center justify-between gap-2">
-											<div className="flex flex-wrap items-center gap-1.5">
-												<CountPill count={`${item.index}/${item.total}`} />
-												<Code className="text-basalt-sm">{item.sampleId}</Code>
-												<TagBadge name={item.slice} size="sm" />
+								<div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
+									{liveState.feed.map((item) => (
+										<div
+											key={`${item.runId}-${item.sampleId}-${item.index}`}
+											className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
+										>
+											<div className="flex flex-wrap items-center justify-between gap-2">
+												<div className="flex flex-wrap items-center gap-1.5">
+													<CountPill count={`${item.index}/${item.total}`} />
+													<Code className="text-basalt-sm">{item.sampleId}</Code>
+													<TagBadge name={item.slice} size="sm" />
+												</div>
+												<div className="flex items-center gap-1.5">
+													<Badge
+														tone={item.callStatus === 'ok' ? 'success' : 'danger'}
+														variant="soft"
+														dot
+													>
+														{item.callStatus}
+													</Badge>
+													{item.normErrorRate !== null ? (
+														<MerBadge rate={item.normErrorRate} prefix="Norm" />
+													) : null}
+													<MetricPill value={`${Math.round(item.elapsedMs)}ms`} />
+												</div>
 											</div>
-											<div className="flex items-center gap-1.5">
+											<div className="text-basalt-sm text-basalt-muted-foreground">
+												Ref: {item.refFormatted || '(Non-Speech)'}
+											</div>
+											<div className="text-basalt-base">
+												Hyp:{' '}
+												{item.errorMessage
+													? `ERR: ${item.errorMessage}`
+													: item.previewText || '(empty)'}
+											</div>
+										</div>
+									))}
+								</div>
+							</LayerCard.Body>
+						</LayerCard>
+					) : null}
+
+					<LayerCard>
+						<LayerCard.Header divided>
+							<div className="flex items-center gap-2">
+								<LayerCard.Title>Runs</LayerCard.Title>
+								<CountPill count={runs.length} />
+							</div>
+							<Button
+								type="button"
+								size="sm"
+								variant="secondary"
+								disabled={selectedRunIds.length < 2}
+								onClick={handleGroupExisting}
+							>
+								Create Group ({selectedRunIds.length})
+							</Button>
+						</LayerCard.Header>
+						<DataTable
+							edge="attached"
+							data={[...runs]}
+							columns={runColumns}
+							pageSize={runs.length > 8 ? 8 : undefined}
+							density="compact"
+							getRowId={(r) => r.run.runId}
+							aria-label="Eval runs"
+						/>
+					</LayerCard>
+
+					{groups.length > 0 ? (
+						<LayerCard>
+							<LayerCard.Header divided>
+								<div className="flex items-center gap-2">
+									<LayerCard.Title>Groups</LayerCard.Title>
+									<CountPill count={groups.length} />
+								</div>
+							</LayerCard.Header>
+							<LayerCard.Body className="space-y-2.5">
+								{groups.map((grp) => (
+									<div
+										key={grp.groupId}
+										className="flex flex-wrap items-center justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+									>
+										<div className="min-w-0 space-y-1.5">
+											<div className="flex flex-wrap items-center gap-2">
+												<span className="truncate text-basalt-base font-semibold">{grp.name}</span>
 												<Badge
-													tone={item.callStatus === 'ok' ? 'success' : 'danger'}
+													tone={grp.status === 'completed' ? 'success' : 'info'}
 													variant="soft"
 													dot
 												>
-													{item.callStatus}
+													{grp.status}
 												</Badge>
-												{item.normErrorRate !== null ? (
-													<MerBadge rate={item.normErrorRate} prefix="Norm" />
-												) : null}
-												<MetricPill value={`${Math.round(item.elapsedMs)}ms`} />
+												<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+													{formatRunTimestamp(grp.createdAt)}
+												</span>
+											</div>
+											<div className="flex flex-wrap items-center gap-1.5">
+												<Code className="text-basalt-xs">{grp.datasetId}</Code>
+												{grp.runIds.map((rid) => (
+													<RunBadge key={rid} runId={rid} />
+												))}
 											</div>
 										</div>
-										<div className="text-basalt-sm text-basalt-muted-foreground">
-											Ref: {item.refFormatted || '(Non-Speech)'}
-										</div>
-										<div className="text-basalt-base">
-											Hyp:{' '}
-											{item.errorMessage
-												? `ERR: ${item.errorMessage}`
-												: item.previewText || '(empty)'}
-										</div>
-									</div>
-								))
-							)}
-						</div>
-					</LayerCard.Body>
-				</LayerCard>
-			</div>
-
-			{groups.length > 0 ? (
-				<LayerCard>
-					<LayerCard.Header divided>
-						<div className="flex items-center gap-2">
-							<LayerCard.Title>Eval Groups</LayerCard.Title>
-							<CountPill count={groups.length} />
-						</div>
-					</LayerCard.Header>
-					<LayerCard.Body className="grid grid-cols-1 gap-3 md:grid-cols-2">
-						{groups.map((grp) => (
-							<div
-								key={grp.groupId}
-								className="flex items-center justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
-							>
-								<div className="min-w-0 space-y-1.5">
-									<div className="truncate text-basalt-base font-semibold">{grp.name}</div>
-									<div className="flex flex-wrap items-center gap-1.5">
-										<Code className="text-basalt-sm">{grp.datasetId}</Code>
-										<CountPill count={`${grp.runIds.length} runs`} />
-										<Badge
-											tone={grp.status === 'completed' ? 'success' : 'info'}
-											variant="soft"
-											dot
+										<Button
+											type="button"
+											size="sm"
+											variant="secondary"
+											className="shrink-0"
+											onClick={() => onOpenAiEval('group', grp.groupId)}
 										>
-											{grp.status}
-										</Badge>
+											AI Judge
+										</Button>
 									</div>
-								</div>
-								<Button
-									type="button"
-									size="sm"
-									variant="secondary"
-									className="shrink-0"
-									onClick={() => onOpenAiEval('group', grp.groupId)}
-								>
-									Magpie Group Judge
-								</Button>
-							</div>
-						))}
-					</LayerCard.Body>
-				</LayerCard>
-			) : null}
-
-			<LayerCard>
-				<LayerCard.Header divided>
-					<div className="flex items-center gap-2">
-						<LayerCard.Title>Historical Runs</LayerCard.Title>
-						<CountPill count={runs.length} />
-					</div>
-					<Button
-						type="button"
-						size="sm"
-						variant="secondary"
-						disabled={selectedRunIds.length < 2}
-						onClick={handleGroupExisting}
-					>
-						Group Selected ({selectedRunIds.length})
-					</Button>
-				</LayerCard.Header>
-				<DataTable
-					edge="attached"
-					data={[...runs]}
-					columns={runColumns}
-					pageSize={runs.length > 8 ? 8 : undefined}
-					density="compact"
-					getRowId={(r) => r.run.runId}
-					aria-label="Historical eval runs"
-				/>
-			</LayerCard>
+								))}
+							</LayerCard.Body>
+						</LayerCard>
+					) : null}
+				</div>
+			</div>
 		</div>
 	)
 }

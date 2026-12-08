@@ -173,7 +173,7 @@ export function SettingsView({
 					onClick={() => handleProbe(p.providerId)}
 				>
 					<Activity className="mr-1 size-3.5" />
-					{probingId === p.providerId ? 'Probing...' : 'Test Connection'}
+					{probingId === p.providerId ? 'Testing...' : 'Test'}
 				</Button>
 			),
 		},
@@ -182,13 +182,12 @@ export function SettingsView({
 	return (
 		<div className="space-y-basalt-layout">
 			<PageHeader
-				title="Providers & Settings"
-				description="Manage Azure AI Foundry (Entra ID zero-secret), Local Whisper HTTP, and local Magpie group/workflow Judge configuration."
+				title="Settings"
 				actions={
 					<div className="flex items-center gap-2">
 						<Button type="button" size="sm" variant="outline" onClick={handleSyncRoso}>
 							<RefreshCw className="mr-1.5 size-3.5" />
-							Sync from ~/.roso/app.sqlite
+							Sync Roso
 						</Button>
 						<Button
 							type="button"
@@ -197,7 +196,7 @@ export function SettingsView({
 							disabled={probingId === 'magpie-judge'}
 							onClick={() => handleProbe('magpie-judge')}
 						>
-							Probe Magpie (group/workflow)
+							Test Magpie
 						</Button>
 					</div>
 				}
@@ -205,7 +204,7 @@ export function SettingsView({
 
 			<LayerCard>
 				<LayerCard.Header divided>
-					<LayerCard.Title>Provider Capability Matrix & Live Probes</LayerCard.Title>
+					<LayerCard.Title>Providers</LayerCard.Title>
 					{probes['magpie-judge'] ? (
 						<Badge
 							tone={probes['magpie-judge'].ok ? 'success' : 'danger'}
@@ -213,7 +212,7 @@ export function SettingsView({
 							dot
 							className="tabular-nums"
 						>
-							Magpie Judge: {probes['magpie-judge'].detail} ({probes['magpie-judge'].latencyMs}ms)
+							Magpie: {probes['magpie-judge'].detail} ({probes['magpie-judge'].latencyMs}ms)
 						</Badge>
 					) : null}
 				</LayerCard.Header>
@@ -229,15 +228,10 @@ export function SettingsView({
 
 			<LayerCard>
 				<LayerCard.Header divided>
-					<div className="min-w-0 space-y-0.5">
-						<LayerCard.Title className="flex items-center gap-2">
-							<span>Redacted Local Config</span>
-							<Code className="text-basalt-sm">data/app.sqlite · 0600</Code>
-						</LayerCard.Title>
-						<LayerCard.Description>
-							Tenant GUIDs and gateway API keys remain redacted over HTTP GET
-						</LayerCard.Description>
-					</div>
+					<LayerCard.Title className="flex items-center gap-2">
+						<span>Configuration</span>
+						<Code className="text-basalt-sm">data/app.sqlite</Code>
+					</LayerCard.Title>
 				</LayerCard.Header>
 				<LayerCard.Body className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
 					<Field label="Azure AI Host">
@@ -289,7 +283,7 @@ export function SettingsView({
 				</LayerCard.Body>
 				<LayerCard.Footer>
 					<Button type="button" disabled={saving} onClick={handleSave}>
-						{saving ? 'Saving...' : 'Save Settings'}
+						{saving ? 'Saving...' : 'Save'}
 					</Button>
 				</LayerCard.Footer>
 			</LayerCard>

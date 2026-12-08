@@ -42,7 +42,7 @@ const NAV_ITEMS: Array<{
 }> = [
 	{ route: 'cases', label: 'Cases', group: 'evaluate', icon: Database },
 	{ route: 'playground', label: 'Playground', group: 'evaluate', icon: FlaskConical },
-	{ route: 'runs', label: 'Live & Runs', group: 'evaluate', icon: Play },
+	{ route: 'runs', label: 'Eval Runs', group: 'evaluate', icon: Play },
 	{ route: 'replay', label: 'Replay & Compare', group: 'analyze', icon: Activity },
 	{ route: 'bad-cases', label: 'Bad Cases', group: 'analyze', icon: FileWarning },
 	{ route: 'ai-reports', label: 'AI Reports', group: 'analyze', icon: Sparkles },

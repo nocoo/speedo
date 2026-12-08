@@ -1,6 +1,14 @@
 import { Badge, type BadgeTone, type BadgeVariant } from '@nocoo/basalt/components/badge'
 import { Code } from '@nocoo/basalt/components/code'
+import { TagBadge } from '@nocoo/basalt/components/tag-badge'
+import type { EvalRunRecord } from '@speedo/shared'
 import type { ReactNode } from 'react'
+import {
+	formatRunTimestamp,
+	formatShortRunId,
+	hasHotwordsConfig,
+	hashRunColor,
+} from '../viewmodels/run-identity.state.ts'
 
 export function MerBadge({
 	rate,
@@ -31,7 +39,7 @@ export function MerBadge({
 	const tone: BadgeTone = resolvedPct <= 5 ? 'success' : resolvedPct <= 15 ? 'warning' : 'danger'
 
 	return (
-		<Badge tone={tone} variant={variant} className="tabular-nums">
+		<Badge tone={tone} variant={variant} className="shrink-0 whitespace-nowrap tabular-nums">
 			{prefix ? `${prefix} ` : ''}
 			{resolvedPct.toFixed(2)}%
 		</Badge>
@@ -50,7 +58,7 @@ export function MetricPill({
 	variant?: BadgeVariant
 }) {
 	return (
-		<Badge tone={tone} variant={variant} className="tabular-nums">
+		<Badge tone={tone} variant={variant} className="shrink-0 whitespace-nowrap tabular-nums">
 			{label ? <span className="text-basalt-muted-foreground">{label}</span> : null}
 			<span>{value}</span>
 		</Badge>
@@ -67,9 +75,67 @@ export function CountPill({
 	variant?: BadgeVariant
 }) {
 	return (
-		<Badge tone={tone} variant={variant} className="tabular-nums">
+		<Badge tone={tone} variant={variant} className="shrink-0 whitespace-nowrap tabular-nums">
 			{count}
 		</Badge>
+	)
+}
+
+export function RunBadge({
+	runId,
+	startedAt,
+	showTime = false,
+}: {
+	runId: string
+	startedAt?: string | null
+	showTime?: boolean
+}) {
+	const color = hashRunColor(runId)
+	const shortId = formatShortRunId(runId)
+	const formattedTime = showTime ? formatRunTimestamp(startedAt ?? '', runId) : null
+
+	return (
+		<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+			<TagBadge
+				name={shortId}
+				color={color}
+				size="sm"
+				title={runId}
+				className="shrink-0 font-mono tabular-nums"
+			/>
+			{formattedTime ? (
+				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+					{formattedTime}
+				</span>
+			) : null}
+		</span>
+	)
+}
+
+export function RunSelectOption({
+	run,
+}: {
+	run: Pick<EvalRunRecord, 'runId' | 'providerId' | 'mode' | 'startedAt' | 'invokeConfig'>
+}) {
+	const timeLabel = formatRunTimestamp(run.startedAt, run.runId)
+	const hasHw = hasHotwordsConfig(run)
+	return (
+		<span className="inline-flex min-w-0 items-center gap-1.5">
+			<TagBadge
+				name={formatShortRunId(run.runId)}
+				color={hashRunColor(run.runId)}
+				size="sm"
+				className="shrink-0 font-mono tabular-nums"
+			/>
+			<span className="truncate font-medium">{run.providerId}</span>
+			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
+				{run.mode === 'streaming' ? 'stream' : 'batch'}
+				{hasHw ? ' +HW' : ''}
+			</span>
+			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
+				· {timeLabel}
+			</span>
+		</span>
 	)
 }
 

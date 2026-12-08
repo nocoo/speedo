@@ -59,7 +59,7 @@ export function AlignmentTokenList({
 			{activeRangeLabel ? (
 				<Badge tone="info" variant="soft" dot className="tabular-nums">
 					<Volume2 className="mr-1 size-3.5" />
-					Playing HTTP 206 slice: {activeRangeLabel}
+					Playing {activeRangeLabel}
 				</Badge>
 			) : null}
 		</div>
@@ -78,7 +78,7 @@ export function MfaWordChips({
 	if (words.length === 0) {
 		return (
 			<Badge tone="neutral" variant="soft">
-				No MFA word timestamps on this slice
+				No word timestamps
 			</Badge>
 		)
 	}

@@ -26,6 +26,7 @@ import {
 	reduceLiveExecutionEvent,
 } from '../../src/viewmodels/live-runs.state.ts'
 import {
+	WORKSPACE_LABELS,
 	parseNavigationSearch,
 	serializeNavigationSearch,
 } from '../../src/viewmodels/navigation.state.ts'
@@ -33,6 +34,13 @@ import {
 	buildInteractiveDiffTokens,
 	computeStreamTimelineState,
 } from '../../src/viewmodels/replay-inspector.state.ts'
+import {
+	RUN_COLOR_PALETTE,
+	formatRunTimestamp,
+	formatShortRunId,
+	hasHotwordsConfig,
+	hashRunColor,
+} from '../../src/viewmodels/run-identity.state.ts'
 import {
 	computeClipByteRange,
 	encodeFloat32ChunksTo16kMonoWav,
@@ -337,5 +345,30 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 			maxMs: 4,
 		})
 		expect(s1.loopLagP99Ms).toBe(3.1)
+	})
+})
+
+describe('Run Identity & Navigation Labels ViewModels', () => {
+	test('deterministically hashes run IDs, formats short IDs and local timestamps', () => {
+		const colorA = hashRunColor('run_20261208050646_b12686')
+		const colorB = hashRunColor('run_20261208050646_b12686')
+		expect(colorA).toBe(colorB)
+		expect(RUN_COLOR_PALETTE).toContain(colorA)
+
+		expect(formatShortRunId('run_20261208050646_b12686')).toBe('#b12686')
+		expect(formatShortRunId('r1')).toBe('#r1')
+		expect(formatShortRunId('very_long_custom_id_123456')).toBe('#123456')
+
+		const tsFromIso = formatRunTimestamp('2026-12-08T05:06:46.000Z')
+		expect(tsFromIso).toMatch(/^\d{2}-\d{2} \d{2}:\d{2}$/)
+
+		const tsFallback = formatRunTimestamp('not-a-date', 'run_20261208050646_b12686')
+		expect(tsFallback).toBe(tsFromIso)
+		expect(formatRunTimestamp('', '')).toBe('—')
+
+		expect(hasHotwordsConfig({ invokeConfig: { hotwords: ['Speedo'] } })).toBe(true)
+		expect(hasHotwordsConfig({ invokeConfig: {} })).toBe(false)
+		expect(WORKSPACE_LABELS.cases).toBe('Cases')
+		expect(WORKSPACE_LABELS.runs).toBe('Eval Runs')
 	})
 })

@@ -28,11 +28,11 @@ const VALID_VIEWS = new Set<WorkspaceRoute>([
 ])
 
 export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
-	cases: 'Cases Explorer',
-	playground: 'Model Playground',
-	runs: 'Live & Runs',
+	cases: 'Cases',
+	playground: 'Playground',
+	runs: 'Eval Runs',
 	replay: 'Replay & Compare',
-	'bad-cases': 'Bad Case Studio',
+	'bad-cases': 'Bad Cases',
 	'ai-reports': 'AI Reports',
 	settings: 'Settings',
 }

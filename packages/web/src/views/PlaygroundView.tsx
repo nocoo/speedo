@@ -31,6 +31,7 @@ import {
 } from '../services/api-client.ts'
 import { playFullAudioUrl, stopAudioPlayback } from '../services/audio-clip-player.ts'
 import { type MicRecordingHandle, startMicWavRecording } from '../services/mic-recorder.ts'
+import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 
 export function PlaygroundView({
 	datasets,
@@ -232,22 +233,19 @@ export function PlaygroundView({
 
 	return (
 		<div className="space-y-basalt-layout">
-			<PageHeader
-				title="Model Playground"
-				description="Run one or more ASR models side-by-side on dataset cases, local WAV uploads, or live microphone input. Every session persists for replay."
-			/>
+			<PageHeader title="Playground" />
 
-			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 				<LayerCard className="xl:col-span-5">
 					<LayerCard.Header divided>
-						<LayerCard.Title>1. Input Audio & Targets</LayerCard.Title>
+						<LayerCard.Title>Input</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
 						<Tabs value={inputTab} onValueChange={(v) => setInputTab(v as typeof inputTab)}>
 							<TabsList>
-								<TabsTrigger value="dataset_sample">Dataset Case</TabsTrigger>
-								<TabsTrigger value="upload_wav">Upload WAV</TabsTrigger>
-								<TabsTrigger value="mic_recording">Microphone</TabsTrigger>
+								<TabsTrigger value="dataset_sample">Case</TabsTrigger>
+								<TabsTrigger value="upload_wav">Upload</TabsTrigger>
+								<TabsTrigger value="mic_recording">Mic</TabsTrigger>
 							</TabsList>
 
 							<TabsContent value="dataset_sample" className="space-y-3 pt-3">
@@ -282,8 +280,8 @@ export function PlaygroundView({
 								</Field>
 								{selectedCase ? (
 									<div className="space-y-1 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
-										<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-											Ground Truth
+										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+											Reference
 										</div>
 										<div className="text-basalt-base leading-basalt-relaxed">
 											{selectedCase.groundTruth.refFormatted || '(Non-Speech)'}
@@ -293,10 +291,7 @@ export function PlaygroundView({
 							</TabsContent>
 
 							<TabsContent value="upload_wav" className="space-y-3 pt-3">
-								<Field
-									label="Upload WAV Audio"
-									hint="PCM16 WAV files of any sample rate are normalized to canonical 16kHz Mono in pure TypeScript."
-								>
+								<Field label="WAV File" hint="Normalized to 16kHz Mono PCM16">
 									<Input
 										type="file"
 										accept=".wav,audio/wav"
@@ -320,13 +315,13 @@ export function PlaygroundView({
 										) : (
 											<>
 												<Mic className="mr-1.5 size-4" />
-												Start Mic Recording
+												Record Mic
 											</>
 										)}
 									</Button>
 									{micWavBlob ? (
 										<Badge tone="success" variant="soft" className="tabular-nums">
-											Captured {(micWavBlob.size / 1024).toFixed(1)} KB WAV
+											Captured {(micWavBlob.size / 1024).toFixed(1)} KB
 										</Badge>
 									) : null}
 								</div>
@@ -334,9 +329,7 @@ export function PlaygroundView({
 						</Tabs>
 
 						<div className="space-y-2">
-							<div className="text-basalt-base font-medium">
-								Provider Targets (Multi-Model Comparison)
-							</div>
+							<div className="text-basalt-base font-medium">Models</div>
 							<div className="space-y-2">
 								{targetChoices.map((choice) => {
 									const checked = selectedTargets.some(
@@ -365,7 +358,7 @@ export function PlaygroundView({
 													{choice.spec.mode}
 												</Badge>
 												<Badge tone={choice.configured ? 'success' : 'warning'} variant="soft" dot>
-													{choice.configured ? 'Ready' : 'Check Config'}
+													{choice.configured ? 'Ready' : 'Config'}
 												</Badge>
 											</div>
 										</div>
@@ -374,11 +367,11 @@ export function PlaygroundView({
 							</div>
 						</div>
 
-						<Field label="Optional Hotwords" required={false}>
+						<Field label="Hotwords" required={false}>
 							<Input
 								value={hotwordsInput}
 								onChange={(e) => setHotwordsInput(e.target.value)}
-								placeholder="Optional hotwords (comma separated)"
+								placeholder="Comma separated terms"
 							/>
 						</Field>
 
@@ -389,7 +382,7 @@ export function PlaygroundView({
 							onClick={handleRunPlayground}
 						>
 							<Play className="mr-1.5 size-4" />
-							{running ? 'Running Models...' : `Run Live Test (${selectedTargets.length})`}
+							{running ? 'Running...' : `Run (${selectedTargets.length})`}
 						</Button>
 					</LayerCard.Body>
 				</LayerCard>
@@ -397,15 +390,8 @@ export function PlaygroundView({
 				<div className="space-y-basalt-layout xl:col-span-7">
 					<LayerCard>
 						<LayerCard.Header divided>
-							<div className="min-w-0 space-y-0.5">
-								<LayerCard.Title>
-									{activeSession ? activeSession.title : 'Session Output'}
-								</LayerCard.Title>
-								<LayerCard.Description>
-									{activeSession
-										? 'Side-by-side ASR response & ground truth audit'
-										: 'Run a test or select a persisted Playground session below'}
-								</LayerCard.Description>
+							<div className="min-w-0">
+								<LayerCard.Title>{activeSession ? activeSession.title : 'Output'}</LayerCard.Title>
 							</div>
 							{activeSession ? (
 								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -433,7 +419,7 @@ export function PlaygroundView({
 										}
 									>
 										<Play className="mr-1.5 size-3.5" />
-										Replay Input Audio
+										Play Audio
 									</Button>
 									<Button type="button" size="sm" variant="ghost" onClick={stopAudioPlayback}>
 										Stop
@@ -442,8 +428,8 @@ export function PlaygroundView({
 
 								{activeSession.refFormatted ? (
 									<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
-										<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-											Ground Truth
+										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+											Reference
 										</div>
 										<div className="text-basalt-base leading-basalt-relaxed">
 											{activeSession.refFormatted}
@@ -494,22 +480,20 @@ export function PlaygroundView({
 								</div>
 							</LayerCard.Body>
 						) : (
-							<LayerCard.Empty title="No Playground Session Selected" />
+							<LayerCard.Empty title="Run a test or select a session" />
 						)}
 					</LayerCard>
 
 					<LayerCard>
 						<LayerCard.Header divided>
 							<LayerCard.Title className="flex items-center gap-2">
-								<span>Persisted Playground History</span>
+								<span>History</span>
 								<CountPill count={sessions.length} />
 							</LayerCard.Title>
 						</LayerCard.Header>
 						<LayerCard.Body className="space-y-2">
 							{sessions.length === 0 ? (
-								<p className="text-basalt-md text-basalt-muted-foreground">
-									No saved playground tests yet.
-								</p>
+								<p className="text-basalt-md text-basalt-muted-foreground">No saved runs yet.</p>
 							) : (
 								sessions.slice(0, 8).map((sess) => (
 									<Button
@@ -524,7 +508,7 @@ export function PlaygroundView({
 										<div className="flex shrink-0 items-center gap-2">
 											<CountPill count={`${sess.outputs.length} targets`} />
 											<span className="tabular-nums text-basalt-sm text-basalt-muted-foreground">
-												{new Date(sess.createdAt).toLocaleTimeString()}
+												{formatRunTimestamp(sess.createdAt)}
 											</span>
 										</div>
 									</Button>

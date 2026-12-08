@@ -16,8 +16,15 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import { Sparkles } from '@nocoo/basalt/icons'
 import type { AiEvaluationRecord, EvalGroupRecord, RunSummaryItem } from '@speedo/shared'
 import { useEffect, useState } from 'react'
-import { CountPill, MetricPill, SimpleMarkdownView } from '../components/MetricBadges.tsx'
+import {
+	CountPill,
+	MetricPill,
+	RunBadge,
+	RunSelectOption,
+	SimpleMarkdownView,
+} from '../components/MetricBadges.tsx'
 import { triggerAiEvaluation } from '../services/api-client.ts'
+import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 
 export function AiReportsView({
 	runs,
@@ -96,8 +103,7 @@ export function AiReportsView({
 	return (
 		<div className="space-y-basalt-layout">
 			<PageHeader
-				title="Magpie AI Reports (group/workflow)"
-				description="Invoke local Magpie group/workflow on any single Eval Run or multi-run Eval Group, with all evidence snapshots and structured conclusions archived for replay."
+				title="AI Reports"
 				filters={
 					<div className="flex w-full flex-wrap items-center gap-2.5">
 						<ToggleGroup
@@ -109,7 +115,7 @@ export function AiReportsView({
 						>
 							<ToggleGroupItem value="run">Single Run</ToggleGroupItem>
 							<ToggleGroupItem value="group" disabled={groups.length === 0}>
-								Eval Group ({groups.length})
+								Group ({groups.length})
 							</ToggleGroupItem>
 						</ToggleGroup>
 
@@ -121,12 +127,12 @@ export function AiReportsView({
 								{scope === 'group'
 									? groups.map((g) => (
 											<SelectItem key={g.groupId} value={g.groupId}>
-												Group: {g.name} ({g.runIds.length} runs)
+												{g.name} ({g.runIds.length} runs) · {formatRunTimestamp(g.createdAt)}
 											</SelectItem>
 										))
 									: runs.map((r) => (
 											<SelectItem key={r.run.runId} value={r.run.runId}>
-												Run: {r.run.providerId} ({r.run.mode}) · {r.run.runId}
+												<RunSelectOption run={r.run} />
 											</SelectItem>
 										))}
 							</SelectContent>
@@ -134,7 +140,7 @@ export function AiReportsView({
 
 						<Button type="button" disabled={evaluating || !targetId} onClick={handleEvaluate}>
 							<Sparkles className="mr-1.5 size-4" />
-							{evaluating ? 'Magpie Analyzing...' : 'Evaluate with group/workflow'}
+							{evaluating ? 'Analyzing...' : 'Run AI Judge'}
 						</Button>
 					</div>
 				}
@@ -143,7 +149,7 @@ export function AiReportsView({
 			{evaluating && aiDeltaText ? (
 				<LayerCard>
 					<LayerCard.Header divided>
-						<LayerCard.Title>Streaming Live Diagnostic Output (group/workflow)</LayerCard.Title>
+						<LayerCard.Title>Live Analysis</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body>
 						<pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap font-mono text-basalt-md leading-relaxed">
@@ -157,16 +163,13 @@ export function AiReportsView({
 				<LayerCard className="xl:col-span-4">
 					<LayerCard.Header divided>
 						<LayerCard.Title className="flex items-center gap-2">
-							<span>Saved AI Reports</span>
+							<span>Reports</span>
 							<CountPill count={evaluations.length} />
 						</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-2.5">
 						{evaluations.length === 0 ? (
-							<LayerCard.Empty
-								title="No Magpie evaluations yet"
-								description="Run an evaluation above to generate your first persisted report."
-							/>
+							<LayerCard.Empty title="No reports yet" />
 						) : (
 							evaluations.map((ev) => (
 								<Button
@@ -188,14 +191,25 @@ export function AiReportsView({
 											}
 											variant="soft"
 											dot
+											className="shrink-0 whitespace-nowrap"
 										>
 											{ev.scope.toUpperCase()} · {ev.verdictLevel ?? ev.status}
 										</Badge>
+										<span className="shrink-0 whitespace-nowrap tabular-nums text-basalt-xs text-basalt-muted-foreground">
+											{formatRunTimestamp(ev.createdAt)}
+										</span>
+									</div>
+									<div className="flex w-full items-center justify-between gap-2">
+										<div className="flex min-w-0 flex-1 items-center gap-1.5">
+											{ev.scope === 'run' ? <RunBadge runId={ev.targetId} /> : null}
+											<span className="min-w-0 flex-1 truncate text-basalt-md font-medium">
+												{ev.title}
+											</span>
+										</div>
 										{ev.elapsedMs !== null ? (
 											<MetricPill value={`${(ev.elapsedMs / 1000).toFixed(1)}s`} />
 										) : null}
 									</div>
-									<div className="w-full truncate text-basalt-md font-medium">{ev.title}</div>
 								</Button>
 							))
 						)}
@@ -205,12 +219,12 @@ export function AiReportsView({
 				<LayerCard className="xl:col-span-8">
 					<LayerCard.Header divided>
 						<div className="min-w-0 space-y-0.5">
-							<LayerCard.Title>{activeEval ? activeEval.title : 'Report Details'}</LayerCard.Title>
-							<LayerCard.Description>
-								{activeEval
-									? `Model: ${activeEval.judgeModel} · Created ${new Date(activeEval.createdAt).toLocaleString()}`
-									: 'Select a saved report on the left'}
-							</LayerCard.Description>
+							<LayerCard.Title>{activeEval ? activeEval.title : 'Report'}</LayerCard.Title>
+							{activeEval ? (
+								<LayerCard.Description>
+									{activeEval.judgeModel} · {formatRunTimestamp(activeEval.createdAt)}
+								</LayerCard.Description>
+							) : null}
 						</div>
 					</LayerCard.Header>
 					{activeEval?.structured ? (
@@ -232,9 +246,7 @@ export function AiReportsView({
 									{activeEval.structured.recommendedRunId ? (
 										<div className="flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
 											<span>Winner:</span>
-											<Code className="text-basalt-sm">
-												{activeEval.structured.recommendedRunId}
-											</Code>
+											<RunBadge runId={activeEval.structured.recommendedRunId} />
 										</div>
 									) : null}
 								</div>
@@ -246,7 +258,7 @@ export function AiReportsView({
 							{activeEval.structured.strengths.length > 0 ? (
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Verified Strengths
+										Strengths
 									</div>
 									<ul className="list-disc space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed">
 										{activeEval.structured.strengths.map((s, idx) => (
@@ -259,7 +271,7 @@ export function AiReportsView({
 							{activeEval.structured.rootCauses.length > 0 ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Root Causes & Sample Citations
+										Root Causes
 									</div>
 									{activeEval.structured.rootCauses.map((rc, idx) => (
 										<div
@@ -309,7 +321,7 @@ export function AiReportsView({
 							activeEval.structured.scenarioRouting.length > 0 ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Scenario Routing Recommendations
+										Routing
 									</div>
 									<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 										{activeEval.structured.scenarioRouting.map((route, idx) => (
@@ -333,7 +345,7 @@ export function AiReportsView({
 							{activeEval.markdownReport ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Full Diagnostic Narrative
+										Report
 									</div>
 									<div className="max-h-[480px] overflow-y-auto rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 										<SimpleMarkdownView markdown={activeEval.markdownReport} />
@@ -348,7 +360,7 @@ export function AiReportsView({
 							</Badge>
 						</LayerCard.Body>
 					) : (
-						<LayerCard.Empty title="No report selected" />
+						<LayerCard.Empty title="Select a report" />
 					)}
 				</LayerCard>
 			</div>

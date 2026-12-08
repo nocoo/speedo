@@ -27,7 +27,7 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { useCallback, useEffect, useState } from 'react'
-import { CountPill, MerBadge } from '../components/MetricBadges.tsx'
+import { CountPill, MerBadge, RunSelectOption } from '../components/MetricBadges.tsx'
 import { fetchBadCases, saveSampleAudit } from '../services/api-client.ts'
 import {
 	AUDIT_TAG_OPTIONS,
@@ -293,17 +293,16 @@ export function BadCasesView({
 	return (
 		<div className="space-y-basalt-layout">
 			<PageHeader
-				title="Bad Case Studio"
-				description="Automated taxonomy separating redline failures, true acoustic errors, format-only divergences, missed entities, and top token confusions."
+				title="Bad Cases"
 				actions={
 					<Select value={runId} onValueChange={setRunId}>
 						<SelectTrigger className="w-[340px] [&>span]:truncate">
-							<SelectValue placeholder="Select Eval Run" />
+							<SelectValue placeholder="Select Run" />
 						</SelectTrigger>
 						<SelectContent>
 							{runs.map((r) => (
 								<SelectItem key={r.run.runId} value={r.run.runId}>
-									{r.run.providerId} ({r.run.mode}) · {r.run.runId}
+									<RunSelectOption run={r.run} />
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -314,25 +313,17 @@ export function BadCasesView({
 			{report ? (
 				<>
 					<StatGrid columns={4}>
+						<StatCard label="Redlines" value={report.summary.redlineCount} />
+						<StatCard label="Acoustic Errors" value={report.summary.trueAcousticErrorCount} />
+						<StatCard label="Format Only" value={report.summary.formatOnlyDivergenceCount} />
 						<StatCard
-							label="Redline Breaches"
-							value={report.summary.redlineCount}
-							subtitle="False emission, looping, cutoff, timeout"
-						/>
-						<StatCard
-							label="True Acoustic Errors"
-							value={report.summary.trueAcousticErrorCount}
-							subtitle="normErrorRate > 0%"
-						/>
-						<StatCard
-							label="Format-Only Divergences"
-							value={report.summary.formatOnlyDivergenceCount}
-							subtitle="normErrorRate = 0% but fmt > 0%"
-						/>
-						<StatCard
-							label="Entity Misses / Audited"
+							label="Entity Misses"
 							value={`${report.summary.entityMissOccurrences}/${report.summary.entityTotalOccurrences}`}
-							subtitle={`${report.summary.auditedCount} samples manually tagged`}
+							trendContent={
+								<Badge tone="neutral" variant="soft" className="tabular-nums">
+									{report.summary.auditedCount} tagged
+								</Badge>
+							}
 						/>
 					</StatGrid>
 
@@ -351,11 +342,11 @@ export function BadCasesView({
 										value="format_divergence"
 										className="shrink-0 gap-1.5 whitespace-nowrap"
 									>
-										<span>Format Only</span>
+										<span>Formatting</span>
 										<CountPill count={report.formatDivergences.length} />
 									</TabsTrigger>
 									<TabsTrigger value="entities" className="shrink-0 gap-1.5 whitespace-nowrap">
-										<span>Entity Misses</span>
+										<span>Entities</span>
 										<CountPill
 											count={report.entityMisses.length}
 											tone={report.entityMisses.length > 0 ? 'warning' : 'neutral'}
@@ -371,7 +362,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Redline Breaches</LayerCard.Title>
+												<LayerCard.Title>Redlines</LayerCard.Title>
 												<CountPill
 													count={report.redlineBreaches.length}
 													tone={report.redlineBreaches.length > 0 ? 'danger' : 'neutral'}
@@ -393,7 +384,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Format vs Acoustic Divergences</LayerCard.Title>
+												<LayerCard.Title>Formatting</LayerCard.Title>
 												<CountPill count={report.formatDivergences.length} />
 											</div>
 										</LayerCard.Header>
@@ -412,7 +403,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Missed Target Entities</LayerCard.Title>
+												<LayerCard.Title>Entities</LayerCard.Title>
 												<CountPill count={report.entityMisses.length} tone="warning" />
 											</div>
 										</LayerCard.Header>
@@ -431,7 +422,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Top Token Confusions</LayerCard.Title>
+												<LayerCard.Title>Confusions</LayerCard.Title>
 												<CountPill count={report.topConfusions.length} />
 											</div>
 										</LayerCard.Header>
@@ -451,22 +442,17 @@ export function BadCasesView({
 
 						<LayerCard className="xl:col-span-4">
 							<LayerCard.Header divided>
-								<div className="min-w-0 space-y-0.5">
-									<LayerCard.Title>Audit Attribution</LayerCard.Title>
-									<LayerCard.Description>
-										Annotate root cause in eval.sqlite (preserved across offline rescores)
-									</LayerCard.Description>
-								</div>
+								<LayerCard.Title>Tag Sample</LayerCard.Title>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
 								<Field label="Sample ID">
 									<Input
 										value={auditSampleId}
 										onChange={(e) => setAuditSampleId(e.target.value)}
-										placeholder="Sample ID (e.g. zhen_ascend_001)"
+										placeholder="Sample ID"
 									/>
 								</Field>
-								<Field label="Root-Cause Category">
+								<Field label="Issue Type">
 									<Select value={auditTag} onValueChange={(v) => setAuditTag(v as AuditTag)}>
 										<SelectTrigger className="[&>span]:truncate">
 											<SelectValue />
@@ -480,11 +466,11 @@ export function BadCasesView({
 										</SelectContent>
 									</Select>
 								</Field>
-								<Field label="Diagnostic Note" required={false}>
+								<Field label="Note" required={false}>
 									<Input
 										value={auditNote}
 										onChange={(e) => setAuditNote(e.target.value)}
-										placeholder="Optional diagnostic note..."
+										placeholder="Optional note"
 									/>
 								</Field>
 								<Button
@@ -493,7 +479,7 @@ export function BadCasesView({
 									disabled={saving}
 									onClick={handleSaveAudit}
 								>
-									{saving ? 'Saving...' : 'Save Audit Attribution'}
+									{saving ? 'Saving...' : 'Save Tag'}
 								</Button>
 							</LayerCard.Body>
 						</LayerCard>
@@ -501,7 +487,7 @@ export function BadCasesView({
 				</>
 			) : (
 				<LayerCard>
-					<LayerCard.Empty title="Select a completed evaluation run to inspect bad cases" />
+					<LayerCard.Empty title="Select a run to inspect bad cases" />
 				</LayerCard>
 			)}
 		</div>
