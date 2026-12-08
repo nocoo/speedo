@@ -10,13 +10,16 @@ Run from root with Bun (`>= 1.4`) and `az` CLI (Entra ID zero-secret auth for MA
 ```sh
 bun install --frozen-lockfile    # deterministic workspace install (use mirror env locally)
 bun run hooks:install            # point core.hooksPath to .githooks/
+bun run dev                      # start daemon (37069) + Vite UI (7069 -> https://speedo.dev.hexly.ai)
+bun run build                    # B1 production Vite bundle in packages/web/dist
 bun run speedo -- datasets       # list registered local datasets in data/datasets/catalog.json
 bun run speedo -- sync-roso      # import MAI host & tenantId from ~/.roso/app.sqlite into data/app.sqlite
 bun run speedo -- run            # run evaluation with arbitrary-granularity DatasetRunSelector
 bun run speedo -- rescore --all  # zero-cost pure-TS offline rescore from immutable traces
 bun run check                    # S2 Biome (0 warnings) + S1 tsc --noEmit
-bun run test:unit                # L1 unit tests + coverage
-bun run test:integration         # L3 isolated batch & streaming lifecycle + SQLite rescore
+bun run test:unit                # L1 unit tests (core + web viewmodels) + coverage
+bun run test:integration         # L3 isolated runner + HTTP/SSE/206 Range server integration
+bun run test:e2e                 # L4 Desktop Chromium smoke on 127.0.0.1:27069 (prebuilt dist)
 uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0 & smoke-v1.0
 ```
 
@@ -28,14 +31,14 @@ uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0
 - Store all SQLite DBs (`data/app.sqlite` at `0600`, `data/eval.sqlite` in WAL), datasets, traces, and `.env` inside repo-local Git-ignored `data/` and `.env`; never commit audio, traces, tenant GUIDs, or secrets.
 - Support multi-dataset coexistence (`data/datasets/catalog.json`, hard-linked `_audio_pool/`) and arbitrary-granularity runs (`DatasetRunSelector`: dataset, tier, slice, language, tag, or `sampleIds`).
 - Install external inference servers, forced aligners, and model weights under `~/workspace/references/`; offline seeding uses PEP 723 `uv run scripts/seed_dataset.py` while evaluation stays pure TS.
-- Enforce MVVM in `packages/web` with `@nocoo/basalt` (`>= 3.6.3`): pure TS `*.state.ts` ViewModels (no DOM in `L1`), token-driven `.tsx` Views (no raw HTML controls, text `>= 11px`, no direct `fetch`/`EventSource`).
+- Enforce MVVM in `packages/web` (`@nocoo/basalt >= 3.6.3`): read-only Cases Explorer, pure TS `*.state.ts` ViewModels (zero DOM), `.tsx` Views (no raw controls or direct `fetch`/`EventSource`).
 - Isolate automated tests from `./data/` and daily ports (`7069`/`37069`): unit/integration suites use `mkdtempSync` and port `0`; Playwright uses `127.0.0.1:27069` (`SPEEDO_MOCK_PROVIDERS=1`).
 
 ## Quality & Local Gates
 
 Follows `system1-quality`; CI slot definitions will live in `.github/workflows/quality-slots.yml` (`quality / Z1: Gate` required on `main`, pure local workbench with no remote CD). Status vocabulary: `enforced`, `planned`, `manual`, `N/A`.
 
-- **Current status**: `S1`, `S2`, `L1`, `L3` are `enforced` locally; `L2 Runtime` is `N/A` (local Bun); `S3`, `G1`–`G2`, `B1`, `L4`, `P1`, `Z1` are `planned` (M2); live MAI/Whisper runs are `manual`.
+- **Current status**: `S1`, `S2`, `B1`, `L1`, `L3`, `L4` are `enforced` locally; `L2 Runtime` is `N/A` (local Bun); `S3`, `G1`–`G2`, `P1`, `Z1` are `planned`; live MAI/Whisper/Magpie runs are `manual`.
 - **Local hooks**: `bun run hooks:install` activates `.githooks/pre-commit` (`git diff --cached --check`, `S2`, `S1`, `L1`).
 
 ## Resources & Isolation

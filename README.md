@@ -11,17 +11,18 @@
 - **物理词边界锚定与防伪低延迟审计**：流式延迟统一锚定外部强制对齐生成的真实物理发声边界（`wordAlignments`），联合度量 `TTFT`、`WFC`、**`Stable Latency`（终稿前缀零回改锁定延迟）** 与双轨闪烁擦除率 `NE`。
 - **统计显著性与听音闭环**：内置 2,000 次按说话人聚类的 Paired Bootstrap 检验（95% 置信区间），并在前端提供点击红绿错词即播 `±1.5s` 原声切片及流式时间轴逐帧重放器。
 
-> 当前仓库已完成 **Milestone 1 MVP 内核与 Azure `MAI-Transcribe-2.5` 真实评测跑通**：已落地 `baseline-100-v1.0`（100 条）与 `smoke-v1.0`（16 条）多集管理、任意粒度选择器、`bun:sqlite` 双库、纯 TS 双态计分与 `8ms` 级离线重算；Milestone 2 Web 工作台按 `docs/01`–`03` 推进。
+> 当前仓库已完成 **Milestone 1–2 全链路落地**：包含本地 100 条基线数据集、Azure `MAI-Transcribe-2.5`（Batch）+ `MAI-Transcribe-2-Streaming`（Realtime WS）双擎真实评测、`@nocoo/basalt` 六大工作区 Web 诊断台、以及本机 **Magpie `group/workflow`** AI 评审归档。
 
 ## 功能
 
-- **已落地核心能力（Milestone 1 MVP）**：
-  - 多测试集仓库（`data/datasets/catalog.json` + `_audio_pool/` 硬链接零拷贝）与 8 维 `DatasetRunSelector` 任意粒度筛选（整集 / 层级 / 一二级切片 / 语种 / 现象标签 / 单条 `sampleId`）。
-  - 双轨物理隔离执行引擎（`BatchRunner` 并发池 + `StreamingRunner` 单调绝对时钟步进与 `2ms LoopLagProbe`）、标准 RIFF WAV 块解析与不可变 Trace 落盘。
-  - 100% 纯 TS 双态正则化（`norm-ts-v1.0.0`）、后缀 DP 左贪心混合错误率 `MER` 池化计分、流式三维防作弊指标（`TTFT` / `WFC` / `Stable Latency` / 双轨 `NE`）、2,000 次说话人聚类 Paired Bootstrap 检验与毫秒级 `Zero-Cost Rescore`。
-  - 纯 Entra ID（`az` 无密钥，支持 `sync-roso` 一键复用本机 `roso` 配置）的 Azure AI Foundry `MAI-Transcribe-2.5` 真实评测适配器与 `speedo` CLI。
-- **规划中能力（Milestone 2–3）**：
-  - 基于 `@nocoo/basalt` 的 MVVM 五大 Web 诊断视图（含点击错词即播 `±1.5s` 原声切片与流式时间轴重放器）、本地 Whisper / 流式 `MAI-2-Streaming` 适配器及 `roso` 真实会议录音导入。
+- **已落地核心能力（Milestone 1–2）**：
+  - **层级化 Cases Explorer（只读）**：基于 `data/datasets/catalog.json` 与 8 维索引浏览 `tier` / `slice` / `subslice` / 语种，支持 `HTTP 206 Range` 整句播放与点击 MFA 词界试听（测试集变更由 CLI/Agent Skill 在文件系统完成）。
+  - **Model Hub & 交互式 Playground**：支持内置 Case、上传 WAV、浏览器麦克风（纯 TS 转码 16kHz Mono PCM16）三类输入，多模型同台对比并自动持久化全部试跑会话。
+  - **Live & Runs 单任务 / `EvalGroup` 实验组**：任意粒度 `DatasetRunSelector` 调度单次或串行实验组，SSE 实时推流逐句 Diff、`LoopLagProbe` 健康监控与 `8ms` 级纯 TS `Zero-Cost Rescore`。
+  - **Replay & Compare · Bad Case Studio**：Pareto 效率前沿、2,000 次说话人聚类 Paired Bootstrap 95% CI、点词秒播 `±1.5s` 原声切片、流式 `.stream.jsonl` 时间轴逐帧回放器，以及 4 桶故障聚类与可保留打标。
+  - **Magpie `group/workflow` AI 评估中心**：对接本机 `http://127.0.0.1:3425/v1` 对单次 Run 或整组 Group 给出结构化结论与样本引用并永久落盘回放。
+- **规划中能力（Milestone 3）**：
+  - `roso` 真实多轨会议录音一键导入及自动化基准扩展。
 
 ## 使用
 
@@ -33,9 +34,12 @@ bun run hooks:install
 # 2. 流式拉取 100 条五切片基线测试集与 16 条冒烟集（已落盘可跳过）
 uv run scripts/seed_dataset.py --preset baseline-100
 
-# 3. 同步本机 roso 的 Azure MAI (az 无密钥) 配置并运行任意粒度真实评测与零成本重算
+# 3. 同步 roso 的 Azure MAI / Magpie 配置，启动本地 Web 工作台 (https://speedo.dev.hexly.ai)
 bun run speedo -- sync-roso
-bun run speedo -- run --provider azure-mai-2.5 --dataset smoke-v1.0 --mode batch --concurrency 3
+bun run dev
+
+# 4. 或通过 CLI 直接运行 Batch / Streaming 评测与离线重算
+bun run speedo -- run --provider azure-mai-2-stream --dataset smoke-v1.0 --mode streaming
 bun run speedo -- rescore --all
 ```
 
@@ -49,8 +53,8 @@ bun run speedo -- rescore --all
 
 遵循 `system1-quality` 12 槽位质量体系（Milestone 1–2 逐步激活强制门禁）：
 
-- **静态校验**：`bun run check` 执行 `Biome`（0 warning）与 `tsc --noEmit`（本地 `pre-commit` 强制拦截）。
-- **分层隔离测试**：`bun run test:unit` 覆盖 RIFF 解析、纯 TS 双态正则化、MER 对齐、流式延迟、Bootstrap 与任意粒度选择器；`bun run test:integration` 在 `mkdtempSync` 临时目录完整验证双轨 Trace 落盘与保留 `audit_tag` 的 `Zero-Cost Rescore`。
+- **静态校验与构建**：`bun run check` 执行 `Biome`（0 warning）与 `tsc --noEmit`；`bun run build` 编译前端生产包。
+- **分层隔离测试**：`bun run test:unit` 覆盖 core 引擎与 web 纯 TS ViewModels；`bun run test:integration` 验证双轨 Trace、`HTTP 206 Range` 与 SSE 服务；`bun run test:e2e` 使用 Playwright 在隔离端口 `27069` 对 6 大工作区进行桌面端冒烟回归。
 
 ## 技术栈
 

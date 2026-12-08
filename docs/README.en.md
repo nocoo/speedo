@@ -11,17 +11,18 @@
 - **External Acoustic Anchoring & Anti-Gaming Streaming Metrics**: Anchors all streaming latencies to offline forced-alignment word boundaries (`wordAlignments`), jointly measuring `TTFT`, `WFC`, **`Stable Latency` (prefix-locked finalization delay)**, and dual-track Normalized Erasure (`NE`) flicker attribution.
 - **Statistical Rigor & Listening Loop**: Computes 2,000-iteration speaker-clustered Paired Bootstrap 95% confidence intervals and pairs red/green token diffs with instant `±1.5s` Web Audio slice playback plus a millisecond stream timeline scrubber.
 
-> Current repository status: **Milestone 1 MVP & Live Azure `MAI-Transcribe-2.5` Evaluation Operational**. Local multi-dataset management (`baseline-100-v1.0` & `smoke-v1.0`), arbitrary-granularity selection, dual `bun:sqlite` stores, pure-TS dual-track scoring, and `~8ms` offline rescoring are verified; Milestone 2 Web UI follows `docs/01`–`03`.
+> Current repository status: **Milestones 1–2 Operational End-to-End**. Local 100-sample benchmark datasets, live dual-engine Azure `MAI-Transcribe-2.5` (Batch) + `MAI-Transcribe-2-Streaming` (WebSocket) evaluations, the 6-workspace `@nocoo/basalt` Web Dashboard, and persisted **Magpie `group/workflow`** AI diagnostic reports are live.
 
 ## Features
 
-- **Operational Capabilities (Milestone 1 MVP)**:
-  - Multi-dataset catalog (`data/datasets/catalog.json` + hard-linked `_audio_pool/`) and 8-axis `DatasetRunSelector` (full dataset, tier, slice, subslice, language, phenomena, or `sampleIds`).
-  - Dual-track isolated harness (`BatchRunner` concurrency pool + `StreamingRunner` monotonic absolute-clock pacer & `2ms LoopLagProbe`), RIFF chunk WAV parser, and immutable trace persistence.
-  - 100% pure-TS dual-track normalizer (`norm-ts-v1.0.0`), left-greedy suffix-DP pooled `MER` aligner, streaming anti-gaming metrics (`TTFT` / `WFC` / `Stable Latency` / dual-track `NE`), 2,000-iteration speaker-clustered Paired Bootstrap, and millisecond `Zero-Cost Rescore`.
-  - Zero-secret Entra ID (`az` CLI, with `sync-roso` one-command import from `~/.roso/app.sqlite`) Azure AI Foundry `MAI-Transcribe-2.5` adapter and `speedo` CLI.
-- **Planned Capabilities (Milestones 2–3)**:
-  - MVVM Web workbench on `@nocoo/basalt` (`±1.5s` Web Audio diff playback & stream timeline scrubber), local Whisper / streaming `MAI-2-Streaming` adapters, and `roso` meeting audio importer.
+- **Operational Capabilities (Milestones 1–2)**:
+  - **Hierarchical Cases Explorer (Read-Only)**: Browse datasets, tiers, slices, subslices, and languages backed by `data/datasets/catalog.json`, with `HTTP 206 Range` playback and clickable MFA word-boundary chips (dataset mutations stay on disk via CLI/skills).
+  - **Model Hub & Multi-Target Playground**: Compare models live against dataset cases, uploaded WAVs, or browser microphone audio (pure-TS 16kHz mono PCM16 downsampling) with every session saved for replay.
+  - **Live & Runs Orchestrator**: Launch single runs or sequential multi-run `EvalGroups` over arbitrary `DatasetRunSelectors`, streaming per-sample diffs, `LoopLagProbe` health, and millisecond pure-TS `Zero-Cost Rescore`.
+  - **Replay & Compare · Bad Case Studio**: Pareto efficiency scatter charts, 2,000-resample speaker-clustered Paired Bootstrap 95% CIs, clickable `±1.5s` `HTTP 206` token audio slices, millisecond `.stream.jsonl` timeline scrubbing, and 4-bucket Bad Case clustering with persistent audit tags.
+  - **Magpie `group/workflow` AI Reports**: Analyze single runs or entire groups against local `http://127.0.0.1:3425/v1`, archiving structured verdicts, sample citations, and Markdown reports in SQLite + JSON for permanent replay.
+- **Planned Capabilities (Milestone 3)**:
+  - `roso` dual-track meeting audio importer and expanded domain benchmarks.
 
 ## Usage
 
@@ -33,9 +34,12 @@ bun run hooks:install
 # 2. Build 100-sample baseline-100-v1.0 & 16-sample smoke-v1.0 locally (skip if already seeded)
 uv run scripts/seed_dataset.py --preset baseline-100
 
-# 3. Sync Azure MAI (az zero-secret) settings from roso, run live evaluation, and rescore offline
+# 3. Sync Azure MAI / Magpie settings from roso and launch the local Web Dashboard (https://speedo.dev.hexly.ai)
 bun run speedo -- sync-roso
-bun run speedo -- run --provider azure-mai-2.5 --dataset smoke-v1.0 --mode batch --concurrency 3
+bun run dev
+
+# 4. Or invoke Batch / Streaming CLI evaluations and offline rescore directly
+bun run speedo -- run --provider azure-mai-2-stream --dataset smoke-v1.0 --mode streaming
 bun run speedo -- rescore --all
 ```
 
@@ -49,8 +53,8 @@ bun run speedo -- rescore --all
 
 Follows the `system1-quality` 12-slot quality model (enforced progressively across Milestones 1–2):
 
-- **Static Checks**: `bun run check` enforces `Biome` (0 warnings) and `tsc --noEmit` (gated by `.githooks/pre-commit`).
-- **Isolated Test Lanes**: `bun run test:unit` covers RIFF parsing, pure-TS dual-track normalization, MER alignment, streaming latency, Bootstrap, and granular selectors; `bun run test:integration` verifies dual-track trace persistence and `audit_tag`-preserving `Zero-Cost Rescore` inside `mkdtempSync` temp directories.
+- **Static Checks & Build**: `bun run check` enforces `Biome` (0 warnings) and `tsc --noEmit`; `bun run build` outputs the production Vite bundle.
+- **Isolated Test Lanes**: `bun run test:unit` tests core scoring and pure-TS web ViewModels; `bun run test:integration` tests the HTTP/SSE/`HTTP 206` Range server; `bun run test:e2e` runs Desktop Chromium Playwright smoke tests on port `27069` against isolated `mkdtempSync` storage.
 
 ## Stack
 
