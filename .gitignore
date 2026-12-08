@@ -1,0 +1,29 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local runtime state, SQLite databases, datasets & immutable traces (NEVER commit)
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.wav
+*.flac
+*.mp3
+*.m4a
+
+# Environment & credentials
+.env
+.env.*
+!.env.example
+
+# Test & browser artifacts
+playwright-report/
+test-results/
+.tmp/
+
+# OS & editor files
+.DS_Store
