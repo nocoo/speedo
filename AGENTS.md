@@ -37,7 +37,7 @@ uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0
 
 ## Quality & Local Gates
 
-Follows `system1-quality`; CI slot definitions live in `.github/workflows/pipeline.yml` calling `.github/workflows/quality-slots.yml` (`nocoo/base-ci` `v2026.25` native mode; `quality / Z1: Gate` required on `main`, pure local workbench with no remote CD). Status vocabulary: `enforced`, `planned`, `manual`, `N/A`.
+Follows `system1-quality`; CI slot definitions live in `.github/workflows/pipeline.yml` calling `.github/workflows/quality-slots.yml` (`nocoo/base-ci` `v2026.26` native mode; `quality / Z1: Gate` required on `main`, pure local workbench with no remote CD). Status vocabulary: `enforced`, `planned`, `manual`, `N/A`.
 
 - **Current status**: `S1`, `S2`, `S3`, `G1`, `G2`, `B1`, `L1` (`90/85` per-file coverage), `L3`, `L4`, `P1`, and `Z1` are `enforced`; `L2 Runtime` is `N/A` (pure-Bun local workbench); live MAI/Whisper/Magpie runs are `manual`.
 - **Local hooks**: `bun run hooks:install` activates isolated `.githooks/pre-commit` (staged index snapshot: `git diff --cached --check`, `S2`, `S1`, `S3`, `L1`, `G1`) and `.githooks/pre-push` (detached worktree at pushed OID: `G1`, `G2`, `B1`, `L3`, `P1`, `L4` on port `27169`).

@@ -1,3 +1,4 @@
+# System1 native mode: local-first application runs quality slots only (no remote CD).
 name: Pipeline
 
 on:
@@ -12,14 +13,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: pipeline-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: pipeline-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
-    name: quality
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/quality-slots.yml
-    secrets: inherit
