@@ -34,6 +34,10 @@ export class LoopLagProbe {
 			clearInterval(this.timer)
 			this.timer = null
 		}
+		return this.snapshot()
+	}
+
+	snapshot(): LoopLagReport {
 		if (this.lags.length === 0) {
 			return { sampleCount: 0, p50Ms: 0, p99Ms: 0, maxMs: 0 }
 		}

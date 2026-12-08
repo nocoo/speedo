@@ -168,6 +168,46 @@ function scoreSingleStreamSample(
 	})
 }
 
+export function scoreSingleStreamOrBatchSample(params: {
+	runId: string
+	mode: EvalMode
+	traceDir: string
+	sample: ManifestSample
+	supportsPartials: boolean
+}): SampleScoreRecord {
+	if (params.mode === 'batch') {
+		return scoreSingleBatchSample(params.runId, params.traceDir, params.sample)
+	}
+	return scoreSingleStreamSample(
+		params.runId,
+		params.traceDir,
+		params.sample,
+		params.supportsPartials,
+	)
+}
+
+export function scoreAdhocSampleText(params: {
+	runId: string
+	sample: ManifestSample
+	rawText: string
+	wallElapsedMs: number | null
+	engineDecodeMs?: number | null
+	streamRecords?: StreamTraceRecord[]
+	supportsPartials?: boolean
+}): SampleScoreRecord {
+	const streamMetrics = params.streamRecords
+		? analyzeStreamTrace(params.sample, params.streamRecords, params.supportsPartials ?? true)
+		: null
+	return computeTextAndGuardrailMetrics({
+		runId: params.runId,
+		sample: params.sample,
+		rawText: streamMetrics ? streamMetrics.finalText : params.rawText,
+		wallElapsedMs: params.wallElapsedMs,
+		engineDecodeMs: params.engineDecodeMs ?? null,
+		streamMetrics,
+	})
+}
+
 function computeTextAndGuardrailMetrics(params: {
 	runId: string
 	sample: ManifestSample

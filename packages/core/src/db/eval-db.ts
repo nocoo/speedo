@@ -2,15 +2,21 @@ import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type {
+	AiEvaluationRecord,
+	AiEvaluationStructured,
 	AsrModelAdapter,
 	AuditTag,
 	DatasetCard,
 	DatasetRunSelector,
+	EvalGroupRecord,
 	EvalInvokeConfig,
 	EvalMode,
 	EvalRunRecord,
 	EvalRunStatus,
 	ManifestSample,
+	PlaygroundSessionRecord,
+	PlaygroundSourceKind,
+	PlaygroundTargetResult,
 	SampleScoreRecord,
 	SliceAggregateRecord,
 } from '@speedo/shared'
@@ -202,7 +208,64 @@ export class EvalDatabase {
 			CREATE INDEX IF NOT EXISTS idx_runs_dataset_mode ON eval_runs(dataset_id, mode);
 			CREATE INDEX IF NOT EXISTS idx_runs_provider ON eval_runs(provider_id, started_at DESC);
 			CREATE INDEX IF NOT EXISTS idx_sample_scores_err ON sample_scores(run_id, norm_error_rate DESC);
+
+			CREATE TABLE IF NOT EXISTS eval_groups (
+				group_id TEXT PRIMARY KEY,
+				name TEXT NOT NULL,
+				description TEXT NOT NULL,
+				dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
+				selector_json TEXT NOT NULL,
+				selected_samples_sha256 TEXT NOT NULL,
+				baseline_run_id TEXT,
+				run_ids_json TEXT NOT NULL,
+				status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'partial_failed')),
+				created_at TEXT NOT NULL,
+				completed_at TEXT
+			);
+
+			CREATE TABLE IF NOT EXISTS ai_evaluations (
+				eval_id TEXT PRIMARY KEY,
+				scope TEXT NOT NULL CHECK (scope IN ('run', 'group')),
+				target_id TEXT NOT NULL,
+				title TEXT NOT NULL,
+				judge_model TEXT NOT NULL,
+				status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
+				verdict_level TEXT,
+				headline TEXT,
+				structured_json TEXT,
+				markdown_report TEXT,
+				error_message TEXT,
+				elapsed_ms REAL,
+				evidence_path TEXT NOT NULL,
+				created_at TEXT NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_ai_evals_scope_target ON ai_evaluations(scope, target_id, created_at DESC);
+
+			CREATE TABLE IF NOT EXISTS playground_sessions (
+				session_id TEXT PRIMARY KEY,
+				title TEXT NOT NULL,
+				source_kind TEXT NOT NULL CHECK (source_kind IN ('dataset_sample', 'upload_wav', 'mic_recording')),
+				dataset_id TEXT,
+				sample_id TEXT,
+				duration_ms INTEGER NOT NULL,
+				sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
+				audio_path TEXT NOT NULL,
+				ref_formatted TEXT,
+				ref_spoken TEXT,
+				hotwords_json TEXT NOT NULL,
+				outputs_json TEXT NOT NULL,
+				created_at TEXT NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_playground_created ON playground_sessions(created_at DESC);
 		`)
+
+		const cols = this.db
+			.query<{ name: string }, []>('PRAGMA table_info(eval_runs)')
+			.all()
+			.map((c) => c.name)
+		if (!cols.includes('group_id')) {
+			this.db.run('ALTER TABLE eval_runs ADD COLUMN group_id TEXT;')
+		}
 	}
 
 	upsertDataset(card: DatasetCard, manifestPath: string, samples: ManifestSample[]): void {
@@ -303,17 +366,18 @@ export class EvalDatabase {
 		this.db
 			.query(`
 				INSERT INTO eval_runs (
-					run_id, dataset_id, provider_id, mode, selector_json, selected_sample_count,
+					run_id, dataset_id, provider_id, mode, group_id, selector_json, selected_sample_count,
 					selected_samples_sha256, status, config_fingerprint, invoke_config_json,
 					normalizer_version, env_snapshot_json, batch_wall_ms, trace_dir, started_at,
 					completed_at, scored_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			`)
 			.run(
 				run.runId,
 				run.datasetId,
 				run.providerId,
 				run.mode,
+				run.groupId ?? null,
 				JSON.stringify(run.selector),
 				run.selectedSampleCount,
 				run.selectedSamplesSha256,
@@ -513,7 +577,27 @@ export class EvalDatabase {
 				'SELECT * FROM run_slice_aggregates WHERE run_id = ? ORDER BY CASE WHEN slice_key = "ALL" THEN 0 ELSE 1 END, slice_key ASC',
 			)
 			.all(runId)
-		return rows.map((r) => ({
+		return rows.map((r) => this.mapSliceAggregateRow(r))
+	}
+
+	listSliceAggregatesForAllRuns(): Record<string, SliceAggregateRecord[]> {
+		const rows = this.db
+			.query<Record<string, unknown>, []>(
+				'SELECT * FROM run_slice_aggregates ORDER BY run_id ASC, CASE WHEN slice_key = "ALL" THEN 0 ELSE 1 END, slice_key ASC',
+			)
+			.all()
+		const grouped: Record<string, SliceAggregateRecord[]> = {}
+		for (const row of rows) {
+			const mapped = this.mapSliceAggregateRow(row)
+			const bucket = grouped[mapped.runId]
+			if (bucket) bucket.push(mapped)
+			else grouped[mapped.runId] = [mapped]
+		}
+		return grouped
+	}
+
+	private mapSliceAggregateRow(r: Record<string, unknown>): SliceAggregateRecord {
+		return {
 			runId: String(r.run_id),
 			sliceKey: String(r.slice_key),
 			sampleCount: Number(r.sample_count),
@@ -549,7 +633,188 @@ export class EvalDatabase {
 			prematureCutoffRate: r.premature_cutoff_rate as number | null,
 			neFormattedMean: r.ne_formatted_mean as number | null,
 			neNormalizedMean: r.ne_normalized_mean as number | null,
-		}))
+		}
+	}
+
+	updateSampleAudit(
+		runId: string,
+		sampleId: string,
+		auditTag: AuditTag | null,
+		auditNote: string | null,
+	): boolean {
+		const res = this.db
+			.query(
+				'UPDATE sample_scores SET audit_tag = ?, audit_note = ? WHERE run_id = ? AND sample_id = ?',
+			)
+			.run(auditTag, auditNote, runId, sampleId)
+		return res.changes > 0
+	}
+
+	upsertGroup(group: EvalGroupRecord): void {
+		this.db
+			.query(`
+				INSERT INTO eval_groups (
+					group_id, name, description, dataset_id, selector_json, selected_samples_sha256,
+					baseline_run_id, run_ids_json, status, created_at, completed_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(group_id) DO UPDATE SET
+					name = excluded.name,
+					description = excluded.description,
+					baseline_run_id = excluded.baseline_run_id,
+					run_ids_json = excluded.run_ids_json,
+					status = excluded.status,
+					completed_at = excluded.completed_at
+			`)
+			.run(
+				group.groupId,
+				group.name,
+				group.description,
+				group.datasetId,
+				JSON.stringify(group.selector),
+				group.selectedSamplesSha256,
+				group.baselineRunId,
+				JSON.stringify(group.runIds),
+				group.status,
+				group.createdAt,
+				group.completedAt,
+			)
+	}
+
+	getGroup(groupId: string): EvalGroupRecord | null {
+		const row = this.db
+			.query<Record<string, unknown>, [string]>('SELECT * FROM eval_groups WHERE group_id = ?')
+			.get(groupId)
+		return row ? this.mapGroupRow(row) : null
+	}
+
+	listGroups(): EvalGroupRecord[] {
+		const rows = this.db
+			.query<Record<string, unknown>, []>('SELECT * FROM eval_groups ORDER BY created_at DESC')
+			.all()
+		return rows.map((r) => this.mapGroupRow(r))
+	}
+
+	insertAiEvaluation(record: AiEvaluationRecord, evidencePath: string): void {
+		this.db
+			.query(`
+				INSERT INTO ai_evaluations (
+					eval_id, scope, target_id, title, judge_model, status, verdict_level,
+					headline, structured_json, markdown_report, error_message, elapsed_ms,
+					evidence_path, created_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`)
+			.run(
+				record.evalId,
+				record.scope,
+				record.targetId,
+				record.title,
+				record.judgeModel,
+				record.status,
+				record.verdictLevel,
+				record.headline,
+				record.structured ? JSON.stringify(record.structured) : null,
+				record.markdownReport,
+				record.errorMessage,
+				record.elapsedMs,
+				evidencePath,
+				record.createdAt,
+			)
+	}
+
+	completeAiEvaluation(params: {
+		evalId: string
+		status: 'completed' | 'failed'
+		verdictLevel: string | null
+		headline: string | null
+		structured: AiEvaluationStructured | null
+		markdownReport: string | null
+		errorMessage: string | null
+		elapsedMs: number
+	}): void {
+		this.db
+			.query(`
+				UPDATE ai_evaluations
+				SET status = ?, verdict_level = ?, headline = ?, structured_json = ?,
+					markdown_report = ?, error_message = ?, elapsed_ms = ?
+				WHERE eval_id = ?
+			`)
+			.run(
+				params.status,
+				params.verdictLevel,
+				params.headline,
+				params.structured ? JSON.stringify(params.structured) : null,
+				params.markdownReport,
+				params.errorMessage,
+				params.elapsedMs,
+				params.evalId,
+			)
+	}
+
+	getAiEvaluation(evalId: string): AiEvaluationRecord | null {
+		const row = this.db
+			.query<Record<string, unknown>, [string]>('SELECT * FROM ai_evaluations WHERE eval_id = ?')
+			.get(evalId)
+		return row ? this.mapAiEvalRow(row) : null
+	}
+
+	listAiEvaluations(filter?: { scope?: 'run' | 'group'; targetId?: string }): AiEvaluationRecord[] {
+		if (filter?.scope && filter.targetId) {
+			const rows = this.db
+				.query<Record<string, unknown>, [string, string]>(
+					'SELECT * FROM ai_evaluations WHERE scope = ? AND target_id = ? ORDER BY created_at DESC',
+				)
+				.all(filter.scope, filter.targetId)
+			return rows.map((r) => this.mapAiEvalRow(r))
+		}
+		const rows = this.db
+			.query<Record<string, unknown>, []>('SELECT * FROM ai_evaluations ORDER BY created_at DESC')
+			.all()
+		return rows.map((r) => this.mapAiEvalRow(r))
+	}
+
+	insertPlaygroundSession(session: PlaygroundSessionRecord, audioPath: string): void {
+		this.db
+			.query(`
+				INSERT INTO playground_sessions (
+					session_id, title, source_kind, dataset_id, sample_id, duration_ms, sample_rate,
+					audio_path, ref_formatted, ref_spoken, hotwords_json, outputs_json, created_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`)
+			.run(
+				session.sessionId,
+				session.title,
+				session.sourceKind,
+				session.datasetId,
+				session.sampleId,
+				session.durationMs,
+				session.sampleRate,
+				audioPath,
+				session.refFormatted,
+				session.refSpoken,
+				JSON.stringify(session.hotwords),
+				JSON.stringify(session.outputs),
+				session.createdAt,
+			)
+	}
+
+	getPlaygroundSession(
+		sessionId: string,
+	): { session: PlaygroundSessionRecord; audioPath: string } | null {
+		const row = this.db
+			.query<Record<string, unknown>, [string]>(
+				'SELECT * FROM playground_sessions WHERE session_id = ?',
+			)
+			.get(sessionId)
+		return row ? { session: this.mapPlaygroundRow(row), audioPath: String(row.audio_path) } : null
+	}
+
+	listPlaygroundSessions(limit = 50): PlaygroundSessionRecord[] {
+		const rows = this.db
+			.query<Record<string, unknown>, [number]>(
+				'SELECT * FROM playground_sessions ORDER BY created_at DESC LIMIT ?',
+			)
+			.all(limit)
+		return rows.map((r) => this.mapPlaygroundRow(r))
 	}
 
 	getSampleScores(runId: string): SampleScoreRecord[] {
@@ -607,6 +872,7 @@ export class EvalDatabase {
 			datasetId: String(row.dataset_id),
 			providerId: String(row.provider_id),
 			mode: row.mode as EvalMode,
+			groupId: (row.group_id as string | null) ?? null,
 			selector: JSON.parse(String(row.selector_json)) as DatasetRunSelector,
 			selectedSampleCount: Number(row.selected_sample_count),
 			selectedSamplesSha256: String(row.selected_samples_sha256),
@@ -620,6 +886,59 @@ export class EvalDatabase {
 			startedAt: String(row.started_at),
 			completedAt: (row.completed_at as string | null) ?? null,
 			scoredAt: (row.scored_at as string | null) ?? null,
+		}
+	}
+
+	private mapGroupRow(row: Record<string, unknown>): EvalGroupRecord {
+		return {
+			groupId: String(row.group_id),
+			name: String(row.name),
+			description: String(row.description),
+			datasetId: String(row.dataset_id),
+			selector: JSON.parse(String(row.selector_json)) as DatasetRunSelector,
+			selectedSamplesSha256: String(row.selected_samples_sha256),
+			baselineRunId: (row.baseline_run_id as string | null) ?? null,
+			runIds: JSON.parse(String(row.run_ids_json)) as string[],
+			status: row.status as EvalGroupRecord['status'],
+			createdAt: String(row.created_at),
+			completedAt: (row.completed_at as string | null) ?? null,
+		}
+	}
+
+	private mapAiEvalRow(row: Record<string, unknown>): AiEvaluationRecord {
+		return {
+			evalId: String(row.eval_id),
+			scope: row.scope as 'run' | 'group',
+			targetId: String(row.target_id),
+			title: String(row.title),
+			judgeModel: String(row.judge_model),
+			status: row.status as AiEvaluationRecord['status'],
+			verdictLevel: (row.verdict_level as string | null) ?? null,
+			headline: (row.headline as string | null) ?? null,
+			structured: row.structured_json
+				? (JSON.parse(String(row.structured_json)) as AiEvaluationStructured)
+				: null,
+			markdownReport: (row.markdown_report as string | null) ?? null,
+			errorMessage: (row.error_message as string | null) ?? null,
+			elapsedMs: (row.elapsed_ms as number | null) ?? null,
+			createdAt: String(row.created_at),
+		}
+	}
+
+	private mapPlaygroundRow(row: Record<string, unknown>): PlaygroundSessionRecord {
+		return {
+			sessionId: String(row.session_id),
+			title: String(row.title),
+			sourceKind: row.source_kind as PlaygroundSourceKind,
+			datasetId: (row.dataset_id as string | null) ?? null,
+			sampleId: (row.sample_id as string | null) ?? null,
+			durationMs: Number(row.duration_ms),
+			sampleRate: Number(row.sample_rate) as 8000 | 16000,
+			refFormatted: (row.ref_formatted as string | null) ?? null,
+			refSpoken: (row.ref_spoken as string | null) ?? null,
+			hotwords: JSON.parse((row.hotwords_json as string) || '[]') as string[],
+			outputs: JSON.parse((row.outputs_json as string) || '[]') as PlaygroundTargetResult[],
+			createdAt: String(row.created_at),
 		}
 	}
 }

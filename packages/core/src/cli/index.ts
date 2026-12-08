@@ -1,19 +1,18 @@
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type {
-	AsrModelAdapter,
 	DatasetRunSelector,
 	DatasetTier,
 	EvalMode,
 	SliceAggregateRecord,
 } from '@speedo/shared'
 import { AzCliTokenProvider } from '../adapters/azure-auth.ts'
-import { AzureMaiBatchAdapter } from '../adapters/azure-mai-batch.ts'
-import { DeterministicMockAdapter } from '../adapters/mock.ts'
+import { resolveProviderAdapter } from '../adapters/registry.ts'
 import { loadDatasetBundle, loadDatasetCatalog, selectDatasetSamples } from '../dataset/loader.ts'
 import { AppSettingsStore } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
+import { createSpeedoServer } from '../server/app.ts'
 
 async function main(): Promise<void> {
 	const rawArgs = process.argv.slice(2)
@@ -169,7 +168,9 @@ async function main(): Promise<void> {
 				}
 			}
 
-			const adapter = resolveAdapter(values.provider ?? 'azure-mai-2.5', settings)
+			const adapter = resolveProviderAdapter(values.provider ?? 'azure-mai-2.5', settings, {
+				mockEnabled: process.env.SPEEDO_MOCK_PROVIDERS === '1',
+			})
 			const mode = (values.mode ?? 'batch') as EvalMode
 			const concurrency = Number.parseInt(values.concurrency ?? '3', 10)
 			const chunkMs = Number.parseInt(values['chunk-ms'] ?? '100', 10)
@@ -298,30 +299,35 @@ async function main(): Promise<void> {
 		return
 	}
 
-	throw new Error(`Unknown command '${subcommand}'. Run with --help for usage.`)
-}
-
-function resolveAdapter(
-	providerId: string,
-	settings: ReturnType<AppSettingsStore['get']>,
-): AsrModelAdapter {
-	if (providerId === 'mock' || process.env.SPEEDO_MOCK_PROVIDERS === '1') {
-		return new DeterministicMockAdapter({ providerId: 'deterministic-mock' })
-	}
-	if (providerId === 'azure-mai-2.5') {
-		if (!settings.azureMai.host) {
-			throw new Error(
-				'Azure MAI host is not configured. Run `bun run speedo -- sync-roso` or set AZURE_MAI_HOST.',
-			)
-		}
-		return new AzureMaiBatchAdapter({
-			providerId: 'azure-mai-2.5',
-			host: settings.azureMai.host,
-			tenantId: settings.azureMai.tenantId,
-			model: settings.azureMai.fastModel,
+	if (subcommand === 'serve') {
+		const { values } = parseArgs({
+			args: restArgs,
+			options: {
+				port: { type: 'string', default: '37069' },
+				host: { type: 'string', default: '127.0.0.1' },
+				'static-dir': { type: 'string' },
+			},
+			strict: true,
 		})
+		const port = Number.parseInt(values.port ?? '37069', 10)
+		const hostname = values.host ?? '127.0.0.1'
+		const handle = createSpeedoServer({
+			port,
+			hostname,
+			dataDir,
+			...(values['static-dir'] ? { staticDir: resolve(values['static-dir']) } : {}),
+		})
+		console.log(`Speedo daemon listening on ${handle.url} (dataDir=${dataDir})`)
+		const shutdown = () => {
+			handle.stop()
+			process.exit(0)
+		}
+		process.on('SIGINT', shutdown)
+		process.on('SIGTERM', shutdown)
+		await new Promise(() => {})
 	}
-	throw new Error(`Unsupported provider '${providerId}'`)
+
+	throw new Error(`Unknown command '${subcommand}'. Run with --help for usage.`)
 }
 
 function printAggregateTable(aggregates: readonly SliceAggregateRecord[]): void {
@@ -363,7 +369,7 @@ Commands:
   sync-roso                     Import MAI host & tenantId from ~/.roso/app.sqlite and verify az token
   status                        Show local database and configuration summary
   run [options]                 Execute an evaluation run at arbitrary granularity
-    --provider <id>             Provider ID (default: azure-mai-2.5 | mock)
+    --provider <id>             Provider ID (azure-mai-2.5 | azure-mai-2-stream | local-whisper-http | mock)
     --dataset <id>              Dataset ID (default: smoke-v1.0 | baseline-100-v1.0)
     --mode <batch|streaming>    Execution track (default: batch)
     --tier <csv>                Filter by tiers (tier0_smoke,tier1_golden,tier2_stress)
@@ -376,11 +382,13 @@ Commands:
     --limit-per-slice <k>       Cap at K samples per slice for balanced quick probing
     --max-samples <n>           Cap total selected samples
     --concurrency <n>           Batch concurrency pool size (default: 3)
+    --chunk-ms <n>              Streaming frame duration ms (default: 100)
     --hotwords <csv>            Optional contextual biasing phrase list
     --dry-run                   Preview matched sampleIds and fingerprint without calling models
   rescore [--run-id <id>|--all] Zero-cost offline rescore from immutable traces
   runs                          List historical evaluation runs
   show <runId>                  Inspect slice aggregates and per-sample error breakdown
+  serve [--port 37069]          Start local HTTP/SSE/Range Audio API server
 `)
 }
 

@@ -336,6 +336,7 @@ export interface EvalRunRecord {
 	datasetId: string
 	providerId: string
 	mode: EvalMode
+	groupId?: string | null
 	selector: DatasetRunSelector
 	selectedSampleCount: number
 	selectedSamplesSha256: string
@@ -377,4 +378,353 @@ export interface SpeedoAppSettings {
 		baseUrl: string
 		model: string
 	}
+	magpie: {
+		baseUrl: string
+		model: string
+		apiKey: string
+	}
 }
+
+export interface RedactedAppSettings {
+	azureMai: {
+		host: string
+		tenantIdMasked: string
+		hasTenantId: boolean
+		fastModel: string
+		streamingDeployment: string
+	}
+	localWhisper: {
+		baseUrl: string
+		model: string
+	}
+	magpie: {
+		baseUrl: string
+		model: string
+		hasApiKey: boolean
+	}
+}
+
+export interface ProviderDescriptor {
+	providerId: string
+	adapterKind: string
+	displayName: string
+	modelName: string
+	modelVersion: string
+	location: DeploymentLocation
+	capabilities: ProviderCapabilities
+	configured: boolean
+	statusNote: string
+}
+
+export interface ProviderProbeResult {
+	providerId: string
+	ok: boolean
+	latencyMs: number
+	detail: string
+}
+
+export interface EvalGroupRecord {
+	groupId: string
+	name: string
+	description: string
+	datasetId: string
+	selector: DatasetRunSelector
+	selectedSamplesSha256: string
+	baselineRunId: string | null
+	runIds: string[]
+	status: 'running' | 'completed' | 'partial_failed'
+	createdAt: string
+	completedAt: string | null
+}
+
+export interface RunSummaryItem {
+	run: EvalRunRecord
+	provider?: ProviderDescriptor
+	overall: SliceAggregateRecord | null
+	slices: SliceAggregateRecord[]
+}
+
+export interface EvaluatedSampleDetail {
+	score: SampleScoreRecord
+	sample: ManifestSample
+}
+
+export type SampleTracePayload =
+	| { kind: 'batch'; trace: BatchTraceFile }
+	| { kind: 'streaming'; records: StreamTraceRecord[] }
+
+export interface BadCaseRedlineBreach {
+	sampleId: string
+	slice: string
+	language: string
+	reasons: string[]
+	hypRaw: string | null
+	refFormatted: string
+	auditTag: AuditTag | null
+}
+
+export interface BadCaseFormatDivergence {
+	sampleId: string
+	slice: string
+	language: string
+	fmtErrorRate: number
+	refFormatted: string
+	refSpoken: string
+	hypRaw: string
+	auditTag: AuditTag | null
+}
+
+export interface BadCaseEntityMiss {
+	entity: string
+	total: number
+	missed: number
+	missRate: number
+	sampleIds: string[]
+}
+
+export interface BadCaseConfusionPair {
+	op: 'sub' | 'del' | 'ins'
+	refToken: string
+	hypToken: string
+	count: number
+	sampleIds: string[]
+}
+
+export interface BadCaseAnalysisReport {
+	runId: string
+	summary: {
+		totalSamples: number
+		speechSamples: number
+		nonSpeechSamples: number
+		redlineCount: number
+		trueAcousticErrorCount: number
+		formatOnlyDivergenceCount: number
+		entityTotalOccurrences: number
+		entityMissOccurrences: number
+		auditedCount: number
+	}
+	redlineBreaches: BadCaseRedlineBreach[]
+	formatDivergences: BadCaseFormatDivergence[]
+	entityMisses: BadCaseEntityMiss[]
+	topConfusions: BadCaseConfusionPair[]
+}
+
+export type PlaygroundSourceKind = 'dataset_sample' | 'upload_wav' | 'mic_recording'
+
+export interface PlaygroundTargetSpec {
+	providerId: string
+	mode: EvalMode
+}
+
+export interface PlaygroundTargetResult {
+	providerId: string
+	displayName: string
+	mode: EvalMode
+	callStatus: SampleCallStatus
+	wallElapsedMs: number
+	ttftMs: number | null
+	neCount: number | null
+	text: string
+	hypNormalized: string
+	normErrorRate: number | null
+	fmtErrorRate: number | null
+	normAlignment: AlignmentStep[]
+	fmtAlignment: AlignmentStep[]
+	streamRecords: StreamTraceRecord[]
+	errorMessage?: string
+}
+
+export interface PlaygroundSessionRecord {
+	sessionId: string
+	title: string
+	sourceKind: PlaygroundSourceKind
+	datasetId: string | null
+	sampleId: string | null
+	durationMs: number
+	sampleRate: 8000 | 16000
+	refFormatted: string | null
+	refSpoken: string | null
+	hotwords: string[]
+	outputs: PlaygroundTargetResult[]
+	createdAt: string
+}
+
+export interface AiEvaluationRootCause {
+	category: string
+	severity: 'high' | 'medium' | 'low'
+	summary: string
+	sampleIds: string[]
+}
+
+export interface AiEvaluationScenarioRoute {
+	scenario: string
+	recommendedProvider: string
+	rationale: string
+}
+
+export interface AiEvaluationStructured {
+	verdictLevel: 'pass' | 'conditional' | 'fail' | 'comparative'
+	headline: string
+	strengths: string[]
+	rootCauses: AiEvaluationRootCause[]
+	recommendations: string[]
+	recommendedRunId?: string | null
+	scenarioRouting?: AiEvaluationScenarioRoute[]
+}
+
+export interface AiEvaluationRecord {
+	evalId: string
+	scope: 'run' | 'group'
+	targetId: string
+	title: string
+	judgeModel: string
+	status: 'running' | 'completed' | 'failed'
+	verdictLevel: string | null
+	headline: string | null
+	structured: AiEvaluationStructured | null
+	markdownReport: string | null
+	errorMessage: string | null
+	elapsedMs: number | null
+	createdAt: string
+}
+
+export interface ComparabilityCheck {
+	comparable: boolean
+	hardBlocks: string[]
+	disclosures: string[]
+}
+
+export interface SampleDiffOutcome {
+	sampleId: string
+	slice: string
+	language: string
+	baselineErr: number
+	candidateErr: number
+	deltaErr: number
+	verdict: 'win' | 'tie' | 'loss'
+}
+
+export interface CompareRunsResponse {
+	guard: ComparabilityCheck
+	metric: 'norm' | 'fmt'
+	overall: BootstrapCompareResult | null
+	bySlice: BootstrapCompareResult[]
+	sampleOutcomes: SampleDiffOutcome[]
+	summary: {
+		wins: number
+		ties: number
+		losses: number
+	}
+}
+
+export interface ActiveRunSnapshot {
+	groupId: string | null
+	groupName: string | null
+	runId: string
+	providerId: string
+	mode: EvalMode
+	datasetId: string
+	completed: number
+	total: number
+	loopLagP99Ms: number | null
+	startedAt: string
+}
+
+export interface DatasetDetailResponse {
+	card: DatasetCard
+	facets: {
+		tiers: string[]
+		slices: string[]
+		subslices: string[]
+		languages: string[]
+		domains: string[]
+		acoustics: string[]
+		phenomena: string[]
+	}
+	samples: ManifestSample[]
+}
+
+export interface OverviewResponse {
+	datasets: DatasetCatalogEntry[]
+	providers: ProviderDescriptor[]
+	runs: RunSummaryItem[]
+	groups: EvalGroupRecord[]
+	aiEvaluations: AiEvaluationRecord[]
+	playgroundSessions: PlaygroundSessionRecord[]
+	normalizerVersion: string
+	activeRun: ActiveRunSnapshot | null
+}
+
+export type RunStreamSseEvent =
+	| {
+			type: 'snapshot'
+			activeRun: ActiveRunSnapshot | null
+	  }
+	| {
+			type: 'group_started'
+			group: EvalGroupRecord
+	  }
+	| {
+			type: 'run_started'
+			run: EvalRunRecord
+			total: number
+	  }
+	| {
+			type: 'sample_progress'
+			runId: string
+			groupId: string | null
+			index: number
+			total: number
+			sampleId: string
+			slice: string
+			language: string
+			callStatus: SampleCallStatus
+			elapsedMs: number
+			refFormatted: string
+			previewText: string
+			normErrorRate: number | null
+			fmtErrorRate: number | null
+			ttftMs: number | null
+			errorMessage?: string
+	  }
+	| {
+			type: 'loop_lag'
+			runId: string
+			p50Ms: number
+			p99Ms: number
+			maxMs: number
+	  }
+	| {
+			type: 'run_completed'
+			runId: string
+			groupId: string | null
+			status: EvalRunStatus
+			summary: RunSummaryItem
+	  }
+	| {
+			type: 'group_completed'
+			group: EvalGroupRecord
+	  }
+	| {
+			type: 'run_failed'
+			runId: string | null
+			groupId: string | null
+			error: string
+	  }
+	| {
+			type: 'rescore_completed'
+			runIds: string[]
+			elapsedMs: number
+			normalizerVersion: string
+	  }
+	| {
+			type: 'ai_eval_delta'
+			evalId: string
+			scope: 'run' | 'group'
+			targetId: string
+			delta: string
+	  }
+	| {
+			type: 'ai_eval_completed'
+			evaluation: AiEvaluationRecord
+	  }

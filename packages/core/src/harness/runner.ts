@@ -17,17 +17,26 @@ import type {
 import { parseRiffPcm16MonoWav } from '../audio/wav.ts'
 import { loadDatasetBundle, selectDatasetSamples, sha256Hex } from '../dataset/loader.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
-import { type ScoredRunOutput, scoreRunFromTraces } from '../scoring/engine.ts'
+import {
+	type ScoredRunOutput,
+	scoreRunFromTraces,
+	scoreSingleStreamOrBatchSample,
+} from '../scoring/engine.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import { LoopLagProbe } from './loop-lag-probe.ts'
 
 export interface SampleProgressEvent {
+	runId: string
+	groupId: string | null
 	index: number
 	total: number
 	sample: ManifestSample
 	callStatus: SampleCallStatus
 	elapsedMs: number
 	previewText: string
+	normErrorRate: number | null
+	fmtErrorRate: number | null
+	ttftMs: number | null
 	errorMessage?: string
 }
 
@@ -37,9 +46,11 @@ export interface RunEvaluationOptions {
 	evalDb: EvalDatabase
 	adapter: AsrModelAdapter
 	mode: EvalMode
+	groupId?: string | null
 	selector: DatasetRunSelector
 	invokeConfig?: EvalInvokeConfig
 	skipWarmup?: boolean
+	onRunCreated?: (run: EvalRunRecord) => void
 	onProgress?: (ev: SampleProgressEvent) => void
 }
 
@@ -123,6 +134,7 @@ export async function executeEvaluationRun(
 		datasetId: bundle.card.datasetId,
 		providerId: options.adapter.providerId,
 		mode,
+		groupId: options.groupId ?? null,
 		selector: options.selector,
 		selectedSampleCount: samples.length,
 		selectedSamplesSha256,
@@ -138,6 +150,7 @@ export async function executeEvaluationRun(
 		scoredAt: null,
 	}
 	options.evalDb.insertRun(initialRun)
+	options.onRunCreated?.(initialRun)
 
 	if (!options.skipWarmup && options.adapter.warmup) {
 		const warmupSample =
@@ -162,6 +175,8 @@ export async function executeEvaluationRun(
 	if (mode === 'batch') {
 		const batchStart = performance.now()
 		await runBatchTrack({
+			runId,
+			groupId: options.groupId ?? null,
 			datasetDir: bundle.datasetDir,
 			traceDir,
 			samples,
@@ -172,6 +187,8 @@ export async function executeEvaluationRun(
 		batchWallMs = Number((performance.now() - batchStart).toFixed(3))
 	} else {
 		const streamSummary = await runStreamingTrack({
+			runId,
+			groupId: options.groupId ?? null,
 			datasetDir: bundle.datasetDir,
 			traceDir,
 			samples,
@@ -259,6 +276,8 @@ export function rescoreExistingRun(options: {
 }
 
 async function runBatchTrack(params: {
+	runId: string
+	groupId: string | null
 	datasetDir: string
 	traceDir: string
 	samples: readonly ManifestSample[]
@@ -343,13 +362,25 @@ async function runBatchTrack(params: {
 				`${JSON.stringify(trace, null, 2)}\n`,
 			)
 			finished++
+			const liveScore = scoreSingleStreamOrBatchSample({
+				runId: params.runId,
+				mode: 'batch',
+				traceDir: params.traceDir,
+				sample,
+				supportsPartials: false,
+			})
 			params.onProgress?.({
+				runId: params.runId,
+				groupId: params.groupId,
 				index: finished,
 				total: params.samples.length,
 				sample,
 				callStatus: trace.callStatus,
 				elapsedMs: trace.wallElapsedMs,
 				previewText: trace.output?.text ?? '',
+				normErrorRate: liveScore.normErrorRate,
+				fmtErrorRate: liveScore.fmtErrorRate,
+				ttftMs: null,
 				errorMessage: trace.errorMessage,
 			})
 		}
@@ -360,6 +391,8 @@ async function runBatchTrack(params: {
 }
 
 async function runStreamingTrack(params: {
+	runId: string
+	groupId: string | null
 	datasetDir: string
 	traceDir: string
 	samples: readonly ManifestSample[]
@@ -535,13 +568,25 @@ async function runStreamingTrack(params: {
 			lateChunks: sampleLate,
 		})
 
+		const liveScore = scoreSingleStreamOrBatchSample({
+			runId: params.runId,
+			mode: 'streaming',
+			traceDir: params.traceDir,
+			sample,
+			supportsPartials: params.adapter.capabilities.supportsPartials,
+		})
 		params.onProgress?.({
+			runId: params.runId,
+			groupId: params.groupId,
 			index: idx + 1,
 			total: params.samples.length,
 			sample,
 			callStatus,
 			elapsedMs: Number((performance.now() - sampleStart).toFixed(1)),
 			previewText: latestText,
+			normErrorRate: liveScore.normErrorRate,
+			fmtErrorRate: liveScore.fmtErrorRate,
+			ttftMs: liveScore.ttftMs,
 			errorMessage,
 		})
 	}

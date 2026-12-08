@@ -7,9 +7,11 @@ export function compareRunsClusteredBootstrap(options: {
 	candidateScores: readonly SampleScoreRecord[]
 	samplesById: ReadonlyMap<string, ManifestSample>
 	sliceKey?: string
+	metric?: 'norm' | 'fmt'
 	iterations?: number
 }): BootstrapCompareResult {
 	const sliceKey = options.sliceKey ?? 'ALL'
+	const metric = options.metric ?? 'norm'
 	const iterations = options.iterations ?? 2000
 
 	const baseById = new Map(options.baselineScores.map((s) => [s.sampleId, s]))
@@ -30,13 +32,21 @@ export function compareRunsClusteredBootstrap(options: {
 		const cand = candById.get(sampleId)
 		const sample = options.samplesById.get(sampleId)
 		if (!cand || !sample || sample.groundTruth.isNonSpeechFixture) continue
-		if (base.normN === null || base.normN <= 0 || cand.normN === null || cand.normN <= 0) continue
+		const baseN = metric === 'fmt' ? base.fmtN : base.normN
+		const candN = metric === 'fmt' ? cand.fmtN : cand.normN
+		if (baseN === null || baseN <= 0 || candN === null || candN <= 0) continue
 		if (base.callStatus === 'timeout' || base.callStatus === 'error') continue
 		if (cand.callStatus === 'timeout' || cand.callStatus === 'error') continue
 
-		const errA = (base.normS ?? 0) + (base.normD ?? 0) + (base.normI ?? 0)
-		const errB = (cand.normS ?? 0) + (cand.normD ?? 0) + (cand.normI ?? 0)
-		const n = base.normN
+		const errA =
+			metric === 'fmt'
+				? (base.fmtS ?? 0) + (base.fmtD ?? 0) + (base.fmtI ?? 0)
+				: (base.normS ?? 0) + (base.normD ?? 0) + (base.normI ?? 0)
+		const errB =
+			metric === 'fmt'
+				? (cand.fmtS ?? 0) + (cand.fmtD ?? 0) + (cand.fmtI ?? 0)
+				: (cand.normS ?? 0) + (cand.normD ?? 0) + (cand.normI ?? 0)
+		const n = baseN
 
 		const spk = sample.tags.speakerId || sampleId
 		const cur = clusters.get(spk) ?? { errA: 0, errB: 0, refN: 0 }
@@ -63,7 +73,9 @@ export function compareRunsClusteredBootstrap(options: {
 
 	const clusterArr = [...clusters.values()]
 	const g = clusterArr.length
-	const rng = createSeededPrng(`${options.baselineRunId}:${options.candidateRunId}:${sliceKey}`)
+	const rng = createSeededPrng(
+		`${options.baselineRunId}:${options.candidateRunId}:${sliceKey}:${metric}`,
+	)
 	const deltas = new Float64Array(iterations)
 
 	for (let b = 0; b < iterations; b++) {

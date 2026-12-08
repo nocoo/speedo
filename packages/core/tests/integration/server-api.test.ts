@@ -1,0 +1,308 @@
+import { describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
+import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
+import { sha256Hex } from '../../src/dataset/loader.ts'
+import { createSpeedoServer } from '../../src/server/app.ts'
+
+function createToneWav(durationMs: number): Uint8Array {
+	const sampleRate = 16000
+	const frames = Math.floor((sampleRate * durationMs) / 1000)
+	const pcm = new Uint8Array(frames * 2)
+	const view = new DataView(pcm.buffer)
+	for (let i = 0; i < frames; i++) {
+		view.setInt16(i * 2, Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 6000), true)
+	}
+	return buildCanonicalPcm16MonoWav(pcm, sampleRate)
+}
+
+function seedIsolatedDataDir(): { dir: string; datasetId: string; sampleId: string } {
+	const dir = mkdtempSync(join(tmpdir(), 'speedo-srv-l3-'))
+	const datasetId = 'srv-test-v1'
+	const dsDir = join(dir, 'datasets', datasetId)
+	const audioDir = join(dsDir, 'audio')
+	mkdirSync(audioDir, { recursive: true })
+
+	const wav1 = createToneWav(600)
+	const wav2 = createToneWav(500)
+	writeFileSync(join(audioDir, 's1.wav'), wav1)
+	writeFileSync(join(audioDir, 's2.wav'), wav2)
+
+	const samples: ManifestSample[] = [
+		{
+			sampleId: 's1',
+			tier: 'tier0_smoke',
+			audio: {
+				relativePath: 'audio/s1.wav',
+				sha256: sha256Hex(wav1),
+				durationMs: 600,
+				sampleRate: 16000,
+				speechOnsetMs: 80,
+				speechOffsetMs: 520,
+			},
+			groundTruth: {
+				language: 'en',
+				refFormatted: 'Hello Speedo workbench.',
+				refSpoken: 'hello speedo workbench',
+				entities: ['Speedo'],
+				isNonSpeechFixture: false,
+			},
+			wordAlignments: [
+				{ unit: 'hello', startMs: 80, endMs: 220 },
+				{ unit: 'speedo', startMs: 230, endMs: 380 },
+				{ unit: 'workbench', startMs: 390, endMs: 520 },
+			],
+			tags: {
+				slice: 'en_mfa_latency',
+				subslice: 'librispeech_clean',
+				domain: 'tech',
+				acoustic: 'clean',
+				phenomena: ['entity'],
+				speakerId: 'spk_a',
+				source: 'synthetic',
+				hasWordAlignments: true,
+			},
+		},
+		{
+			sampleId: 's2',
+			tier: 'tier0_smoke',
+			audio: {
+				relativePath: 'audio/s2.wav',
+				sha256: sha256Hex(wav2),
+				durationMs: 500,
+				sampleRate: 16000,
+				speechOnsetMs: null,
+				speechOffsetMs: null,
+			},
+			groundTruth: {
+				language: 'none',
+				refFormatted: '',
+				refSpoken: '',
+				entities: [],
+				isNonSpeechFixture: true,
+			},
+			wordAlignments: [],
+			tags: {
+				slice: 'redline_and_longform',
+				subslice: 'redline_nonspeech',
+				domain: 'synthetic',
+				acoustic: 'silence',
+				phenomena: ['silence'],
+				speakerId: 'spk_sys',
+				source: 'synthetic',
+				hasWordAlignments: false,
+			},
+		},
+	]
+
+	const manifestRaw = `${samples.map((s) => JSON.stringify(s)).join('\n')}\n`
+	writeFileSync(join(dsDir, 'manifest.jsonl'), manifestRaw)
+	const manifestSha256 = sha256Hex(manifestRaw)
+
+	const card: DatasetCard = {
+		datasetId,
+		name: 'Server L3 Test Dataset',
+		version: '1.0',
+		description: 'Synthetic isolated fixture',
+		manifestFile: 'manifest.jsonl',
+		manifestSha256,
+		sampleCount: 2,
+		speechSampleCount: 1,
+		nonSpeechCount: 1,
+		mfaWordAlignedSamples: 1,
+		totalDurationMs: 1100,
+		audioFormat: '16kHz PCM16 Mono WAV',
+		alignerInfo: 'synthetic',
+		tierBreakdown: { tier0_smoke: 2 },
+		sliceBreakdown: { en_mfa_latency: 1, redline_and_longform: 1 },
+		languageBreakdown: { en: 1, none: 1 },
+		createdAt: new Date().toISOString(),
+	}
+	writeFileSync(join(dsDir, 'dataset.json'), `${JSON.stringify(card, null, 2)}\n`)
+
+	const catalog: DatasetCatalog = {
+		schemaVersion: '1.0',
+		updatedAt: new Date().toISOString(),
+		datasets: [
+			{
+				datasetId,
+				name: card.name,
+				version: card.version,
+				relativeDir: datasetId,
+				manifestSha256,
+				sampleCount: 2,
+				speechSampleCount: 1,
+				nonSpeechCount: 1,
+				mfaWordAlignedSamples: 1,
+				totalDurationMs: 1100,
+				tiers: card.tierBreakdown,
+				slices: card.sliceBreakdown,
+				languages: card.languageBreakdown,
+				createdAt: card.createdAt,
+			},
+		],
+	}
+	writeFileSync(join(dir, 'datasets', 'catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`)
+	return { dir, datasetId, sampleId: 's1' }
+}
+
+describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
+	test('serves dataset, 206 audio range, groups, bad cases, audit across rescore, playground, and ai eval', async () => {
+		const { dir, datasetId, sampleId } = seedIsolatedDataDir()
+		const handle = createSpeedoServer({
+			port: 0,
+			hostname: '127.0.0.1',
+			dataDir: dir,
+			mockProviders: true,
+		})
+
+		try {
+			// 1. Live & Overview & Read-only Dataset detail
+			const live = await fetch(`${handle.url}/api/live`).then((r) => r.json())
+			expect(live.ok).toBe(true)
+
+			const dsRes = await fetch(`${handle.url}/api/datasets/${datasetId}`)
+			expect(dsRes.status).toBe(200)
+			const dsJson = await dsRes.json()
+			expect(dsJson.samples.length).toBe(2)
+
+			// 2. HTTP 206 Partial Content byte range audio streaming & traversal guard
+			const rangeRes = await fetch(`${handle.url}/api/datasets/${datasetId}/audio/${sampleId}`, {
+				headers: { Range: 'bytes=44-363' },
+			})
+			expect(rangeRes.status).toBe(206)
+			expect(rangeRes.headers.get('accept-ranges')).toBe('bytes')
+			expect(rangeRes.headers.get('content-range')).toMatch(/^bytes 44-363\//)
+			const sliceBytes = new Uint8Array(await rangeRes.arrayBuffer())
+			expect(sliceBytes.byteLength).toBe(320)
+
+			const badRange = await fetch(`${handle.url}/api/datasets/${datasetId}/audio/${sampleId}`, {
+				headers: { Range: 'bytes=99999999-999999999' },
+			})
+			expect(badRange.status).toBe(416)
+
+			const trav = await fetch(`${handle.url}/api/datasets/${datasetId}/audio/..%2F..%2Fapp.sqlite`)
+			expect(trav.status).toBe(400)
+
+			// 3. Settings redaction
+			await fetch(`${handle.url}/api/settings`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					azureMai: {
+						host: 'test.services.ai.azure.com',
+						tenantId: '11112222-3333-4444-5555-666677778888',
+					},
+				}),
+			})
+			const getSettings = await fetch(`${handle.url}/api/settings`).then((r) => r.json())
+			expect(getSettings.settings.azureMai.tenantIdMasked).toBe('11112222-****-****-8888')
+
+			// 4. Launch EvalGroup via POST /api/groups & wait via SSE for group_completed
+			const sseAbort = new AbortController()
+			const sseRes = await fetch(`${handle.url}/api/runs/events`, { signal: sseAbort.signal })
+			expect(sseRes.status).toBe(200)
+
+			const groupLaunch = await fetch(`${handle.url}/api/groups`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					name: 'L3 Batch vs Streaming Group',
+					selector: { datasetId },
+					specs: [
+						{ providerId: 'mock', mode: 'batch' },
+						{ providerId: 'mock', mode: 'streaming', invokeConfig: { chunkMs: 100 } },
+					],
+				}),
+			})
+			expect(groupLaunch.status).toBe(202)
+			const launchPayload = await groupLaunch.json()
+			const groupId = launchPayload.group.groupId as string
+
+			const reader = sseRes.body?.getReader()
+			expect(reader).toBeTruthy()
+			const dec = new TextDecoder()
+			let buf = ''
+			let completedGroupRuns: string[] = []
+			const deadline = Date.now() + 10_000
+			while (Date.now() < deadline && reader) {
+				const { value, done } = await reader.read()
+				if (done) break
+				buf += dec.decode(value, { stream: true })
+				if (buf.includes('event: group_completed')) {
+					const m = buf.match(/event: group_completed\ndata: (.+)\n/)
+					if (m?.[1]) {
+						const parsed = JSON.parse(m[1]) as { group: { runIds: string[] } }
+						completedGroupRuns = parsed.group.runIds
+						break
+					}
+				}
+			}
+			sseAbort.abort()
+			expect(completedGroupRuns.length).toBe(2)
+
+			const [runA, runB] = completedGroupRuns
+			expect(runA).toBeDefined()
+			expect(runB).toBeDefined()
+
+			// 5. Audit Tag persistence across Zero-Cost Rescore
+			const auditRes = await fetch(`${handle.url}/api/runs/${runA}/samples/${sampleId}/audit`, {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ auditTag: 'confirmed_model_bug', auditNote: 'verified in L3' }),
+			})
+			expect(auditRes.status).toBe(200)
+
+			const rescoreRes = await fetch(`${handle.url}/api/runs/rescore`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ all: true }),
+			})
+			expect(rescoreRes.status).toBe(200)
+
+			const badCasesRes = await fetch(`${handle.url}/api/runs/${runA}/bad-cases`).then((r) =>
+				r.json(),
+			)
+			expect(badCasesRes.summary.auditedCount).toBe(1)
+
+			// 6. Playground multi-model session persistence
+			const playRes = await fetch(`${handle.url}/api/playground/run`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					sourceKind: 'dataset_sample',
+					datasetId,
+					sampleId,
+					targets: [{ providerId: 'mock', mode: 'batch' }],
+				}),
+			})
+			expect(playRes.status).toBe(201)
+			const playJson = await playRes.json()
+			expect(playJson.session.outputs.length).toBe(1)
+
+			const playAudio = await fetch(
+				`${handle.url}/api/playground/${playJson.session.sessionId}/audio`,
+				{
+					headers: { Range: 'bytes=44-143' },
+				},
+			)
+			expect(playAudio.status).toBe(206)
+
+			// 7. Magpie AI Evaluation (mock mode) persisted for Group replay
+			const aiRes = await fetch(`${handle.url}/api/ai-evaluations`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ scope: 'group', targetId: groupId }),
+			})
+			expect(aiRes.status).toBe(201)
+			const aiJson = await aiRes.json()
+			expect(aiJson.evaluation.status).toBe('completed')
+			expect(aiJson.evaluation.structured.verdictLevel).toBe('comparative')
+		} finally {
+			handle.stop()
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+})

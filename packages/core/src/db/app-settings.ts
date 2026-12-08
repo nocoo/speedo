@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import type { SpeedoAppSettings } from '@speedo/shared'
+import type { RedactedAppSettings, SpeedoAppSettings } from '@speedo/shared'
 
 export function defaultSpeedoSettings(
 	env: Record<string, string | undefined> = process.env,
@@ -21,6 +21,36 @@ export function defaultSpeedoSettings(
 				'',
 			),
 			model: env.LOCAL_WHISPER_MODEL?.trim() || 'whisper-large-v3-turbo',
+		},
+		magpie: {
+			baseUrl: (env.MAGPIE_BASE_URL?.trim() || 'http://127.0.0.1:3425/v1').replace(/\/+$/, ''),
+			model: env.MAGPIE_MODEL?.trim() || 'group/workflow',
+			apiKey: env.MAGPIE_API_KEY?.trim() || 'magpie',
+		},
+	}
+}
+
+export function maskTenantId(tenantId: string): string {
+	const trimmed = tenantId.trim()
+	if (!trimmed) return ''
+	if (trimmed.length <= 8) return `${trimmed.slice(0, 2)}****`
+	return `${trimmed.slice(0, 8)}-****-****-${trimmed.slice(-4)}`
+}
+
+export function redactSpeedoSettings(settings: SpeedoAppSettings): RedactedAppSettings {
+	return {
+		azureMai: {
+			host: settings.azureMai.host,
+			tenantIdMasked: maskTenantId(settings.azureMai.tenantId),
+			hasTenantId: Boolean(settings.azureMai.tenantId.trim()),
+			fastModel: settings.azureMai.fastModel,
+			streamingDeployment: settings.azureMai.streamingDeployment,
+		},
+		localWhisper: { ...settings.localWhisper },
+		magpie: {
+			baseUrl: settings.magpie.baseUrl,
+			model: settings.magpie.model,
+			hasApiKey: Boolean(settings.magpie.apiKey.trim()),
 		},
 	}
 }
@@ -58,6 +88,7 @@ export class AppSettingsStore {
 			this.current = {
 				azureMai: { ...defaults.azureMai, ...saved.azureMai },
 				localWhisper: { ...defaults.localWhisper, ...saved.localWhisper },
+				magpie: { ...defaults.magpie, ...saved.magpie },
 			}
 		} else {
 			this.current = defaults
@@ -69,10 +100,19 @@ export class AppSettingsStore {
 		return structuredClone(this.current)
 	}
 
+	getRedacted(): RedactedAppSettings {
+		return redactSpeedoSettings(this.current)
+	}
+
 	update(patch: {
 		azureMai?: Partial<SpeedoAppSettings['azureMai']>
 		localWhisper?: Partial<SpeedoAppSettings['localWhisper']>
+		magpie?: Partial<SpeedoAppSettings['magpie']>
 	}): SpeedoAppSettings {
+		const rawTenantPatch = patch.azureMai?.tenantId
+		const shouldKeepMaskedTenant =
+			rawTenantPatch !== undefined &&
+			rawTenantPatch.trim() === maskTenantId(this.current.azureMai.tenantId)
 		this.current = {
 			azureMai: {
 				...this.current.azureMai,
@@ -82,8 +122,8 @@ export class AppSettingsStore {
 						? patch.azureMai.host.trim()
 						: this.current.azureMai.host,
 				tenantId:
-					patch.azureMai?.tenantId !== undefined
-						? patch.azureMai.tenantId.trim()
+					rawTenantPatch !== undefined && !shouldKeepMaskedTenant
+						? rawTenantPatch.trim()
 						: this.current.azureMai.tenantId,
 			},
 			localWhisper: {
@@ -93,6 +133,16 @@ export class AppSettingsStore {
 					/\/+$/,
 					'',
 				),
+			},
+			magpie: {
+				...this.current.magpie,
+				...patch.magpie,
+				baseUrl: (patch.magpie?.baseUrl?.trim() || this.current.magpie.baseUrl).replace(/\/+$/, ''),
+				model: patch.magpie?.model?.trim() || this.current.magpie.model,
+				apiKey:
+					patch.magpie?.apiKey !== undefined && patch.magpie.apiKey.trim() !== ''
+						? patch.magpie.apiKey.trim()
+						: this.current.magpie.apiKey,
 			},
 		}
 		this.persist()
@@ -116,6 +166,10 @@ export class AppSettingsStore {
 					fastModel?: string
 					streamingDeployment?: string
 				}
+				llm?: {
+					baseUrl?: string
+					model?: string
+				}
 			}
 			const stt = parsed.stt
 			if (!stt?.maiHost) return false
@@ -126,6 +180,14 @@ export class AppSettingsStore {
 					fastModel: stt.fastModel || this.current.azureMai.fastModel,
 					streamingDeployment: stt.streamingDeployment || this.current.azureMai.streamingDeployment,
 				},
+				...(parsed.llm?.baseUrl
+					? {
+							magpie: {
+								baseUrl: parsed.llm.baseUrl,
+								model: parsed.llm.model || this.current.magpie.model,
+							},
+						}
+					: {}),
 			})
 			return true
 		} finally {
