@@ -35,7 +35,7 @@ uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0
 
 Follows `system1-quality`; CI slot definitions will live in `.github/workflows/quality-slots.yml` (`quality / Z1: Gate` required on `main`, pure local workbench with no remote CD). Status vocabulary: `enforced`, `planned`, `manual`, `N/A`.
 
-- **Current status**: `S1`, `S2`, `L1`, `L3` are `enforced` locally via `.githooks/pre-commit`; `L2 Runtime` is `N/A` (local Bun); `S3`, `G1`–`G2`, `B1`, `L4`, `P1`, `Z1` are `planned` (M2 CI/Web); live Azure MAI and local Whisper runs are `manual`.
+- **Current status**: `S1`, `S2`, `L1`, `L3` are `enforced` locally; `L2 Runtime` is `N/A` (local Bun); `S3`, `G1`–`G2`, `B1`, `L4`, `P1`, `Z1` are `planned` (M2); live MAI/Whisper runs are `manual`.
 - **Local hooks**: `bun run hooks:install` activates `.githooks/pre-commit` (`git diff --cached --check`, `S2`, `S1`, `L1`).
 
 ## Resources & Isolation
