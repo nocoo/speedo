@@ -11,41 +11,46 @@
 - **External Acoustic Anchoring & Anti-Gaming Streaming Metrics**: Anchors all streaming latencies to offline forced-alignment word boundaries (`wordAlignments`), jointly measuring `TTFT`, `WFC`, **`Stable Latency` (prefix-locked finalization delay)**, and dual-track Normalized Erasure (`NE`) flicker attribution.
 - **Statistical Rigor & Listening Loop**: Computes 2,000-iteration speaker-clustered Paired Bootstrap 95% confidence intervals and pairs red/green token diffs with instant `±1.5s` Web Audio slice playback plus a millisecond stream timeline scrubber.
 
-> Current repository status: **Architecture Design Baseline**. System specifications, contracts, full SQLite schemas, metric definitions, and the three-milestone roadmap are finalized in `docs/01`–`03` ahead of Milestone 1 implementation.
+> Current repository status: **Milestone 1 MVP & Live Azure `MAI-Transcribe-2.5` Evaluation Operational**. Local multi-dataset management (`baseline-100-v1.0` & `smoke-v1.0`), arbitrary-granularity selection, dual `bun:sqlite` stores, pure-TS dual-track scoring, and `~8ms` offline rescoring are verified; Milestone 2 Web UI follows `docs/01`–`03`.
 
 ## Features
 
-- **Planned Milestones (detailed in numbered docs `01`–`03`)**:
-  - **Milestone 1 (Core Engine, Reference Adapters & CLI)**: Bun monorepo scaffold, Git-ignored repo-local `data/` dual-SQLite storage, standard RIFF WAV parser, pure-TS dual-track normalizer and pooled `MER` scorer, streaming latency & Bootstrap analyzers, zero-secret Azure AI Foundry (`MAI-Transcribe-2.5` + `MAI-Transcribe-2-Streaming`) and local Whisper (`mlx-whisper` / `faster-whisper` / `whisper.cpp`, explicitly non-streaming) adapters, and `tier0_smoke` dataset CLI.
-  - **Milestone 2 (Web Diagnostic Workbench & Quality Gates)**: MVVM workbench on `@nocoo/basalt` across five core views (Leaderboard & Pareto, Head-to-Head Compare, Audio Diff Inspector & Stream Timeline Scrubber, Runs & Rescore Manager, Providers & Settings) plus `system1-quality` 12-slot gates.
-  - **Milestone 3 (Offline Forced Alignment & Golden Benchmark)**: Integration with `~/workspace/references/` local forced-alignment tooling and `roso` meeting audio import to seal a 250+ sample `tier1_golden` benchmark via blind-listening truth cleanup.
+- **Operational Capabilities (Milestone 1 MVP)**:
+  - Multi-dataset catalog (`data/datasets/catalog.json` + hard-linked `_audio_pool/`) and 8-axis `DatasetRunSelector` (full dataset, tier, slice, subslice, language, phenomena, or `sampleIds`).
+  - Dual-track isolated harness (`BatchRunner` concurrency pool + `StreamingRunner` monotonic absolute-clock pacer & `2ms LoopLagProbe`), RIFF chunk WAV parser, and immutable trace persistence.
+  - 100% pure-TS dual-track normalizer (`norm-ts-v1.0.0`), left-greedy suffix-DP pooled `MER` aligner, streaming anti-gaming metrics (`TTFT` / `WFC` / `Stable Latency` / dual-track `NE`), 2,000-iteration speaker-clustered Paired Bootstrap, and millisecond `Zero-Cost Rescore`.
+  - Zero-secret Entra ID (`az` CLI, with `sync-roso` one-command import from `~/.roso/app.sqlite`) Azure AI Foundry `MAI-Transcribe-2.5` adapter and `speedo` CLI.
+- **Planned Capabilities (Milestones 2–3)**:
+  - MVVM Web workbench on `@nocoo/basalt` (`±1.5s` Web Audio diff playback & stream timeline scrubber), local Whisper / streaming `MAI-2-Streaming` adapters, and `roso` meeting audio importer.
 
 ## Usage
 
-The PEP 723 multi-dataset seeder is active today; once Milestone 1 lands, run arbitrary-granularity evaluations and offline rescoring with Bun:
-
 ```sh
-# 1. Stream, normalize, index, and verify baseline-100-v1.0 (100 samples) + smoke-v1.0 (16 samples)
+# 1. Install workspace dependencies and enable local Git hooks
+bun install --frozen-lockfile
+bun run hooks:install
+
+# 2. Build 100-sample baseline-100-v1.0 & 16-sample smoke-v1.0 locally (skip if already seeded)
 uv run scripts/seed_dataset.py --preset baseline-100
 
-# 2. Milestone 1+: install workspace and run evaluations at any granularity (dataset / tier / slice / sampleIds)
-bun install --frozen-lockfile
-bun run speedo -- run --provider azure-mai-2.5-batch --dataset baseline-100-v1.0 --slice zhen_codeswitch --mode batch
+# 3. Sync Azure MAI (az zero-secret) settings from roso, run live evaluation, and rescore offline
+bun run speedo -- sync-roso
+bun run speedo -- run --provider azure-mai-2.5 --dataset smoke-v1.0 --mode batch --concurrency 3
 bun run speedo -- rescore --all
 ```
 
 ## Development
 
-- All local SQLite databases (`data/app.sqlite`, `data/eval.sqlite`), WAV datasets, execution traces, and `.env` live inside the repository under `data/` and `.env`, strictly excluded by `.gitignore`.
+- All local SQLite databases (`data/app.sqlite` at `0600`, `data/eval.sqlite` in WAL), WAV datasets, execution traces, and `.env` live inside repo-local `data/` and `.env`, strictly excluded by `.gitignore`.
 - External open-source inference servers, forced aligners, and model weights are installed outside the repository under `~/workspace/references/`.
-- Once Milestone 2 starts the web workbench, access it via the local Caddy HTTPS domain `https://speedo.dev.hexly.ai` (`127.0.0.1:7068`, daemon `127.0.0.1:37068`).
+- Once Milestone 2 starts the web workbench, access it via the local Caddy HTTPS domain `https://speedo.dev.hexly.ai` (`127.0.0.1:7069`, daemon `127.0.0.1:37069`).
 
 ## Tests
 
 Follows the `system1-quality` 12-slot quality model (enforced progressively across Milestones 1–2):
 
-- **Static Checks**: `git diff --check` during the documentation baseline; `Biome` (0 warnings) and `tsc --noEmit` once TypeScript packages land.
-- **Isolated Test Lanes**: `L1 Unit` covers pure-TS scoring and ViewModel state machines (`v8` `>= 90% lines / 85% branches`, zero DOM dependency); `L3 Integration` verifies full dual-track trace persistence and Rescore on `mkdtempSync` temp dirs and port `0`; `L4 E2E` runs a single Desktop Chromium smoke suite on isolated port `27068`.
+- **Static Checks**: `bun run check` enforces `Biome` (0 warnings) and `tsc --noEmit` (gated by `.githooks/pre-commit`).
+- **Isolated Test Lanes**: `bun run test:unit` covers RIFF parsing, pure-TS dual-track normalization, MER alignment, streaming latency, Bootstrap, and granular selectors; `bun run test:integration` verifies dual-track trace persistence and `audit_tag`-preserving `Zero-Cost Rescore` inside `mkdtempSync` temp directories.
 
 ## Stack
 

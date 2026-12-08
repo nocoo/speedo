@@ -1,0 +1,12 @@
+{
+	"name": "@speedo/web",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@speedo/shared": "workspace:*"
+	},
+	"exports": {
+		".": "./src/index.ts"
+	}
+}
