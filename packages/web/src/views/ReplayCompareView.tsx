@@ -1,12 +1,19 @@
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import {
+	ANIMATION_PROPS,
+	BAR_RADIUS,
 	ChartFrame,
 	ChartLegend,
+	ChartTooltip,
+	ChartTooltipDivider,
+	type ChartTooltipItem,
+	ChartTooltipRow,
 	GRID_PROPS,
 	cartesianAxisProps,
-	chartTooltipContentStyle,
-	getChartColor,
+	chart,
+	chartAxis,
+	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
@@ -48,12 +55,15 @@ import {
 	Bar,
 	BarChart,
 	CartesianGrid,
+	Cell,
+	ReferenceLine,
 	ResponsiveContainer,
 	Scatter,
 	ScatterChart,
 	Tooltip,
 	XAxis,
 	YAxis,
+	ZAxis,
 } from 'recharts'
 import { AlignmentTokenList } from '../components/DiffTokens.tsx'
 import {
@@ -77,7 +87,334 @@ import {
 	pickDefaultComparablePair,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import { computeStreamTimelineState } from '../viewmodels/replay-inspector.state.ts'
-import { formatRunTimestamp, formatShortRunId } from '../viewmodels/run-identity.state.ts'
+import {
+	formatRunTimestamp,
+	formatShortRunId,
+	getRunSwatch,
+} from '../viewmodels/run-identity.state.ts'
+
+interface ParetoPointDatum {
+	runId: string
+	shortId: string
+	timestamp: string
+	providerId: string
+	datasetId: string
+	mode: EvalMode
+	x: number
+	y: number
+	sampleCount: number
+	normMerPct: number | null
+	fmtMerPct: number | null
+	subRatePct: number | null
+	delRatePct: number | null
+	insRatePct: number | null
+	entityFnrPct: number | null
+	rtfxThroughput: number | null
+	decodeCostMsPerSec: number | null
+	ttftP50Ms: number | null
+	wfcP50Ms: number | null
+	stableLatencyP90Ms: number | null
+	optimal: boolean
+	redlinePassed: boolean
+	redlineReason: string | null
+	color: string
+	swatchLabel: string
+}
+
+interface BreakdownBarDatum {
+	runId: string
+	shortId: string
+	providerId: string
+	timestamp: string
+	datasetId: string
+	color: string
+	subPct: number
+	delPct: number
+	insPct: number
+	fmtGapPct: number
+	normMerPct: number
+	fmtMerPct: number
+	entityFnrPct: number
+	tail3MissPct: number
+	wfcP50Ms: number
+	ttftP50Ms: number
+	endpointP50Ms: number
+	stableP90Ms: number
+	sampleCount: number
+}
+
+interface SliceCompareDatum {
+	slice: string
+	deltaPct: number
+	baselineMerPct: number
+	candidateMerPct: number
+	ciLowPct: number
+	ciHighPct: number
+	sampleCount: number
+}
+
+interface CustomTooltipRenderArgs {
+	active?: boolean
+	payload?: readonly ChartTooltipItem[]
+	label?: string | number
+}
+
+function extractTooltipDatum<T>(payload: readonly ChartTooltipItem[] | undefined): T | null {
+	const first = payload?.[0] as { payload?: T } | undefined
+	return first?.payload ?? null
+}
+
+function computePaddedRange(values: number[], minSpan: number): [number, number] {
+	if (values.length === 0) return [0, minSpan]
+	const rawMin = Math.min(...values)
+	const rawMax = Math.max(...values)
+	const span = rawMax - rawMin
+	const pad = span > 0 ? span * 0.18 : Math.max(minSpan * 0.5, Math.abs(rawMax) * 0.25)
+	const lo = Math.max(0, Number((rawMin - pad).toFixed(1)))
+	const hi = Number((rawMax + pad).toFixed(1))
+	return [lo, hi > lo ? hi : lo + minSpan]
+}
+
+function renderParetoBubble(props: {
+	cx?: number
+	cy?: number
+	size?: number
+	payload?: ParetoPointDatum
+}) {
+	const { cx, cy, size, payload } = props
+	if (cx === undefined || cy === undefined || !Number.isFinite(cx) || !Number.isFinite(cy)) {
+		return <g />
+	}
+	const color = payload?.color ?? chart.primary
+	const coreR = Math.max(6, Math.min(11, Math.sqrt((size ?? 180) / Math.PI)))
+	const labelY = cy < 26 ? cy + coreR + 13 : cy - coreR - 7
+	return (
+		<g className="cursor-pointer">
+			<circle cx={cx} cy={cy} r={coreR + 5} fill={color} fillOpacity={0.18} />
+			{payload && !payload.redlinePassed ? (
+				<circle
+					cx={cx}
+					cy={cy}
+					r={coreR + 3}
+					fill="none"
+					stroke={chart.crimson}
+					strokeWidth={1.5}
+					strokeDasharray="3 2"
+				/>
+			) : payload?.optimal ? (
+				<circle
+					cx={cx}
+					cy={cy}
+					r={coreR + 3}
+					fill="none"
+					stroke={color}
+					strokeWidth={1.75}
+					strokeOpacity={0.9}
+				/>
+			) : null}
+			<circle
+				cx={cx}
+				cy={cy}
+				r={coreR}
+				fill={color}
+				stroke="hsl(var(--basalt-card))"
+				strokeWidth={2}
+			/>
+			{payload?.shortId ? (
+				<text
+					x={cx}
+					y={labelY}
+					textAnchor="middle"
+					fontSize={11}
+					fontWeight={600}
+					fontFamily="var(--basalt-font-mono)"
+					fill="hsl(var(--basalt-foreground))"
+				>
+					{payload.shortId}
+				</text>
+			) : null}
+		</g>
+	)
+}
+
+function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	if (!active) return null
+	const datum = extractTooltipDatum<ParetoPointDatum>(payload)
+	if (!datum) return null
+
+	return (
+		<ChartTooltip style={{ maxWidth: '18.5rem', minWidth: '15rem' }}>
+			<div className="mb-1.5 flex items-center justify-between gap-2">
+				<span className="inline-flex items-center gap-1.5 font-mono text-basalt-sm font-semibold text-basalt-popover-foreground">
+					<span
+						aria-hidden="true"
+						className="size-2.5 shrink-0 rounded-full"
+						style={{ backgroundColor: datum.color }}
+					/>
+					{datum.shortId}
+				</span>
+				<span className="truncate text-basalt-xs text-basalt-muted-foreground">
+					{datum.timestamp}
+				</span>
+			</div>
+			<div className="mb-1.5 text-basalt-sm font-medium text-basalt-popover-foreground">
+				{datum.providerId}{' '}
+				<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
+					· {datum.datasetId}
+				</span>
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				<ChartTooltipRow label="Norm MER" value={datum.normMerPct} unit="%" color={chart.primary} />
+				<ChartTooltipRow label="Fmt MER" value={datum.fmtMerPct} unit="%" color={chart.purple} />
+				{datum.subRatePct !== null ? (
+					<ChartTooltipRow
+						label="Sub / Del / Ins"
+						value={`${datum.subRatePct.toFixed(1)} / ${(datum.delRatePct ?? 0).toFixed(1)} / ${(datum.insRatePct ?? 0).toFixed(1)}`}
+						unit="%"
+						hideIndicator
+					/>
+				) : null}
+				{datum.entityFnrPct !== null ? (
+					<ChartTooltipRow
+						label="Entity FNR"
+						value={datum.entityFnrPct}
+						unit="%"
+						color={chart.teal}
+					/>
+				) : null}
+				{datum.mode === 'batch' ? (
+					<>
+						<ChartTooltipRow label="Decode Cost" value={datum.x} unit="ms/s" color={chart.amber} />
+						<ChartTooltipRow
+							label="Throughput"
+							value={datum.rtfxThroughput !== null ? `${datum.rtfxThroughput.toFixed(1)}x` : '—'}
+							color={chart.sky}
+						/>
+					</>
+				) : (
+					<>
+						<ChartTooltipRow
+							label="Stable P90"
+							value={
+								datum.stableLatencyP90Ms !== null ? Math.round(datum.stableLatencyP90Ms) : null
+							}
+							unit="ms"
+							color={chart.purple}
+						/>
+						<ChartTooltipRow
+							label="TTFT P50"
+							value={datum.ttftP50Ms !== null ? Math.round(datum.ttftP50Ms) : null}
+							unit="ms"
+							color={chart.teal}
+						/>
+					</>
+				)}
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				<ChartTooltipRow label="Samples" value={datum.sampleCount} hideIndicator />
+				<ChartTooltipRow
+					label="Frontier"
+					value={datum.optimal ? 'Pareto Optimal' : 'Dominated'}
+					color={datum.optimal ? chart.jade : chartAxis}
+				/>
+				<ChartTooltipRow
+					label="Redlines"
+					value={datum.redlinePassed ? 'PASS' : (datum.redlineReason ?? 'FAIL')}
+					color={datum.redlinePassed ? chart.jade : chart.crimson}
+				/>
+			</div>
+		</ChartTooltip>
+	)
+}
+
+function BreakdownBarTooltip({
+	active,
+	payload,
+	unit,
+}: CustomTooltipRenderArgs & { unit: '%' | 'ms' }) {
+	if (!active || !payload?.length) return null
+	const datum = extractTooltipDatum<BreakdownBarDatum>(payload)
+	if (!datum) return null
+
+	return (
+		<ChartTooltip style={{ maxWidth: '18rem', minWidth: '14rem' }}>
+			<div className="mb-1 flex items-center justify-between gap-2">
+				<span className="inline-flex items-center gap-1.5 font-mono text-basalt-sm font-semibold text-basalt-popover-foreground">
+					<span
+						aria-hidden="true"
+						className="size-2.5 shrink-0 rounded-full"
+						style={{ backgroundColor: datum.color }}
+					/>
+					{datum.shortId}
+				</span>
+				<span className="text-basalt-xs text-basalt-muted-foreground">{datum.timestamp}</span>
+			</div>
+			<div className="mb-1.5 text-basalt-xs text-basalt-muted-foreground">
+				{datum.providerId} · {datum.sampleCount} cases
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				{payload.map((entry, idx) => (
+					<ChartTooltipRow
+						key={`${String(entry.dataKey ?? entry.name ?? idx)}-${idx}`}
+						label={entry.name ?? String(entry.dataKey ?? '')}
+						value={typeof entry.value === 'number' ? Number(entry.value.toFixed(2)) : entry.value}
+						unit={unit}
+						color={entry.color ?? entry.fill ?? chart.primary}
+					/>
+				))}
+			</div>
+		</ChartTooltip>
+	)
+}
+
+function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	if (!active) return null
+	const datum = extractTooltipDatum<SliceCompareDatum>(payload)
+	if (!datum) return null
+
+	const deltaSign = datum.deltaPct > 0 ? '+' : ''
+	const deltaColor = datum.deltaPct < 0 ? chart.jade : datum.deltaPct > 0 ? chart.rose : chartAxis
+
+	return (
+		<ChartTooltip style={{ maxWidth: '18rem', minWidth: '14rem' }}>
+			<div className="mb-1.5 text-basalt-sm font-semibold text-basalt-popover-foreground">
+				{datum.slice}
+			</div>
+			<div className="space-y-1">
+				<ChartTooltipRow
+					label="Δ MER"
+					value={`${deltaSign}${datum.deltaPct.toFixed(2)}`}
+					unit="%"
+					color={deltaColor}
+				/>
+				<ChartTooltipRow
+					label="Baseline"
+					value={datum.baselineMerPct}
+					unit="%"
+					color={chart.primary}
+				/>
+				<ChartTooltipRow
+					label="Candidate"
+					value={datum.candidateMerPct}
+					unit="%"
+					color={chart.purple}
+				/>
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				<ChartTooltipRow
+					label="95% CI"
+					value={`[${datum.ciLowPct.toFixed(2)}%, ${datum.ciHighPct.toFixed(2)}%]`}
+					hideIndicator
+				/>
+				<ChartTooltipRow label="Samples" value={datum.sampleCount} hideIndicator />
+			</div>
+		</ChartTooltip>
+	)
+}
 
 export function ReplayCompareView({
 	runs,
@@ -103,6 +440,8 @@ export function ReplayCompareView({
 	)
 	const [trackMode, setTrackMode] = useState<EvalMode>('batch')
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
+	const [leaderboardDataset, setLeaderboardDataset] = useState<string>('all')
+	const [leaderboardPanel, setLeaderboardPanel] = useState<'anatomy' | 'metrics'>('anatomy')
 
 	const defaultPair = useMemo(() => pickDefaultComparablePair(runs), [runs])
 	const [baselineRunId, setBaselineRunId] = useState<string>(
@@ -209,9 +548,23 @@ export function ReplayCompareView({
 
 	useEffect(() => () => stopAudioPlayback(), [])
 
+	const datasetOptions = useMemo(() => {
+		const seen = new Set<string>()
+		for (const item of runs) {
+			seen.add(item.run.datasetId)
+		}
+		return [...seen].sort()
+	}, [runs])
+
 	const leaderboardRows = useMemo(
-		() => buildLeaderboardRows({ runs, mode: trackMode, track: metricTrack }),
-		[runs, trackMode, metricTrack],
+		() =>
+			buildLeaderboardRows({
+				runs,
+				mode: trackMode,
+				track: metricTrack,
+				datasetId: leaderboardDataset,
+			}),
+		[runs, trackMode, metricTrack, leaderboardDataset],
 	)
 
 	const activeDetail = useMemo(
@@ -244,18 +597,113 @@ export function ReplayCompareView({
 		return () => clearInterval(timer)
 	}, [scrubberPlaying, streamTimeline, playbackRate])
 
-	const paretoData = leaderboardRows
-		.filter((r) => r.paretoX !== null && r.merPct !== null)
-		.map((r) => ({
-			name: `${r.providerId} ${formatShortRunId(r.runId)} · ${formatRunTimestamp(r.startedAt, r.runId)}`,
-			x: r.paretoX ?? 0,
-			y: r.merPct ?? 0,
-			optimal: r.isParetoOptimal,
-		}))
+	const paretoData: ParetoPointDatum[] = useMemo(
+		() =>
+			leaderboardRows
+				.filter((r) => r.paretoX !== null && r.merPct !== null)
+				.map((r) => {
+					const swatch = getRunSwatch(r.runId)
+					return {
+						runId: r.runId,
+						shortId: formatShortRunId(r.runId),
+						timestamp: formatRunTimestamp(r.startedAt, r.runId),
+						providerId: r.providerId,
+						datasetId: r.datasetId,
+						mode: r.mode,
+						x: r.paretoX ?? 0,
+						y: r.merPct ?? 0,
+						sampleCount: r.sampleCount,
+						normMerPct: r.normMerPct,
+						fmtMerPct: r.fmtMerPct,
+						subRatePct: r.subRatePct,
+						delRatePct: r.delRatePct,
+						insRatePct: r.insRatePct,
+						entityFnrPct: r.entityFnrPct,
+						rtfxThroughput: r.rtfxThroughput,
+						decodeCostMsPerSec: r.decodeCostMsPerSec,
+						ttftP50Ms: r.ttftP50Ms,
+						wfcP50Ms: r.wfcP50Ms,
+						stableLatencyP90Ms: r.stableLatencyP90Ms,
+						optimal: r.isParetoOptimal,
+						redlinePassed: r.redline.passed,
+						redlineReason: r.redline.reasons[0] ?? null,
+						color: swatch.cssColor,
+						swatchLabel: swatch.label,
+					}
+				}),
+		[leaderboardRows],
+	)
 
-	const sliceCompareData = (compareResult?.bySlice ?? []).map((s) => ({
+	const paretoFrontierLine = useMemo(
+		() => [...paretoData].filter((d) => d.optimal).sort((a, b) => a.x - b.x),
+		[paretoData],
+	)
+
+	const paretoStats = useMemo(() => {
+		const xs = paretoData.map((d) => d.x)
+		const ys = paretoData.map((d) => d.y)
+		const xDomain = computePaddedRange(xs, trackMode === 'batch' ? 10 : 200)
+		const yDomain = computePaddedRange(ys, 4)
+		const meanX =
+			xs.length > 0 ? Number((xs.reduce((acc, v) => acc + v, 0) / xs.length).toFixed(1)) : null
+		const meanY =
+			ys.length > 0 ? Number((ys.reduce((acc, v) => acc + v, 0) / ys.length).toFixed(2)) : null
+		return { xDomain, yDomain, meanX, meanY }
+	}, [paretoData, trackMode])
+
+	const breakdownData: BreakdownBarDatum[] = useMemo(
+		() =>
+			leaderboardRows.map((r) => ({
+				runId: r.runId,
+				shortId: formatShortRunId(r.runId),
+				providerId: r.providerId,
+				timestamp: formatRunTimestamp(r.startedAt, r.runId),
+				datasetId: r.datasetId,
+				color: getRunSwatch(r.runId).cssColor,
+				subPct: r.subRatePct ?? 0,
+				delPct: r.delRatePct ?? 0,
+				insPct: r.insRatePct ?? 0,
+				fmtGapPct: r.fmtGapPct ?? 0,
+				normMerPct: r.normMerPct ?? 0,
+				fmtMerPct: r.fmtMerPct ?? 0,
+				entityFnrPct: r.entityFnrPct ?? 0,
+				tail3MissPct:
+					r.tail3ExactPct !== null ? Number(Math.max(0, 100 - r.tail3ExactPct).toFixed(2)) : 0,
+				wfcP50Ms: Math.round(r.wfcP50Ms ?? 0),
+				ttftP50Ms: Math.round(r.ttftP50Ms ?? 0),
+				endpointP50Ms: Math.round(r.endpointP50Ms ?? 0),
+				stableP90Ms: Math.round(r.stableLatencyP90Ms ?? 0),
+				sampleCount: r.sampleCount,
+			})),
+		[leaderboardRows],
+	)
+
+	const paretoCount = useMemo(
+		() => leaderboardRows.filter((r) => r.isParetoOptimal).length,
+		[leaderboardRows],
+	)
+	const bestMerRow = leaderboardRows[0] ?? null
+	const bestPerfLabel = useMemo(() => {
+		if (trackMode === 'streaming') {
+			const p90s = leaderboardRows
+				.map((r) => r.stableLatencyP90Ms)
+				.filter((v): v is number => v !== null)
+			return p90s.length > 0 ? `Best P90 ${Math.round(Math.min(...p90s))}ms` : null
+		}
+		const rtfxs = leaderboardRows
+			.map((r) => r.rtfxThroughput)
+			.filter((v): v is number => v !== null)
+		return rtfxs.length > 0 ? `Peak ${Math.max(...rtfxs).toFixed(1)}x` : null
+	}, [leaderboardRows, trackMode])
+
+	const sliceCompareData: SliceCompareDatum[] = (compareResult?.bySlice ?? []).map((s) => ({
 		slice: s.sliceKey.replace(/^slice:/, ''),
 		deltaPct: Number((s.deltaMer * 100).toFixed(2)),
+		baselineMerPct: Number((s.baselineMer * 100).toFixed(2)),
+		candidateMerPct: Number((s.candidateMer * 100).toFixed(2)),
+		ciLowPct: Number((s.ci95Low * 100).toFixed(2)),
+		ciHighPct: Number((s.ci95High * 100).toFixed(2)),
+		sampleCount: s.sampleCount,
 	}))
 
 	const filteredOutcomes = useMemo(
@@ -283,6 +731,17 @@ export function ReplayCompareView({
 			sortValue: (row) => row.startedAt,
 		},
 		{
+			id: 'dataset',
+			header: 'Dataset',
+			accessor: (row) => (
+				<div className="flex items-center gap-1.5">
+					<Code className="text-basalt-sm">{row.datasetId}</Code>
+					<CountPill count={row.sampleCount} />
+				</div>
+			),
+			sortValue: (row) => row.datasetId,
+		},
+		{
 			id: 'mer',
 			header: metricTrack === 'formatted' ? 'Fmt / Norm MER' : 'Norm / Fmt MER',
 			textAlign: 'end',
@@ -299,8 +758,28 @@ export function ReplayCompareView({
 			sortValue: (row) => row.merPct ?? 999,
 		},
 		{
+			id: 'split',
+			header: 'S / D / I · Entity',
+			textAlign: 'end',
+			accessor: (row) => (
+				<div className="flex flex-col items-end gap-1">
+					<span className="text-basalt-sm font-medium tabular-nums">
+						{row.subRatePct !== null
+							? `${row.subRatePct.toFixed(1)} / ${(row.delRatePct ?? 0).toFixed(1)} / ${(row.insRatePct ?? 0).toFixed(1)}%`
+							: '—'}
+					</span>
+					{row.entityFnrPct !== null ? (
+						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+							Entity FNR {row.entityFnrPct.toFixed(1)}%
+						</span>
+					) : null}
+				</div>
+			),
+			sortValue: (row) => row.subRatePct ?? 999,
+		},
+		{
 			id: 'perf',
-			header: trackMode === 'streaming' ? 'TTFT / Stable' : 'RTFx',
+			header: trackMode === 'streaming' ? 'TTFT · Stable P90' : 'RTFx · Cost',
 			textAlign: 'end',
 			accessor: (row) =>
 				trackMode === 'streaming' ? (
@@ -318,10 +797,15 @@ export function ReplayCompareView({
 						/>
 					</div>
 				) : row.rtfxThroughput !== null ? (
-					<div className="flex justify-end">
+					<div className="flex flex-col items-end gap-1">
 						<Badge tone="info" variant="outline" className="tabular-nums">
 							{row.rtfxThroughput.toFixed(1)}x
 						</Badge>
+						{row.decodeCostMsPerSec !== null ? (
+							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+								{row.decodeCostMsPerSec} ms/s
+							</span>
+						) : null}
 					</div>
 				) : (
 					<span className="text-basalt-sm text-basalt-muted-foreground">—</span>
@@ -491,78 +975,418 @@ export function ReplayCompareView({
 
 				<TabsContent value="leaderboard" className="space-y-basalt-layout pt-3">
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<ToggleGroup
-							type="single"
-							value={trackMode}
-							onValueChange={(v) => {
-								if (v === 'batch' || v === 'streaming') setTrackMode(v)
-							}}
-						>
-							<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
-							<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
-						</ToggleGroup>
+						<div className="flex flex-wrap items-center gap-2">
+							<ToggleGroup
+								type="single"
+								value={trackMode}
+								onValueChange={(v) => {
+									if (v === 'batch' || v === 'streaming') setTrackMode(v)
+								}}
+							>
+								<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
+								<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
+							</ToggleGroup>
+							<Select value={leaderboardDataset} onValueChange={setLeaderboardDataset}>
+								<SelectTrigger className="w-[190px] [&>span]:truncate">
+									<SelectValue placeholder="All datasets" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All datasets</SelectItem>
+									{datasetOptions.map((ds) => (
+										<SelectItem key={ds} value={ds}>
+											{ds}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="flex flex-wrap items-center gap-1.5">
+							<MetricPill value={`${leaderboardRows.length} runs`} tone="neutral" />
+							<MetricPill value={`${paretoCount} Pareto`} tone="success" />
+							{bestMerRow?.merPct !== null && bestMerRow ? (
+								<MetricPill
+									label="Best MER"
+									value={`${bestMerRow.merPct.toFixed(2)}%`}
+									tone="info"
+								/>
+							) : null}
+							{bestPerfLabel ? <MetricPill value={bestPerfLabel} tone="neutral" /> : null}
+						</div>
 					</div>
 
-					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-						<LayerCard className="xl:col-span-8">
-							<LayerCard.Header divided>
-								<div className="flex items-center gap-2">
-									<LayerCard.Title>Runs</LayerCard.Title>
-									<CountPill count={leaderboardRows.length} />
-								</div>
-							</LayerCard.Header>
-							<DataTable
-								edge="attached"
-								data={leaderboardRows}
-								columns={leaderboardCols}
-								pageSize={leaderboardRows.length > 8 ? 8 : undefined}
-								density="compact"
-								getRowId={(r) => r.runId}
-								aria-label="Track leaderboard"
-							/>
-						</LayerCard>
+					<LayerCard className="w-full">
+						<LayerCard.Header divided>
+							<div className="flex flex-wrap items-center gap-2">
+								<LayerCard.Title>
+									{trackMode === 'batch'
+										? 'Batch Frontier & Multi-Dimensional Error Anatomy'
+										: 'Streaming Frontier & Latency Profile'}
+								</LayerCard.Title>
+								<CountPill count={paretoData.length} />
+							</div>
+							<ToggleGroup
+								type="single"
+								value={leaderboardPanel}
+								onValueChange={(v) => {
+									if (v === 'anatomy' || v === 'metrics') setLeaderboardPanel(v)
+								}}
+							>
+								<ToggleGroupItem value="anatomy">Error Split</ToggleGroupItem>
+								<ToggleGroupItem value="metrics">
+									{trackMode === 'streaming' ? 'Latency' : 'Quality'}
+								</ToggleGroupItem>
+							</ToggleGroup>
+						</LayerCard.Header>
+						<LayerCard.Body className="space-y-4">
+							{paretoData.length > 0 ? (
+								<>
+									<div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+										<div className="min-w-0 lg:col-span-7">
+											<ChartFrame
+												ariaLabel="Pareto Frontier scatter chart"
+												size="lg"
+												legend={
+													<ChartLegend
+														items={[
+															{
+																key: 'frontier',
+																label: 'Pareto Frontier',
+																color: chart.jade,
+															},
+															{
+																key: 'mean',
+																label: 'Cohort Mean',
+																color: chartAxis,
+															},
+														]}
+													/>
+												}
+											>
+												<ResponsiveContainer width="100%" height="100%">
+													<ScatterChart margin={{ top: 18, right: 20, bottom: 8, left: 4 }}>
+														<CartesianGrid {...GRID_PROPS} />
+														<XAxis
+															type="number"
+															dataKey="x"
+															name={trackMode === 'batch' ? 'Decode Cost' : 'Stable P90'}
+															domain={paretoStats.xDomain}
+															tickFormatter={(v: number) =>
+																trackMode === 'batch' ? `${v}ms/s` : `${v}ms`
+															}
+															{...cartesianAxisProps()}
+														/>
+														<YAxis
+															type="number"
+															dataKey="y"
+															name="MER %"
+															domain={paretoStats.yDomain}
+															tickFormatter={(v: number) => `${v}%`}
+															{...cartesianAxisProps()}
+														/>
+														<ZAxis type="number" dataKey="sampleCount" range={[140, 380]} />
+														{paretoData.length >= 2 && paretoStats.meanX !== null ? (
+															<ReferenceLine
+																x={paretoStats.meanX}
+																stroke={chartAxis}
+																strokeDasharray="3 3"
+																strokeOpacity={0.45}
+															/>
+														) : null}
+														{paretoData.length >= 2 && paretoStats.meanY !== null ? (
+															<ReferenceLine
+																y={paretoStats.meanY}
+																stroke={chartAxis}
+																strokeDasharray="3 3"
+																strokeOpacity={0.45}
+															/>
+														) : null}
+														<Tooltip
+															{...chartTooltipProps({
+																cursor: 'line',
+																customTooltip: (tipProps) => <ParetoScatterTooltip {...tipProps} />,
+															})}
+														/>
+														{paretoFrontierLine.length >= 2 ? (
+															<Scatter
+																name="Pareto Frontier"
+																data={paretoFrontierLine}
+																fill={chart.jade}
+																line={{
+																	stroke: chart.jade,
+																	strokeWidth: 1.5,
+																	strokeDasharray: '5 4',
+																}}
+																lineType="joint"
+																shape={() => <g />}
+																tooltipType="none"
+																{...ANIMATION_PROPS}
+															/>
+														) : null}
+														<Scatter
+															name="Runs"
+															data={paretoData}
+															shape={renderParetoBubble}
+															{...ANIMATION_PROPS}
+														/>
+													</ScatterChart>
+												</ResponsiveContainer>
+											</ChartFrame>
+										</div>
 
-						<LayerCard className="xl:col-span-4">
-							<LayerCard.Header divided>
-								<div className="min-w-0 space-y-0.5">
-									<LayerCard.Title>Pareto</LayerCard.Title>
-									<LayerCard.Description>
-										{trackMode === 'batch' ? 'Cost (ms/s) vs MER %' : 'Stable P90 (ms) vs MER %'}
-									</LayerCard.Description>
-								</div>
-							</LayerCard.Header>
-							<LayerCard.Body>
-								{paretoData.length > 0 ? (
-									<ChartFrame
-										ariaLabel="Pareto Frontier scatter chart"
-										size="md"
-										legend={
-											<ChartLegend
-												items={[{ key: 'runs', label: 'Runs', color: getChartColor(0) }]}
-											/>
-										}
-									>
-										<ResponsiveContainer width="100%" height="100%">
-											<ScatterChart>
-												<CartesianGrid {...GRID_PROPS} />
-												<XAxis
-													type="number"
-													dataKey="x"
-													name="Latency/Cost"
-													{...cartesianAxisProps()}
-												/>
-												<YAxis type="number" dataKey="y" name="MER %" {...cartesianAxisProps()} />
-												<Tooltip contentStyle={chartTooltipContentStyle()} />
-												<Scatter name="Runs" data={paretoData} fill={getChartColor(0)} />
-											</ScatterChart>
-										</ResponsiveContainer>
-									</ChartFrame>
-								) : (
-									<LayerCard.Empty title={`No ${trackMode} runs`} />
-								)}
-							</LayerCard.Body>
-						</LayerCard>
-					</div>
+										<div className="min-w-0 lg:col-span-5 lg:border-l lg:border-basalt-border/60 lg:pl-6">
+											<ChartFrame
+												ariaLabel="Multi-dimensional run breakdown chart"
+												size="lg"
+												legend={
+													<ChartLegend
+														shape="bar"
+														items={
+															leaderboardPanel === 'anatomy'
+																? [
+																		{ key: 'subPct', label: 'Sub %', color: chart.primary },
+																		{ key: 'delPct', label: 'Del %', color: chart.gold },
+																		{ key: 'insPct', label: 'Ins %', color: chart.vermilion },
+																		{ key: 'fmtGapPct', label: 'Fmt Gap %', color: chart.purple },
+																	]
+																: trackMode === 'streaming'
+																	? [
+																			{ key: 'wfcP50Ms', label: 'WFC P50', color: chart.teal },
+																			{ key: 'ttftP50Ms', label: 'TTFT P50', color: chart.primary },
+																			{
+																				key: 'endpointP50Ms',
+																				label: 'Endpoint P50',
+																				color: chart.gold,
+																			},
+																			{
+																				key: 'stableP90Ms',
+																				label: 'Stable P90',
+																				color: chart.purple,
+																			},
+																		]
+																	: [
+																			{
+																				key: 'normMerPct',
+																				label: 'Norm MER %',
+																				color: chart.primary,
+																			},
+																			{
+																				key: 'fmtMerPct',
+																				label: 'Fmt MER %',
+																				color: chart.purple,
+																			},
+																			{
+																				key: 'entityFnrPct',
+																				label: 'Entity FNR %',
+																				color: chart.teal,
+																			},
+																			{
+																				key: 'tail3MissPct',
+																				label: 'Tail-3 Miss %',
+																				color: chart.gold,
+																			},
+																		]
+														}
+													/>
+												}
+											>
+												<ResponsiveContainer width="100%" height="100%">
+													{leaderboardPanel === 'anatomy' ? (
+														<BarChart
+															data={breakdownData}
+															margin={{ top: 18, right: 12, bottom: 8, left: 0 }}
+														>
+															<CartesianGrid {...GRID_PROPS} />
+															<XAxis dataKey="shortId" {...cartesianAxisProps()} />
+															<YAxis
+																tickFormatter={(v: number) => `${v}%`}
+																{...cartesianAxisProps()}
+															/>
+															<Tooltip
+																{...chartTooltipProps({
+																	cursor: 'bar',
+																	customTooltip: (tipProps) => (
+																		<BreakdownBarTooltip {...tipProps} unit="%" />
+																	),
+																})}
+															/>
+															<Bar
+																dataKey="subPct"
+																name="Sub %"
+																stackId="err"
+																fill={chart.primary}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="delPct"
+																name="Del %"
+																stackId="err"
+																fill={chart.gold}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="insPct"
+																name="Ins %"
+																stackId="err"
+																fill={chart.vermilion}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="fmtGapPct"
+																name="Fmt Gap %"
+																stackId="err"
+																fill={chart.purple}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+														</BarChart>
+													) : trackMode === 'streaming' ? (
+														<BarChart
+															data={breakdownData}
+															margin={{ top: 18, right: 12, bottom: 8, left: 4 }}
+														>
+															<CartesianGrid {...GRID_PROPS} />
+															<XAxis dataKey="shortId" {...cartesianAxisProps()} />
+															<YAxis
+																tickFormatter={(v: number) => `${v}ms`}
+																{...cartesianAxisProps()}
+															/>
+															<Tooltip
+																{...chartTooltipProps({
+																	cursor: 'bar',
+																	customTooltip: (tipProps) => (
+																		<BreakdownBarTooltip {...tipProps} unit="ms" />
+																	),
+																})}
+															/>
+															<Bar
+																dataKey="wfcP50Ms"
+																name="WFC P50"
+																fill={chart.teal}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="ttftP50Ms"
+																name="TTFT P50"
+																fill={chart.primary}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="endpointP50Ms"
+																name="Endpoint P50"
+																fill={chart.gold}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="stableP90Ms"
+																name="Stable P90"
+																fill={chart.purple}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+														</BarChart>
+													) : (
+														<BarChart
+															data={breakdownData}
+															margin={{ top: 18, right: 12, bottom: 8, left: 0 }}
+														>
+															<CartesianGrid {...GRID_PROPS} />
+															<XAxis dataKey="shortId" {...cartesianAxisProps()} />
+															<YAxis
+																tickFormatter={(v: number) => `${v}%`}
+																{...cartesianAxisProps()}
+															/>
+															<Tooltip
+																{...chartTooltipProps({
+																	cursor: 'bar',
+																	customTooltip: (tipProps) => (
+																		<BreakdownBarTooltip {...tipProps} unit="%" />
+																	),
+																})}
+															/>
+															<Bar
+																dataKey="normMerPct"
+																name="Norm MER %"
+																fill={chart.primary}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="fmtMerPct"
+																name="Fmt MER %"
+																fill={chart.purple}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="entityFnrPct"
+																name="Entity FNR %"
+																fill={chart.teal}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+															<Bar
+																dataKey="tail3MissPct"
+																name="Tail-3 Miss %"
+																fill={chart.gold}
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															/>
+														</BarChart>
+													)}
+												</ResponsiveContainer>
+											</ChartFrame>
+										</div>
+									</div>
+
+									<div className="flex flex-wrap items-center gap-2 border-t border-basalt-border/60 pt-3">
+										{leaderboardRows.map((row) => (
+											<button
+												key={row.runId}
+												type="button"
+												onClick={() => {
+													setInspectRunId(row.runId)
+													setTab('replay')
+												}}
+												className="inline-flex items-center gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-control px-2.5 py-1.5 text-left transition-colors hover:bg-basalt-hover"
+											>
+												<RunBadge runId={row.runId} startedAt={row.startedAt} showTime />
+												<span className="text-basalt-sm font-medium">{row.providerId}</span>
+												<MerBadge pct={row.merPct} />
+												{row.isParetoOptimal ? (
+													<Badge tone="success" variant="soft" dot>
+														Pareto
+													</Badge>
+												) : null}
+											</button>
+										))}
+									</div>
+								</>
+							) : (
+								<LayerCard.Empty title={`No ${trackMode} runs`} />
+							)}
+						</LayerCard.Body>
+					</LayerCard>
+
+					<LayerCard className="w-full">
+						<LayerCard.Header divided>
+							<div className="flex items-center gap-2">
+								<LayerCard.Title>Runs</LayerCard.Title>
+								<CountPill count={leaderboardRows.length} />
+							</div>
+						</LayerCard.Header>
+						<DataTable
+							edge="attached"
+							data={leaderboardRows}
+							columns={leaderboardCols}
+							pageSize={leaderboardRows.length > 10 ? 10 : undefined}
+							density="compact"
+							getRowId={(r) => r.runId}
+							aria-label="Track leaderboard"
+						/>
+					</LayerCard>
 				</TabsContent>
 
 				<TabsContent value="compare" className="space-y-basalt-layout pt-3">
@@ -715,14 +1539,53 @@ export function ReplayCompareView({
 										<LayerCard.Title>Slice Δ MER (%)</LayerCard.Title>
 									</LayerCard.Header>
 									<LayerCard.Body>
-										<ChartFrame ariaLabel="Slice Delta MER Chart" size="sm">
+										<ChartFrame
+											ariaLabel="Slice Delta MER Chart"
+											size="sm"
+											legend={
+												<ChartLegend
+													shape="bar"
+													items={[
+														{ key: 'improved', label: 'Improved (<0%)', color: chart.jade },
+														{ key: 'regressed', label: 'Regressed (>0%)', color: chart.rose },
+													]}
+												/>
+											}
+										>
 											<ResponsiveContainer width="100%" height="100%">
-												<BarChart data={sliceCompareData}>
+												<BarChart
+													data={sliceCompareData}
+													margin={{ top: 10, right: 12, bottom: 4, left: 0 }}
+												>
 													<CartesianGrid {...GRID_PROPS} />
 													<XAxis dataKey="slice" {...cartesianAxisProps()} />
-													<YAxis {...cartesianAxisProps()} />
-													<Tooltip contentStyle={chartTooltipContentStyle()} />
-													<Bar dataKey="deltaPct" fill={getChartColor(1)} />
+													<YAxis tickFormatter={(v: number) => `${v}%`} {...cartesianAxisProps()} />
+													<ReferenceLine y={0} stroke={chartAxis} strokeOpacity={0.5} />
+													<Tooltip
+														{...chartTooltipProps({
+															cursor: 'bar',
+															customTooltip: (tipProps) => <SliceCompareTooltip {...tipProps} />,
+														})}
+													/>
+													<Bar
+														dataKey="deltaPct"
+														name="Δ MER %"
+														radius={BAR_RADIUS.vertical}
+														{...ANIMATION_PROPS}
+													>
+														{sliceCompareData.map((entry) => (
+															<Cell
+																key={entry.slice}
+																fill={
+																	entry.deltaPct < 0
+																		? chart.jade
+																		: entry.deltaPct > 0
+																			? chart.rose
+																			: chart.gray
+																}
+															/>
+														))}
+													</Bar>
 												</BarChart>
 											</ResponsiveContainer>
 										</ChartFrame>

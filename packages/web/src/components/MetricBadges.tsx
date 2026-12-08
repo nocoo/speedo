@@ -1,13 +1,12 @@
 import { Badge, type BadgeTone, type BadgeVariant } from '@nocoo/basalt/components/badge'
 import { Code } from '@nocoo/basalt/components/code'
-import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import type { EvalRunRecord } from '@speedo/shared'
 import type { ReactNode } from 'react'
 import {
 	formatRunTimestamp,
 	formatShortRunId,
+	getRunSwatch,
 	hasHotwordsConfig,
-	hashRunColor,
 } from '../viewmodels/run-identity.state.ts'
 
 export function MerBadge({
@@ -81,6 +80,31 @@ export function CountPill({
 	)
 }
 
+function RunIdPill({ runId }: { runId: string }) {
+	const swatch = getRunSwatch(runId)
+	const shortId = formatShortRunId(runId)
+
+	return (
+		<span
+			title={runId}
+			data-run-swatch={swatch.id}
+			className="inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-basalt-full border px-2 font-mono text-basalt-xs font-medium tabular-nums"
+			style={{
+				backgroundColor: `color-mix(in oklch, ${swatch.cssColor} 16%, hsl(var(--basalt-surface-current, var(--basalt-card))))`,
+				borderColor: `color-mix(in oklch, ${swatch.cssColor} 42%, hsl(var(--basalt-border)))`,
+				color: `color-mix(in oklch, ${swatch.cssColor} 58%, hsl(var(--basalt-foreground)))`,
+			}}
+		>
+			<span
+				aria-hidden="true"
+				className="size-2 shrink-0 rounded-full"
+				style={{ backgroundColor: swatch.cssColor }}
+			/>
+			<span>{shortId}</span>
+		</span>
+	)
+}
+
 export function RunBadge({
 	runId,
 	startedAt,
@@ -90,19 +114,11 @@ export function RunBadge({
 	startedAt?: string | null
 	showTime?: boolean
 }) {
-	const color = hashRunColor(runId)
-	const shortId = formatShortRunId(runId)
 	const formattedTime = showTime ? formatRunTimestamp(startedAt ?? '', runId) : null
 
 	return (
 		<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-			<TagBadge
-				name={shortId}
-				color={color}
-				size="sm"
-				title={runId}
-				className="shrink-0 font-mono tabular-nums"
-			/>
+			<RunIdPill runId={runId} />
 			{formattedTime ? (
 				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
 					{formattedTime}
@@ -121,12 +137,7 @@ export function RunSelectOption({
 	const hasHw = hasHotwordsConfig(run)
 	return (
 		<span className="inline-flex min-w-0 items-center gap-1.5">
-			<TagBadge
-				name={formatShortRunId(run.runId)}
-				color={hashRunColor(run.runId)}
-				size="sm"
-				className="shrink-0 font-mono tabular-nums"
-			/>
+			<RunIdPill runId={run.runId} />
 			<span className="truncate font-medium">{run.providerId}</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
 				{run.mode === 'streaming' ? 'stream' : 'batch'}

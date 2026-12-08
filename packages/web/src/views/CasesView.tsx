@@ -39,6 +39,7 @@ import {
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
 import {
+	CASES_DEFAULT_PAGE_SIZE,
 	type CasesFilterState,
 	casesFilterToRunSelector,
 	defaultCasesFilter,
@@ -46,7 +47,7 @@ import {
 	formatDurationCompact,
 } from '../viewmodels/cases.state.ts'
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = CASES_DEFAULT_PAGE_SIZE
 
 export function CasesView({
 	datasets,

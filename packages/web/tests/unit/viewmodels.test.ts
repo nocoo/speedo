@@ -8,6 +8,7 @@ import type {
 	StreamTraceRecord,
 } from '@speedo/shared'
 import {
+	CASES_DEFAULT_PAGE_SIZE,
 	buildDatasetHierarchy,
 	casesFilterToRunSelector,
 	defaultCasesFilter,
@@ -35,11 +36,12 @@ import {
 	computeStreamTimelineState,
 } from '../../src/viewmodels/replay-inspector.state.ts'
 import {
-	RUN_COLOR_PALETTE,
+	RUN_SWATCHES,
 	formatRunTimestamp,
 	formatShortRunId,
+	getRunSwatch,
 	hasHotwordsConfig,
-	hashRunColor,
+	hashRunSwatchIndex,
 } from '../../src/viewmodels/run-identity.state.ts'
 import {
 	computeClipByteRange,
@@ -189,6 +191,7 @@ describe('Navigation & Cases ViewModels', () => {
 		expect(tree[0]?.slices.length).toBe(2)
 
 		const f = { ...defaultCasesFilter('smoke-v1.0'), onlyMfa: true, search: 'speedo' }
+		expect(CASES_DEFAULT_PAGE_SIZE).toBe(30)
 		expect(filterDatasetCases([s1, s2], f).map((s) => s.sampleId)).toEqual(['s1'])
 		expect(casesFilterToRunSelector(f).requireWordAlignments).toBe(true)
 		expect(formatDurationCompact(65_000)).toBe('1m 05s')
@@ -226,6 +229,9 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 		})
 		expect(rows[0]?.runId).toBe(rFastClean.run.runId)
 		expect(rows[0]?.isParetoOptimal).toBe(true)
+		expect(rows[0]?.subRatePct).toBe(4)
+		expect(rows[0]?.fmtGapPct).toBe(2)
+		expect(rows[0]?.tail3ExactPct).toBe(100)
 		expect(rows[1]?.redline.passed).toBe(false)
 
 		const pair = pickDefaultComparablePair([rFastClean, rSlowDirty])
@@ -349,11 +355,23 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 })
 
 describe('Run Identity & Navigation Labels ViewModels', () => {
-	test('deterministically hashes run IDs, formats short IDs and local timestamps', () => {
-		const colorA = hashRunColor('run_20261208050646_b12686')
-		const colorB = hashRunColor('run_20261208050646_b12686')
-		expect(colorA).toBe(colorB)
-		expect(RUN_COLOR_PALETTE).toContain(colorA)
+	test('deterministically hashes run IDs across 12 distinct swatches, formats short IDs and local timestamps', () => {
+		const swatchA = getRunSwatch('run_20261208050646_b12686')
+		const swatchB = getRunSwatch('run_20261208050646_b12686')
+		expect(swatchA).toEqual(swatchB)
+		expect(RUN_SWATCHES.length).toBe(12)
+		expect(swatchA.cssColor).toContain('--basalt-chart-')
+		expect(hashRunSwatchIndex('run_20261208050646_b12686')).toBeLessThan(RUN_SWATCHES.length)
+
+		const liveIds = [
+			'run_20261208055912_aafe86',
+			'run_20261208050646_b12686',
+			'run_20261208050633_9349f5',
+			'run_20261208035139_3f3b9f',
+			'run_20261208035102_f8294f',
+		]
+		const distinctSwatches = new Set(liveIds.map((id) => getRunSwatch(id).id))
+		expect(distinctSwatches.size).toBe(liveIds.length)
 
 		expect(formatShortRunId('run_20261208050646_b12686')).toBe('#b12686')
 		expect(formatShortRunId('r1')).toBe('#r1')

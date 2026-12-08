@@ -23,6 +23,11 @@ export interface LeaderboardRow {
 	merPct: number | null
 	normMerPct: number | null
 	fmtMerPct: number | null
+	fmtGapPct: number | null
+	subRatePct: number | null
+	delRatePct: number | null
+	insRatePct: number | null
+	tail3ExactPct: number | null
 	entityFnrPct: number | null
 	falseEmissionPct: number | null
 	rtfxThroughput: number | null
@@ -31,7 +36,9 @@ export interface LeaderboardRow {
 	ttftP90Ms: number | null
 	wfcP50Ms: number | null
 	wfcP90Ms: number | null
+	stableLatencyP50Ms: number | null
 	stableLatencyP90Ms: number | null
+	endpointP50Ms: number | null
 	neMean: number | null
 	prematureCutoffPct: number | null
 	paretoX: number | null
@@ -104,6 +111,17 @@ export function buildLeaderboardRows(params: {
 					overall?.ttftP90Ms ??
 					null)
 
+		const normMerPct =
+			sliceAgg?.normMer !== null && sliceAgg?.normMer !== undefined
+				? Number((sliceAgg.normMer * 100).toFixed(2))
+				: null
+		const fmtMerPct =
+			sliceAgg?.fmtMer !== null && sliceAgg?.fmtMer !== undefined
+				? Number((sliceAgg.fmtMer * 100).toFixed(2))
+				: null
+		const pctOrNull = (v: number | null | undefined) =>
+			v !== null && v !== undefined ? Number((v * 100).toFixed(2)) : null
+
 		return {
 			runId: item.run.runId,
 			providerId: item.run.providerId,
@@ -113,29 +131,27 @@ export function buildLeaderboardRows(params: {
 			groupId: item.run.groupId ?? null,
 			sampleCount: sliceAgg?.sampleCount ?? item.run.selectedSampleCount,
 			merPct: merVal !== null ? Number((merVal * 100).toFixed(2)) : null,
-			normMerPct:
-				sliceAgg?.normMer !== null && sliceAgg?.normMer !== undefined
-					? Number((sliceAgg.normMer * 100).toFixed(2))
+			normMerPct,
+			fmtMerPct,
+			fmtGapPct:
+				normMerPct !== null && fmtMerPct !== null
+					? Number(Math.max(0, fmtMerPct - normMerPct).toFixed(2))
 					: null,
-			fmtMerPct:
-				sliceAgg?.fmtMer !== null && sliceAgg?.fmtMer !== undefined
-					? Number((sliceAgg.fmtMer * 100).toFixed(2))
-					: null,
-			entityFnrPct:
-				sliceAgg?.entityFnr !== null && sliceAgg?.entityFnr !== undefined
-					? Number((sliceAgg.entityFnr * 100).toFixed(2))
-					: null,
-			falseEmissionPct:
-				overall?.falseEmissionRate !== null && overall?.falseEmissionRate !== undefined
-					? Number((overall.falseEmissionRate * 100).toFixed(2))
-					: null,
+			subRatePct: pctOrNull(sliceAgg?.subRate),
+			delRatePct: pctOrNull(sliceAgg?.delRate),
+			insRatePct: pctOrNull(sliceAgg?.insRate),
+			tail3ExactPct: pctOrNull(sliceAgg?.tail3ExactMatchRate),
+			entityFnrPct: pctOrNull(sliceAgg?.entityFnr),
+			falseEmissionPct: pctOrNull(overall?.falseEmissionRate),
 			rtfxThroughput: rtfx !== null ? Number(rtfx.toFixed(2)) : null,
 			decodeCostMsPerSec,
 			ttftP50Ms: sliceAgg?.ttftP50Ms ?? overall?.ttftP50Ms ?? null,
 			ttftP90Ms: sliceAgg?.ttftP90Ms ?? overall?.ttftP90Ms ?? null,
 			wfcP50Ms: sliceAgg?.wfcP50Ms ?? overall?.wfcP50Ms ?? null,
 			wfcP90Ms: sliceAgg?.wfcP90Ms ?? overall?.wfcP90Ms ?? null,
+			stableLatencyP50Ms: sliceAgg?.stableLatencyP50Ms ?? overall?.stableLatencyP50Ms ?? null,
 			stableLatencyP90Ms: sliceAgg?.stableLatencyP90Ms ?? overall?.stableLatencyP90Ms ?? null,
+			endpointP50Ms: sliceAgg?.endpointP50Ms ?? overall?.endpointP50Ms ?? null,
 			neMean: sliceAgg?.neNormalizedMean ?? overall?.neNormalizedMean ?? null,
 			prematureCutoffPct:
 				sliceAgg?.prematureCutoffRate !== null && sliceAgg?.prematureCutoffRate !== undefined

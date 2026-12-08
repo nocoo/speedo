@@ -1,5 +1,7 @@
 import type { DatasetRunSelector, DatasetTier, ManifestSample } from '@speedo/shared'
 
+export const CASES_DEFAULT_PAGE_SIZE = 30
+
 export interface CasesFilterState {
 	datasetId: string
 	tier: DatasetTier | 'all'

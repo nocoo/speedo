@@ -1,23 +1,106 @@
-import type { TagColor } from '@nocoo/basalt/components/tag-badge'
 import type { EvalRunRecord } from '@speedo/shared'
 
-export const RUN_COLOR_PALETTE = [
-	'blue',
-	'violet',
-	'teal',
-	'amber',
-	'rose',
-	'info',
-	'success',
-	'warning',
-] as const satisfies readonly TagColor[]
+export interface RunSwatch {
+	readonly id: string
+	readonly label: string
+	readonly tokenVar: string
+	readonly cssColor: string
+}
 
-export function hashRunColor(runId: string): (typeof RUN_COLOR_PALETTE)[number] {
-	let hash = 0x811c9dc5
-	for (let i = 0; i < runId.length; i += 1) {
-		hash = Math.imul(hash ^ runId.charCodeAt(i), 16777619)
+export const RUN_SWATCHES = [
+	{
+		id: 'blue',
+		label: 'Blue',
+		tokenVar: '--basalt-chart-1',
+		cssColor: 'hsl(var(--basalt-chart-1))',
+	},
+	{
+		id: 'vermilion',
+		label: 'Vermilion',
+		tokenVar: '--basalt-chart-12',
+		cssColor: 'hsl(var(--basalt-chart-12))',
+	},
+	{
+		id: 'teal',
+		label: 'Teal',
+		tokenVar: '--basalt-chart-3',
+		cssColor: 'hsl(var(--basalt-chart-3))',
+	},
+	{
+		id: 'cobalt',
+		label: 'Cobalt',
+		tokenVar: '--basalt-chart-16',
+		cssColor: 'hsl(var(--basalt-chart-16))',
+	},
+	{
+		id: 'gold',
+		label: 'Gold',
+		tokenVar: '--basalt-chart-21',
+		cssColor: 'hsl(var(--basalt-chart-21))',
+	},
+	{
+		id: 'purple',
+		label: 'Purple',
+		tokenVar: '--basalt-chart-15',
+		cssColor: 'hsl(var(--basalt-chart-15))',
+	},
+	{
+		id: 'green',
+		label: 'Green',
+		tokenVar: '--basalt-chart-5',
+		cssColor: 'hsl(var(--basalt-chart-5))',
+	},
+	{
+		id: 'rose',
+		label: 'Rose',
+		tokenVar: '--basalt-chart-2',
+		cssColor: 'hsl(var(--basalt-chart-2))',
+	},
+	{
+		id: 'cyan',
+		label: 'Cyan',
+		tokenVar: '--basalt-chart-9',
+		cssColor: 'hsl(var(--basalt-chart-9))',
+	},
+	{
+		id: 'emerald',
+		label: 'Emerald',
+		tokenVar: '--basalt-chart-10',
+		cssColor: 'hsl(var(--basalt-chart-10))',
+	},
+	{
+		id: 'tangerine',
+		label: 'Tangerine',
+		tokenVar: '--basalt-chart-22',
+		cssColor: 'hsl(var(--basalt-chart-22))',
+	},
+	{
+		id: 'lime',
+		label: 'Lime',
+		tokenVar: '--basalt-chart-11',
+		cssColor: 'hsl(var(--basalt-chart-11))',
+	},
+] as const satisfies readonly RunSwatch[]
+
+export function hashRunSwatchIndex(runId: string): number {
+	const suffix = runId.match(/^run_\d{14}_([a-zA-Z0-9]+)$/)?.[1] ?? runId
+	const key = `${suffix}::${runId}`
+	let h = 0x517cc1b7
+	for (let i = 0; i < key.length; i += 1) {
+		h = Math.imul(h ^ key.charCodeAt(i), 0x85ebca6b)
+		h = ((h << 13) | (h >>> 19)) >>> 0
 	}
-	return RUN_COLOR_PALETTE[(hash >>> 0) % RUN_COLOR_PALETTE.length] ?? 'blue'
+	h ^= key.length
+	h ^= h >>> 16
+	h = Math.imul(h, 0x85ebca6b)
+	h ^= h >>> 13
+	h = Math.imul(h, 0xc2b2ae35)
+	h ^= h >>> 16
+	return (h >>> 0) % RUN_SWATCHES.length
+}
+
+export function getRunSwatch(runId: string): RunSwatch {
+	return RUN_SWATCHES[hashRunSwatchIndex(runId)] ?? RUN_SWATCHES[0]
 }
 
 export function formatShortRunId(runId: string): string {
