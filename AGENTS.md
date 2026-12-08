@@ -21,7 +21,7 @@ bun run test:unit                # L1 unit tests (core + web viewmodels) + 90/85
 bun run test:integration         # L3 isolated runner + HTTP/SSE/206 Range + CLI integration
 bun run test:package             # P1 prebuilt dist + CLI + serve static smoke
 bun run test:e2e                 # L4 Desktop Chromium suite on 127.0.0.1:27069 (prebuilt dist)
-uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0 & smoke-v1.0
+uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0 & smoke-v1.0 (or --preset all-extended)
 ```
 
 ## Invariants
