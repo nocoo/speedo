@@ -9,10 +9,11 @@ Repository is currently at the finalized architecture design stage; Milestone 1 
 
 ```sh
 git diff --check                 # whitespace and conflict marker hygiene (active now)
+uv run scripts/seed_dataset.py --preset baseline-100 # build baseline-100-v1.0 & smoke-v1.0 (active now)
 bun install --frozen-lockfile    # M1+: lockfile-deterministic workspace install
 bun run hooks:install            # M1+: point core.hooksPath to .githooks/
 bun run dev                      # M2+: https://speedo.dev.hexly.ai -> 127.0.0.1:7068 (daemon 37068)
-bun run speedo -- --help         # M1+: CLI runner, rescore, and dataset builder
+bun run speedo -- --help         # M1+: CLI runner, arbitrary-granularity selector, and rescore
 bun run check                    # M1+: S2 Biome (0 warnings) + S1 tsc --noEmit
 bun run test:unit                # M1+: L1 unit tests + v8 coverage (>= 90% lines, 85% branches)
 bun run test:integration         # M1+: L3 isolated daemon HTTP/SSE/Range + SQLite rescore
@@ -26,7 +27,8 @@ bun run test:e2e                 # M2+: L4 Desktop Chromium smoke on 127.0.0.1:2
 - Declare `ProviderCapabilities` honestly: local Whisper (`mlx-whisper` / `faster-whisper` / `whisper.cpp`) sets `supportsBatch: true, supportsStreaming: false`; never fake streaming via external sliding windows.
 - Anchor streaming latencies (`TTFT`, `WFC`, `Stable Latency`, `Endpoint`) to external forced-alignment ground truth (`wordAlignments`, `speechOnsetMs`, `speechOffsetMs`) and parse WAV via RIFF chunks (not fixed 44B).
 - Store all SQLite DBs (`data/app.sqlite` at `0600`, `data/eval.sqlite` in WAL), datasets, traces, and `.env` inside repo-local Git-ignored `data/` and `.env`; never commit audio, traces, tenant GUIDs, or secrets.
-- Install external inference engines, forced aligners, and model weights under `~/workspace/references/`, keeping this repository pure TypeScript.
+- Support multi-dataset coexistence (`data/datasets/catalog.json`, hard-linked `_audio_pool/`) and arbitrary-granularity runs (`DatasetRunSelector`: dataset, tier, slice, language, tag, or `sampleIds`).
+- Install external inference servers, forced aligners, and model weights under `~/workspace/references/`; offline seeding uses PEP 723 `uv run scripts/seed_dataset.py` while evaluation stays pure TS.
 - Enforce MVVM in `packages/web` with `@nocoo/basalt` (`>= 3.6.3`): pure TS `*.state.ts` ViewModels (no DOM in `L1`), token-driven `.tsx` Views (no raw HTML controls, text `>= 11px`, no direct `fetch`/`EventSource`).
 - Isolate automated tests from `./data/` and daily ports (`7068`/`37068`): unit/integration suites use `mkdtempSync` and port `0`; Playwright uses `127.0.0.1:27068` (`SPEEDO_MOCK_PROVIDERS=1`).
 

@@ -97,14 +97,20 @@ speedo/
 │   ├── 01-architecture.md
 │   ├── 02-providers-harness-and-scoring.md
 │   └── 03-dataset-pipeline-quality-and-roadmap.md
+├── scripts/
+│   └── seed_dataset.py             # PEP 723 (uv) 开源流式抽样、MFA 词边界合并与多集索引构建器
 ├── data/                           # 仓内本地运行数据目录（Git 彻底忽略）
 │   ├── app.sqlite                  # 本机设置与端点凭据库（文件权限强制 0600）
 │   ├── eval.sqlite                 # 评测主数据库（WAL 模式）
 │   ├── datasets/
-│   │   └── tier0-smoke-v1.0/
-│   │       ├── dataset.json        # 数据集版本卡与全局 SHA-256
+│   │   ├── catalog.json            # 多测试集总注册表（记录本地全部可用测试集及其分层/切片摘要）
+│   │   ├── _audio_pool/            # 内容寻址共享 WAV 池（跨数据集硬链接复用，零重复磁盘占用）
+│   │   ├── smoke-v1.0/             # 独立极速冒烟测试集（16 条，20s 跑完连通性与静音红线）
+│   │   └── baseline-100-v1.0/      # 100 条五切片等比基线集（可扩展并存 golden-200 / roso 专项集）
+│   │       ├── dataset.json        # 数据集版本卡、分类统计与全局 SHA-256
+│   │       ├── slices.json         # 8 维分类分层倒排索引（支撑 O(1) 任意粒度筛选运行）
 │   │       ├── manifest.jsonl      # 样本双态真值、标签与物理强制对齐词边界
-│   │       └── audio/              # 16kHz/8kHz 16-bit Mono PCM WAV
+│   │       └── audio/              # 16kHz 16-bit Mono PCM WAV（按 sha256[:2]/ 分桶硬链接）
 │   └── runs/
 │       └── run_20261208_abc123/
 │           ├── env_snapshot.json   # 宿主机硬件、推理参数指纹与 LoopLag 自检报告
@@ -207,13 +213,15 @@ CREATE TABLE providers (
   updated_at TEXT NOT NULL
 );
 
--- 4. 评测运行批次表（每次跑模型生成一条记录）
+-- 4. 评测运行批次表（每次跑模型生成一条记录，支持任意粒度样本子集运行）
 CREATE TABLE eval_runs (
   run_id TEXT PRIMARY KEY,
   dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
   provider_id TEXT NOT NULL REFERENCES providers(provider_id),
   mode TEXT NOT NULL CHECK (mode IN ('batch', 'streaming')),
-  tier_filter TEXT,                     -- 可选按 tier 子集运行；NULL 表示全集
+  selector_json TEXT NOT NULL,          -- JSON: DatasetRunSelector（记录 tiers/slices/languages/tags/sampleIds/limit 过滤条件）
+  selected_sample_count INTEGER NOT NULL, -- 本次粒度选择器实际命中的运行样本数（纳入同构可比性硬校验）
+  selected_samples_sha256 TEXT NOT NULL,-- 命中样本有序 sampleId 列表 + manifestSha256 的复合指纹
   status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'aborted', 'harness_saturated')),
   config_fingerprint TEXT NOT NULL,     -- 数据集哈希 + 模型版本 + 推理超参 + 正则器版本 SHA-256
   invoke_config_json TEXT NOT NULL,     -- JSON: concurrency, chunkMs, hotwords, enableItn, extraParams

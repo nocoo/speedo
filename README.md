@@ -6,7 +6,7 @@
 
 `speedo` 是一款纯本地运行（Local-First）、混合后端中立（Cloud API + Local Engine）的工业级语音识别评估与 Bad Case 诊断工作台，基于 **Bun + `bun:sqlite` (WAL) + React 19 + `@nocoo/basalt`** 构建：
 
-- **单底座、双执行轨物理隔离**：共享同一份版本化三级测试集（`manifest.jsonl`），调度层严格拆分为 `BatchRunner`（并发吞吐极限与长音频边界测试）与 `StreamingRunner`（单调绝对时钟步进推裸 PCM + `2ms` 事件循环滞后自检探针）。
+- **多测试集分层分类与任意粒度运行**：`data/datasets/catalog.json` 统一纳管多个独立测试集（共享 `_audio_pool/` 硬链接零重复存储），内置 `slices.json` 八维分类索引，支持按 **整集 / 层级（`tier`） / 业务切片（`slice`） / 语种 / 现象标签 / 单条 `sampleId`** 任意粒度组合运行与同构对比锁定。
 - **原始轨迹与离线计分彻底解耦**：运行期仅落盘微秒级单调时钟不可变 `Trace`（`.batch.json` / `.stream.jsonl`）；纯 TypeScript 双态（Normalized 声学轨 / Formatted 书面轨）计分引擎离线消费 Trace，修改正则词典或清洗真值后支持 **秒级全历史离线重算（Zero-Cost Rescore）**。
 - **物理词边界锚定与防伪低延迟审计**：流式延迟统一锚定外部强制对齐生成的真实物理发声边界（`wordAlignments`），联合度量 `TTFT`、`WFC`、**`Stable Latency`（终稿前缀零回改锁定延迟）** 与双轨闪烁擦除率 `NE`。
 - **统计显著性与听音闭环**：内置 2,000 次按说话人聚类的 Paired Bootstrap 检验（95% 置信区间），并在前端提供点击红绿错词即播 `±1.5s` 原声切片及流式时间轴逐帧重放器。
@@ -22,16 +22,15 @@
 
 ## 使用
 
-当前为设计文档基线；Milestone 1–2 落地后在仓库根目录通过 Bun 执行本地评测与工作台服务：
+本地开源流式种子建库脚本现已就绪，可一键生成 100 条基线集与 16 条冒烟集；Milestone 1 落地后通过 Bun 执行任意粒度评测与离线重算：
 
 ```sh
-# 安装依赖与本地 Git 质量门禁（Milestone 1 落地后启用）
-bun install --frozen-lockfile
-bun run hooks:install
+# 1. 一键流式拉取并校验 100 条五切片基线测试集（baseline-100-v1.0）与 16 条冒烟集（smoke-v1.0）
+uv run scripts/seed_dataset.py --preset baseline-100
 
-# 初始化冒烟数据集、运行评测与零成本离线重算
-bun run speedo -- dataset init --id tier0-smoke-v1.0
-bun run speedo -- run --provider azure-mai-2.5-batch --dataset tier0-smoke-v1.0 --mode batch
+# 2. Milestone 1+：安装依赖并按任意粒度（全集 / 层级 / 切片 / 单条样本）运行评测与离线重算
+bun install --frozen-lockfile
+bun run speedo -- run --provider azure-mai-2.5-batch --dataset baseline-100-v1.0 --slice zhen_codeswitch --mode batch
 bun run speedo -- rescore --all
 ```
 

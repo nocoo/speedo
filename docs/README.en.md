@@ -6,7 +6,7 @@
 
 `speedo` is a local-first, backend-neutral speech-recognition evaluation and bad-case diagnostic platform built with **Bun, `bun:sqlite` (WAL), React 19, and `@nocoo/basalt`**:
 
-- **Single Platform, Dual-Track Isolation**: Shares one versioned three-tier dataset (`manifest.jsonl`) across a concurrency-pooled `BatchRunner` (throughput and long-audio boundary tests) and an absolute-monotonic-clock `StreamingRunner` (raw PCM pacing + `2ms` event-loop lag self-audit probe).
+- **Multi-Dataset Taxonomy & Arbitrary-Granularity Runs**: `data/datasets/catalog.json` manages multiple independent datasets over a hard-linked `_audio_pool/`, backed by an 8-axis `slices.json` index for running full suites, tiers, slices, languages, phenomena tags, or individual `sampleIds` under dual-track (`BatchRunner` / `StreamingRunner`) isolation.
 - **Immutable Raw Trace & Zero-Cost Rescore**: Runners never compute business scores; they persist microsecond monotonic `Trace` logs (`.batch.json` / `.stream.jsonl`). A pure-TypeScript dual-track (`Normalized` acoustic / `Formatted` written) `ScoringEngine` scores traces offline, enabling full-history **Zero-Cost Rescore** in seconds after normalizer or ground-truth updates.
 - **External Acoustic Anchoring & Anti-Gaming Streaming Metrics**: Anchors all streaming latencies to offline forced-alignment word boundaries (`wordAlignments`), jointly measuring `TTFT`, `WFC`, **`Stable Latency` (prefix-locked finalization delay)**, and dual-track Normalized Erasure (`NE`) flicker attribution.
 - **Statistical Rigor & Listening Loop**: Computes 2,000-iteration speaker-clustered Paired Bootstrap 95% confidence intervals and pairs red/green token diffs with instant `±1.5s` Web Audio slice playback plus a millisecond stream timeline scrubber.
@@ -22,16 +22,15 @@
 
 ## Usage
 
-The repository currently holds the approved design baseline; once Milestone 1–2 land, run commands from the workspace root with Bun:
+The PEP 723 multi-dataset seeder is active today; once Milestone 1 lands, run arbitrary-granularity evaluations and offline rescoring with Bun:
 
 ```sh
-# Install dependencies and activate local Git hooks (available in Milestone 1+)
-bun install --frozen-lockfile
-bun run hooks:install
+# 1. Stream, normalize, index, and verify baseline-100-v1.0 (100 samples) + smoke-v1.0 (16 samples)
+uv run scripts/seed_dataset.py --preset baseline-100
 
-# Initialize smoke fixtures, run an evaluation batch, and rescore offline
-bun run speedo -- dataset init --id tier0-smoke-v1.0
-bun run speedo -- run --provider azure-mai-2.5-batch --dataset tier0-smoke-v1.0 --mode batch
+# 2. Milestone 1+: install workspace and run evaluations at any granularity (dataset / tier / slice / sampleIds)
+bun install --frozen-lockfile
+bun run speedo -- run --provider azure-mai-2.5-batch --dataset baseline-100-v1.0 --slice zhen_codeswitch --mode batch
 bun run speedo -- rescore --all
 ```
 

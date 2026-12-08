@@ -14,41 +14,94 @@
 
 ---
 
-## 2. 测试资产三级金字塔与 Manifest 契约
+## 2. 多测试集分类分层管理与任意粒度运行契约
 
-### 2.1 三级数据集金字塔
+### 2.1 多测试集注册表与共享音频池（`data/datasets/`）
 
-所有样本采用统一的 `manifest.jsonl` 格式组织于 `data/datasets/<dataset_id>/` 下，按 `tier` 与 `tags` 灵活切片运行：
+系统支持在 `data/datasets/` 下**同时管理多个独立版本化测试集**（如 `smoke-v1.0`、`baseline-100-v1.0`、`golden-200-v1.0`、`roso-meetings-v1.0`），通过顶层 `catalog.json` 统一发现，并通过 `_audio_pool/` 内容寻址硬链接（`os.link`）实现跨集零重复磁盘占用：
 
-| 层级 | 样本规模与耗时目标 | 构成与核心评测职责 |
-| :--- | :--- | :--- |
-| **`tier0_smoke`** | 15–20 条（Batch `< 15s`，Streaming 并发 `< 30s`） | 连通性冒烟 + **对抗红线夹具**（30s 纯全零静音、60s 白噪/粉红底噪、极短单字/双字指令、典型中英混说短句）。每次新接入 Adapter 必跑。 |
-| **`tier1_golden`** | 200–500 条（主力回归基线） | 覆盖中文、英文、中英混杂（Code-Switching）、不同信噪比（近场安静 / 远场混响 / 人声底噪）、核心技术与业务专名实体、ITN 数字与禁转习语（如“三心二意”）、句中自然思考长停顿。满足 P95/P99 延迟分位数与 2,000 次聚类 Bootstrap 显著性统计功效。 |
-| **`tier2_stress`** | 1,000+ 条及 30min+ 长音频 | 发版定榜与压力测试专用：将已知短句按 300ms 间隔拼接为 30 分钟长音频，专测 `>30s` 窗口切分边界 `±3s` 丢词退化（`longform_mer_degradation`）与高并发吞吐容量。 |
+- **`data/datasets/catalog.json`**：维护本地全部已封版测试集的清单、样本规模、分层/切片/语种分布与 `manifestSha256`；
+- **`data/datasets/_audio_pool/<sha256[:2]>/<sha256>.wav`**：全局唯一的 `16kHz 16-bit Mono PCM WAV` 物理音频池；
+- **`data/datasets/<dataset_id>/`**：自包含测试集包，内含 `dataset.json`（版本卡）、`manifest.jsonl`（样本明细）、`slices.json`（8 维预构建倒排索引）与硬链接至共享池的 `audio/` 子目录。
 
-### 2.2 `dataset.json` 与 `ManifestSample` 类型定义（`@speedo/shared`）
+### 2.2 三级分层（Tiers）× 五大评测切片（Slices）分类体系
+
+每条样本同时携带**纵向测试层级（`tier`）**与**横向业务切片（`tags.slice` / `tags.subslice`）**，构成正交矩阵：
+
+| 一级切片 (`tags.slice`) | 二级子切片 (`tags.subslice`) | 权威开源数据源 / 生成方式 | `baseline-100` 配比 | `golden-200` 配比 | 核心评测职责 |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **`en_mfa_latency`** | `librispeech_clean` / `librispeech_other` | `openslr/librispeech_asr` + `Holger1997/LibriSpeech-Alignments` | **25** (13+12) | **50** (25+25) | 英文基准 + **100% 真实 MFA 词级物理时间戳**（Streaming `TTFT / WFC / Stable Latency` 核心锚点） |
+| **`zhen_codeswitch`** | `ascend_spontaneous` | `CAiRE/ASCEND` (`test` split, `mixed`) | **20** | **40** | 真实自发中英混说口语、停顿与语气词（混合错误率 `MER` 主战场） |
+| **`entity_and_itn`** | `zh_named_entity` / `en_strict_itn` | `MrSupW/ContextASR-Bench` (Mandarin) + `besimple-ai/voice-code-bench` | **25** (13+12) | **50** (25+25) | 高密中文专名实体（`entityFnr` / 热词 `B-WER`）+ 严苛英文电话/编号/拼写双态真值（`canonical` vs `acoustic`） |
+| **`multilingual_parallel`** | `fleurs_zh` / `ja` / `fr` / `es` | `google/fleurs` (`cmn_hans_cn`, `ja_jp`, `fr_fr`, `es_419`) | **20** (4×5) | **40** (4×10) | 同一百科语义下的多语种平行横向对比（原生书面与口语双字段） |
+| **`redline_and_longform`** | `redline_nonspeech` / `longform_chunking_60s` | `ffmpeg` 静音/粉噪/白噪/嗡声/保持音 + `Earnings-22` ~60s 拼接 | **10** (7+3) | **20** (15+5) | 跨 30s 临界区静音防幻觉红线（`falseEmissionRate`）+ `>30s` 窗口切分边界丢词压测 |
+
+在 100 条 `baseline-100-v1.0` 中，跨上述切片自动精选 **16 条代表性样本**（含 5 条静音/噪声红线夹具）标记为 `tier0_smoke`，并同步物化为独立的 `smoke-v1.0` 数据集，供新 Adapter 20 秒极速自检。
+
+### 2.3 任意粒度运行选择器契约（`DatasetRunSelector`）
+
+每个数据集目录下的 `slices.json` 预先按 `byTier`、`bySlice`、`bySubslice`、`byLanguage`、`byDomain`、`byAcoustic`、`byPhenomenon` 与 `special`（`mfaWordAligned`、`nonSpeechFixtures`、`speechOnly`、`hasEntities`、`over30s`）构建好 `sampleId` 倒排表。CLI 与 Web 工作台通过统一的 `DatasetRunSelector` 支持**从全集到单条样本的任意粒度筛选运行**：
+
+```typescript
+export interface DatasetRunSelector {
+  /** 目标测试集 ID（可从 catalog.json 动态选择任意测试集） */
+  datasetId: string;
+  /** 按金字塔层级过滤，如 ["tier0_smoke"] */
+  tiers?: Array<"tier0_smoke" | "tier1_golden" | "tier2_stress">;
+  /** 按一级业务切片过滤，如 ["zhen_codeswitch", "entity_and_itn"] */
+  slices?: string[];
+  /** 按二级子切片过滤，如 ["en_strict_itn", "redline_nonspeech"] */
+  subslices?: string[];
+  /** 按语种过滤，如 ["zh", "zh-en"] */
+  languages?: string[];
+  /** 按声学或领域标签过滤 */
+  domains?: string[];
+  acoustics?: string[];
+  /** 必须包含的现象标签（交集或并集），如 ["mfa_word_timestamps"] */
+  phenomena?: string[];
+  /** 仅筛选带物理词级时间戳的样本（专跑 Streaming WFC / Stable Latency 时一键开启） */
+  requireWordAlignments?: boolean;
+  /** 包含 / 仅跑 / 排除非语音防幻觉夹具 */
+  fixtureMode?: "include" | "exclude" | "only";
+  /** 精确指定单条或若干条 sampleId（用于 Bad Case 定向重跑调优） */
+  sampleIds?: string[];
+  /** 每个命中的切片最多抽取前 K 条（快速均衡抽样探路） */
+  limitPerSlice?: number;
+  /** 全局最多运行条数上限 */
+  maxSamples?: number;
+}
+```
+
+> **同构对比安全锁**：每次运行将解析后的有序 `sampleIds` 列表与 `manifestSha256` 计算复合指纹写入 `eval_runs.selected_samples_sha256`；仅当两次 Run 跑在完全相同的样本粒度集合上时，`Head-to-Head Compare` 才放行直接对比与 Bootstrap 检验。
+
+### 2.4 `dataset.json` 与 `ManifestSample` 类型定义（`@speedo/shared`）
 
 ```typescript
 export interface DatasetCard {
-  datasetId: string;           // 如 "tier0-smoke-v1.0", "golden-v1.0"
+  datasetId: string;           // 如 "baseline-100-v1.0", "smoke-v1.0", "golden-200-v1.0"
   name: string;
   version: string;
   description: string;
+  manifestFile: string;
+  slicesIndexFile: string;
   manifestSha256: string;      // manifest.jsonl 字节级 SHA-256，防篡改与同构对比硬锁
   sampleCount: number;
   speechSampleCount: number;
   nonSpeechCount: number;
+  mfaWordAlignedSamples: number;
   totalDurationMs: number;
-  alignerInfo: string;         // 记录物理词边界生成工具版本，如 "ctc-forced-aligner-mms-300m" 或 "synthetic-exact"
+  audioFormat: "16000Hz_16bit_mono_pcm_wav";
+  alignerInfo: string;
+  tierBreakdown: Record<string, number>;
+  sliceBreakdown: Record<string, number>;
+  subsliceBreakdown: Record<string, number>;
+  languageBreakdown: Record<string, number>;
   createdAt: string;
 }
 
 export interface WordAlignment {
-  /** 原子单元（CJK 单字或拉丁整词，与 Normalized 轨分词单元严格对应） */
   unit: string;
-  /** 外部强制对齐生成的物理发声起始偏移（毫秒） */
   startMs: number;
-  /** 外部强制对齐生成的物理发声结束偏移（毫秒） */
   endMs: number;
 }
 
@@ -56,79 +109,63 @@ export interface ManifestSample {
   sampleId: string;
   tier: "tier0_smoke" | "tier1_golden" | "tier2_stress";
   audio: {
-    /** 相对当前数据集根目录的 WAV 路径（统一 16-bit Little-Endian Mono PCM WAV） */
     relativePath: string;
     sha256: string;
     durationMs: number;
     sampleRate: 16000 | 8000;
-    /** 真实人声起音时间（锚定流式 TTFT）；非语音夹具为 null */
     speechOnsetMs: number | null;
-    /** 真实人声收尾时间（锚定 Endpointing 与过早截断）；非语音夹具为 null */
     speechOffsetMs: number | null;
   };
   groundTruth: {
-    /** 主语种或混语标签，如 "zh", "en", "zh-en" */
     language: string;
-    /** 书面期望真值（含标准标点、大小写、ITN 阿拉伯数字） */
     refFormatted: string;
-    /** 口语读音真值（纯口语展开，如 "我们在 cloudflare workers 上部署了 v 二点五 版本的接口"） */
     refSpoken: string;
-    /** 核心业务实体/专有名词列表（核算 entityFnr） */
     entities: string[];
-    /** ITN 专项标注（M2 激活 itnFspr 核算） */
     itnSpans?: {
       requireItn: string[];
       forbidItn: string[];
     };
-    /** 是否为纯静音/纯底噪无语音红线夹具（参考字数 N = 0） */
     isNonSpeechFixture: boolean;
   };
-  /** 建库阶段离线预生成的真实物理词边界（非语音夹具为空数组 []） */
   wordAlignments: WordAlignment[];
   tags: {
-    domain: string;            // 如 "tech", "meeting", "daily", "adversarial"
-    acoustic: string;          // 如 "clean_nearfield", "farfield", "babble_noise", "silence"
-    phenomena: string[];       // 如 ["code_switching", "itn_version", "mid_sentence_pause"]
-    speakerId: string;         // 说话人聚类 Bootstrap 检验键（非语音夹具固定为 "__fixture__"）
+    slice: string;             // 一级分类切片，如 "zhen_codeswitch"
+    subslice: string;          // 二级子切片，如 "ascend_spontaneous"
+    domain: string;
+    acoustic: string;
+    phenomena: string[];
+    speakerId: string;
+    source: string;
+    hasWordAlignments: boolean;
   };
 }
 ```
 
 ---
 
-## 3. 内置建库 CLI 与仓外工具链（`~/workspace/references/`）
+## 3. 自动化种子建库脚本与仓外工具链
 
-### 3.1 `~/workspace/references/` 本地推理与对齐环境约定
+### 3.1 零手工标注开源流式种子构建器（`scripts/seed_dataset.py`）
 
-为遵循个人仓库轻量化原则，所有需要下载开源权重或构建 Python/C++ 运行时的外部组件统一收敛在 **`~/workspace/references/`** 下管理（不写入 `speedo` 仓内）：
-
-1. **本地 Whisper 推理服务（`~/workspace/references/whisper-local/`）**：
-   - Apple Silicon 首选通过本机 `/opt/homebrew/bin/uv` 创建隔离环境运行 `mlx-whisper` / `faster-whisper` OpenAI 兼容 HTTP 服务，或编译 `whisper.cpp` 的 `whisper-server`（挂载 `large-v3-turbo` / `medium` 等模型权重）；
-   - 向 `speedo` 暴露本地回环 HTTP 端点（如 `http://127.0.0.1:18080/v1/audio/transcriptions`）。
-2. **离线强制对齐工具（`~/workspace/references/forced-aligner/`）**：
-   - 通过 `uv` 隔离配置多语种音素/字级强制对齐脚本（如基于 `torchaudio` MMS-300M CTC Forced Alignment / `ctc-forced-aligner`，原生支持中文单字与英文单词混合对齐，比传统 Kaldi MFA 在 macOS Apple Silicon 上安装更轻量且无 Conda 污染）；
-   - 输入标准 `16kHz Mono WAV` + `refSpoken` 文本，输出精确到毫秒的 `wordAlignments`、`speechOnsetMs = wordAlignments[0].startMs` 与 `speechOffsetMs = wordAlignments.at(-1).endMs`。
-
-### 3.2 `speedo dataset` 建库流水线命令设计
-
-`packages/core/src/cli/` 内置五个幂等建库子命令，打通从原始录音到封版数据集的全流程：
+采用 PEP 723 单文件 `uv` 隔离脚本（不在仓内建 `.venv`，评测与 Rescore 运行时零 Python 依赖），按需流式拉取开源权威基准集、合并 MFA 词级物理时间戳、经 `ffmpeg` 标准化为 `16kHz 16-bit Mono PCM WAV` 并执行字节级 RIFF 完整性校验：
 
 ```sh
-# 1. 初始化新数据集骨架并自动合成非语音对抗红线夹具（30s 全零静音、60s 底噪等）
-bun run speedo -- dataset init --id tier0-smoke-v1.0 --name "Tier-0 Smoke & Redline"
+# 1. 一键流式构建 100 条五切片等比基线集（baseline-100-v1.0）与硬链接派生的 16 条冒烟集（smoke-v1.0）
+uv run scripts/seed_dataset.py --preset baseline-100
 
-# 2. 导入任意原始音频（m4a/mp3/wav/flac）：调用本机 ffmpeg 统一重采样为 16kHz 16-bit Mono PCM WAV 并计 SHA-256
-bun run speedo -- dataset import-audio --dataset tier0-smoke-v1.0 --src ./raw_clips --speaker spk_01 --lang zh-en
+# 2. 按需扩容构建 200 条黄金全集（golden-200-v1.0，自动复用 _audio_pool 已有音频）
+uv run scripts/seed_dataset.py --preset golden-200
 
-# 3. 从兄弟项目 roso 会议目录一键切分导入真实会议语音片段与初稿文本
-bun run speedo -- dataset import-roso --dataset golden-v1.0 --meeting-dir ~/Documents/Roso/meetings/2026-12-08_1400_arch-review
-
-# 4. 调用 ~/workspace/references/forced-aligner 批量生成/刷新物理词边界 wordAlignments
-bun run speedo -- dataset align --dataset golden-v1.0
-
-# 5. 严格完整性校验（RIFF PCM 格式、音频 SHA-256、词边界单调递增且落在 [0, durationMs] 内）并锁定 dataset.json 哈希后注册入 eval.sqlite
-bun run speedo -- dataset seal --dataset golden-v1.0
+# 3. 单独对任意本地测试集执行 RIFF PCM 头、SHA-256 指纹与词边界单调性校验
+uv run scripts/seed_dataset.py --verify-only ./data/datasets/baseline-100-v1.0
 ```
+
+### 3.2 `~/workspace/references/` 本地推理与自定义录音对齐环境
+
+所有需要下载大模型权重或构建本地服务的重型组件统一收敛在 **`~/workspace/references/`** 下管理：
+
+1. **本地 Whisper 推理服务（`~/workspace/references/whisper-local/`）**：通过 `uv` 隔离运行 `mlx-whisper` / `faster-whisper` OpenAI 兼容 HTTP 服务，或编译 `whisper.cpp` `whisper-server`，向 `speedo` 暴露回环 HTTP 端点。
+2. **自定义私有录音导入与强制对齐（`~/workspace/references/forced-aligner/`）**：开源基线集已通过 `Holger1997/LibriSpeech-Alignments` 零成本获得真实 MFA 词边界；后续在 Milestone 3 从兄弟项目 `roso` 导入私有会议录音时，再按需调用仓外 CTC 强制对齐脚本补充中文/混语私有样本的词级物理边界，并注册为新测试集 `roso-meetings-v1.0` 进入 `catalog.json`。
 
 ### 3.3 人工盲听洗库与数据集版本升级闭环
 
