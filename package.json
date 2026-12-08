@@ -19,7 +19,11 @@
 		"test:e2e": "bunx playwright test",
 		"test:unit": "bun test packages/core/tests/unit packages/web/tests/unit --coverage",
 		"test:integration": "bun test packages/core/tests/integration",
-		"test:package": "bun run scripts/verify-package.ts"
+		"test:package": "bun run scripts/verify-package.ts",
+		"datasets:status": "uv run scripts/datasets_sync.py status",
+		"datasets:backup": "uv run scripts/datasets_sync.py backup",
+		"datasets:restore": "uv run scripts/datasets_sync.py restore",
+		"datasets:verify": "uv run scripts/datasets_sync.py verify"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "1.9.4",

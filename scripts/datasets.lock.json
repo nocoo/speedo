@@ -1,0 +1,131 @@
+{
+	"schemaVersion": "1.0.0",
+	"updatedAt": "2026-12-08T11:25:10.434900+00:00",
+	"datasets": {
+		"acoustic-redline-80-v1.0": {
+			"datasetId": "acoustic-redline-80-v1.0",
+			"name": "Speedo Acoustic & Redline 80 Stress Suite",
+			"version": "1.0.0",
+			"sampleCount": 80,
+			"speechSampleCount": 60,
+			"nonSpeechCount": 20,
+			"mfaWordAlignedSamples": 24,
+			"totalDurationMs": 2081763,
+			"manifestSha256": "4ed236198e25670bf06fa745247ccd1f5feb3f17dd56f362c5625d33baad7426",
+			"bundleSha256": "7bd9c42e92187bc49ef9336d3585875d1a1be9c1732f1eb0eeb87ff3c6a4e9f1",
+			"bundleBytes": 53137412,
+			"slices": {
+				"telephony_8khz": 24,
+				"real_nonspeech_redline": 20,
+				"snr_noise_ladder": 24,
+				"longform_stress": 12
+			},
+			"languages": {
+				"zh": 30,
+				"en": 30,
+				"none": 20
+			}
+		},
+		"baseline-100-v1.0": {
+			"datasetId": "baseline-100-v1.0",
+			"name": "Speedo Baseline-100 Multi-Slice Benchmark",
+			"version": "1.0.0",
+			"sampleCount": 100,
+			"speechSampleCount": 93,
+			"nonSpeechCount": 7,
+			"mfaWordAlignedSamples": 25,
+			"totalDurationMs": 2094297,
+			"manifestSha256": "7ee64885039e0595609cc0c8977dfeedf1bfafbfa74c094f0dc6fd9b78d12428",
+			"bundleSha256": "397e29f4ada045fcb58486867df4c8b3baca491fc68ac0cbc8cfd82d33a023f3",
+			"bundleBytes": 49057817,
+			"slices": {
+				"en_mfa_latency": 25,
+				"zhen_codeswitch": 20,
+				"entity_and_itn": 25,
+				"multilingual_parallel": 20,
+				"redline_and_longform": 10
+			},
+			"languages": {
+				"en": 40,
+				"zh-en": 20,
+				"zh": 18,
+				"ja": 5,
+				"fr": 5,
+				"es": 5,
+				"none": 7
+			}
+		},
+		"en-realworld-120-v1.0": {
+			"datasetId": "en-realworld-120-v1.0",
+			"name": "Speedo EN Real-World 120 Suite",
+			"version": "1.0.0",
+			"sampleCount": 120,
+			"speechSampleCount": 120,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 10,
+			"totalDurationMs": 2116879,
+			"manifestSha256": "ec24e22c3436e2a4a1a5bbb763e8fdb074a39b3576fd5979960a8f95ac24f443",
+			"bundleSha256": "8bccf00f9071f04a220d965fb5be598d3146e570c9f72346fadfa85fa9c54281",
+			"bundleBytes": 53687272,
+			"slices": {
+				"en_meeting_ihm_sdm": 30,
+				"en_global_accents": 30,
+				"en_entity_hotwords": 20,
+				"en_medical": 20,
+				"en_word_aligned_monologue": 20
+			},
+			"languages": {
+				"en": 120
+			}
+		},
+		"smoke-v1.0": {
+			"datasetId": "smoke-v1.0",
+			"name": "Speedo Tier-0 Fast Smoke & Red-Line Suite",
+			"version": "1.0.0",
+			"sampleCount": 16,
+			"speechSampleCount": 11,
+			"nonSpeechCount": 5,
+			"mfaWordAlignedSamples": 3,
+			"totalDurationMs": 331733,
+			"manifestSha256": "79766660631e4891d1e88eb0c97d3282af99c488c4e4999c7148570cc0e8c5a2",
+			"bundleSha256": "67e601538ddea460564b1167bd2937883087af198257d4e4261f9c8700db3816",
+			"bundleBytes": 6546020,
+			"slices": {
+				"en_mfa_latency": 3,
+				"zhen_codeswitch": 2,
+				"entity_and_itn": 4,
+				"multilingual_parallel": 2,
+				"redline_and_longform": 5
+			},
+			"languages": {
+				"en": 5,
+				"zh-en": 2,
+				"zh": 4,
+				"none": 5
+			}
+		},
+		"zh-realworld-120-v1.0": {
+			"datasetId": "zh-realworld-120-v1.0",
+			"name": "Speedo ZH Real-World 120 Suite",
+			"version": "1.0.0",
+			"sampleCount": 120,
+			"speechSampleCount": 120,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 25,
+			"totalDurationMs": 3775543,
+			"manifestSha256": "5a6cb4b74c8f3c18bd6a21653e2b1e1ffd926527688c177efb0a6121d4b6771c",
+			"bundleSha256": "4f8228fa623a28c3ba68b4999eab937d226b98fd64439036224a560c905a1459",
+			"bundleBytes": 95548035,
+			"slices": {
+				"zh_speechio": 30,
+				"zh_word_aligned": 25,
+				"zh_dialects": 25,
+				"zh_dialogue_entity": 20,
+				"zh_medical": 20
+			},
+			"languages": {
+				"zh": 120
+			}
+		}
+	}
+}

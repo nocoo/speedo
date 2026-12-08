@@ -22,6 +22,9 @@ bun run test:integration         # L3 isolated runner + HTTP/SSE/206 Range + CLI
 bun run test:package             # P1 prebuilt dist + CLI + serve static smoke
 bun run test:e2e                 # L4 Desktop Chromium suite on 127.0.0.1:27069 (prebuilt dist)
 uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0 & smoke-v1.0 (or --preset all-extended)
+bun run datasets:backup          # mirror verified datasets to Google Drive & update scripts/datasets.lock.json
+bun run datasets:restore         # restore & hard-link locked datasets from Google Drive mirror
+bun run datasets:verify          # verify local RIFF/SHA-256 integrity against scripts/datasets.lock.json
 ```
 
 ## Invariants
@@ -29,7 +32,7 @@ uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0
 - Keep capture and scoring decoupled: runners emit immutable monotonic `performance.now()` traces under `data/runs/<id>/traces/`; `ScoringEngine` rescores offline in pure TypeScript (zero Python dependency).
 - Declare `ProviderCapabilities` honestly: local Whisper (`mlx-whisper` / `faster-whisper` / `whisper.cpp`) sets `supportsBatch: true, supportsStreaming: false`; never fake streaming via external sliding windows.
 - Anchor streaming latencies (`TTFT`, `WFC`, `Stable Latency`, `Endpoint`) to external forced-alignment ground truth (`wordAlignments`, `speechOnsetMs`, `speechOffsetMs`) and parse WAV via RIFF chunks (not fixed 44B).
-- Store all SQLite DBs (`data/app.sqlite` at `0600`, `data/eval.sqlite` in WAL), datasets, traces, and `.env` inside repo-local Git-ignored `data/` and `.env`; never commit audio, traces, tenant GUIDs, or secrets.
+- Store all SQLite DBs (`data/app.sqlite` at `0600`, `data/eval.sqlite` in WAL), datasets, traces, and `.env` inside repo-local Git-ignored `data/` and `.env`; never commit audio, traces, tenant GUIDs, or secrets (use `.agents/skills/speedo-datasets/SKILL.md` + `scripts/datasets.lock.json` for Google Drive backup/restore).
 - Support multi-dataset coexistence (`data/datasets/catalog.json`, hard-linked `_audio_pool/`) and arbitrary-granularity runs (`DatasetRunSelector`: dataset, tier, slice, language, tag, or `sampleIds`).
 - Install external inference servers, forced aligners, and model weights under `~/workspace/references/`; offline seeding uses PEP 723 `uv run scripts/seed_dataset.py` while evaluation stays pure TS.
 - Enforce MVVM in `packages/web` (`@nocoo/basalt >= 3.6.3`): read-only Cases Explorer, pure TS `*.state.ts` ViewModels (zero DOM), `.tsx` Views (no raw controls or direct `fetch`/`EventSource`).
