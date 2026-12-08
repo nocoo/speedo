@@ -7,10 +7,25 @@ import {
 	joinStreamSegments,
 } from '../../src/adapters/azure-mai-stream.ts'
 import { OpenAiWhisperHttpAdapter } from '../../src/adapters/openai-whisper-http.ts'
+import {
+	listProviderDescriptors,
+	probeProviderConnection,
+	resolveProviderAdapter,
+} from '../../src/adapters/registry.ts'
 import { buildCanonicalPcm16MonoWav, normalizeAnyPcmWavTo16kMono } from '../../src/audio/wav.ts'
-import { maskTenantId } from '../../src/db/app-settings.ts'
-import { buildMagpiePrompt, parseMagpieJudgeResponse } from '../../src/judge/magpie-judge.ts'
+import { defaultSpeedoSettings, maskTenantId } from '../../src/db/app-settings.ts'
+import {
+	type MagpieGroupEvidenceInput,
+	type MagpieRunEvidenceInput,
+	buildEvaluatedTitle,
+	buildMagpiePrompt,
+	invokeMagpieJudge,
+	parseMagpieJudgeResponse,
+} from '../../src/judge/magpie-judge.ts'
 import { analyzeBadCases } from '../../src/scoring/bad-cases.ts'
+
+const mockFetch = (fn: () => Promise<Response>): typeof fetch =>
+	Object.assign(fn, { preconnect: () => {} }) as typeof fetch
 
 describe('AzureMaiStreamAdapter & Helpers', () => {
 	test('dedupes overlapping deltas and joins multilingual segments cleanly', () => {
@@ -103,6 +118,128 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 			true,
 		)
 		expect(received[received.length - 1]?.type).toBe('endpoint')
+	})
+
+	test('handles MAI handshake timeout, pre-handshake abort/close, and post-handshake WS errors', async () => {
+		const noopSocket: StreamSocketLike = {
+			readyState: 1,
+			send() {},
+			close() {},
+			addEventListener() {},
+		}
+		const timeoutAdapter = new AzureMaiStreamAdapter({
+			host: 'demo.services.ai.azure.com',
+			tenantId: '0000',
+			handshakeTimeoutMs: 5,
+			tokenProvider: { getToken: async () => 'tok' } as never,
+			wsFactory: () => noopSocket,
+		})
+		await expect(
+			timeoutAdapter.openStreamSession(
+				{ sampleId: 't1', durationMs: 100, sampleRate: 16000 },
+				{},
+				new AbortController().signal,
+			),
+		).rejects.toThrow(/Timed out waiting for MAI realtime/)
+
+		const closeListeners: Array<() => void> = []
+		const closingAdapter = new AzureMaiStreamAdapter({
+			host: 'demo.services.ai.azure.com',
+			tenantId: '0000',
+			tokenProvider: { getToken: async () => 'tok' } as never,
+			wsFactory: () => {
+				queueMicrotask(() => {
+					for (const fn of closeListeners) fn()
+				})
+				return {
+					readyState: 3,
+					send() {},
+					close() {},
+					addEventListener(t, fn) {
+						if (t === 'close') closeListeners.push(fn as () => void)
+					},
+				}
+			},
+		})
+		await expect(
+			closingAdapter.openStreamSession(
+				{ sampleId: 't2', durationMs: 100, sampleRate: 16000 },
+				{},
+				new AbortController().signal,
+			),
+		).rejects.toThrow(/closed before session\.updated/)
+
+		const errListeners: Record<
+			string,
+			Array<(ev: { data?: unknown; message?: unknown }) => void>
+		> = {}
+		const postErrAdapter = new AzureMaiStreamAdapter({
+			host: 'demo.services.ai.azure.com',
+			tenantId: '0000',
+			tokenProvider: { getToken: async () => 'tok' } as never,
+			wsFactory: () => {
+				queueMicrotask(() => {
+					for (const fn of errListeners.open ?? []) fn({})
+				})
+				return {
+					readyState: 1,
+					send(raw) {
+						const msg = JSON.parse(raw) as { type?: string }
+						if (msg.type === 'session.update') {
+							queueMicrotask(() => {
+								for (const fn of errListeners.message ?? []) {
+									fn({ data: JSON.stringify({ type: 'session.updated' }) })
+								}
+							})
+						}
+					},
+					close() {},
+					addEventListener(t, fn) {
+						errListeners[t] = [...(errListeners[t] ?? []), fn]
+					},
+				}
+			},
+		})
+		const sess = await postErrAdapter.openStreamSession(
+			{ sampleId: 't3', durationMs: 100, sampleRate: 16000 },
+			{},
+			new AbortController().signal,
+		)
+		for (const fn of errListeners.error ?? []) fn({ message: 'socket boom' })
+		const drained = []
+		for await (const ev of sess.events()) drained.push(ev)
+		expect(drained.some((e) => e.type === 'error')).toBe(true)
+
+		const ac = new AbortController()
+		const abortAdapter = new AzureMaiStreamAdapter({
+			host: 'demo.services.ai.azure.com',
+			tenantId: '0000',
+			handshakeTimeoutMs: 500,
+			tokenProvider: { getToken: async () => 'tok' } as never,
+			wsFactory: () => noopSocket,
+		})
+		setTimeout(() => ac.abort(), 5)
+		await expect(
+			abortAdapter.openStreamSession(
+				{ sampleId: 't4', durationMs: 100, sampleRate: 16000 },
+				{},
+				ac.signal,
+			),
+		).rejects.toThrow(/Aborted/)
+	})
+
+	test('rejects disallowed MAI streaming hosts cleanly', async () => {
+		const badAdapter = new AzureMaiStreamAdapter({
+			host: 'evil.example.com',
+			tenantId: '0000',
+		})
+		await expect(
+			badAdapter.openStreamSession(
+				{ sampleId: 's1', durationMs: 200, sampleRate: 16000 },
+				{},
+				new AbortController().signal,
+			),
+		).rejects.toThrow(/Invalid or unconfigured Azure AI host/)
 	})
 })
 
@@ -315,15 +452,229 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 			},
 		]
 
-		const report = analyzeBadCases('r1', samples, scores)
+		// Add a second format-only divergence so formatDivergences.sort runs on real ties
+		const baseSample = samples[1]
+		const baseScore = scores[1]
+		if (!baseSample || !baseScore) throw new Error('Expected fmt_1 fixture')
+		const secondFmtSample: ManifestSample = {
+			...baseSample,
+			sampleId: 'fmt_2',
+		}
+		const secondFmtScore: SampleScoreRecord = {
+			...baseScore,
+			sampleId: 'fmt_2',
+			fmtErrorRate: 0.66,
+		}
+		const report = analyzeBadCases('r1', [...samples, secondFmtSample], [...scores, secondFmtScore])
 		expect(report.summary.redlineCount).toBe(1)
-		expect(report.summary.formatOnlyDivergenceCount).toBe(1)
-		expect(report.summary.entityMissOccurrences).toBe(1)
+		expect(report.summary.formatOnlyDivergenceCount).toBe(2)
+		expect(report.formatDivergences[0]?.sampleId).toBe('fmt_2')
+		expect(report.summary.entityMissOccurrences).toBe(2)
 		expect(report.summary.auditedCount).toBe(1)
 		expect(report.entityMisses[0]?.entity).toBe('Kubernetes')
+
+		// Exercise timeout, error, empty, looping, prematureCutoff, and alignment confusions
+		const richSamples = [...samples]
+		const richScores: SampleScoreRecord[] = [
+			...scores,
+			{
+				...baseScore,
+				sampleId: 'fmt_1',
+				callStatus: 'timeout',
+				errorMessage: null,
+				normErrorRate: 0.5,
+				normAlignment: [{ op: 'sub', ref: 'speedo', hyp: 'spido' }],
+				hasLooping: 1,
+				prematureCutoff: 1,
+			},
+			{
+				...baseScore,
+				sampleId: 'fmt_1',
+				callStatus: 'error',
+				errorMessage: 'upstream 500',
+				normErrorRate: 0.4,
+				normAlignment: [{ op: 'del', ref: 'world', hyp: undefined }],
+			},
+			{
+				...baseScore,
+				sampleId: 'fmt_1',
+				callStatus: 'empty',
+				errorMessage: null,
+				hypRaw: '',
+				normErrorRate: 1,
+				normAlignment: [{ op: 'ins', ref: undefined, hyp: 'uh' }],
+			},
+		]
+		const detailed = analyzeBadCases('r2', richSamples, richScores)
+		expect(detailed.redlineBreaches.length).toBe(4)
+		expect(detailed.topConfusions.length).toBe(3)
+		expect(detailed.summary.trueAcousticErrorCount).toBe(3)
 	})
 
-	test('parses <verdict_json> block and markdown report cleanly', () => {
+	test('lists providers, resolves adapters, and probes connections across mock & injected fetch states', async () => {
+		const settings = defaultSpeedoSettings({})
+		settings.azureMai.host = 'demo.services.ai.azure.com'
+		settings.azureMai.tenantId = '11112222-3333-4444-5555-666677778888'
+
+		const withoutMock = listProviderDescriptors(settings, false)
+		expect(withoutMock.map((p) => p.providerId)).toEqual([
+			'azure-mai-2.5',
+			'azure-mai-2-stream',
+			'local-whisper-http',
+		])
+		const withMock = listProviderDescriptors(settings, true)
+		expect(withMock.some((p) => p.providerId === 'mock')).toBe(true)
+
+		expect(resolveProviderAdapter('azure-mai-2.5', settings).providerId).toBe('azure-mai-2.5')
+		expect(resolveProviderAdapter('azure-mai-2-stream', settings).providerId).toBe(
+			'azure-mai-2-stream',
+		)
+		expect(resolveProviderAdapter('local-whisper-http', settings).providerId).toBe(
+			'local-whisper-http',
+		)
+		expect(resolveProviderAdapter('mock', settings).providerId).toBe('mock')
+		expect(() => resolveProviderAdapter('unknown-id', settings)).toThrow(/Unknown provider/)
+
+		expect((await probeProviderConnection('mock', settings, false)).ok).toBe(true)
+		expect((await probeProviderConnection('magpie-judge', settings, true)).ok).toBe(true)
+
+		const okMagpie = await probeProviderConnection(
+			'magpie-judge',
+			settings,
+			false,
+			mockFetch(
+				async () =>
+					new Response(JSON.stringify({ data: [{ id: settings.magpie.model }] }), {
+						status: 200,
+					}),
+			),
+		)
+		expect(okMagpie.ok).toBe(true)
+
+		const missingModelMagpie = await probeProviderConnection(
+			'magpie-judge',
+			settings,
+			false,
+			mockFetch(
+				async () =>
+					new Response(JSON.stringify({ data: [{ id: 'other-model' }] }), {
+						status: 200,
+					}),
+			),
+		)
+		expect(missingModelMagpie.ok).toBe(false)
+
+		const errMagpie = await probeProviderConnection(
+			'magpie-judge',
+			settings,
+			false,
+			mockFetch(async () => new Response('down', { status: 503 })),
+		)
+		expect(errMagpie.ok).toBe(false)
+
+		const throwMagpie = await probeProviderConnection(
+			'magpie-judge',
+			settings,
+			false,
+			mockFetch(async () => {
+				throw new Error('ECONNREFUSED')
+			}),
+		)
+		expect(throwMagpie.ok).toBe(false)
+
+		const okWhisper = await probeProviderConnection(
+			'local-whisper-http',
+			settings,
+			false,
+			mockFetch(async () => new Response('{}', { status: 200 })),
+		)
+		expect(okWhisper.ok).toBe(true)
+
+		const badWhisper = await probeProviderConnection(
+			'local-whisper-http',
+			settings,
+			false,
+			mockFetch(async () => new Response('err', { status: 500 })),
+		)
+		expect(badWhisper.ok).toBe(false)
+
+		const throwWhisper = await probeProviderConnection(
+			'local-whisper-http',
+			settings,
+			false,
+			mockFetch(async () => {
+				throw new Error('timeout')
+			}),
+		)
+		expect(throwWhisper.ok).toBe(false)
+
+		const unconfiguredMai = { ...settings, azureMai: { ...settings.azureMai, host: '' } }
+		expect((await probeProviderConnection('azure-mai-2.5', unconfiguredMai, false)).ok).toBe(false)
+
+		const okMaiBatch = await probeProviderConnection('azure-mai-2.5', settings, false, fetch, {
+			getToken: async () => 'fake-mai-bearer',
+		})
+		expect(okMaiBatch.ok).toBe(true)
+
+		const wsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
+		const okMaiStream = await probeProviderConnection(
+			'azure-mai-2-stream',
+			settings,
+			false,
+			fetch,
+			{
+				getToken: async () => 'fake-mai-bearer',
+				wsFactory: () => {
+					queueMicrotask(() => {
+						for (const fn of wsListeners.open ?? []) fn({})
+					})
+					return {
+						readyState: 1,
+						send() {
+							queueMicrotask(() => {
+								for (const fn of wsListeners.message ?? []) {
+									fn({ data: JSON.stringify({ type: 'session.updated' }) })
+								}
+							})
+						},
+						close() {},
+						addEventListener(t, fn) {
+							wsListeners[t] = [...(wsListeners[t] ?? []), fn]
+						},
+					}
+				},
+			},
+		)
+		expect(okMaiStream.ok).toBe(true)
+
+		const errWsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
+		const failMaiStream = await probeProviderConnection(
+			'azure-mai-2-stream',
+			settings,
+			false,
+			fetch,
+			{
+				getToken: async () => 'tok',
+				wsFactory: () => {
+					queueMicrotask(() => {
+						for (const fn of errWsListeners.error ?? []) fn({})
+					})
+					return {
+						readyState: 3,
+						send() {},
+						close() {},
+						addEventListener(t, fn) {
+							errWsListeners[t] = [...(errWsListeners[t] ?? []), fn]
+						},
+					}
+				},
+			},
+		)
+		expect(failMaiStream.ok).toBe(false)
+		expect((await probeProviderConnection('unknown', settings, false)).ok).toBe(false)
+	})
+
+	test('parses <verdict_json>, fenced JSON, group prompts, and invokes Magpie over SSE & JSON', async () => {
 		const raw = `<verdict_json>
 {"verdictLevel":"pass","headline":"整体通过","strengths":["静音红线0%"],"rootCauses":[],"recommendations":["保持"]}
 </verdict_json>
@@ -334,17 +685,26 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 		expect(parsed.structured.headline).toBe('整体通过')
 		expect(parsed.markdownReport).toContain('表现稳定')
 
-		const prompt = buildMagpiePrompt({
-			scope: 'run',
+		const fenced = parseMagpieJudgeResponse(
+			'```json\n{"verdictLevel":"fail","headline":"失败"}\n```\nBody',
+		)
+		expect(fenced.structured.verdictLevel).toBe('fail')
+		expect(fenced.markdownReport).toBe('Body')
+
+		const fallbackParsed = parseMagpieJudgeResponse('plain text report without json')
+		expect(fallbackParsed.structured.verdictLevel).toBe('conditional')
+
+		const runInput: MagpieRunEvidenceInput = {
+			scope: 'run' as const,
 			run: {
 				runId: 'r1',
 				datasetId: 'd1',
 				providerId: 'mock',
-				mode: 'batch',
+				mode: 'batch' as const,
 				selector: { datasetId: 'd1' },
 				selectedSampleCount: 1,
 				selectedSamplesSha256: 'abc',
-				status: 'completed',
+				status: 'completed' as const,
 				configFingerprint: 'fp',
 				invokeConfig: {},
 				normalizerVersion: 'v1',
@@ -374,8 +734,181 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				entityMisses: [],
 				topConfusions: [],
 			},
-			samples: [],
+			samples: [
+				{
+					sample: {
+						sampleId: 's_err_1',
+						tier: 'tier0_smoke',
+						audio: {
+							relativePath: 'a.wav',
+							sha256: '0',
+							durationMs: 500,
+							sampleRate: 16000,
+							speechOnsetMs: 20,
+							speechOffsetMs: 450,
+						},
+						groundTruth: {
+							language: 'en',
+							refFormatted: 'Hello world.',
+							refSpoken: 'hello world',
+							entities: [],
+							isNonSpeechFixture: false,
+						},
+						wordAlignments: [],
+						tags: {
+							slice: 'en_mfa_latency',
+							subslice: 'sub',
+							domain: 'd',
+							acoustic: 'clean',
+							phenomena: [],
+							speakerId: 'spk1',
+							source: 't',
+							hasWordAlignments: false,
+						},
+					},
+					score: {
+						runId: 'r1',
+						sampleId: 's_err_1',
+						callStatus: 'ok',
+						errorMessage: null,
+						hypRaw: 'helo',
+						hypNormalized: 'helo',
+						normAlignment: [],
+						fmtAlignment: [],
+						normS: 1,
+						normD: 1,
+						normI: 0,
+						normN: 2,
+						normErrorRate: 1,
+						fmtS: 1,
+						fmtD: 1,
+						fmtI: 0,
+						fmtN: 2,
+						fmtErrorRate: 1,
+						entityTotal: 0,
+						entityHits: 0,
+						tail3ExactMatch: 0,
+						falseEmission: 0,
+						hasLooping: 0,
+						wallElapsedMs: 10,
+						engineDecodeMs: 5,
+						ttftMs: null,
+						wfcMedianMs: null,
+						stableLatencyMedianMs: null,
+						endpointLatencyMs: null,
+						prematureCutoff: 0,
+						neFormatted: null,
+						neNormalized: null,
+						wordTimings: [],
+					},
+				},
+			],
+		}
+		expect(buildMagpiePrompt(runInput)).toContain('single_run_evaluation')
+		expect(buildEvaluatedTitle(runInput)).toBe('Run · mock (batch) · d1')
+
+		const groupInput: MagpieGroupEvidenceInput = {
+			scope: 'group' as const,
+			group: {
+				groupId: 'g1',
+				name: 'Group One',
+				description: '',
+				datasetId: 'd1',
+				selector: { datasetId: 'd1' },
+				selectedSamplesSha256: 'abc',
+				baselineRunId: 'r1',
+				runIds: ['r1'],
+				status: 'completed' as const,
+				createdAt: new Date().toISOString(),
+				completedAt: new Date().toISOString(),
+			},
+			runs: [{ run: runInput.run, overall: null, slices: [], badCases: runInput.badCases }],
+			comparisons: [],
+			flipCases: [],
+		}
+		expect(buildMagpiePrompt(groupInput)).toContain('group_evaluation')
+		expect(buildEvaluatedTitle(groupInput)).toBe('Group · Group One')
+
+		const deltas: string[] = []
+		const sseResp = new ReadableStream({
+			start(c) {
+				const enc = new TextEncoder()
+				c.enqueue(
+					enc.encode(
+						'data: {"choices":[{"delta":{"content":"<verdict_json>{\\"verdictLevel\\":\\"pass\\",\\"headline\\":\\"OK\\"}</verdict_json>\\n"}}]}\n\n',
+					),
+				)
+				c.enqueue(
+					enc.encode('data: {"choices":[{"delta":{"content":"Markdown OK"}}]}\n\ndata: [DONE]\n\n'),
+				)
+				c.close()
+			},
 		})
-		expect(prompt).toContain('single_run_evaluation')
+		const sseRes = await invokeMagpieJudge({
+			baseUrl: 'http://127.0.0.1:3425/v1/',
+			model: 'group/workflow',
+			apiKey: 'k',
+			input: runInput,
+			onDelta: (d) => deltas.push(d),
+			fetchImpl: mockFetch(
+				async () =>
+					new Response(sseResp, {
+						status: 200,
+						headers: { 'Content-Type': 'text/event-stream' },
+					}),
+			),
+		})
+		expect(sseRes.structured.verdictLevel).toBe('pass')
+		expect(deltas.length).toBe(2)
+
+		const jsonRes = await invokeMagpieJudge({
+			baseUrl: 'http://127.0.0.1:3425/v1',
+			model: 'group/workflow',
+			apiKey: '',
+			input: groupInput,
+			fetchImpl: mockFetch(
+				async () =>
+					new Response(
+						JSON.stringify({
+							choices: [
+								{
+									message: {
+										content:
+											'<verdict_json>{"verdictLevel":"comparative","headline":"Cmp"}</verdict_json>Body',
+									},
+								},
+							],
+						}),
+						{ status: 200, headers: { 'Content-Type': 'application/json' } },
+					),
+			),
+		})
+		expect(jsonRes.structured.headline).toBe('Cmp')
+
+		await expect(
+			invokeMagpieJudge({
+				baseUrl: 'http://127.0.0.1:3425/v1',
+				model: 'm',
+				apiKey: 'k',
+				input: runInput,
+				fetchImpl: mockFetch(async () => new Response('bad gateway', { status: 502 })),
+			}),
+		).rejects.toThrow(/Magpie HTTP 502/)
+
+		await expect(
+			invokeMagpieJudge({
+				baseUrl: 'http://127.0.0.1:3425/v1',
+				model: 'm',
+				apiKey: 'k',
+				input: runInput,
+				fetchImpl: mockFetch(
+					async () =>
+						new Response(JSON.stringify({ error: { message: 'upstream failed' } }), {
+							status: 200,
+							headers: { 'Content-Type': 'application/json' },
+						}),
+				),
+			}),
+		).rejects.toThrow(/Magpie upstream error: upstream failed/)
 	})
 })

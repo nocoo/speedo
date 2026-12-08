@@ -1,0 +1,648 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
+import {
+	AppSettingsStore,
+	DeterministicMockAdapter,
+	EvalDatabase,
+	buildCanonicalPcm16MonoWav,
+	createSpeedoRouter,
+	executeEvaluationRun,
+	maskTenantId,
+} from '../../src/index.ts'
+
+const cleanupDirs: string[] = []
+
+afterEach(() => {
+	for (;;) {
+		const dir = cleanupDirs.pop()
+		if (!dir) break
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+function makeToneWav(durationMs = 80, sampleRate: 8000 | 16000 = 16000): Uint8Array {
+	const frames = Math.floor((sampleRate * durationMs) / 1000)
+	const pcm = new Uint8Array(frames * 2)
+	const view = new DataView(pcm.buffer)
+	for (let i = 0; i < frames; i++) {
+		view.setInt16(i * 2, Math.round(Math.sin((2 * Math.PI * 330 * i) / sampleRate) * 4000), true)
+	}
+	return buildCanonicalPcm16MonoWav(pcm, sampleRate)
+}
+
+function seedIsolatedWorkspace(): {
+	dir: string
+	staticDir: string
+	datasetId: string
+	wav: Uint8Array
+} {
+	const dir = mkdtempSync(join(tmpdir(), 'speedo-router-unit-'))
+	cleanupDirs.push(dir)
+
+	const staticDir = join(dir, 'static')
+	mkdirSync(join(staticDir, 'assets'), { recursive: true })
+	writeFileSync(join(staticDir, 'index.html'), '<!doctype html><div id="root"></div>')
+	writeFileSync(join(staticDir, 'assets', 'app.js'), 'console.log("ok")')
+
+	const datasetId = 'unit-ds-v1'
+	const dsDir = join(dir, 'datasets', datasetId)
+	const audioDir = join(dsDir, 'audio')
+	mkdirSync(audioDir, { recursive: true })
+
+	const wav = makeToneWav(80, 16000)
+	writeFileSync(join(audioDir, 'u1.wav'), wav)
+	writeFileSync(join(audioDir, 'u2.wav'), wav)
+	const sha = createHash('sha256').update(wav).digest('hex')
+
+	const samples: ManifestSample[] = [
+		{
+			sampleId: 'u1',
+			tier: 'tier0_smoke',
+			audio: {
+				relativePath: 'audio/u1.wav',
+				sha256: sha,
+				durationMs: 80,
+				sampleRate: 16000,
+				speechOnsetMs: 10,
+				speechOffsetMs: 70,
+			},
+			groundTruth: {
+				language: 'en',
+				refFormatted: 'Hello Speedo world.',
+				refSpoken: 'hello speedo world',
+				entities: ['Speedo'],
+				isNonSpeechFixture: false,
+			},
+			wordAlignments: [
+				{ unit: 'hello', startMs: 10, endMs: 30 },
+				{ unit: 'speedo', startMs: 30, endMs: 50 },
+				{ unit: 'world', startMs: 50, endMs: 70 },
+			],
+			tags: {
+				slice: 'en_mfa_latency',
+				subslice: 'librispeech_clean',
+				domain: 'tech',
+				acoustic: 'clean',
+				phenomena: ['entity'],
+				speakerId: 'spk_1',
+				source: 'unit',
+				hasWordAlignments: true,
+			},
+		},
+		{
+			sampleId: 'u2',
+			tier: 'tier0_smoke',
+			audio: {
+				relativePath: 'audio/u2.wav',
+				sha256: sha,
+				durationMs: 80,
+				sampleRate: 16000,
+				speechOnsetMs: null,
+				speechOffsetMs: null,
+			},
+			groundTruth: {
+				language: 'none',
+				refFormatted: '',
+				refSpoken: '',
+				entities: [],
+				isNonSpeechFixture: true,
+			},
+			wordAlignments: [],
+			tags: {
+				slice: 'redline_and_longform',
+				subslice: 'redline_nonspeech',
+				domain: 'synthetic',
+				acoustic: 'silence',
+				phenomena: ['silence'],
+				speakerId: 'sys',
+				source: 'unit',
+				hasWordAlignments: false,
+			},
+		},
+	]
+
+	const manifest = `${samples.map((s) => JSON.stringify(s)).join('\n')}\n`
+	writeFileSync(join(dsDir, 'manifest.jsonl'), manifest)
+	const manifestSha256 = createHash('sha256').update(manifest).digest('hex')
+
+	const card: DatasetCard = {
+		datasetId,
+		name: 'Unit Router Dataset',
+		version: '1.0',
+		description: 'Unit fixture',
+		manifestFile: 'manifest.jsonl',
+		manifestSha256,
+		sampleCount: 2,
+		speechSampleCount: 1,
+		nonSpeechCount: 1,
+		mfaWordAlignedSamples: 1,
+		totalDurationMs: 160,
+		audioFormat: '16kHz PCM16 Mono WAV',
+		alignerInfo: 'unit',
+		tierBreakdown: { tier0_smoke: 2 },
+		sliceBreakdown: { en_mfa_latency: 1, redline_and_longform: 1 },
+		languageBreakdown: { en: 1, none: 1 },
+		createdAt: new Date().toISOString(),
+	}
+	writeFileSync(join(dsDir, 'dataset.json'), JSON.stringify(card, null, 2))
+
+	const catalog: DatasetCatalog = {
+		schemaVersion: '1.0',
+		updatedAt: new Date().toISOString(),
+		datasets: [
+			{
+				datasetId,
+				name: card.name,
+				version: card.version,
+				relativeDir: datasetId,
+				manifestSha256,
+				sampleCount: 2,
+				speechSampleCount: 1,
+				nonSpeechCount: 1,
+				mfaWordAlignedSamples: 1,
+				totalDurationMs: 160,
+				tiers: card.tierBreakdown,
+				slices: card.sliceBreakdown,
+				languages: card.languageBreakdown,
+				createdAt: card.createdAt,
+			},
+		],
+	}
+	writeFileSync(join(dir, 'datasets', 'catalog.json'), JSON.stringify(catalog, null, 2))
+	return { dir, staticDir, datasetId, wav }
+}
+
+describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
+	test('preserves masked tenant on save, handles missing roso DB, and manages EvalDatabase entities', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'speedo-db-unit-'))
+		cleanupDirs.push(dir)
+
+		const store = new AppSettingsStore(join(dir, 'app.sqlite'), {
+			AZURE_MAI_HOST: 'demo.services.ai.azure.com',
+			AZURE_TENANT_ID: '11112222-3333-4444-5555-666677778888',
+		})
+		const masked = maskTenantId('11112222-3333-4444-5555-666677778888')
+		expect(maskTenantId('')).toBe('')
+		expect(maskTenantId('short')).toBe('sh****')
+
+		store.update({
+			azureMai: { tenantId: masked, fastModel: 'MAI-Transcribe-2.5' },
+			localWhisper: { baseUrl: 'http://127.0.0.1:18080/v1/' },
+			magpie: { baseUrl: 'http://127.0.0.1:3425/v1/', apiKey: 'new-key' },
+		})
+		expect(store.get().azureMai.tenantId).toBe('11112222-3333-4444-5555-666677778888')
+		expect(store.getRedacted().magpie.hasApiKey).toBe(true)
+		expect(store.syncAzureMaiFromRoso(join(dir, 'missing-roso.sqlite'))).toBe(false)
+		store.close()
+
+		const reopened = new AppSettingsStore(join(dir, 'app.sqlite'), {})
+		expect(reopened.get().azureMai.host).toBe('demo.services.ai.azure.com')
+		reopened.close()
+
+		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
+		expect(evalDb.getRun('missing')).toBeNull()
+		expect(evalDb.getGroup('missing')).toBeNull()
+		expect(evalDb.getAiEvaluation('missing')).toBeNull()
+		expect(evalDb.getPlaygroundSession('missing')).toBeNull()
+		expect(evalDb.listRuns()).toEqual([])
+		expect(evalDb.listGroups()).toEqual([])
+		expect(evalDb.listAiEvaluations()).toEqual([])
+		expect(evalDb.listPlaygroundSessions()).toEqual([])
+		evalDb.close()
+	})
+})
+
+describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
+	test('serves datasets, selector previews, audio 200/HEAD/206/416, settings, and static fallback', async () => {
+		const { dir, staticDir, datasetId } = seedIsolatedWorkspace()
+		const router = createSpeedoRouter({
+			dataDir: dir,
+			staticDir,
+			mockProviders: true,
+		})
+		const call = (path: string, init?: RequestInit) =>
+			router.fetch(new Request(`http://speedo.local${path}`, init))
+
+		try {
+			expect((await call('/api/live')).status).toBe(200)
+			expect((await call('/api/overview')).status).toBe(200)
+			expect((await call('/api/datasets')).status).toBe(200)
+			expect((await call(`/api/datasets/${datasetId}`)).status).toBe(200)
+			expect((await call('/api/datasets/bad..id')).status).toBe(400)
+
+			const previewRes = await call('/api/datasets/preview-selector', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ datasetId }),
+			})
+			expect(previewRes.status).toBe(200)
+			expect((await previewRes.json()).matchedCount).toBe(2)
+
+			expect((await call(`/api/datasets/${datasetId}/audio/u1`)).status).toBe(200)
+			expect((await call(`/api/datasets/${datasetId}/audio/u1`, { method: 'HEAD' })).status).toBe(
+				200,
+			)
+			expect(
+				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=-32' } }))
+					.status,
+			).toBe(206)
+			expect(
+				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=100-' } }))
+					.status,
+			).toBe(206)
+			expect(
+				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=-0' } }))
+					.status,
+			).toBe(416)
+			expect(
+				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=-' } }))
+					.status,
+			).toBe(416)
+			expect(
+				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=invalid' } }))
+					.status,
+			).toBe(416)
+			expect(
+				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=50-10' } }))
+					.status,
+			).toBe(416)
+			expect((await call(`/api/datasets/${datasetId}/audio/missing`)).status).toBe(404)
+
+			expect((await call('/api/settings')).status).toBe(200)
+			expect(
+				(
+					await call('/api/settings', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ azureMai: { fastModel: 'MAI-Transcribe-2.5' } }),
+					})
+				).status,
+			).toBe(200)
+			expect((await call('/api/settings/sync-roso', { method: 'POST' })).status).toBe(200)
+			expect((await call('/api/providers/mock/probe', { method: 'POST' })).status).toBe(200)
+			expect((await call('/api/does-not-exist')).status).toBe(404)
+			expect((await call('/')).status).toBe(200)
+			expect((await call('/assets/app.js')).status).toBe(200)
+			expect((await call('/unknown-spa-route')).status).toBe(200)
+		} finally {
+			router.close()
+		}
+	})
+
+	test('manages run details, streaming traces, groups, compare, bad cases, audit, rescore, and AI evals', async () => {
+		const { dir, staticDir, datasetId } = seedIsolatedWorkspace()
+		const router = createSpeedoRouter({
+			dataDir: dir,
+			staticDir,
+			mockProviders: true,
+		})
+		const call = (path: string, init?: RequestInit) =>
+			router.fetch(new Request(`http://speedo.local${path}`, init))
+
+		try {
+			const datasetsRoot = join(dir, 'datasets')
+			const runsRoot = join(dir, 'runs')
+			const adapter = new DeterministicMockAdapter({
+				behaviors: {
+					u1: {
+						batchText: 'Hello Speedo world.',
+						partials: [
+							{ afterChunk: 0, text: 'hello' },
+							{ afterChunk: 1, text: 'Hello Speedo world.', isFinal: true },
+						],
+					},
+					u2: { batchText: '', partials: [] },
+				},
+			})
+			const failingStreamAdapter = new DeterministicMockAdapter({
+				providerId: 'failing-stream',
+				behaviors: {
+					u1: { failMode: 'error' },
+					u2: { batchText: '' },
+				},
+			})
+
+			const r1 = await executeEvaluationRun({
+				datasetsRoot,
+				runsRoot,
+				evalDb: router.evalDb,
+				adapter,
+				mode: 'batch',
+				selector: { datasetId },
+				skipWarmup: false,
+			})
+			const r2 = await executeEvaluationRun({
+				datasetsRoot,
+				runsRoot,
+				evalDb: router.evalDb,
+				adapter,
+				mode: 'streaming',
+				selector: { datasetId },
+				invokeConfig: { chunkMs: 100 },
+				skipWarmup: true,
+			})
+			const rFail = await executeEvaluationRun({
+				datasetsRoot,
+				runsRoot,
+				evalDb: router.evalDb,
+				adapter: failingStreamAdapter,
+				mode: 'streaming',
+				selector: { datasetId },
+				invokeConfig: { chunkMs: 100 },
+				skipWarmup: true,
+			})
+			expect(
+				router.evalDb.getSampleScores(rFail.run.runId).some((s) => s.callStatus === 'error'),
+			).toBe(true)
+
+			expect((await call(`/api/runs/${r1.run.runId}`)).status).toBe(200)
+			expect((await call('/api/runs/missing')).status).toBe(404)
+			expect((await call(`/api/runs/${r1.run.runId}/samples`)).status).toBe(200)
+			expect((await call('/api/runs/missing/samples')).status).toBe(404)
+
+			const batchTrace = await call(`/api/runs/${r1.run.runId}/traces/u1`)
+			expect(batchTrace.status).toBe(200)
+			expect((await batchTrace.json()).kind).toBe('batch')
+
+			const streamTrace = await call(`/api/runs/${r2.run.runId}/traces/u1`)
+			expect(streamTrace.status).toBe(200)
+			expect((await streamTrace.json()).kind).toBe('streaming')
+			expect((await call(`/api/runs/${r1.run.runId}/traces/missing`)).status).toBe(404)
+			expect((await call(`/api/runs/${r1.run.runId}/traces/bad..id`)).status).toBe(400)
+
+			expect(
+				(
+					await call('/api/groups/from-runs', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ name: 'Too Few', runIds: [r1.run.runId] }),
+					})
+				).status,
+			).toBe(400)
+			const grpRes = await call('/api/groups/from-runs', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ name: 'Unit Group', runIds: [r1.run.runId, r2.run.runId] }),
+			})
+			expect(grpRes.status).toBe(201)
+			const grpJson = await grpRes.json()
+
+			expect(
+				(
+					await call('/api/compare', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							baselineRunId: r1.run.runId,
+							candidateRunId: r2.run.runId,
+							metric: 'norm',
+						}),
+					})
+				).status,
+			).toBe(200)
+			expect(
+				(
+					await call('/api/compare', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ baselineRunId: 'missing', candidateRunId: r2.run.runId }),
+					})
+				).status,
+			).toBe(404)
+
+			expect((await call(`/api/runs/${r1.run.runId}/bad-cases`)).status).toBe(200)
+			expect((await call('/api/runs/missing/bad-cases')).status).toBe(404)
+			expect(
+				(
+					await call(`/api/runs/${r1.run.runId}/samples/u1/audit`, {
+						method: 'PATCH',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ auditTag: 'bad_tag' }),
+					})
+				).status,
+			).toBe(400)
+			expect(
+				(
+					await call(`/api/runs/${r1.run.runId}/samples/missing/audit`, {
+						method: 'PATCH',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ auditTag: 'confirmed_model_bug' }),
+					})
+				).status,
+			).toBe(404)
+
+			expect((await call('/api/runs/rescore', { method: 'POST', body: '{}' })).status).toBe(400)
+			expect(
+				(
+					await call('/api/runs/rescore', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ runId: r1.run.runId }),
+					})
+				).status,
+			).toBe(200)
+			const rescoreAllRes = await call('/api/runs/rescore', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ all: true }),
+			})
+			expect(rescoreAllRes.status).toBe(200)
+			expect((await rescoreAllRes.json()).rescoredCount).toBe(3)
+
+			const aiRunRes = await call('/api/ai-evaluations', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ scope: 'run', targetId: r1.run.runId }),
+			})
+			expect(aiRunRes.status).toBe(201)
+			const aiRunJson = await aiRunRes.json()
+			expect((await call('/api/ai-evaluations')).status).toBe(200)
+			expect((await call(`/api/ai-evaluations/${aiRunJson.evaluation.evalId}`)).status).toBe(200)
+			expect((await call('/api/ai-evaluations/missing')).status).toBe(404)
+			expect(
+				(
+					await call('/api/ai-evaluations', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ scope: 'group', targetId: grpJson.group.groupId }),
+					})
+				).status,
+			).toBe(201)
+			expect(
+				(
+					await call('/api/ai-evaluations', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ scope: 'invalid', targetId: 'x' }),
+					})
+				).status,
+			).toBe(400)
+		} finally {
+			await router.waitForActiveJob()
+			router.close()
+		}
+	})
+
+	test('handles Playground batch/streaming/capability-mismatch routes, SSE events, and background runs/groups', async () => {
+		const { dir, staticDir, datasetId, wav } = seedIsolatedWorkspace()
+		const router = createSpeedoRouter({
+			dataDir: dir,
+			staticDir,
+			mockProviders: true,
+		})
+		const call = (path: string, init?: RequestInit) =>
+			router.fetch(new Request(`http://speedo.local${path}`, init))
+
+		try {
+			expect((await call('/api/playground')).status).toBe(200)
+			expect(
+				(
+					await call('/api/playground/run', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ sourceKind: 'dataset_sample', targets: [] }),
+					})
+				).status,
+			).toBe(400)
+			expect(
+				(
+					await call('/api/playground/run', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							sourceKind: 'upload_wav',
+							targets: [{ providerId: 'mock', mode: 'batch' }],
+						}),
+					})
+				).status,
+			).toBe(400)
+
+			const playDatasetRes = await call('/api/playground/run', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					sourceKind: 'dataset_sample',
+					datasetId,
+					sampleId: 'u1',
+					targets: [{ providerId: 'mock', mode: 'batch' }],
+				}),
+			})
+			expect(playDatasetRes.status).toBe(201)
+
+			const fd = new FormData()
+			fd.set('sourceKind', 'upload_wav')
+			fd.set('title', 'Unit Upload')
+			fd.set('hotwords', 'Speedo, Basalt')
+			fd.set('targets', JSON.stringify([{ providerId: 'mock', mode: 'streaming' }]))
+			fd.set('audio', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'tone.wav')
+			const playUploadRes = await call('/api/playground/run', { method: 'POST', body: fd })
+			expect(playUploadRes.status).toBe(201)
+			const playUploadJson = await playUploadRes.json()
+			expect((await call(`/api/playground/${playUploadJson.session.sessionId}/audio`)).status).toBe(
+				200,
+			)
+			expect((await call('/api/playground/missing/audio')).status).toBe(404)
+
+			const mismatchRes = await call('/api/playground/run', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					sourceKind: 'dataset_sample',
+					datasetId,
+					sampleId: 'u1',
+					targets: [
+						{ providerId: 'azure-mai-2-stream', mode: 'batch' },
+						{ providerId: 'azure-mai-2.5', mode: 'streaming' },
+					],
+				}),
+			})
+			expect(mismatchRes.status).toBe(201)
+			const mismatchJson = await mismatchRes.json()
+			expect(
+				mismatchJson.session.outputs.every((o: { callStatus: string }) => o.callStatus === 'error'),
+			).toBe(true)
+
+			const sseAbort = new AbortController()
+			const sseRes = await call('/api/runs/events', { signal: sseAbort.signal })
+			expect(sseRes.status).toBe(200)
+			const sseReader = sseRes.body?.getReader()
+			if (sseReader) {
+				const firstChunk = await sseReader.read()
+				expect(new TextDecoder().decode(firstChunk.value)).toContain('event: snapshot')
+				await sseReader.cancel()
+			}
+			sseAbort.abort()
+
+			expect(
+				(
+					await call('/api/runs', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							providerId: 'mock',
+							mode: 'batch',
+							selector: { datasetId, sampleIds: ['missing'] },
+						}),
+					})
+				).status,
+			).toBe(400)
+			const runAccepted = await call('/api/runs', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ providerId: 'mock', mode: 'batch', selector: { datasetId } }),
+			})
+			expect(runAccepted.status).toBe(202)
+			expect(
+				(
+					await call('/api/runs', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ providerId: 'mock', mode: 'batch', selector: { datasetId } }),
+					})
+				).status,
+			).toBe(409)
+			await router.waitForActiveJob()
+
+			expect(
+				(
+					await call('/api/groups', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ name: 'Empty', selector: { datasetId }, specs: [] }),
+					})
+				).status,
+			).toBe(400)
+			const grpLaunch = await call('/api/groups', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					name: 'Router Bg Group',
+					selector: { datasetId },
+					specs: [{ providerId: 'mock', mode: 'streaming' }],
+				}),
+			})
+			expect(grpLaunch.status).toBe(202)
+			expect(
+				(
+					await call('/api/groups', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							name: 'Conflict Group',
+							selector: { datasetId },
+							specs: [{ providerId: 'mock', mode: 'batch' }],
+						}),
+					})
+				).status,
+			).toBe(409)
+			await router.waitForActiveJob()
+		} finally {
+			await router.waitForActiveJob()
+			router.close()
+		}
+	})
+})

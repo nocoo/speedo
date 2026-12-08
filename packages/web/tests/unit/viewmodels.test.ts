@@ -7,6 +7,7 @@ import type {
 	SliceAggregateRecord,
 	StreamTraceRecord,
 } from '@speedo/shared'
+import { formatAuditTagLabel } from '../../src/viewmodels/bad-cases.state.ts'
 import {
 	CASES_DEFAULT_PAGE_SIZE,
 	buildDatasetHierarchy,
@@ -17,6 +18,7 @@ import {
 } from '../../src/viewmodels/cases.state.ts'
 import {
 	buildLeaderboardRows,
+	evaluateRedlines,
 	filterSampleOutcomes,
 	pickDefaultComparablePair,
 } from '../../src/viewmodels/leaderboard-compare.state.ts'
@@ -187,14 +189,69 @@ describe('Navigation & Cases ViewModels', () => {
 			},
 			wordAlignments: [],
 		})
-		const tree = buildDatasetHierarchy([s1, s2])
+		const s3 = sampleFixture({
+			sampleId: 'zh_1',
+			tier: 'tier1_golden',
+			tags: {
+				slice: 'entity_and_itn',
+				subslice: 'zh_named_entity',
+				domain: 'tech',
+				acoustic: 'clean',
+				phenomena: ['entity'],
+				speakerId: 'spk2',
+				source: 'test',
+				hasWordAlignments: false,
+			},
+		})
+		const s4 = sampleFixture({
+			sampleId: 'en_2',
+			tier: 'tier0_smoke',
+			tags: {
+				slice: 'en_mfa_latency',
+				subslice: 'commonvoice_en',
+				domain: 'tech',
+				acoustic: 'clean',
+				phenomena: [],
+				speakerId: 'spk3',
+				source: 'test',
+				hasWordAlignments: true,
+			},
+		})
+		const tree = buildDatasetHierarchy([s3, s2, s4, s1])
+		expect(tree.length).toBe(2)
 		expect(tree[0]?.slices.length).toBe(2)
 
 		const f = { ...defaultCasesFilter('smoke-v1.0'), onlyMfa: true, search: 'speedo' }
 		expect(CASES_DEFAULT_PAGE_SIZE).toBe(30)
 		expect(filterDatasetCases([s1, s2], f).map((s) => s.sampleId)).toEqual(['s1'])
+		expect(
+			filterDatasetCases([s1, s2], {
+				...defaultCasesFilter('smoke-v1.0'),
+				tier: 'tier0_smoke',
+				fixtureMode: 'only',
+			}).map((s) => s.sampleId),
+		).toEqual(['sil_1'])
+		expect(
+			filterDatasetCases([s1, s2], {
+				...defaultCasesFilter('smoke-v1.0'),
+				slice: 'en_mfa_latency',
+				subslice: 'librispeech_clean',
+				language: 'en',
+			}).map((s) => s.sampleId),
+		).toEqual(['s1'])
+		expect(
+			filterDatasetCases([s1, s2], {
+				...defaultCasesFilter('smoke-v1.0'),
+				fixtureMode: 'exclude',
+			}).map((s) => s.sampleId),
+		).toEqual(['s1'])
 		expect(casesFilterToRunSelector(f).requireWordAlignments).toBe(true)
+		expect(formatDurationCompact(0)).toBe('0.0s')
+		expect(formatDurationCompact(4500)).toBe('4.5s')
 		expect(formatDurationCompact(65_000)).toBe('1m 05s')
+
+		expect(formatAuditTagLabel(null)).toBe('Unreviewed')
+		expect(formatAuditTagLabel('confirmed_model_bug')).toBe('Confirmed Model Bug')
 	})
 })
 
@@ -351,6 +408,129 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 			maxMs: 4,
 		})
 		expect(s1.loopLagP99Ms).toBe(3.1)
+		expect(classifyLoopLagHealth(null)).toBe('idle')
+		expect(classifyLoopLagHealth(3.5)).toBe('elevated')
+
+		const saturated = runSummaryFixture('2026-12-08T03:00:00Z', 0.05, 30)
+		saturated.run.status = 'harness_saturated'
+		if (!saturated.overall) throw new Error('Expected overall slice fixture')
+		const redlineSat = evaluateRedlines(saturated, {
+			...saturated.overall,
+			failureRate: 0.02,
+			falseEmissionRate: 0.1,
+			loopingRate: 0.1,
+			prematureCutoffRate: 0.05,
+		})
+		expect(redlineSat.passed).toBe(false)
+		expect(redlineSat.reasons.length).toBe(5)
+
+		let live = initialLiveExecutionState()
+		live = reduceLiveExecutionEvent(live, {
+			type: 'snapshot',
+			activeRun: {
+				groupId: 'g1',
+				groupName: 'Grp',
+				runId: 'r1',
+				providerId: 'mock',
+				mode: 'streaming',
+				datasetId: 'd1',
+				completed: 1,
+				total: 3,
+				loopLagP99Ms: 1.5,
+				startedAt: '2026-12-08T00:00:00Z',
+			},
+		})
+		expect(live.activeRunId).toBe('r1')
+		live = reduceLiveExecutionEvent(live, {
+			type: 'group_started',
+			group: {
+				groupId: 'g1',
+				name: 'Grp',
+				description: '',
+				datasetId: 'd1',
+				selector: { datasetId: 'd1' },
+				selectedSamplesSha256: 'abc',
+				baselineRunId: null,
+				runIds: [],
+				status: 'running',
+				createdAt: '2026-12-08T00:00:00Z',
+				completedAt: null,
+			},
+		})
+		live = reduceLiveExecutionEvent(live, {
+			type: 'run_started',
+			run: saturated.run,
+			total: 3,
+		})
+		live = reduceLiveExecutionEvent(live, {
+			type: 'sample_progress',
+			runId: 'r1',
+			groupId: 'g1',
+			index: 1,
+			total: 3,
+			sampleId: 's1',
+			slice: 'en',
+			language: 'en',
+			callStatus: 'ok',
+			elapsedMs: 12,
+			refFormatted: 'hi',
+			previewText: 'hi',
+			normErrorRate: 0,
+			fmtErrorRate: 0,
+			ttftMs: 50,
+		})
+		expect(live.feed.length).toBe(1)
+		live = reduceLiveExecutionEvent(live, {
+			type: 'ai_eval_delta',
+			evalId: 'e1',
+			scope: 'run',
+			targetId: 'r1',
+			delta: 'abc',
+		})
+		expect(live.aiDeltaText).toBe('abc')
+		live = reduceLiveExecutionEvent(live, {
+			type: 'ai_eval_completed',
+			evaluation: {
+				evalId: 'e1',
+				scope: 'run',
+				targetId: 'r1',
+				title: 't',
+				judgeModel: 'm',
+				status: 'completed',
+				verdictLevel: 'pass',
+				headline: 'ok',
+				structured: null,
+				markdownReport: null,
+				errorMessage: null,
+				elapsedMs: 1,
+				createdAt: '2026-12-08T00:00:00Z',
+			},
+		})
+		expect(live.aiDeltaText).toBe('')
+		live = reduceLiveExecutionEvent(live, {
+			type: 'run_completed',
+			runId: 'r1',
+			groupId: 'g1',
+			status: 'completed',
+			summary: saturated,
+		})
+		live = reduceLiveExecutionEvent(live, {
+			type: 'group_completed',
+			group: {
+				groupId: 'g1',
+				name: 'Grp',
+				description: '',
+				datasetId: 'd1',
+				selector: { datasetId: 'd1' },
+				selectedSamplesSha256: 'abc',
+				baselineRunId: null,
+				runIds: ['r1'],
+				status: 'completed',
+				createdAt: '2026-12-08T00:00:00Z',
+				completedAt: '2026-12-08T00:01:00Z',
+			},
+		})
+		expect(live.activeGroupId).toBeNull()
 	})
 })
 

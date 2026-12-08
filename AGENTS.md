@@ -17,9 +17,10 @@ bun run speedo -- sync-roso      # import MAI host & tenantId from ~/.roso/app.s
 bun run speedo -- run            # run evaluation with arbitrary-granularity DatasetRunSelector
 bun run speedo -- rescore --all  # zero-cost pure-TS offline rescore from immutable traces
 bun run check                    # S2 Biome (0 warnings) + S1 tsc --noEmit
-bun run test:unit                # L1 unit tests (core + web viewmodels) + coverage
-bun run test:integration         # L3 isolated runner + HTTP/SSE/206 Range server integration
-bun run test:e2e                 # L4 Desktop Chromium smoke on 127.0.0.1:27069 (prebuilt dist)
+bun run test:unit                # L1 unit tests (core + web viewmodels) + 90/85 per-file coverage
+bun run test:integration         # L3 isolated runner + HTTP/SSE/206 Range + CLI integration
+bun run test:package             # P1 prebuilt dist + CLI + serve static smoke
+bun run test:e2e                 # L4 Desktop Chromium suite on 127.0.0.1:27069 (prebuilt dist)
 uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0 & smoke-v1.0
 ```
 
@@ -36,10 +37,10 @@ uv run scripts/seed_dataset.py --preset baseline-100 # rebuild baseline-100-v1.0
 
 ## Quality & Local Gates
 
-Follows `system1-quality`; CI slot definitions will live in `.github/workflows/quality-slots.yml` (`quality / Z1: Gate` required on `main`, pure local workbench with no remote CD). Status vocabulary: `enforced`, `planned`, `manual`, `N/A`.
+Follows `system1-quality`; CI slot definitions live in `.github/workflows/pipeline.yml` calling `.github/workflows/quality-slots.yml` (`nocoo/base-ci` `v2026.25` native mode; `quality / Z1: Gate` required on `main`, pure local workbench with no remote CD). Status vocabulary: `enforced`, `planned`, `manual`, `N/A`.
 
-- **Current status**: `S1`, `S2`, `B1`, `L1`, `L3`, `L4` are `enforced` locally; `L2 Runtime` is `N/A` (local Bun); `S3`, `G1`–`G2`, `P1`, `Z1` are `planned`; live MAI/Whisper/Magpie runs are `manual`.
-- **Local hooks**: `bun run hooks:install` activates `.githooks/pre-commit` (`git diff --cached --check`, `S2`, `S1`, `L1`).
+- **Current status**: `S1`, `S2`, `S3`, `G1`, `G2`, `B1`, `L1` (`90/85` per-file coverage), `L3`, `L4`, `P1`, and `Z1` are `enforced`; `L2 Runtime` is `N/A` (pure-Bun local workbench); live MAI/Whisper/Magpie runs are `manual`.
+- **Local hooks**: `bun run hooks:install` activates isolated `.githooks/pre-commit` (staged index snapshot: `git diff --cached --check`, `S2`, `S1`, `S3`, `L1`, `G1`) and `.githooks/pre-push` (detached worktree at pushed OID: `G1`, `G2`, `B1`, `L3`, `P1`, `L4` on port `27169`).
 
 ## Resources & Isolation
 

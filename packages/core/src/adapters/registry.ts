@@ -6,7 +6,7 @@ import type {
 } from '@speedo/shared'
 import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
 import { AzureMaiBatchAdapter } from './azure-mai-batch.ts'
-import { AzureMaiStreamAdapter } from './azure-mai-stream.ts'
+import { AzureMaiStreamAdapter, type StreamSocketLike } from './azure-mai-stream.ts'
 import { DeterministicMockAdapter } from './mock.ts'
 import { OpenAiWhisperHttpAdapter } from './openai-whisper-http.ts'
 
@@ -147,6 +147,11 @@ export async function probeProviderConnection(
 	providerId: string,
 	settings: SpeedoAppSettings,
 	mockEnabled = false,
+	fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+	deps?: {
+		getToken?: (tenantId: string) => Promise<string>
+		wsFactory?: (url: string, headers: Record<string, string>) => StreamSocketLike
+	},
 ): Promise<ProviderProbeResult> {
 	const t0 = performance.now()
 	if (providerId === 'mock' || (mockEnabled && providerId !== 'magpie-judge')) {
@@ -174,7 +179,7 @@ export async function probeProviderConnection(
 			if (settings.magpie.apiKey.trim()) {
 				headers.Authorization = `Bearer ${settings.magpie.apiKey.trim()}`
 			}
-			const res = await fetch(`${settings.magpie.baseUrl}/models`, {
+			const res = await fetchImpl(`${settings.magpie.baseUrl}/models`, {
 				headers,
 				signal: AbortSignal.timeout(4000),
 			})
@@ -210,7 +215,7 @@ export async function probeProviderConnection(
 
 	if (providerId === 'local-whisper-http') {
 		try {
-			const res = await fetch(`${settings.localWhisper.baseUrl}/models`, {
+			const res = await fetchImpl(`${settings.localWhisper.baseUrl}/models`, {
 				signal: AbortSignal.timeout(3000),
 			})
 			const latencyMs = Number((performance.now() - t0).toFixed(1))
@@ -248,8 +253,9 @@ export async function probeProviderConnection(
 			}
 		}
 		try {
-			const tokenProvider = new AzCliTokenProvider(settings.azureMai.tenantId)
-			const token = await tokenProvider.getToken(AZURE_AI_SCOPE)
+			const token = deps?.getToken
+				? await deps.getToken(settings.azureMai.tenantId)
+				: await new AzCliTokenProvider(settings.azureMai.tenantId).getToken(AZURE_AI_SCOPE)
 			if (providerId === 'azure-mai-2.5') {
 				return {
 					providerId,
@@ -260,10 +266,12 @@ export async function probeProviderConnection(
 			}
 
 			// Verify real WebSocket session.updated handshake against MAI Realtime endpoint
-			const ws = new WebSocket(
-				`wss://${settings.azureMai.host}/mai/v1/realtime?intent=transcription`,
-				{ headers: { Authorization: `Bearer ${token}` } } as unknown as string,
-			)
+			const wsUrl = `wss://${settings.azureMai.host}/mai/v1/realtime?intent=transcription`
+			const ws = deps?.wsFactory
+				? deps.wsFactory(wsUrl, { Authorization: `Bearer ${token}` })
+				: (new WebSocket(wsUrl, {
+						headers: { Authorization: `Bearer ${token}` },
+					} as unknown as string) as unknown as StreamSocketLike)
 			const detail = await new Promise<string>((resolve, reject) => {
 				const timer = setTimeout(() => {
 					ws.close()

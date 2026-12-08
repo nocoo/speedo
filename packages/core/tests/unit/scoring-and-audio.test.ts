@@ -5,14 +5,19 @@ import {
 	AzureMaiBatchAdapter,
 	alignMerUnits,
 	analyzeStreamTrace,
+	buildCanonicalPcm16MonoWav,
+	buildCompareRunsResponse,
 	checkTail3ExactMatch,
 	compareRunsClusteredBootstrap,
 	countEntityHits,
 	detect5GramLooping,
+	evaluateComparabilityGuard,
 	isAllowedAzureAiHost,
+	normalizeAnyPcmWavTo16kMono,
 	normalizeFormatted,
 	normalizeSpoken,
 	parseRiffPcm16MonoWav,
+	quantile,
 	tokenizeMerUnits,
 } from '../../src/index.ts'
 
@@ -74,6 +79,38 @@ describe('RIFF WAV Parser', () => {
 		view.setUint32(16, 0xffffffff, true)
 		expect(() => parseRiffPcm16MonoWav(wav)).toThrow(/Malformed or unfinalized/)
 	})
+
+	test('rejects invalid magics, short buffers, unsupported channels/rates, and non-PCM resamples', () => {
+		expect(() => parseRiffPcm16MonoWav(new Uint8Array(10))).toThrow(/too small/)
+		const badMagic = buildCanonicalPcm16MonoWav(new Uint8Array(320), 16000)
+		badMagic[0] = 66 // 'B'
+		expect(() => parseRiffPcm16MonoWav(badMagic)).toThrow(/Invalid RIFF\/WAVE/)
+
+		const stereo = buildCanonicalPcm16MonoWav(new Uint8Array(320), 16000)
+		new DataView(stereo.buffer).setUint16(22, 2, true)
+		expect(() => parseRiffPcm16MonoWav(stereo)).toThrow(/channels=2/)
+
+		const wrongFormat = buildCanonicalPcm16MonoWav(new Uint8Array(320), 16000)
+		new DataView(wrongFormat.buffer).setUint16(20, 3, true)
+		expect(() => parseRiffPcm16MonoWav(wrongFormat)).toThrow(/audioFormat=3/)
+
+		const wrongBits = buildCanonicalPcm16MonoWav(new Uint8Array(320), 16000)
+		new DataView(wrongBits.buffer).setUint16(34, 24, true)
+		expect(() => parseRiffPcm16MonoWav(wrongBits)).toThrow(/bitsPerSample=24/)
+
+		const wrongRate = buildCanonicalPcm16MonoWav(new Uint8Array(320), 16000)
+		new DataView(wrongRate.buffer).setUint32(24, 44100, true)
+		expect(() => parseRiffPcm16MonoWav(wrongRate)).toThrow(/sampleRate=44100/)
+
+		// Direct 8kHz mono passthrough in normalizeAnyPcmWavTo16kMono
+		const wav8k = buildCanonicalPcm16MonoWav(new Uint8Array(1600), 8000)
+		const kept8k = normalizeAnyPcmWavTo16kMono(wav8k)
+		expect(kept8k.parsed.sampleRate).toBe(8000)
+
+		expect(() => normalizeAnyPcmWavTo16kMono(new Uint8Array(12))).toThrow(/too small/)
+		expect(() => normalizeAnyPcmWavTo16kMono(badMagic)).toThrow(/Unsupported audio format/)
+		expect(() => normalizeAnyPcmWavTo16kMono(wrongFormat)).toThrow(/Unsupported WAV header/)
+	})
 })
 
 describe('Dual-Track Pure-TS Normalizer & MER Aligner', () => {
@@ -83,6 +120,13 @@ describe('Dual-Track Pure-TS Normalizer & MER Aligner', () => {
 
 		const mixed = normalizeSpoken("We're deploying v2.5 on Cloudflare Workers，耗时12秒。", 'zh-en')
 		expect(mixed).toBe('we are deploying v two point five on cloudflare workers 耗时十二秒')
+
+		expect(normalizeSpoken('1998年007号在1050万人口和1000200区间为0', 'zh')).toBe(
+			'一九九八年零零七号在一千零五十万人口和一零零零二零零区间为零',
+		)
+		expect(
+			normalizeSpoken('In 2048, version 007 served 123456 users in 105 ms vs 1500000.', 'en'),
+		).toContain('two thousand forty eight')
 	})
 
 	test('tokenizes CJK per-character and Latin per-word for unified MER', () => {
@@ -236,6 +280,63 @@ describe('Streaming Anti-Gaming Latency & Normalized Erasure', () => {
 		expect(firstZai?.stableLatencyMs).toBe(700) // 1200 - 500 (because 850ms broke prefix!)
 
 		expect((m.neFormatted ?? 0) > (m.neNormalized ?? 0)).toBe(true)
+	})
+
+	test('handles empty streams, premature cutoffs, and quantile edge cases', () => {
+		const sample: ManifestSample = {
+			sampleId: 'cut_01',
+			tier: 'tier0_smoke',
+			audio: {
+				relativePath: 'audio/aa/mock.wav',
+				sha256: '00',
+				durationMs: 2500,
+				sampleRate: 16000,
+				speechOnsetMs: 200,
+				speechOffsetMs: 2000,
+			},
+			groundTruth: {
+				language: 'en',
+				refFormatted: 'Hello world.',
+				refSpoken: 'hello world',
+				entities: [],
+				isNonSpeechFixture: false,
+			},
+			wordAlignments: [{ unit: 'hello', startMs: 200, endMs: 500 }],
+			tags: {
+				slice: 'en_mfa_latency',
+				subslice: 'test',
+				domain: 'daily',
+				acoustic: 'clean',
+				phenomena: [],
+				speakerId: 'spk1',
+				source: 'unit',
+				hasWordAlignments: true,
+			},
+		}
+
+		const emptyMetrics = analyzeStreamTrace(sample, [], true)
+		expect(emptyMetrics.finalText).toBe('')
+		expect(emptyMetrics.ttftMs).toBeNull()
+
+		const cutoffMetrics = analyzeStreamTrace(
+			sample,
+			[
+				{
+					kind: 'event_recv',
+					seq: 1,
+					recvOffsetMs: 1200,
+					eventType: 'final',
+					isFinal: true,
+					cumulativeText: 'hello world',
+					rawPayload: {},
+				},
+			],
+			false,
+		)
+		expect(cutoffMetrics.prematureCutoff).toBe(1)
+		expect(cutoffMetrics.neNormalized).toBe(0)
+		expect(quantile([], 0.5)).toBeNull()
+		expect(quantile([42], 0.5)).toBe(42)
 	})
 })
 
@@ -392,5 +493,181 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 			diarization: { enabled: true },
 			locales: ['zh-CN'],
 		})
+
+		await adapter.warmup(wav, {})
+		expect(tokenCalls).toBe(1)
+
+		const badAdapter = new AzureMaiBatchAdapter({
+			host: 'bad.example.com',
+			tenantId: '0000',
+		})
+		await expect(
+			badAdapter.transcribeBatch(
+				wav,
+				{ sampleId: 's3', durationMs: 100, sampleRate: 16000 },
+				{},
+				ac.signal,
+			),
+		).rejects.toThrow(/Invalid Azure AI Foundry host/)
+	})
+
+	test('evaluates comparability guards, disclosures, and paired compare responses', () => {
+		const baseRun = {
+			runId: 'run_base',
+			datasetId: 'ds_1',
+			providerId: 'mock',
+			mode: 'batch' as const,
+			selector: { datasetId: 'ds_1' },
+			selectedSampleCount: 4,
+			selectedSamplesSha256: 'sha_match',
+			status: 'completed' as const,
+			configFingerprint: 'fp1',
+			invokeConfig: { hotwords: ['Alpha'], enableItn: true },
+			normalizerVersion: 'norm-ts-v1.0.0',
+			envSnapshot: {},
+			batchWallMs: 100,
+			traceDir: '/tmp',
+			startedAt: '2026-12-08T00:00:00Z',
+			completedAt: '2026-12-08T00:01:00Z',
+			scoredAt: '2026-12-08T00:01:00Z',
+		}
+		const mismatchedGuard = evaluateComparabilityGuard({
+			baseline: baseRun,
+			candidate: {
+				...baseRun,
+				runId: 'run_bad',
+				datasetId: 'ds_2',
+				selectedSamplesSha256: 'sha_other',
+				normalizerVersion: 'v0',
+			},
+		})
+		expect(mismatchedGuard.comparable).toBe(false)
+		expect(mismatchedGuard.hardBlocks.length).toBe(3)
+
+		const blocked = buildCompareRunsResponse({
+			baseline: baseRun,
+			candidate: { ...baseRun, datasetId: 'ds_2' },
+			baselineScores: [],
+			candidateScores: [],
+			samples: [],
+			metric: 'norm',
+		})
+		expect(blocked.guard.comparable).toBe(false)
+		expect(blocked.overall).toBeNull()
+
+		const samples: ManifestSample[] = []
+		const baseScores: SampleScoreRecord[] = []
+		const candScores: SampleScoreRecord[] = []
+		for (let i = 1; i <= 6; i++) {
+			const sampleId = `cmp_${i}`
+			samples.push({
+				sampleId,
+				tier: 'tier0_smoke',
+				audio: {
+					relativePath: 'a.wav',
+					sha256: '0',
+					durationMs: 1000,
+					sampleRate: 16000,
+					speechOnsetMs: 0,
+					speechOffsetMs: 900,
+				},
+				groundTruth: {
+					language: 'en',
+					refFormatted: 'Hello Speedo world.',
+					refSpoken: 'hello speedo world',
+					entities: ['Speedo'],
+					isNonSpeechFixture: false,
+				},
+				wordAlignments: [],
+				tags: {
+					slice: i <= 3 ? 'en_mfa_latency' : 'entity_and_itn',
+					subslice: 'sub',
+					domain: 'd',
+					acoustic: 'clean',
+					phenomena: [],
+					speakerId: `spk_${i}`,
+					source: 'unit',
+					hasWordAlignments: false,
+				},
+			})
+			const baseRow: (typeof baseScores)[number] = {
+				runId: 'run_base',
+				sampleId,
+				callStatus: 'ok',
+				errorMessage: null,
+				hypRaw: 'Hello Speedo world.',
+				hypNormalized: 'hello speedo world',
+				normAlignment: [],
+				fmtAlignment: [],
+				normS: i <= 4 ? 2 : 0,
+				normD: 0,
+				normI: 0,
+				normN: 10,
+				normErrorRate: i <= 4 ? 0.2 : 0,
+				fmtS: i <= 4 ? 2 : 1,
+				fmtD: 0,
+				fmtI: 0,
+				fmtN: 10,
+				fmtErrorRate: i <= 4 ? 0.2 : 0.1,
+				entityTotal: 1,
+				entityHits: 1,
+				tail3ExactMatch: 1,
+				falseEmission: 0,
+				hasLooping: 0,
+				wallElapsedMs: 50,
+				engineDecodeMs: 20,
+				ttftMs: null,
+				wfcMedianMs: null,
+				stableLatencyMedianMs: null,
+				endpointLatencyMs: null,
+				prematureCutoff: 0,
+				neFormatted: null,
+				neNormalized: null,
+				wordTimings: [],
+			}
+			baseScores.push(baseRow)
+			candScores.push({
+				...baseRow,
+				runId: 'run_cand',
+				normS: i <= 4 ? 0 : 1,
+				normErrorRate: i <= 4 ? 0 : 0.1,
+				fmtS: i <= 4 ? 0 : 1,
+				fmtErrorRate: i <= 4 ? 0 : 0.1,
+			})
+		}
+
+		const okCompare = buildCompareRunsResponse({
+			baseline: baseRun,
+			candidate: {
+				...baseRun,
+				runId: 'run_cand',
+				mode: 'streaming',
+				invokeConfig: { hotwords: ['Beta'], enableItn: false },
+			},
+			baselineScores: baseScores,
+			candidateScores: candScores,
+			samples,
+			metric: 'fmt',
+			baselineCapabilities: {
+				supportsBatch: true,
+				supportsStreaming: false,
+				supportsPartials: false,
+				supportsWordTimestamps: false,
+				supportsContextualBiasing: true,
+				outputsFormattedText: true,
+			},
+			candidateCapabilities: {
+				supportsBatch: false,
+				supportsStreaming: true,
+				supportsPartials: true,
+				supportsWordTimestamps: false,
+				supportsContextualBiasing: false,
+				outputsFormattedText: false,
+			},
+		})
+		expect(okCompare.guard.comparable).toBe(true)
+		expect(okCompare.guard.disclosures.length).toBe(4)
+		expect(okCompare.summary).toEqual({ wins: 4, ties: 2, losses: 0 })
+		expect(okCompare.bySlice.length).toBe(2)
 	})
 })

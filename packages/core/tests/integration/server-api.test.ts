@@ -300,6 +300,106 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			const aiJson = await aiRes.json()
 			expect(aiJson.evaluation.status).toBe('completed')
 			expect(aiJson.evaluation.structured.verdictLevel).toBe('comparative')
+
+			// 8. Selector preview, compare, run samples & trace, from-runs group, multipart WAV upload, and probes over real HTTP
+			const previewRes = await fetch(`${handle.url}/api/datasets/preview-selector`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ datasetId, fixtureMode: 'exclude' }),
+			})
+			expect(previewRes.status).toBe(200)
+			expect((await previewRes.json()).matchedCount).toBe(1)
+
+			const compareRes = await fetch(`${handle.url}/api/compare`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ baselineRunId: runA, candidateRunId: runB, metric: 'norm' }),
+			})
+			expect(compareRes.status).toBe(200)
+			expect((await compareRes.json()).guard.comparable).toBe(true)
+
+			const samplesRes = await fetch(`${handle.url}/api/runs/${runB}/samples`)
+			expect(samplesRes.status).toBe(200)
+			expect((await samplesRes.json()).samples.length).toBe(2)
+
+			const traceRes = await fetch(`${handle.url}/api/runs/${runB}/traces/${sampleId}`)
+			expect(traceRes.status).toBe(200)
+			expect((await traceRes.json()).kind).toBe('streaming')
+
+			const fromRunsRes = await fetch(`${handle.url}/api/groups/from-runs`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					name: 'Pinned L3 Group',
+					runIds: [runA, runB],
+					baselineRunId: runA,
+				}),
+			})
+			expect(fromRunsRes.status).toBe(201)
+
+			// Build stereo 48kHz WAV and verify multipart upload downsamples to 16kHz mono
+			const stereoFrames = 4800 // 100ms
+			const stereoWav = new Uint8Array(44 + stereoFrames * 4)
+			const stView = new DataView(stereoWav.buffer)
+			const putStr = (off: number, s: string) => {
+				for (let i = 0; i < s.length; i++) stereoWav[off + i] = s.charCodeAt(i)
+			}
+			putStr(0, 'RIFF')
+			stView.setUint32(4, stereoWav.byteLength - 8, true)
+			putStr(8, 'WAVE')
+			putStr(12, 'fmt ')
+			stView.setUint32(16, 16, true)
+			stView.setUint16(20, 1, true)
+			stView.setUint16(22, 2, true)
+			stView.setUint32(24, 48000, true)
+			stView.setUint32(28, 48000 * 4, true)
+			stView.setUint16(32, 4, true)
+			stView.setUint16(34, 16, true)
+			putStr(36, 'data')
+			stView.setUint32(40, stereoFrames * 4, true)
+
+			const form = new FormData()
+			form.set('sourceKind', 'mic_recording')
+			form.set('title', 'Mic Stereo 48k')
+			form.set('targets', JSON.stringify([{ providerId: 'mock', mode: 'batch' }]))
+			form.set('audio', new Blob([stereoWav], { type: 'audio/wav' }), 'mic.wav')
+			const uploadRes = await fetch(`${handle.url}/api/playground/run`, {
+				method: 'POST',
+				body: form,
+			})
+			expect(uploadRes.status).toBe(201)
+			const uploadJson = await uploadRes.json()
+			expect(uploadJson.session.sampleRate).toBe(16000)
+
+			// Single run POST /api/runs + SSE run_completed
+			const singleAbort = new AbortController()
+			const singleSse = await fetch(`${handle.url}/api/runs/events`, { signal: singleAbort.signal })
+			const singleLaunch = await fetch(`${handle.url}/api/runs`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ providerId: 'mock', mode: 'batch', selector: { datasetId } }),
+			})
+			expect(singleLaunch.status).toBe(202)
+			const singleReader = singleSse.body?.getReader()
+			let singleBuf = ''
+			while (singleReader) {
+				const { value, done } = await singleReader.read()
+				if (done) break
+				singleBuf += dec.decode(value, { stream: true })
+				if (singleBuf.includes('event: run_completed')) break
+			}
+			singleAbort.abort()
+			expect(singleBuf).toContain('event: run_completed')
+
+			// Provider probes
+			const mockProbe = await fetch(`${handle.url}/api/providers/mock/probe`, {
+				method: 'POST',
+			}).then((r) => r.json())
+			expect(mockProbe.ok).toBe(true)
+			const magpieProbe = await fetch(`${handle.url}/api/providers/magpie-judge/probe`, {
+				method: 'POST',
+			}).then((r) => r.json())
+			expect(magpieProbe.ok).toBe(true)
 		} finally {
 			handle.stop()
 			rmSync(dir, { recursive: true, force: true })

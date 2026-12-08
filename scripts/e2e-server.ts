@@ -24,23 +24,79 @@ function createSyntheticWav(durationMs: number): Uint8Array {
 	return buildCanonicalPcm16MonoWav(pcm, sampleRate)
 }
 
+function writeDatasetOnDisk(params: {
+	datasetsRoot: string
+	datasetId: string
+	name: string
+	description: string
+	samples: ManifestSample[]
+	audioFiles: Record<string, Uint8Array>
+}): DatasetCard {
+	const dsDir = join(params.datasetsRoot, params.datasetId)
+	const audioDir = join(dsDir, 'audio')
+	mkdirSync(audioDir, { recursive: true })
+	for (const [filename, bytes] of Object.entries(params.audioFiles)) {
+		writeFileSync(join(audioDir, filename), bytes)
+	}
+	const manifestRaw = `${params.samples.map((s) => JSON.stringify(s)).join('\n')}\n`
+	writeFileSync(join(dsDir, 'manifest.jsonl'), manifestRaw)
+	const manifestSha256 = sha256Hex(manifestRaw)
+
+	const tierBreakdown: Record<string, number> = {}
+	const sliceBreakdown: Record<string, number> = {}
+	const languageBreakdown: Record<string, number> = {}
+	let totalDurationMs = 0
+	let speechSampleCount = 0
+	let nonSpeechCount = 0
+	let mfaWordAlignedSamples = 0
+
+	for (const s of params.samples) {
+		tierBreakdown[s.tier] = (tierBreakdown[s.tier] ?? 0) + 1
+		sliceBreakdown[s.tags.slice] = (sliceBreakdown[s.tags.slice] ?? 0) + 1
+		languageBreakdown[s.groundTruth.language] = (languageBreakdown[s.groundTruth.language] ?? 0) + 1
+		totalDurationMs += s.audio.durationMs
+		if (s.groundTruth.isNonSpeechFixture) nonSpeechCount++
+		else speechSampleCount++
+		if (s.tags.hasWordAlignments) mfaWordAlignedSamples++
+	}
+
+	const card: DatasetCard = {
+		datasetId: params.datasetId,
+		name: params.name,
+		version: '1.0',
+		description: params.description,
+		manifestFile: 'manifest.jsonl',
+		manifestSha256,
+		sampleCount: params.samples.length,
+		speechSampleCount,
+		nonSpeechCount,
+		mfaWordAlignedSamples,
+		totalDurationMs,
+		audioFormat: '16kHz PCM16 Mono WAV',
+		alignerInfo: 'synthetic',
+		tierBreakdown,
+		sliceBreakdown,
+		languageBreakdown,
+		createdAt: new Date().toISOString(),
+	}
+	writeFileSync(join(dsDir, 'dataset.json'), `${JSON.stringify(card, null, 2)}\n`)
+	return card
+}
+
 async function main(): Promise<void> {
 	const port = Number.parseInt(process.env.SPEEDO_E2E_PORT ?? '27069', 10)
 	const staticDir = resolve('packages/web/dist')
 	const tempDataDir = mkdtempSync(join(tmpdir(), 'speedo-e2e-'))
-	const datasetId = 'e2e-smoke-v1'
-	const dsDir = join(tempDataDir, 'datasets', datasetId)
-	const audioDir = join(dsDir, 'audio')
-	mkdirSync(audioDir, { recursive: true })
+	const datasetsRoot = join(tempDataDir, 'datasets')
+	mkdirSync(datasetsRoot, { recursive: true })
 
+	const datasetId = 'e2e-smoke-v1'
 	const wav1 = createSyntheticWav(800)
 	const wav2 = createSyntheticWav(600)
 	const wav3 = createSyntheticWav(500)
-	writeFileSync(join(audioDir, 'mfa_01.wav'), wav1)
-	writeFileSync(join(audioDir, 'ent_02.wav'), wav2)
-	writeFileSync(join(audioDir, 'sil_03.wav'), wav3)
+	const wav4 = createSyntheticWav(500)
 
-	const samples: ManifestSample[] = [
+	const smokeSamples: ManifestSample[] = [
 		{
 			sampleId: 'mfa_01',
 			tier: 'tier0_smoke',
@@ -106,11 +162,41 @@ async function main(): Promise<void> {
 			},
 		},
 		{
-			sampleId: 'sil_03',
+			sampleId: 'cs_03',
+			tier: 'tier1_golden',
+			audio: {
+				relativePath: 'audio/cs_03.wav',
+				sha256: sha256Hex(wav3),
+				durationMs: 500,
+				sampleRate: 16000,
+				speechOnsetMs: 50,
+				speechOffsetMs: 450,
+			},
+			groundTruth: {
+				language: 'en',
+				refFormatted: 'We shipped v2.5, today.',
+				refSpoken: 'we shipped v two point five today',
+				entities: [],
+				isNonSpeechFixture: false,
+			},
+			wordAlignments: [],
+			tags: {
+				slice: 'entity_and_itn',
+				subslice: 'en_strict_itn',
+				domain: 'release',
+				acoustic: 'clean',
+				phenomena: ['itn'],
+				speakerId: 'spk_c',
+				source: 'synthetic',
+				hasWordAlignments: false,
+			},
+		},
+		{
+			sampleId: 'sil_04',
 			tier: 'tier0_smoke',
 			audio: {
-				relativePath: 'audio/sil_03.wav',
-				sha256: sha256Hex(wav3),
+				relativePath: 'audio/sil_04.wav',
+				sha256: sha256Hex(wav4),
 				durationMs: 500,
 				sampleRate: 16000,
 				speechOnsetMs: null,
@@ -137,57 +223,90 @@ async function main(): Promise<void> {
 		},
 	]
 
-	const manifestRaw = `${samples.map((s) => JSON.stringify(s)).join('\n')}\n`
-	writeFileSync(join(dsDir, 'manifest.jsonl'), manifestRaw)
-	const manifestSha256 = sha256Hex(manifestRaw)
-	const card: DatasetCard = {
+	const smokeCard = writeDatasetOnDisk({
+		datasetsRoot,
 		datasetId,
 		name: 'E2E Synthetic Smoke',
-		version: '1.0',
-		description: 'Playwright L4 isolated fixture',
-		manifestFile: 'manifest.jsonl',
-		manifestSha256,
-		sampleCount: 3,
-		speechSampleCount: 2,
-		nonSpeechCount: 1,
-		mfaWordAlignedSamples: 1,
-		totalDurationMs: 1900,
-		audioFormat: '16kHz PCM16 Mono WAV',
-		alignerInfo: 'synthetic',
-		tierBreakdown: { tier0_smoke: 3 },
-		sliceBreakdown: { en_mfa_latency: 1, entity_and_itn: 1, redline_and_longform: 1 },
-		languageBreakdown: { en: 1, zh: 1, none: 1 },
-		createdAt: new Date().toISOString(),
-	}
-	writeFileSync(join(dsDir, 'dataset.json'), `${JSON.stringify(card, null, 2)}\n`)
+		description: 'Playwright L4 isolated primary smoke fixture',
+		samples: smokeSamples,
+		audioFiles: {
+			'mfa_01.wav': wav1,
+			'ent_02.wav': wav2,
+			'cs_03.wav': wav3,
+			'sil_04.wav': wav4,
+		},
+	})
+
+	// Secondary dataset of 35 cases so Cases Explorer 30-per-page pagination is directly verifiable
+	const pagedDatasetId = 'e2e-paged-35'
+	const shortWav = createSyntheticWav(100)
+	const shortSha = sha256Hex(shortWav)
+	const pagedSamples: ManifestSample[] = Array.from({ length: 35 }, (_, idx) => {
+		const num = String(idx + 1).padStart(2, '0')
+		return {
+			sampleId: `pg_${num}`,
+			tier: idx % 2 === 0 ? 'tier0_smoke' : 'tier1_golden',
+			audio: {
+				relativePath: 'audio/short.wav',
+				sha256: shortSha,
+				durationMs: 100,
+				sampleRate: 16000,
+				speechOnsetMs: 10,
+				speechOffsetMs: 90,
+			},
+			groundTruth: {
+				language: idx % 3 === 0 ? 'zh' : 'en',
+				refFormatted: `Pagination sample ${num}.`,
+				refSpoken: `pagination sample ${num}`,
+				entities: [],
+				isNonSpeechFixture: false,
+			},
+			wordAlignments: [],
+			tags: {
+				slice: idx % 2 === 0 ? 'en_mfa_latency' : 'entity_and_itn',
+				subslice: 'paged',
+				domain: 'synthetic',
+				acoustic: 'clean',
+				phenomena: [],
+				speakerId: `spk_${(idx % 5) + 1}`,
+				source: 'synthetic',
+				hasWordAlignments: false,
+			},
+		}
+	})
+	const pagedCard = writeDatasetOnDisk({
+		datasetsRoot,
+		datasetId: pagedDatasetId,
+		name: 'E2E Paged 35',
+		description: '35-sample fixture verifying 30-per-page Cases Explorer pagination',
+		samples: pagedSamples,
+		audioFiles: { 'short.wav': shortWav },
+	})
+
+	const toCatalogEntry = (card: DatasetCard) => ({
+		datasetId: card.datasetId,
+		name: card.name,
+		version: card.version,
+		relativeDir: card.datasetId,
+		manifestSha256: card.manifestSha256,
+		sampleCount: card.sampleCount,
+		speechSampleCount: card.speechSampleCount,
+		nonSpeechCount: card.nonSpeechCount,
+		mfaWordAlignedSamples: card.mfaWordAlignedSamples,
+		totalDurationMs: card.totalDurationMs,
+		tiers: card.tierBreakdown,
+		slices: card.sliceBreakdown,
+		languages: card.languageBreakdown,
+		createdAt: card.createdAt,
+	})
+
 	const catalog: DatasetCatalog = {
 		schemaVersion: '1.0',
 		updatedAt: new Date().toISOString(),
-		datasets: [
-			{
-				datasetId,
-				name: card.name,
-				version: card.version,
-				relativeDir: datasetId,
-				manifestSha256,
-				sampleCount: 3,
-				speechSampleCount: 2,
-				nonSpeechCount: 1,
-				mfaWordAlignedSamples: 1,
-				totalDurationMs: 1900,
-				tiers: card.tierBreakdown,
-				slices: card.sliceBreakdown,
-				languages: card.languageBreakdown,
-				createdAt: card.createdAt,
-			},
-		],
+		datasets: [toCatalogEntry(smokeCard), toCatalogEntry(pagedCard)],
 	}
-	writeFileSync(
-		join(tempDataDir, 'datasets', 'catalog.json'),
-		`${JSON.stringify(catalog, null, 2)}\n`,
-	)
+	writeFileSync(join(datasetsRoot, 'catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`)
 
-	const datasetsRoot = join(tempDataDir, 'datasets')
 	const runsRoot = join(tempDataDir, 'runs')
 	const seedDb = new EvalDatabase(join(tempDataDir, 'eval.sqlite'))
 
@@ -196,7 +315,17 @@ async function main(): Promise<void> {
 		behaviors: {
 			mfa_01: { batchText: 'Hello spido workbench.' },
 			ent_02: { batchText: '今天用kube发布。' },
-			sil_03: { batchText: '' },
+			cs_03: { batchText: 'We shipped v2.5 today' }, // Norm MER = 0%, Fmt MER > 0% -> Formatting tab
+			sil_04: { batchText: 'Thank you.' }, // False emission -> Redlines tab
+		},
+	})
+	const adapterHotwords = new DeterministicMockAdapter({
+		providerId: 'mock',
+		behaviors: {
+			mfa_01: { batchText: 'Hello Speedo workbench.' },
+			ent_02: { batchText: '今天用Kubernetes发布。' },
+			cs_03: { batchText: 'We shipped v2.5, today.' },
+			sil_04: { batchText: '' },
 		},
 	})
 	const adapterStream = new DeterministicMockAdapter({
@@ -212,7 +341,10 @@ async function main(): Promise<void> {
 			ent_02: {
 				partials: [{ afterChunk: 2, text: '今天用Kubernetes发布。', isFinal: true }],
 			},
-			sil_03: { partials: [] },
+			cs_03: {
+				partials: [{ afterChunk: 2, text: 'We shipped v2.5, today.', isFinal: true }],
+			},
+			sil_04: { partials: [] },
 		},
 	})
 
@@ -223,8 +355,19 @@ async function main(): Promise<void> {
 		adapter: adapterBase,
 		mode: 'batch',
 		selector: { datasetId },
+		skipWarmup: true,
 	})
 	const r2 = await executeEvaluationRun({
+		datasetsRoot,
+		runsRoot,
+		evalDb: seedDb,
+		adapter: adapterHotwords,
+		mode: 'batch',
+		selector: { datasetId },
+		invokeConfig: { hotwords: ['Kubernetes', 'Speedo'] },
+		skipWarmup: true,
+	})
+	const r3 = await executeEvaluationRun({
 		datasetsRoot,
 		runsRoot,
 		evalDb: seedDb,
@@ -232,24 +375,24 @@ async function main(): Promise<void> {
 		mode: 'streaming',
 		selector: { datasetId },
 		invokeConfig: { chunkMs: 100 },
+		skipWarmup: true,
 	})
 
 	const groupId = 'grp_e2e_smoke'
 	seedDb.upsertGroup({
 		groupId,
-		name: 'E2E Batch vs Streaming Group',
+		name: 'E2E Batch vs Hotwords vs Streaming',
 		description: 'Playwright L4 seeded comparison group',
 		datasetId,
 		selector: { datasetId },
 		selectedSamplesSha256: r1.run.selectedSamplesSha256,
 		baselineRunId: r1.run.runId,
-		runIds: [r1.run.runId, r2.run.runId],
+		runIds: [r1.run.runId, r2.run.runId, r3.run.runId],
 		status: 'completed',
 		createdAt: new Date().toISOString(),
 		completedAt: new Date().toISOString(),
 	})
 
-	// Seed one persisted Magpie mock evaluation so AI Reports shows saved state immediately
 	const evalId = 'aieval_e2e_seeded'
 	const evalPath = join(tempDataDir, 'evaluations', `${evalId}.json`)
 	mkdirSync(join(tempDataDir, 'evaluations'), { recursive: true })
@@ -260,12 +403,12 @@ async function main(): Promise<void> {
 		mockMode: true,
 		input: {
 			scope: 'run',
-			run: r2.run,
-			slices: r2.scored.sliceAggregates,
-			badCases: analyzeBadCases(r2.run.runId, samples, r2.scored.sampleScores),
-			samples: samples
+			run: r1.run,
+			slices: r1.scored.sliceAggregates,
+			badCases: analyzeBadCases(r1.run.runId, smokeSamples, r1.scored.sampleScores),
+			samples: smokeSamples
 				.map((sample, i) => {
-					const score = r2.scored.sampleScores[i]
+					const score = r1.scored.sampleScores[i]
 					return score ? { sample, score } : null
 				})
 				.filter((x): x is NonNullable<typeof x> => x !== null),
@@ -275,8 +418,8 @@ async function main(): Promise<void> {
 		{
 			evalId,
 			scope: 'run',
-			targetId: r2.run.runId,
-			title: `Run · ${r2.run.providerId}`,
+			targetId: r1.run.runId,
+			title: `Run · ${r1.run.providerId}`,
 			judgeModel: 'group/workflow',
 			status: 'completed',
 			verdictLevel: evOut.structured.verdictLevel,

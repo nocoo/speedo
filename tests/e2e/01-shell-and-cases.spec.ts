@@ -1,0 +1,78 @@
+import { expect, test } from '@playwright/test'
+
+test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () => {
+	test.describe.configure({ mode: 'serial' })
+
+	test('navigates all 7 workspaces and toggles dark/light theme', async ({ page }) => {
+		const consoleErrors: string[] = []
+		page.on('console', (msg) => {
+			if (msg.type() === 'error') consoleErrors.push(msg.text())
+		})
+
+		await page.goto('/?view=cases')
+		await expect(page.getByRole('heading', { name: 'Cases', exact: true }).first()).toBeVisible()
+		await expect(page.getByText('mfa_01').first()).toBeVisible()
+
+		const themeBtn = page.getByRole('button', {
+			name: /Switch to (dark|light) theme|Use system theme/i,
+		})
+		const initialHtmlClass = (await page.locator('html').getAttribute('class')) ?? ''
+		await themeBtn.click()
+		// ThemeProvider cycles system -> light -> dark -> system; click until theme flips from light.
+		let toggledHtmlClass = (await page.locator('html').getAttribute('class')) ?? ''
+		if (toggledHtmlClass === initialHtmlClass) {
+			await themeBtn.click()
+			toggledHtmlClass = (await page.locator('html').getAttribute('class')) ?? ''
+		}
+		expect(toggledHtmlClass).not.toBe(initialHtmlClass)
+		await themeBtn.click()
+
+		for (const label of [
+			'Playground',
+			'Eval Runs',
+			'Replay & Compare',
+			'Bad Cases',
+			'AI Reports',
+			'Settings',
+			'Cases',
+		]) {
+			await page.getByRole('button', { name: label, exact: true }).first().click()
+			await expect(page.getByRole('heading', { name: label, exact: true }).first()).toBeVisible()
+		}
+
+		expect(consoleErrors).toEqual([])
+	})
+
+	test('filters slices, plays 206 MFA word audio, and paginates 30 cases per page', async ({
+		page,
+	}) => {
+		const consoleErrors: string[] = []
+		page.on('console', (msg) => {
+			if (msg.type() === 'error') consoleErrors.push(msg.text())
+		})
+
+		await page.goto('/?view=cases')
+		await page.getByRole('button', { name: 'entity_and_itn 2' }).click()
+		await expect(page.getByText('ent_02').first()).toBeVisible()
+		await page.getByRole('button', { name: 'Reset', exact: true }).click()
+
+		await page.getByText('Hello Speedo workbench.').first().click()
+		const [wordAudioRes] = await Promise.all([
+			page.waitForResponse(
+				(res) => res.url().includes('/api/datasets/') && res.url().includes('/audio/'),
+			),
+			page.getByRole('button', { name: /hello 80ms/i }).click(),
+		])
+		expect(wordAudioRes.status()).toBe(206)
+
+		await page.getByRole('combobox').first().click()
+		await page.getByRole('option', { name: /e2e-paged-35 \(35\)/i }).click()
+		await expect(page.getByText('1–30 of 35')).toBeVisible()
+		await expect(page.getByText('Page 1 / 2')).toBeVisible()
+		await page.getByRole('button', { name: 'Next', exact: true }).click()
+		await expect(page.getByText('31–35 of 35')).toBeVisible()
+		await expect(page.getByText('pg_35').first()).toBeVisible()
+
+		expect(consoleErrors).toEqual([])
+	})
+})

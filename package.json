@@ -3,6 +3,7 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
+	"packageManager": "bun@1.4.0",
 	"workspaces": ["packages/*"],
 	"scripts": {
 		"speedo": "bun run packages/core/src/cli/index.ts",
@@ -17,7 +18,8 @@
 		"build": "bun run --cwd packages/web build",
 		"test:e2e": "bunx playwright test",
 		"test:unit": "bun test packages/core/tests/unit packages/web/tests/unit --coverage",
-		"test:integration": "bun test packages/core/tests/integration"
+		"test:integration": "bun test packages/core/tests/integration",
+		"test:package": "bun run scripts/verify-package.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "1.9.4",
