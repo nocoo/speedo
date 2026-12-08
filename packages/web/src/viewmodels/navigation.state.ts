@@ -1,0 +1,67 @@
+export type WorkspaceRoute =
+	| 'cases'
+	| 'playground'
+	| 'runs'
+	| 'replay'
+	| 'bad-cases'
+	| 'ai-reports'
+	| 'settings'
+
+export interface NavigationState {
+	view: WorkspaceRoute
+	datasetId?: string
+	groupId?: string
+	runId?: string
+	compareRunId?: string
+	sampleId?: string
+	evalId?: string
+}
+
+const VALID_VIEWS = new Set<WorkspaceRoute>([
+	'cases',
+	'playground',
+	'runs',
+	'replay',
+	'bad-cases',
+	'ai-reports',
+	'settings',
+])
+
+export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
+	cases: 'Cases Explorer',
+	playground: 'Model Playground',
+	runs: 'Live & Runs',
+	replay: 'Replay & Compare',
+	'bad-cases': 'Bad Case Studio',
+	'ai-reports': 'AI Reports',
+	settings: 'Settings',
+}
+
+export function parseNavigationSearch(search: string): NavigationState {
+	const params = new URLSearchParams(search)
+	const rawView = params.get('view') as WorkspaceRoute | null
+	const view: WorkspaceRoute = rawView && VALID_VIEWS.has(rawView) ? rawView : 'replay'
+	return {
+		view,
+		...(params.get('datasetId') ? { datasetId: params.get('datasetId') ?? undefined } : {}),
+		...(params.get('groupId') ? { groupId: params.get('groupId') ?? undefined } : {}),
+		...(params.get('runId') ? { runId: params.get('runId') ?? undefined } : {}),
+		...(params.get('compareRunId')
+			? { compareRunId: params.get('compareRunId') ?? undefined }
+			: {}),
+		...(params.get('sampleId') ? { sampleId: params.get('sampleId') ?? undefined } : {}),
+		...(params.get('evalId') ? { evalId: params.get('evalId') ?? undefined } : {}),
+	}
+}
+
+export function serializeNavigationSearch(nav: NavigationState): string {
+	const params = new URLSearchParams()
+	params.set('view', nav.view)
+	if (nav.datasetId) params.set('datasetId', nav.datasetId)
+	if (nav.groupId) params.set('groupId', nav.groupId)
+	if (nav.runId) params.set('runId', nav.runId)
+	if (nav.compareRunId) params.set('compareRunId', nav.compareRunId)
+	if (nav.sampleId) params.set('sampleId', nav.sampleId)
+	if (nav.evalId) params.set('evalId', nav.evalId)
+	return `?${params.toString()}`
+}

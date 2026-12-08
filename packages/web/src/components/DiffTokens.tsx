@@ -1,0 +1,108 @@
+import { Badge } from '@nocoo/basalt/components/badge'
+import { Button } from '@nocoo/basalt/components/button'
+import { Volume2 } from '@nocoo/basalt/icons'
+import type { AlignmentStep, ManifestSample, WordAlignment } from '@speedo/shared'
+import { buildInteractiveDiffTokens } from '../viewmodels/replay-inspector.state.ts'
+
+export function AlignmentTokenList({
+	steps,
+	sample,
+	onPlayWindow,
+	activeRangeLabel,
+}: {
+	steps: readonly AlignmentStep[]
+	sample: ManifestSample
+	onPlayWindow: (clipStartMs: number, clipEndMs: number, label: string) => void
+	activeRangeLabel?: string | null
+}) {
+	const tokens = buildInteractiveDiffTokens(steps, sample, 1500)
+	if (tokens.length === 0) {
+		return <p className="text-xs text-basalt-muted-foreground">No alignment tokens available.</p>
+	}
+
+	return (
+		<div className="space-y-2">
+			<div className="flex flex-wrap items-center gap-1.5">
+				{tokens.map((tok) => {
+					const toneClass =
+						tok.op === 'sub'
+							? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+							: tok.op === 'del'
+								? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 line-through'
+								: tok.op === 'ins'
+									? 'border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-300'
+									: 'border-basalt-border/70 bg-basalt-secondary/60 text-basalt-foreground'
+
+					return (
+						<Button
+							key={`${tok.index}-${tok.op}-${tok.label}`}
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() =>
+								onPlayWindow(
+									tok.clipStartMs,
+									tok.clipEndMs,
+									`${(tok.clipStartMs / 1000).toFixed(2)}s–${(tok.clipEndMs / 1000).toFixed(2)}s`,
+								)
+							}
+							className={`h-auto rounded-basalt-sm px-2 py-1 text-xs font-medium ${toneClass}`}
+							title={`Play ±1.5s slice (${tok.clipStartMs}ms–${tok.clipEndMs}ms)`}
+						>
+							{tok.label}
+						</Button>
+					)
+				})}
+			</div>
+			{activeRangeLabel ? (
+				<div className="flex items-center gap-2 text-xs text-basalt-muted-foreground">
+					<Volume2 className="size-3.5" />
+					<span className="tabular-nums">Playing HTTP 206 Range slice: {activeRangeLabel}</span>
+				</div>
+			) : null}
+		</div>
+	)
+}
+
+export function MfaWordChips({
+	words,
+	durationMs,
+	onPlayWord,
+}: {
+	words: readonly WordAlignment[]
+	durationMs: number
+	onPlayWord: (startMs: number, endMs: number, unit: string) => void
+}) {
+	if (words.length === 0) {
+		return (
+			<Badge tone="neutral" variant="soft">
+				No MFA word timestamps on this slice
+			</Badge>
+		)
+	}
+	return (
+		<div className="flex flex-wrap gap-1.5">
+			{words.map((w, i) => (
+				<Button
+					key={`${w.unit}-${w.startMs}-${i}`}
+					type="button"
+					variant="outline"
+					size="sm"
+					onClick={() =>
+						onPlayWord(
+							Math.max(0, w.startMs - 250),
+							Math.min(durationMs, w.endMs + 250),
+							`${w.unit} (${w.startMs}–${w.endMs}ms)`,
+						)
+					}
+					className="h-auto rounded-basalt-sm px-2 py-1 text-xs tabular-nums"
+				>
+					<span>{w.unit}</span>
+					<span className="ml-1 text-[11px] text-basalt-muted-foreground">
+						{Math.round(w.startMs)}ms
+					</span>
+				</Button>
+			))}
+		</div>
+	)
+}

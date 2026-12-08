@@ -7,7 +7,15 @@
 	},
 	"files": {
 		"ignoreUnknown": true,
-		"ignore": ["bun.lock", "data/**", "coverage/**", "dist/**"]
+		"ignore": [
+			"bun.lock",
+			"data/**",
+			"coverage/**",
+			"dist/**",
+			"packages/web/dist/**",
+			"playwright-report/**",
+			"test-results/**"
+		]
 	},
 	"formatter": {
 		"enabled": true,

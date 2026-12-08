@@ -4,6 +4,7 @@
 		"module": "ESNext",
 		"moduleResolution": "bundler",
 		"lib": ["ES2024", "DOM", "DOM.Iterable"],
+		"jsx": "react-jsx",
 		"types": ["bun"],
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
@@ -21,5 +22,11 @@
 			"@speedo/core": ["./packages/core/src/index.ts"]
 		}
 	},
-	"include": ["packages/**/*.ts"]
+	"include": [
+		"packages/**/*.ts",
+		"packages/**/*.tsx",
+		"scripts/**/*.ts",
+		"tests/**/*.ts",
+		"playwright.config.ts"
+	]
 }

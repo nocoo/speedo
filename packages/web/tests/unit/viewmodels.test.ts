@@ -1,0 +1,341 @@
+import { describe, expect, test } from 'bun:test'
+import type {
+	EvalRunRecord,
+	ManifestSample,
+	ProviderDescriptor,
+	RunSummaryItem,
+	SliceAggregateRecord,
+	StreamTraceRecord,
+} from '@speedo/shared'
+import {
+	buildDatasetHierarchy,
+	casesFilterToRunSelector,
+	defaultCasesFilter,
+	filterDatasetCases,
+	formatDurationCompact,
+} from '../../src/viewmodels/cases.state.ts'
+import {
+	buildLeaderboardRows,
+	filterSampleOutcomes,
+	pickDefaultComparablePair,
+} from '../../src/viewmodels/leaderboard-compare.state.ts'
+import {
+	classifyLoopLagHealth,
+	filterProvidersForMode,
+	initialLiveExecutionState,
+	reduceLiveExecutionEvent,
+} from '../../src/viewmodels/live-runs.state.ts'
+import {
+	parseNavigationSearch,
+	serializeNavigationSearch,
+} from '../../src/viewmodels/navigation.state.ts'
+import {
+	buildInteractiveDiffTokens,
+	computeStreamTimelineState,
+} from '../../src/viewmodels/replay-inspector.state.ts'
+import {
+	computeClipByteRange,
+	encodeFloat32ChunksTo16kMonoWav,
+	wrapPcm16SliceAsWav,
+} from '../../src/viewmodels/wav-encoder.state.ts'
+
+function sampleFixture(overrides?: Partial<ManifestSample>): ManifestSample {
+	return {
+		sampleId: 's1',
+		tier: 'tier0_smoke',
+		audio: {
+			relativePath: 'audio/s1.wav',
+			sha256: 'abc',
+			durationMs: 4000,
+			sampleRate: 16000,
+			speechOnsetMs: 200,
+			speechOffsetMs: 3600,
+		},
+		groundTruth: {
+			language: 'en',
+			refFormatted: 'Hello Speedo world.',
+			refSpoken: 'hello speedo world',
+			entities: ['Speedo'],
+			isNonSpeechFixture: false,
+		},
+		wordAlignments: [
+			{ unit: 'hello', startMs: 200, endMs: 800 },
+			{ unit: 'speedo', startMs: 900, endMs: 1800 },
+			{ unit: 'world', startMs: 1900, endMs: 3600 },
+		],
+		tags: {
+			slice: 'en_mfa_latency',
+			subslice: 'librispeech_clean',
+			domain: 'tech',
+			acoustic: 'clean',
+			phenomena: ['entity'],
+			speakerId: 'spk1',
+			source: 'test',
+			hasWordAlignments: true,
+		},
+		...overrides,
+	}
+}
+
+function runSummaryFixture(
+	runId: string,
+	normMer: number,
+	rtfx: number,
+	falseEmission = 0,
+): RunSummaryItem {
+	const run: EvalRunRecord = {
+		runId,
+		datasetId: 'smoke-v1.0',
+		providerId: 'azure-mai-2.5',
+		mode: 'batch',
+		selector: { datasetId: 'smoke-v1.0' },
+		selectedSampleCount: 10,
+		selectedSamplesSha256: 'same-hash',
+		status: 'completed',
+		configFingerprint: 'fp',
+		invokeConfig: {},
+		normalizerVersion: 'v1',
+		envSnapshot: {},
+		batchWallMs: 1000,
+		traceDir: '/tmp',
+		startedAt: runId,
+		completedAt: runId,
+		scoredAt: runId,
+	}
+	const overall: SliceAggregateRecord = {
+		runId,
+		sliceKey: 'ALL',
+		sampleCount: 10,
+		speechSampleCount: 8,
+		failureRate: 0,
+		emptyRate: 0,
+		normMer,
+		fmtMer: normMer + 0.02,
+		subRate: normMer,
+		delRate: 0,
+		insRate: 0,
+		entityFnr: 0,
+		tail3ExactMatchRate: 1,
+		falseEmissionRate: falseEmission,
+		loopingRate: 0,
+		rtfxThroughput: rtfx,
+		rtfxSampleP50: rtfx,
+		rtfxSampleP95: rtfx,
+		rtfxEngine: rtfx,
+		ttftP50Ms: null,
+		ttftP90Ms: null,
+		ttftP95Ms: null,
+		ttftP99Ms: null,
+		wfcP50Ms: null,
+		wfcP90Ms: null,
+		wfcP95Ms: null,
+		stableLatencyP50Ms: null,
+		stableLatencyP90Ms: null,
+		stableLatencyP95Ms: null,
+		stableLatencyP99Ms: null,
+		endpointP50Ms: null,
+		endpointP95Ms: null,
+		prematureCutoffRate: 0,
+		neFormattedMean: null,
+		neNormalizedMean: null,
+	}
+	return { run, overall, slices: [overall] }
+}
+
+describe('Navigation & Cases ViewModels', () => {
+	test('round-trips deep link query state', () => {
+		const encoded = serializeNavigationSearch({
+			view: 'replay',
+			runId: 'r1',
+			sampleId: 's1',
+		})
+		const parsed = parseNavigationSearch(encoded)
+		expect(parsed).toEqual({ view: 'replay', runId: 'r1', sampleId: 's1' })
+		expect(parseNavigationSearch('?view=invalid').view).toBe('replay')
+	})
+
+	test('builds hierarchy tree, filters cases, and converts filter to selector', () => {
+		const s1 = sampleFixture()
+		const s2 = sampleFixture({
+			sampleId: 'sil_1',
+			tags: {
+				slice: 'redline_and_longform',
+				subslice: 'redline_nonspeech',
+				domain: 'synthetic',
+				acoustic: 'silence',
+				phenomena: [],
+				speakerId: 'sys',
+				source: 'syn',
+				hasWordAlignments: false,
+			},
+			groundTruth: {
+				language: 'none',
+				refFormatted: '',
+				refSpoken: '',
+				entities: [],
+				isNonSpeechFixture: true,
+			},
+			wordAlignments: [],
+		})
+		const tree = buildDatasetHierarchy([s1, s2])
+		expect(tree[0]?.slices.length).toBe(2)
+
+		const f = { ...defaultCasesFilter('smoke-v1.0'), onlyMfa: true, search: 'speedo' }
+		expect(filterDatasetCases([s1, s2], f).map((s) => s.sampleId)).toEqual(['s1'])
+		expect(casesFilterToRunSelector(f).requireWordAlignments).toBe(true)
+		expect(formatDurationCompact(65_000)).toBe('1m 05s')
+	})
+})
+
+describe('WAV Byte Range & Client Mic WAV Encoder ViewModel', () => {
+	test('computes aligned HTTP 206 byte range and builds valid RIFF WAV', () => {
+		const range = computeClipByteRange({
+			clipStartMs: 500,
+			clipEndMs: 3500,
+			sampleRate: 16000,
+			totalDurationMs: 4000,
+		})
+		expect(range.byteStart).toBe(44 + 8000 * 2)
+		expect(range.pcmByteLength % 2).toBe(0)
+
+		const wrapped = wrapPcm16SliceAsWav(new Uint8Array(320), 16000)
+		expect(String.fromCharCode(...wrapped.slice(0, 4))).toBe('RIFF')
+		expect(wrapped.byteLength).toBe(44 + 320)
+
+		const micWav = encodeFloat32ChunksTo16kMonoWav([new Float32Array(480)], 48000)
+		expect(micWav.byteLength).toBe(44 + 160 * 2)
+	})
+})
+
+describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
+	test('solves Pareto optimality, redline guardrails, and picks comparable pair', () => {
+		const rFastClean = runSummaryFixture('2026-12-08T01:00:00Z', 0.04, 50)
+		const rSlowDirty = runSummaryFixture('2026-12-08T02:00:00Z', 0.09, 20, 0.2)
+		const rows = buildLeaderboardRows({
+			runs: [rSlowDirty, rFastClean],
+			mode: 'batch',
+			track: 'normalized',
+		})
+		expect(rows[0]?.runId).toBe(rFastClean.run.runId)
+		expect(rows[0]?.isParetoOptimal).toBe(true)
+		expect(rows[1]?.redline.passed).toBe(false)
+
+		const pair = pickDefaultComparablePair([rFastClean, rSlowDirty])
+		expect(pair?.baselineRunId).toBe(rFastClean.run.runId)
+		expect(
+			filterSampleOutcomes(
+				[
+					{
+						sampleId: 'a',
+						slice: 's',
+						language: 'en',
+						baselineErr: 0.2,
+						candidateErr: 0.1,
+						deltaErr: -0.1,
+						verdict: 'win',
+					},
+					{
+						sampleId: 'b',
+						slice: 's',
+						language: 'en',
+						baselineErr: 0.1,
+						candidateErr: 0.2,
+						deltaErr: 0.1,
+						verdict: 'loss',
+					},
+				],
+				'win',
+			).length,
+		).toBe(1)
+	})
+
+	test('computes ±1.5s token clip windows and scrubs streaming timeline partials', () => {
+		const sample = sampleFixture()
+		const tokens = buildInteractiveDiffTokens(
+			[{ op: 'sub', ref: 'speedo', hyp: 'spido', startMs: 900, endMs: 1800 }],
+			sample,
+			1500,
+		)
+		expect(tokens[0]?.clipStartMs).toBe(0)
+		expect(tokens[0]?.clipEndMs).toBe(3300)
+
+		const records: StreamTraceRecord[] = [
+			{
+				kind: 'chunk_sent',
+				seq: 0,
+				audioEndMs: 500,
+				dueOffsetMs: 500,
+				sentOffsetMs: 502,
+				lagMs: 2,
+				isTailSilence: false,
+			},
+			{
+				kind: 'event_recv',
+				seq: 1,
+				recvOffsetMs: 600,
+				eventType: 'partial',
+				isFinal: false,
+				cumulativeText: 'hello spee',
+				rawPayload: {},
+			},
+			{
+				kind: 'event_recv',
+				seq: 2,
+				recvOffsetMs: 1200,
+				eventType: 'partial',
+				isFinal: false,
+				cumulativeText: 'hello spido',
+				rawPayload: {},
+			},
+			{
+				kind: 'event_recv',
+				seq: 3,
+				recvOffsetMs: 2000,
+				eventType: 'final',
+				isFinal: true,
+				cumulativeText: 'hello speedo',
+				rawPayload: {},
+			},
+		]
+		const mid = computeStreamTimelineState(records, sample.wordAlignments, 1300)
+		expect(mid.currentText).toBe('hello spido')
+		expect(mid.partialRevisions).toBe(2)
+		expect(mid.erasedCharsCount).toBe(2)
+		expect(mid.activeWords[1]?.current).toBe(true)
+	})
+
+	test('filters providers by mode and reduces SSE events', () => {
+		const providers: ProviderDescriptor[] = [
+			{
+				providerId: 'local-whisper-http',
+				adapterKind: 'openai-whisper-http',
+				displayName: 'Local Whisper',
+				modelName: 'w',
+				modelVersion: '1',
+				location: 'local',
+				capabilities: {
+					supportsBatch: true,
+					supportsStreaming: false,
+					supportsPartials: false,
+					supportsWordTimestamps: true,
+					supportsContextualBiasing: true,
+					outputsFormattedText: true,
+				},
+				configured: true,
+				statusNote: 'ok',
+			},
+		]
+		expect(filterProvidersForMode(providers, 'streaming').length).toBe(0)
+		expect(classifyLoopLagHealth(1.2)).toBe('healthy')
+		expect(classifyLoopLagHealth(6.2)).toBe('saturated')
+
+		const s1 = reduceLiveExecutionEvent(initialLiveExecutionState(), {
+			type: 'loop_lag',
+			runId: 'r1',
+			p50Ms: 1,
+			p99Ms: 3.1,
+			maxMs: 4,
+		})
+		expect(s1.loopLagP99Ms).toBe(3.1)
+	})
+})

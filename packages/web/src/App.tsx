@@ -1,0 +1,233 @@
+import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { Toaster, toast } from '@nocoo/basalt/components/toast'
+import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
+import { AccentProvider } from '@nocoo/basalt/providers/accent'
+import { ThemeProvider } from '@nocoo/basalt/providers/theme'
+import type { DatasetRunSelector, OverviewResponse } from '@speedo/shared'
+import { useCallback, useEffect, useState } from 'react'
+import { AppFrame } from './components/AppFrame.tsx'
+import { fetchOverview, subscribeRunEvents, triggerRescore } from './services/api-client.ts'
+import {
+	initialLiveExecutionState,
+	reduceLiveExecutionEvent,
+} from './viewmodels/live-runs.state.ts'
+import {
+	type NavigationState,
+	type WorkspaceRoute,
+	parseNavigationSearch,
+	serializeNavigationSearch,
+} from './viewmodels/navigation.state.ts'
+import { AiReportsView } from './views/AiReportsView.tsx'
+import { BadCasesView } from './views/BadCasesView.tsx'
+import { CasesView } from './views/CasesView.tsx'
+import { LiveRunsView } from './views/LiveRunsView.tsx'
+import { PlaygroundView } from './views/PlaygroundView.tsx'
+import { ReplayCompareView } from './views/ReplayCompareView.tsx'
+import { SettingsView } from './views/SettingsView.tsx'
+
+export function App() {
+	const [nav, setNav] = useState<NavigationState>(() =>
+		parseNavigationSearch(window.location.search),
+	)
+	const [collapsed, setCollapsed] = useState(false)
+	const [overview, setOverview] = useState<OverviewResponse | null>(null)
+	const [loading, setLoading] = useState(true)
+	const [liveState, setLiveState] = useState(initialLiveExecutionState)
+	const [rescoring, setRescoring] = useState(false)
+	const [pendingSelector, setPendingSelector] = useState<DatasetRunSelector | null>(null)
+	const [pendingAiScope, setPendingAiScope] = useState<'run' | 'group' | undefined>(undefined)
+	const [pendingAiTarget, setPendingAiTarget] = useState<string | undefined>(undefined)
+
+	const navigate = useCallback((next: NavigationState) => {
+		setNav(next)
+		const nextQuery = serializeNavigationSearch(next)
+		if (window.location.search !== nextQuery) {
+			window.history.pushState(null, '', nextQuery)
+		}
+	}, [])
+
+	const loadOverview = useCallback(async () => {
+		try {
+			const data = await fetchOverview()
+			setOverview(data)
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setLoading(false)
+		}
+	}, [])
+
+	useEffect(() => {
+		void loadOverview()
+	}, [loadOverview])
+
+	useEffect(() => {
+		const onPopState = () => setNav(parseNavigationSearch(window.location.search))
+		window.addEventListener('popstate', onPopState)
+		return () => window.removeEventListener('popstate', onPopState)
+	}, [])
+
+	useEffect(() => {
+		return subscribeRunEvents((ev) => {
+			setLiveState((prev) => reduceLiveExecutionEvent(prev, ev))
+			if (
+				ev.type === 'run_completed' ||
+				ev.type === 'group_completed' ||
+				ev.type === 'rescore_completed' ||
+				ev.type === 'ai_eval_completed'
+			) {
+				void loadOverview()
+			}
+		})
+	}, [loadOverview])
+
+	const handleRescoreAll = async () => {
+		setRescoring(true)
+		try {
+			const res = await triggerRescore({ all: true })
+			toast.success(`Rescored ${res.rescoredCount} runs in ${res.elapsedMs}ms`)
+			await loadOverview()
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setRescoring(false)
+		}
+	}
+
+	const renderBody = () => {
+		if (loading || !overview) {
+			return (
+				<LayerCard>
+					<LayerCard.Loading label="Loading Speedo workbench..." />
+				</LayerCard>
+			)
+		}
+
+		switch (nav.view) {
+			case 'cases':
+				return (
+					<CasesView
+						datasets={overview.datasets}
+						initialDatasetId={nav.datasetId}
+						initialSampleId={nav.sampleId}
+						onTestInPlayground={(datasetId, sampleId) =>
+							navigate({ view: 'playground', datasetId, sampleId })
+						}
+						onLaunchSelector={(selector) => {
+							setPendingSelector(selector)
+							navigate({ view: 'runs', datasetId: selector.datasetId })
+						}}
+					/>
+				)
+			case 'playground':
+				return (
+					<PlaygroundView
+						datasets={overview.datasets}
+						providers={overview.providers}
+						sessions={overview.playgroundSessions}
+						initialDatasetId={nav.datasetId}
+						initialSampleId={nav.sampleId}
+						onSessionCreated={() => {
+							void loadOverview()
+						}}
+					/>
+				)
+			case 'runs':
+				return (
+					<LiveRunsView
+						datasets={overview.datasets}
+						providers={overview.providers}
+						runs={overview.runs}
+						groups={overview.groups}
+						liveState={liveState}
+						initialSelector={pendingSelector}
+						onOpenReplay={(runId) => navigate({ view: 'replay', runId })}
+						onOpenAiEval={(scope, targetId) => {
+							setPendingAiScope(scope)
+							setPendingAiTarget(targetId)
+							navigate({
+								view: 'ai-reports',
+								...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
+							})
+						}}
+						onRefreshOverview={() => {
+							void loadOverview()
+						}}
+					/>
+				)
+			case 'replay':
+				return (
+					<ReplayCompareView
+						runs={overview.runs}
+						initialRunId={nav.runId}
+						initialCompareRunId={nav.compareRunId}
+						initialSampleId={nav.sampleId}
+						onOpenAiEval={(scope, targetId) => {
+							setPendingAiScope(scope)
+							setPendingAiTarget(targetId)
+							navigate({
+								view: 'ai-reports',
+								...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
+							})
+						}}
+					/>
+				)
+			case 'bad-cases':
+				return (
+					<BadCasesView
+						runs={overview.runs}
+						initialRunId={nav.runId}
+						onReplaySample={(runId, sampleId) => navigate({ view: 'replay', runId, sampleId })}
+					/>
+				)
+			case 'ai-reports':
+				return (
+					<AiReportsView
+						runs={overview.runs}
+						groups={overview.groups}
+						evaluations={overview.aiEvaluations}
+						aiDeltaText={liveState.aiDeltaText}
+						initialScope={pendingAiScope}
+						initialTargetId={pendingAiTarget ?? nav.groupId ?? nav.runId}
+						onEvaluationSaved={() => {
+							void loadOverview()
+						}}
+						onReplaySample={(runId, sampleId) => navigate({ view: 'replay', runId, sampleId })}
+					/>
+				)
+			case 'settings':
+				return (
+					<SettingsView
+						providers={overview.providers}
+						onSettingsChanged={() => {
+							void loadOverview()
+						}}
+					/>
+				)
+		}
+	}
+
+	return (
+		<ThemeProvider defaultTheme="system">
+			<AccentProvider defaultAccent="primary">
+				<TooltipProvider>
+					<Toaster />
+					<AppFrame
+						activeRoute={nav.view}
+						onNavigate={(view: WorkspaceRoute) => navigate({ view })}
+						collapsed={collapsed}
+						onCollapsedChange={setCollapsed}
+						liveState={liveState}
+						totalDatasets={overview?.datasets.length ?? 0}
+						totalRuns={overview?.runs.length ?? 0}
+						normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
+						rescoring={rescoring}
+						onRescoreAll={handleRescoreAll}
+					>
+						{renderBody()}
+					</AppFrame>
+				</TooltipProvider>
+			</AccentProvider>
+		</ThemeProvider>
+	)
+}

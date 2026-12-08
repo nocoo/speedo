@@ -11,14 +11,17 @@
 		"lint": "biome check --error-on-warnings .",
 		"format": "biome check --write .",
 		"check": "biome check --error-on-warnings . && tsc --noEmit",
-		"test:unit": "bun test packages/core/tests/unit --coverage",
-		"test:integration": "bun test packages/core/tests/integration",
-		"dev": "bun run packages/core/src/cli/index.ts status",
-		"build": "tsc --noEmit",
-		"test:e2e": "bun test packages/core/tests/integration"
+		"dev": "bun run scripts/dev.ts",
+		"dev:daemon": "bun --watch packages/core/src/cli/index.ts serve --port 37069",
+		"dev:web": "bun run --cwd packages/web dev",
+		"build": "bun run --cwd packages/web build",
+		"test:e2e": "bunx playwright test",
+		"test:unit": "bun test packages/core/tests/unit packages/web/tests/unit --coverage",
+		"test:integration": "bun test packages/core/tests/integration"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "1.9.4",
+		"@playwright/test": "1.65.1",
 		"@types/bun": "^1.2.4",
 		"typescript": "^5.8.2"
 	}

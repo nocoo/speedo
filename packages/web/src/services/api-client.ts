@@ -1,0 +1,276 @@
+import type {
+	AiEvaluationRecord,
+	AuditTag,
+	CompareRunsResponse,
+	DatasetDetailResponse,
+	DatasetRunSelector,
+	EvalGroupRecord,
+	EvalInvokeConfig,
+	EvalMode,
+	EvaluatedSampleDetail,
+	OverviewResponse,
+	PlaygroundSessionRecord,
+	PlaygroundTargetSpec,
+	ProviderProbeResult,
+	RedactedAppSettings,
+	RunStreamSseEvent,
+	SampleTracePayload,
+} from '@speedo/shared'
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+	const res = await fetch(url, init)
+	const text = await res.text()
+	const data = text ? (JSON.parse(text) as T & { error?: string }) : ({} as T & { error?: string })
+	if (!res.ok) {
+		throw new Error(data.error || `Request failed (${res.status})`)
+	}
+	return data
+}
+
+export async function fetchOverview(): Promise<OverviewResponse> {
+	return requestJson<OverviewResponse>('/api/overview')
+}
+
+export async function fetchDatasetDetail(datasetId: string): Promise<DatasetDetailResponse> {
+	return requestJson<DatasetDetailResponse>(`/api/datasets/${encodeURIComponent(datasetId)}`)
+}
+
+export async function previewDatasetSelector(selector: DatasetRunSelector): Promise<{
+	matchedCount: number
+	speechCount: number
+	nonSpeechCount: number
+	mfaAlignedCount: number
+	totalDurationMs: number
+	selectedSamplesSha256: string
+	sampleIds: string[]
+}> {
+	return requestJson('/api/datasets/preview-selector', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(selector),
+	})
+}
+
+export async function fetchRunSamples(
+	runId: string,
+): Promise<{ samples: EvaluatedSampleDetail[] }> {
+	return requestJson(`/api/runs/${encodeURIComponent(runId)}/samples`)
+}
+
+export async function fetchSampleTrace(
+	runId: string,
+	sampleId: string,
+): Promise<SampleTracePayload> {
+	return requestJson(
+		`/api/runs/${encodeURIComponent(runId)}/traces/${encodeURIComponent(sampleId)}`,
+	)
+}
+
+export async function fetchBadCases(runId: string) {
+	return requestJson<import('@speedo/shared').BadCaseAnalysisReport>(
+		`/api/runs/${encodeURIComponent(runId)}/bad-cases`,
+	)
+}
+
+export async function saveSampleAudit(
+	runId: string,
+	sampleId: string,
+	auditTag: AuditTag | null,
+	auditNote: string | null,
+): Promise<{
+	runId: string
+	sampleId: string
+	auditTag: AuditTag | null
+	auditNote: string | null
+}> {
+	return requestJson(
+		`/api/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}/audit`,
+		{
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ auditTag, auditNote }),
+		},
+	)
+}
+
+export async function launchSingleRun(params: {
+	providerId: string
+	mode: EvalMode
+	selector: DatasetRunSelector
+	invokeConfig?: EvalInvokeConfig
+}): Promise<{ accepted: boolean; matchedCount: number }> {
+	return requestJson('/api/runs', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(params),
+	})
+}
+
+export async function launchEvalGroup(params: {
+	name: string
+	description?: string
+	selector: DatasetRunSelector
+	specs: Array<{ providerId: string; mode: EvalMode; invokeConfig?: EvalInvokeConfig }>
+}): Promise<{ accepted: boolean; group: EvalGroupRecord; matchedCount: number }> {
+	return requestJson('/api/groups', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(params),
+	})
+}
+
+export async function groupExistingRuns(params: {
+	name: string
+	runIds: string[]
+	baselineRunId?: string
+}): Promise<{ group: EvalGroupRecord }> {
+	return requestJson('/api/groups/from-runs', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(params),
+	})
+}
+
+export async function triggerRescore(params: {
+	runId?: string
+	all?: boolean
+}): Promise<{
+	rescoredCount: number
+	runIds: string[]
+	elapsedMs: number
+	normalizerVersion: string
+}> {
+	return requestJson('/api/runs/rescore', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(params),
+	})
+}
+
+export async function compareRuns(params: {
+	baselineRunId: string
+	candidateRunId: string
+	metric: 'norm' | 'fmt'
+}): Promise<CompareRunsResponse> {
+	return requestJson<CompareRunsResponse>('/api/compare', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(params),
+	})
+}
+
+export async function runPlaygroundCase(params: {
+	datasetId: string
+	sampleId: string
+	targets: PlaygroundTargetSpec[]
+	hotwords: string[]
+	title?: string
+}): Promise<{ session: PlaygroundSessionRecord }> {
+	return requestJson('/api/playground/run', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			sourceKind: 'dataset_sample',
+			...params,
+		}),
+	})
+}
+
+export async function runPlaygroundAudio(params: {
+	sourceKind: 'upload_wav' | 'mic_recording'
+	audioBlob: Blob
+	title: string
+	targets: PlaygroundTargetSpec[]
+	hotwords: string[]
+}): Promise<{ session: PlaygroundSessionRecord }> {
+	const form = new FormData()
+	form.append('sourceKind', params.sourceKind)
+	form.append('title', params.title)
+	form.append('targets', JSON.stringify(params.targets))
+	form.append('hotwords', params.hotwords.join(','))
+	form.append('audio', params.audioBlob, 'playground.wav')
+	return requestJson('/api/playground/run', {
+		method: 'POST',
+		body: form,
+	})
+}
+
+export async function triggerAiEvaluation(params: {
+	scope: 'run' | 'group'
+	targetId: string
+}): Promise<{ evaluation: AiEvaluationRecord }> {
+	return requestJson('/api/ai-evaluations', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(params),
+	})
+}
+
+export async function fetchSettings(): Promise<{ settings: RedactedAppSettings }> {
+	return requestJson('/api/settings')
+}
+
+export async function updateSettings(patch: {
+	azureMai?: Partial<{
+		host: string
+		tenantId: string
+		fastModel: string
+		streamingDeployment: string
+	}>
+	localWhisper?: Partial<{ baseUrl: string; model: string }>
+	magpie?: Partial<{ baseUrl: string; model: string; apiKey: string }>
+}): Promise<{ settings: RedactedAppSettings }> {
+	return requestJson('/api/settings', {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(patch),
+	})
+}
+
+export async function syncFromRosoSettings(): Promise<{
+	synced: boolean
+	settings: RedactedAppSettings
+}> {
+	return requestJson('/api/settings/sync-roso', { method: 'POST' })
+}
+
+export async function probeProvider(providerId: string): Promise<ProviderProbeResult> {
+	return requestJson(`/api/providers/${encodeURIComponent(providerId)}/probe`, {
+		method: 'POST',
+	})
+}
+
+export function subscribeRunEvents(onEvent: (ev: RunStreamSseEvent) => void): () => void {
+	const es = new EventSource('/api/runs/events')
+	const eventTypes: Array<RunStreamSseEvent['type']> = [
+		'snapshot',
+		'group_started',
+		'run_started',
+		'sample_progress',
+		'loop_lag',
+		'run_completed',
+		'group_completed',
+		'run_failed',
+		'rescore_completed',
+		'ai_eval_delta',
+		'ai_eval_completed',
+	]
+	const listener = (raw: Event) => {
+		const msg = raw as MessageEvent<string>
+		if (!msg.data) return
+		try {
+			onEvent(JSON.parse(msg.data) as RunStreamSseEvent)
+		} catch {
+			// Ignore malformed SSE payload
+		}
+	}
+	for (const t of eventTypes) {
+		es.addEventListener(t, listener)
+	}
+	return () => {
+		for (const t of eventTypes) {
+			es.removeEventListener(t, listener)
+		}
+		es.close()
+	}
+}
