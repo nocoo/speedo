@@ -1,11 +1,6 @@
 ---
 name: speedo-datasets
-description: >-
-  Manage Speedo's Git-ignored ASR evaluation datasets across local `data/datasets/`
-  and Google Drive (`<My Drive>/speedo/datasets/`). Use when backing up evaluation
-  suites to Google Drive, restoring identical datasets onto a fresh workspace or
-  machine, verifying SHA-256 and RIFF integrity against `scripts/datasets.lock.json`,
-  or auditing dataset sync drift.
+description: "Backup, restore, and verify Speedo's Git-ignored ASR datasets between data/datasets/ and Google Drive."
 ---
 
 # Speedo Evaluation Datasets Sync & Recovery
