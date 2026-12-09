@@ -1,4 +1,3 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
@@ -28,7 +27,13 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { useCallback, useEffect, useState } from 'react'
-import { CountPill, MerBadge, RunSelectOption } from '../components/MetricBadges.tsx'
+import {
+	CountPill,
+	InfoBadge,
+	InfoTooltip,
+	MerBadge,
+	RunSelectOption,
+} from '../components/MetricBadges.tsx'
 import { fetchBadCases, saveSampleAudit } from '../services/api-client.ts'
 import {
 	AUDIT_TAG_OPTIONS,
@@ -36,6 +41,14 @@ import {
 	computeEditMixSegments,
 	formatAuditTagLabel,
 } from '../viewmodels/bad-cases.state.ts'
+import {
+	describeAuditTagTooltip,
+	describeCerModeTooltip,
+	describeEditOpTooltip,
+	describeRedlineReasonTooltip,
+	describeScore5Tooltip,
+	describeUnexpectedBehaviorTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 
 export function BadCasesView({
 	runs,
@@ -108,9 +121,15 @@ export function BadCasesView({
 			accessor: (r) => (
 				<div className="flex flex-wrap gap-1.5">
 					{r.reasons.map((reason) => (
-						<Badge key={reason} tone="danger" variant="soft" dot>
+						<InfoBadge
+							key={reason}
+							tone="danger"
+							variant="soft"
+							dot
+							tooltip={describeRedlineReasonTooltip(reason)}
+						>
 							{reason}
-						</Badge>
+						</InfoBadge>
 					))}
 				</div>
 			),
@@ -119,9 +138,14 @@ export function BadCasesView({
 			id: 'audit',
 			header: 'Audit',
 			accessor: (r) => (
-				<Badge tone="neutral" variant="soft" className="whitespace-nowrap">
+				<InfoBadge
+					tone="neutral"
+					variant="soft"
+					className="whitespace-nowrap"
+					tooltip={describeAuditTagTooltip(r.auditTag)}
+				>
 					{formatAuditTagLabel(r.auditTag)}
-				</Badge>
+				</InfoBadge>
 			),
 		},
 		{
@@ -209,9 +233,14 @@ export function BadCasesView({
 			textAlign: 'end',
 			accessor: (e) => (
 				<div className="flex justify-end">
-					<Badge tone="warning" variant="soft" className="tabular-nums">
+					<InfoBadge
+						tone="warning"
+						variant="soft"
+						className="tabular-nums"
+						tooltip={`实体「${e.entity}」漏识 ${e.missed} 次 / 共出现 ${e.total} 次`}
+					>
 						{e.missed} / {e.total}
-					</Badge>
+					</InfoBadge>
 				</div>
 			),
 		},
@@ -242,12 +271,13 @@ export function BadCasesView({
 			id: 'op',
 			header: 'Op',
 			accessor: (c) => (
-				<Badge
+				<InfoBadge
 					tone={c.op === 'sub' ? 'danger' : c.op === 'del' ? 'warning' : 'info'}
 					variant="soft"
+					tooltip={describeEditOpTooltip(c.op)}
 				>
 					{c.op.toUpperCase()}
-				</Badge>
+				</InfoBadge>
 			),
 		},
 		{
@@ -267,7 +297,11 @@ export function BadCasesView({
 			textAlign: 'end',
 			accessor: (c) => (
 				<div className="flex justify-end">
-					<CountPill count={c.count} tone="danger" />
+					<CountPill
+						count={c.count}
+						tone="danger"
+						tooltip="该字符/词混淆对在当前 Run 中出现的累计次数"
+					/>
 				</div>
 			),
 		},
@@ -322,9 +356,14 @@ export function BadCasesView({
 							label="Entity Misses"
 							value={`${report.summary.entityMissOccurrences}/${report.summary.entityTotalOccurrences}`}
 							trendContent={
-								<Badge tone="neutral" variant="soft" className="tabular-nums">
+								<InfoBadge
+									tone="neutral"
+									variant="soft"
+									className="tabular-nums"
+									tooltip="已完成人工复核打标的 Bad Case 样本数量（Zero-Cost 重算永久保留）"
+								>
 									{report.summary.auditedCount} tagged
-								</Badge>
+								</InfoBadge>
 							}
 						/>
 					</StatGrid>
@@ -336,13 +375,20 @@ export function BadCasesView({
 									<div className="flex items-center gap-2">
 										<LayerCard.Title>ASR Scorecard & Edit Split</LayerCard.Title>
 										{report.diagnostics.isCharModeDominant ? (
-											<TagBadge name="CER Mode" size="sm" />
+											<InfoTooltip tooltip={describeCerModeTooltip()}>
+												<TagBadge name="CER Mode" size="sm" />
+											</InfoTooltip>
 										) : null}
 									</div>
 									{report.diagnostics.overallScore5 !== null ? (
-										<Badge tone="info" variant="soft" className="tabular-nums">
+										<InfoBadge
+											tone="info"
+											variant="soft"
+											className="tabular-nums"
+											tooltip={describeScore5Tooltip(report.diagnostics.overallScore5)}
+										>
 											{report.diagnostics.overallScore5.toFixed(2)} / 5
-										</Badge>
+										</InfoBadge>
 									) : null}
 								</LayerCard.Header>
 								<LayerCard.Body className="space-y-4">
@@ -442,13 +488,14 @@ export function BadCasesView({
 															{sid}
 														</Button>
 													))}
-													<Badge
+													<InfoBadge
 														tone={b.count > 0 ? 'warning' : 'success'}
 														variant="soft"
 														className="tabular-nums"
+														tooltip={describeUnexpectedBehaviorTooltip(b.key)}
 													>
 														{b.ratePct.toFixed(1)}% ({b.count})
-													</Badge>
+													</InfoBadge>
 												</div>
 											</div>
 											<Progress value={Math.min(100, b.ratePct)} />

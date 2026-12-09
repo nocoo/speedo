@@ -1,4 +1,3 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import {
 	ANIMATION_PROPS,
@@ -73,6 +72,8 @@ import {
 import { AlignmentTokenList } from '../components/DiffTokens.tsx'
 import {
 	CountPill,
+	InfoBadge,
+	InfoTooltip,
 	MerBadge,
 	MetricPill,
 	RunBadge,
@@ -84,6 +85,20 @@ import {
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
+import {
+	describeComparabilityTooltip,
+	describeDisclosureTooltip,
+	describeLanguageTooltip,
+	describeParetoTooltip,
+	describeRedlineGuardTooltip,
+	describeRtfxTooltip,
+	describeScore5Tooltip,
+	describeSliceTooltip,
+	describeStreamEventTypeTooltip,
+	describeStreamWordStateTooltip,
+	describeVerdictTooltip,
+	describeWinTieLossTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 import {
 	type LeaderboardRow,
 	type MetricTrack,
@@ -740,9 +755,9 @@ export function ReplayCompareView({
 					<div className="flex items-center gap-1.5">
 						<span className="text-basalt-md font-semibold">{row.providerId}</span>
 						{row.isParetoOptimal ? (
-							<Badge tone="success" variant="soft" dot>
+							<InfoBadge tone="success" variant="soft" dot tooltip={describeParetoTooltip()}>
 								Pareto
-							</Badge>
+							</InfoBadge>
 						) : null}
 					</div>
 				</div>
@@ -755,7 +770,7 @@ export function ReplayCompareView({
 			accessor: (row) => (
 				<div className="flex items-center gap-1.5">
 					<Code className="text-basalt-sm">{row.datasetId}</Code>
-					<CountPill count={row.sampleCount} />
+					<CountPill count={row.sampleCount} tooltip="本次 Run 参与评测的样本总数" />
 				</div>
 			),
 			sortValue: (row) => row.datasetId,
@@ -782,9 +797,14 @@ export function ReplayCompareView({
 			textAlign: 'end',
 			accessor: (row) =>
 				row.overallScore5 !== null ? (
-					<Badge tone="info" variant="soft" className="tabular-nums">
+					<InfoBadge
+						tone="info"
+						variant="soft"
+						className="tabular-nums"
+						tooltip={describeScore5Tooltip(row.overallScore5)}
+					>
 						{row.overallScore5.toFixed(2)} / 5
-					</Badge>
+					</InfoBadge>
 				) : (
 					<span className="text-basalt-sm text-basalt-muted-foreground">—</span>
 				),
@@ -831,9 +851,14 @@ export function ReplayCompareView({
 					</div>
 				) : row.rtfxThroughput !== null ? (
 					<div className="flex flex-col items-end gap-1">
-						<Badge tone="info" variant="outline" className="tabular-nums">
+						<InfoBadge
+							tone="info"
+							variant="outline"
+							className="tabular-nums"
+							tooltip={describeRtfxTooltip(row.rtfxThroughput)}
+						>
 							{row.rtfxThroughput.toFixed(1)}x
-						</Badge>
+						</InfoBadge>
 						{row.decodeCostMsPerSec !== null ? (
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 								{row.decodeCostMsPerSec} ms/s
@@ -848,14 +873,15 @@ export function ReplayCompareView({
 			id: 'redline',
 			header: 'Redlines',
 			accessor: (row) => (
-				<Badge
+				<InfoBadge
 					tone={row.redline.passed ? 'success' : 'danger'}
 					variant="soft"
 					dot
 					className="whitespace-nowrap"
+					tooltip={describeRedlineGuardTooltip(row.redline.passed, row.redline.reasons)}
 				>
 					{row.redline.passed ? 'PASS' : (row.redline.reasons[0] ?? 'FAIL')}
-				</Badge>
+				</InfoBadge>
 			),
 		},
 		{
@@ -887,7 +913,11 @@ export function ReplayCompareView({
 		{
 			id: 'slice',
 			header: 'Slice',
-			accessor: (o) => <TagBadge name={o.slice} size="sm" />,
+			accessor: (o) => (
+				<InfoTooltip tooltip={describeSliceTooltip(o.slice)}>
+					<TagBadge name={o.slice} size="sm" />
+				</InfoTooltip>
+			),
 		},
 		{
 			id: 'base',
@@ -913,14 +943,15 @@ export function ReplayCompareView({
 			id: 'verdict',
 			header: 'Verdict',
 			accessor: (o) => (
-				<Badge
+				<InfoBadge
 					tone={o.verdict === 'win' ? 'success' : o.verdict === 'loss' ? 'danger' : 'neutral'}
 					variant="soft"
 					dot
 					className="tabular-nums"
+					tooltip={describeVerdictTooltip(o.verdict)}
 				>
 					{o.verdict.toUpperCase()} ({(o.deltaErr * 100).toFixed(1)}%)
-				</Badge>
+				</InfoBadge>
 			),
 		},
 		{
@@ -1034,8 +1065,16 @@ export function ReplayCompareView({
 							</Select>
 						</div>
 						<div className="flex flex-wrap items-center gap-1.5">
-							<MetricPill value={`${leaderboardRows.length} runs`} tone="neutral" />
-							<MetricPill value={`${paretoCount} Pareto`} tone="success" />
+							<MetricPill
+								value={`${leaderboardRows.length} runs`}
+								tone="neutral"
+								tooltip="当前榜单同赛道参与对比的 Run 数量"
+							/>
+							<MetricPill
+								value={`${paretoCount} Pareto`}
+								tone="success"
+								tooltip={describeParetoTooltip()}
+							/>
 							{bestMerRow?.merPct !== null && bestMerRow ? (
 								<MetricPill
 									label="Best MER"
@@ -1043,7 +1082,13 @@ export function ReplayCompareView({
 									tone="info"
 								/>
 							) : null}
-							{bestPerfLabel ? <MetricPill value={bestPerfLabel} tone="neutral" /> : null}
+							{bestPerfLabel ? (
+								<MetricPill
+									value={bestPerfLabel}
+									tone="neutral"
+									tooltip="同赛道内最快吞吐或最低首字延迟代表"
+								/>
+							) : null}
 						</div>
 					</div>
 
@@ -1389,9 +1434,14 @@ export function ReplayCompareView({
 												<span className="text-basalt-sm font-medium">{row.providerId}</span>
 												<MerBadge pct={row.merPct} />
 												{row.isParetoOptimal ? (
-													<Badge tone="success" variant="soft" dot>
+													<InfoBadge
+														tone="success"
+														variant="soft"
+														dot
+														tooltip={describeParetoTooltip()}
+													>
 														Pareto
-													</Badge>
+													</InfoBadge>
 												) : null}
 											</button>
 										))}
@@ -1470,17 +1520,23 @@ export function ReplayCompareView({
 					{compareResult ? (
 						<div className="space-y-basalt-layout">
 							<div className="flex flex-wrap items-center gap-2">
-								<Badge
+								<InfoBadge
 									tone={compareResult.guard.comparable ? 'success' : 'danger'}
 									variant="soft"
 									dot
+									tooltip={describeComparabilityTooltip(
+										compareResult.guard.comparable,
+										compareResult.guard.hardBlocks,
+									)}
 								>
 									{compareResult.guard.comparable
 										? 'Comparability Guard: PASS'
 										: (compareResult.guard.hardBlocks[0] ?? 'Not Comparable')}
-								</Badge>
+								</InfoBadge>
 								{compareResult.guard.disclosures.map((d) => (
-									<TagBadge key={d} name={d} size="sm" />
+									<InfoTooltip key={d} tooltip={describeDisclosureTooltip(d)}>
+										<TagBadge name={d} size="sm" />
+									</InfoTooltip>
 								))}
 							</div>
 
@@ -1490,7 +1546,7 @@ export function ReplayCompareView({
 										label="Δ MER"
 										value={`${(compareResult.overall.deltaMer * 100).toFixed(2)}%`}
 										trendContent={
-											<Badge
+											<InfoBadge
 												tone={
 													compareResult.overall.verdict === 'statistically_better'
 														? 'success'
@@ -1500,9 +1556,10 @@ export function ReplayCompareView({
 												}
 												variant="soft"
 												dot
+												tooltip={describeVerdictTooltip(compareResult.overall.verdict)}
 											>
 												{compareResult.overall.verdict.replace(/_/g, ' ').toUpperCase()}
-											</Badge>
+											</InfoBadge>
 										}
 									/>
 									<StatCard
@@ -1519,15 +1576,30 @@ export function ReplayCompareView({
 										value={`${compareResult.summary.wins} / ${compareResult.summary.ties} / ${compareResult.summary.losses}`}
 										trendContent={
 											<div className="flex items-center gap-1.5">
-												<Badge tone="success" variant="soft" className="tabular-nums">
+												<InfoBadge
+													tone="success"
+													variant="soft"
+													className="tabular-nums"
+													tooltip={describeWinTieLossTooltip('win', compareResult.summary.wins)}
+												>
 													{compareResult.summary.wins}W
-												</Badge>
-												<Badge tone="neutral" variant="soft" className="tabular-nums">
+												</InfoBadge>
+												<InfoBadge
+													tone="neutral"
+													variant="soft"
+													className="tabular-nums"
+													tooltip={describeWinTieLossTooltip('tie', compareResult.summary.ties)}
+												>
 													{compareResult.summary.ties}T
-												</Badge>
-												<Badge tone="danger" variant="soft" className="tabular-nums">
+												</InfoBadge>
+												<InfoBadge
+													tone="danger"
+													variant="soft"
+													className="tabular-nums"
+													tooltip={describeWinTieLossTooltip('loss', compareResult.summary.losses)}
+												>
 													{compareResult.summary.losses}L
-												</Badge>
+												</InfoBadge>
 											</div>
 										}
 									/>
@@ -1783,10 +1855,19 @@ export function ReplayCompareView({
 										<LayerCard.Title className="flex flex-wrap items-center gap-2">
 											<RunBadge runId={inspectRunMeta.runId} />
 											<Code className="text-basalt-md">{activeDetail.sample.sampleId}</Code>
-											<TagBadge name={activeDetail.sample.tags.slice} size="sm" />
-											<Badge tone="neutral" variant="outline">
+											<InfoTooltip tooltip={describeSliceTooltip(activeDetail.sample.tags.slice)}>
+												<TagBadge name={activeDetail.sample.tags.slice} size="sm" />
+											</InfoTooltip>
+											<InfoBadge
+												tone="neutral"
+												variant="outline"
+												tooltip={describeLanguageTooltip(
+													activeDetail.sample.groundTruth.language,
+													activeDetail.sample.groundTruth.isNonSpeechFixture,
+												)}
+											>
 												{activeDetail.sample.groundTruth.language}
-											</Badge>
+											</InfoBadge>
 											<MerBadge rate={activeDetail.score.normErrorRate} prefix="Norm" />
 											<MerBadge
 												rate={activeDetail.score.fmtErrorRate}
@@ -1937,13 +2018,19 @@ export function ReplayCompareView({
 												</div>
 												<div className="flex flex-wrap gap-1.5">
 													{streamTimeline.activeWords.map((w, idx) => (
-														<Badge
+														<InfoBadge
 															key={`${w.unit}-${idx}`}
 															tone={w.current ? 'info' : w.spoken ? 'success' : 'neutral'}
 															variant={w.current ? 'solid' : 'soft'}
+															tooltip={describeStreamWordStateTooltip(
+																w.current ? 'current' : w.spoken ? 'spoken' : 'upcoming',
+																w.unit,
+																w.startMs,
+																w.endMs,
+															)}
 														>
 															{w.unit}
-														</Badge>
+														</InfoBadge>
 													))}
 												</div>
 											</div>
@@ -1955,15 +2042,16 @@ export function ReplayCompareView({
 													Hypothesis @ {Math.round(streamTimeline.cursorMs)}ms
 												</span>
 												{streamTimeline.lastEventType ? (
-													<Badge
+													<InfoBadge
 														tone={
 															streamTimeline.lastEventType === 'partial' ? 'warning' : 'success'
 														}
 														variant="soft"
 														dot
+														tooltip={describeStreamEventTypeTooltip(streamTimeline.lastEventType)}
 													>
 														{streamTimeline.lastEventType}
-													</Badge>
+													</InfoBadge>
 												) : null}
 											</div>
 											<p className="text-basalt-base font-medium leading-basalt-relaxed">

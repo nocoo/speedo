@@ -1,4 +1,3 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
@@ -10,12 +9,18 @@ import { toast } from '@nocoo/basalt/components/toast'
 import { Activity, RefreshCw } from '@nocoo/basalt/icons'
 import type { ProviderDescriptor, ProviderProbeResult, RedactedAppSettings } from '@speedo/shared'
 import { useCallback, useEffect, useState } from 'react'
+import { InfoBadge } from '../components/MetricBadges.tsx'
 import {
 	fetchSettings,
 	probeProvider,
 	syncFromRosoSettings,
 	updateSettings,
 } from '../services/api-client.ts'
+import {
+	describeKeySourceTooltip,
+	describeLocationTooltip,
+	describeProviderCapabilityTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 
 export function SettingsView({
 	providers,
@@ -127,9 +132,13 @@ export function SettingsView({
 					<div className="text-basalt-md font-semibold">{p.displayName}</div>
 					<div className="flex flex-wrap items-center gap-1.5">
 						<Code className="text-basalt-xs">{p.providerId}</Code>
-						<Badge tone={p.location === 'local' ? 'neutral' : 'info'} variant="outline">
+						<InfoBadge
+							tone={p.location === 'local' ? 'neutral' : 'info'}
+							variant="outline"
+							tooltip={describeLocationTooltip(p.location)}
+						>
 							{p.location}
-						</Badge>
+						</InfoBadge>
 					</div>
 				</div>
 			),
@@ -139,21 +148,40 @@ export function SettingsView({
 			header: 'Capabilities',
 			accessor: (p) => (
 				<div className="flex flex-wrap gap-1.5">
-					<Badge tone={p.capabilities.supportsBatch ? 'success' : 'neutral'} variant="soft">
+					<InfoBadge
+						tone={p.capabilities.supportsBatch ? 'success' : 'neutral'}
+						variant="soft"
+						tooltip={describeProviderCapabilityTooltip('batch', p.capabilities.supportsBatch)}
+					>
 						Batch {p.capabilities.supportsBatch ? 'Yes' : 'No'}
-					</Badge>
-					<Badge tone={p.capabilities.supportsStreaming ? 'info' : 'neutral'} variant="soft">
+					</InfoBadge>
+					<InfoBadge
+						tone={p.capabilities.supportsStreaming ? 'info' : 'neutral'}
+						variant="soft"
+						tooltip={describeProviderCapabilityTooltip(
+							'streaming',
+							p.capabilities.supportsStreaming,
+						)}
+					>
 						Stream {p.capabilities.supportsStreaming ? 'Yes' : 'No'}
-					</Badge>
-					<Badge tone={p.capabilities.supportsPartials ? 'info' : 'neutral'} variant="soft">
+					</InfoBadge>
+					<InfoBadge
+						tone={p.capabilities.supportsPartials ? 'info' : 'neutral'}
+						variant="soft"
+						tooltip={describeProviderCapabilityTooltip('partials', p.capabilities.supportsPartials)}
+					>
 						Partials {p.capabilities.supportsPartials ? 'Yes' : 'No'}
-					</Badge>
-					<Badge
+					</InfoBadge>
+					<InfoBadge
 						tone={p.capabilities.supportsContextualBiasing ? 'success' : 'neutral'}
 						variant="soft"
+						tooltip={describeProviderCapabilityTooltip(
+							'hotwords',
+							p.capabilities.supportsContextualBiasing,
+						)}
 					>
 						Hotwords {p.capabilities.supportsContextualBiasing ? 'Yes' : 'No'}
-					</Badge>
+					</InfoBadge>
 				</div>
 			),
 		},
@@ -163,14 +191,29 @@ export function SettingsView({
 			accessor: (p) => {
 				const pr = probes[p.providerId]
 				return pr ? (
-					<Badge tone={pr.ok ? 'success' : 'danger'} variant="soft" dot className="tabular-nums">
+					<InfoBadge
+						tone={pr.ok ? 'success' : 'danger'}
+						variant="soft"
+						dot
+						className="tabular-nums"
+						tooltip={
+							pr.ok
+								? `实时探活成功（含鉴权/连通耗时 ${pr.latencyMs}ms）：${pr.detail}`
+								: `实时探活失败：${pr.detail}`
+						}
+					>
 						{pr.ok ? `OK (${pr.latencyMs}ms)` : pr.detail}
-					</Badge>
+					</InfoBadge>
 				) : (
 					<div className="flex flex-wrap items-center gap-2">
-						<Badge tone={p.configured ? 'success' : 'warning'} variant="soft" dot>
+						<InfoBadge
+							tone={p.configured ? 'success' : 'warning'}
+							variant="soft"
+							dot
+							tooltip={p.statusNote}
+						>
 							{p.configured ? 'Configured' : 'Unconfigured'}
-						</Badge>
+						</InfoBadge>
 						<span className="text-basalt-sm text-basalt-muted-foreground">{p.statusNote}</span>
 					</div>
 				)
@@ -222,14 +265,15 @@ export function SettingsView({
 				<LayerCard.Header divided>
 					<LayerCard.Title>Providers</LayerCard.Title>
 					{probes['magpie-judge'] ? (
-						<Badge
+						<InfoBadge
 							tone={probes['magpie-judge'].ok ? 'success' : 'danger'}
 							variant="soft"
 							dot
 							className="tabular-nums"
+							tooltip="本机 Magpie AI 裁判网关与默认评估工作流模型的实时连通状态"
 						>
 							Magpie: {probes['magpie-judge'].detail} ({probes['magpie-judge'].latencyMs}ms)
-						</Badge>
+						</InfoBadge>
 					) : null}
 				</LayerCard.Header>
 				<DataTable
@@ -262,9 +306,14 @@ export function SettingsView({
 							<span className="inline-flex items-center gap-2">
 								<span>Azure Tenant ID</span>
 								{settings?.azureMai.hasTenantId ? (
-									<Badge tone="success" variant="soft" dot>
+									<InfoBadge
+										tone="success"
+										variant="soft"
+										dot
+										tooltip="Azure Tenant GUID 已加密隔离保存在本地 data/app.sqlite (0600)，界面仅展示脱敏掩码"
+									>
 										Configured
-									</Badge>
+									</InfoBadge>
 								) : null}
 							</span>
 						}
@@ -303,9 +352,17 @@ export function SettingsView({
 						label={
 							<span className="inline-flex items-center gap-2">
 								<span>Gemini API Key</span>
-								<Badge tone={settings?.gemini.hasApiKey ? 'success' : 'neutral'} variant="soft" dot>
+								<InfoBadge
+									tone={settings?.gemini.hasApiKey ? 'success' : 'neutral'}
+									variant="soft"
+									dot
+									tooltip={describeKeySourceTooltip(
+										settings?.gemini.keySource,
+										Boolean(settings?.gemini.hasApiKey),
+									)}
+								>
 									{settings?.gemini.hasApiKey ? `Source: ${settings.gemini.keySource}` : 'Not set'}
-								</Badge>
+								</InfoBadge>
 							</span>
 						}
 					>

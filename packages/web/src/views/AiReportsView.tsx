@@ -1,4 +1,3 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
@@ -18,12 +17,20 @@ import type { AiEvaluationRecord, EvalGroupRecord, RunSummaryItem } from '@speed
 import { useEffect, useState } from 'react'
 import {
 	CountPill,
+	InfoBadge,
+	InfoTooltip,
 	MetricPill,
 	RunBadge,
 	RunSelectOption,
 	SimpleMarkdownView,
 } from '../components/MetricBadges.tsx'
 import { triggerAiEvaluation } from '../services/api-client.ts'
+import {
+	describeRootCauseCategoryTooltip,
+	describeSeverityTooltip,
+	describeUnexpectedBehaviorTooltip,
+	describeVerdictTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 
 export function AiReportsView({
@@ -181,7 +188,7 @@ export function AiReportsView({
 									className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
 								>
 									<div className="flex w-full items-center justify-between gap-2">
-										<Badge
+										<InfoBadge
 											tone={
 												ev.verdictLevel === 'pass'
 													? 'success'
@@ -192,9 +199,10 @@ export function AiReportsView({
 											variant="soft"
 											dot
 											className="shrink-0 whitespace-nowrap"
+											tooltip={describeVerdictTooltip(ev.verdictLevel ?? ev.status)}
 										>
 											{ev.scope.toUpperCase()} · {ev.verdictLevel ?? ev.status}
-										</Badge>
+										</InfoBadge>
 										<span className="shrink-0 whitespace-nowrap tabular-nums text-basalt-xs text-basalt-muted-foreground">
 											{formatRunTimestamp(ev.createdAt)}
 										</span>
@@ -207,7 +215,10 @@ export function AiReportsView({
 											</span>
 										</div>
 										{ev.elapsedMs !== null ? (
-											<MetricPill value={`${(ev.elapsedMs / 1000).toFixed(1)}s`} />
+											<MetricPill
+												value={`${(ev.elapsedMs / 1000).toFixed(1)}s`}
+												tooltip="Magpie AI 裁判生成该诊断报告耗时"
+											/>
 										) : null}
 									</div>
 								</Button>
@@ -231,7 +242,7 @@ export function AiReportsView({
 						<LayerCard.Body className="space-y-5">
 							<div className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 								<div className="flex flex-wrap items-center gap-2">
-									<Badge
+									<InfoBadge
 										tone={
 											activeEval.structured.verdictLevel === 'pass'
 												? 'success'
@@ -240,9 +251,10 @@ export function AiReportsView({
 													: 'info'
 										}
 										variant="solid"
+										tooltip={describeVerdictTooltip(activeEval.structured.verdictLevel)}
 									>
 										{activeEval.structured.verdictLevel.toUpperCase()}
-									</Badge>
+									</InfoBadge>
 									{activeEval.structured.recommendedRunId ? (
 										<div className="flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
 											<span>Winner:</span>
@@ -301,14 +313,17 @@ export function AiReportsView({
 												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
 											>
 												<div className="flex flex-wrap items-center justify-between gap-2">
-													<TagBadge name={ub.behavior} size="sm" />
-													<Badge
+													<InfoTooltip tooltip={describeUnexpectedBehaviorTooltip(ub.behavior)}>
+														<TagBadge name={ub.behavior} size="sm" />
+													</InfoTooltip>
+													<InfoBadge
 														tone={ub.ratePct > 0 ? 'warning' : 'success'}
 														variant="soft"
 														className="tabular-nums"
+														tooltip="该异常行为在本次评估样本中的触发比例"
 													>
 														{ub.ratePct.toFixed(2)}%
-													</Badge>
+													</InfoBadge>
 												</div>
 												<p className="text-basalt-md leading-basalt-relaxed">{ub.assessment}</p>
 												{ub.sampleIds.length > 0 && fallbackRunIdForCitations ? (
@@ -358,7 +373,7 @@ export function AiReportsView({
 											className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
 										>
 											<div className="flex flex-wrap items-center gap-2">
-												<Badge
+												<InfoBadge
 													tone={
 														rc.severity === 'high'
 															? 'danger'
@@ -368,10 +383,13 @@ export function AiReportsView({
 													}
 													variant="soft"
 													dot
+													tooltip={describeSeverityTooltip(rc.severity)}
 												>
 													{rc.severity.toUpperCase()}
-												</Badge>
-												<TagBadge name={rc.category} size="sm" />
+												</InfoBadge>
+												<InfoTooltip tooltip={describeRootCauseCategoryTooltip(rc.category)}>
+													<TagBadge name={rc.category} size="sm" />
+												</InfoTooltip>
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">{rc.summary}</p>
 											{rc.sampleIds.length > 0 && fallbackRunIdForCitations ? (
@@ -409,9 +427,13 @@ export function AiReportsView({
 												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
 											>
 												<div className="text-basalt-md font-semibold">{route.scenario}</div>
-												<Badge tone="info" variant="soft">
+												<InfoBadge
+													tone="info"
+													variant="soft"
+													tooltip="该场景下 AI 裁判推荐优先路由的模型"
+												>
 													{route.recommendedProvider}
-												</Badge>
+												</InfoBadge>
 												<p className="text-basalt-md leading-basalt-relaxed text-basalt-muted-foreground">
 													{route.rationale}
 												</p>
@@ -434,9 +456,14 @@ export function AiReportsView({
 						</LayerCard.Body>
 					) : activeEval?.errorMessage ? (
 						<LayerCard.Body>
-							<Badge tone="danger" variant="soft" dot>
+							<InfoBadge
+								tone="danger"
+								variant="soft"
+								dot
+								tooltip="AI 裁判请求失败原因，可前往 Settings 检查 Magpie Probe 状态后重试"
+							>
 								Failed: {activeEval.errorMessage}
-							</Badge>
+							</InfoBadge>
 						</LayerCard.Body>
 					) : (
 						<LayerCard.Empty title="Select a report" />

@@ -1,8 +1,8 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Volume2 } from '@nocoo/basalt/icons'
 import type { AlignmentStep, ManifestSample, WordAlignment } from '@speedo/shared'
 import { buildInteractiveDiffTokens } from '../viewmodels/replay-inspector.state.ts'
+import { InfoBadge } from './MetricBadges.tsx'
 
 export function AlignmentTokenList({
 	steps,
@@ -57,10 +57,16 @@ export function AlignmentTokenList({
 				})}
 			</div>
 			{activeRangeLabel ? (
-				<Badge tone="info" variant="soft" dot className="tabular-nums">
+				<InfoBadge
+					tone="info"
+					variant="soft"
+					dot
+					className="tabular-nums"
+					tooltip="当前正在通过 HTTP 206 Range 切片播放的 ±1.5s 原声片段时间区间"
+				>
 					<Volume2 className="mr-1 size-3.5" />
 					Playing {activeRangeLabel}
-				</Badge>
+				</InfoBadge>
 			) : null}
 		</div>
 	)
@@ -77,9 +83,13 @@ export function MfaWordChips({
 }) {
 	if (words.length === 0) {
 		return (
-			<Badge tone="neutral" variant="soft">
+			<InfoBadge
+				tone="neutral"
+				variant="soft"
+				tooltip="该样本未生成 MFA 物理词边界时间戳，无法按词点播或锚定流式词级延迟"
+			>
 				No word timestamps
-			</Badge>
+			</InfoBadge>
 		)
 	}
 	return (

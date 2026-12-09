@@ -1,4 +1,3 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Checkbox } from '@nocoo/basalt/components/checkbox'
 import { Code } from '@nocoo/basalt/components/code'
@@ -28,13 +27,28 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
-import { CountPill, MerBadge, MetricPill, RunBadge } from '../components/MetricBadges.tsx'
+import {
+	CountPill,
+	InfoBadge,
+	InfoTooltip,
+	MerBadge,
+	MetricPill,
+	RunBadge,
+} from '../components/MetricBadges.tsx'
 import {
 	groupExistingRuns,
 	launchEvalGroup,
 	launchSingleRun,
 	previewDatasetSelector,
 } from '../services/api-client.ts'
+import {
+	describeCallStatusTooltip,
+	describeHotwordsTooltip,
+	describeLoopLagTooltip,
+	describeMfaTooltip,
+	describeModeTooltip,
+	describeSliceTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import {
 	type LiveExecutionState,
@@ -275,13 +289,17 @@ export function LiveRunsView({
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5">
 						<span className="text-basalt-md font-semibold">{r.run.providerId}</span>
-						<Badge tone={r.run.mode === 'streaming' ? 'info' : 'neutral'} variant="soft">
+						<InfoBadge
+							tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
+							variant="soft"
+							tooltip={describeModeTooltip(r.run.mode)}
+						>
 							{r.run.mode === 'streaming' ? 'stream' : 'batch'}
-						</Badge>
+						</InfoBadge>
 						{hasHotwordsConfig(r.run) ? (
-							<Badge tone="info" variant="outline">
+							<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
 								+HW
-							</Badge>
+							</InfoBadge>
 						) : null}
 					</div>
 					<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
@@ -404,13 +422,26 @@ export function LiveRunsView({
 
 						{preview ? (
 							<div className="flex flex-wrap items-center gap-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2">
-								<Badge tone="info" variant="soft" className="tabular-nums">
+								<InfoBadge
+									tone="info"
+									variant="soft"
+									className="tabular-nums"
+									tooltip="本次 DatasetRunSelector 选择器命中的待测样本数"
+								>
 									{preview.matchedCount} cases
-								</Badge>
-								<MetricPill value={formatDurationCompact(preview.totalDurationMs)} />
-								<Badge tone="success" variant="soft" className="tabular-nums">
+								</InfoBadge>
+								<MetricPill
+									value={formatDurationCompact(preview.totalDurationMs)}
+									tooltip="选中待测样本的音频总时长"
+								/>
+								<InfoBadge
+									tone="success"
+									variant="soft"
+									className="tabular-nums"
+									tooltip={describeMfaTooltip(preview.mfaAlignedCount)}
+								>
 									{preview.mfaAlignedCount} MFA
-								</Badge>
+								</InfoBadge>
 							</div>
 						) : null}
 
@@ -421,9 +452,17 @@ export function LiveRunsView({
 									<Button type="button" size="sm" variant="ghost" onClick={handleQueueAllBatch}>
 										All Batch
 									</Button>
-									<Badge tone={specs.length > 1 ? 'info' : 'neutral'} variant="soft">
+									<InfoBadge
+										tone={specs.length > 1 ? 'info' : 'neutral'}
+										variant="soft"
+										tooltip={
+											specs.length > 1
+												? `将在相同样本指纹上串行跑 ${specs.length} 个模型并自动创建 EvalGroup 对比组`
+												: '当前仅队列 1 个模型，将作为单次 EvalRun 独立运行'
+										}
+									>
 										{specs.length > 1 ? `Group (${specs.length})` : 'Single'}
-									</Badge>
+									</InfoBadge>
 								</div>
 							</div>
 							{specs.length > 1 ? (
@@ -442,13 +481,17 @@ export function LiveRunsView({
 								>
 									<div className="flex items-center justify-between gap-2">
 										<div className="flex min-w-0 items-center gap-1.5">
-											<CountPill count={`#${idx + 1}`} />
+											<CountPill count={`#${idx + 1}`} tooltip="队列中的串行执行顺序" />
 											<span className="truncate text-basalt-md font-semibold">
 												{spec.providerId}
 											</span>
-											<Badge tone={spec.mode === 'streaming' ? 'info' : 'neutral'} variant="soft">
+											<InfoBadge
+												tone={spec.mode === 'streaming' ? 'info' : 'neutral'}
+												variant="soft"
+												tooltip={describeModeTooltip(spec.mode)}
+											>
 												{spec.mode}
-											</Badge>
+											</InfoBadge>
 										</div>
 										<Button
 											type="button"
@@ -529,7 +572,7 @@ export function LiveRunsView({
 						<LayerCard>
 							<LayerCard.Header divided>
 								<LayerCard.Title>Live Progress</LayerCard.Title>
-								<Badge
+								<InfoBadge
 									tone={
 										lagHealth === 'saturated'
 											? 'danger'
@@ -540,12 +583,13 @@ export function LiveRunsView({
 									variant="soft"
 									dot
 									className="shrink-0 tabular-nums"
+									tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)}
 								>
 									Lag P99:{' '}
 									{liveState.loopLagP99Ms !== null
 										? `${liveState.loopLagP99Ms.toFixed(1)}ms`
 										: 'idle'}
-								</Badge>
+								</InfoBadge>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-3">
 								<div className="flex flex-wrap items-center justify-between gap-2">
@@ -555,9 +599,14 @@ export function LiveRunsView({
 											: 'Completed'}
 									</div>
 									{liveState.total > 0 ? (
-										<Badge tone="info" variant="soft" className="tabular-nums">
+										<InfoBadge
+											tone="info"
+											variant="soft"
+											className="tabular-nums"
+											tooltip="当前 Run 已完成样本进度（逐句经 SSE 实时推流）"
+										>
 											{liveState.completed} / {liveState.total} ({progressPct}%)
-										</Badge>
+										</InfoBadge>
 									) : null}
 								</div>
 
@@ -571,22 +620,31 @@ export function LiveRunsView({
 										>
 											<div className="flex flex-wrap items-center justify-between gap-2">
 												<div className="flex flex-wrap items-center gap-1.5">
-													<CountPill count={`${item.index}/${item.total}`} />
+													<CountPill
+														count={`${item.index}/${item.total}`}
+														tooltip="当前已完成样本序号 / 本次任务总样本数"
+													/>
 													<Code className="text-basalt-sm">{item.sampleId}</Code>
-													<TagBadge name={item.slice} size="sm" />
+													<InfoTooltip tooltip={describeSliceTooltip(item.slice)}>
+														<TagBadge name={item.slice} size="sm" />
+													</InfoTooltip>
 												</div>
 												<div className="flex items-center gap-1.5">
-													<Badge
+													<InfoBadge
 														tone={item.callStatus === 'ok' ? 'success' : 'danger'}
 														variant="soft"
 														dot
+														tooltip={describeCallStatusTooltip(item.callStatus)}
 													>
 														{item.callStatus}
-													</Badge>
+													</InfoBadge>
 													{item.normErrorRate !== null ? (
 														<MerBadge rate={item.normErrorRate} prefix="Norm" />
 													) : null}
-													<MetricPill value={`${Math.round(item.elapsedMs)}ms`} />
+													<MetricPill
+														value={`${Math.round(item.elapsedMs)}ms`}
+														tooltip="单条样本请求端到端耗时"
+													/>
 												</div>
 											</div>
 											<div className="text-basalt-sm text-basalt-muted-foreground">
@@ -649,13 +707,14 @@ export function LiveRunsView({
 										<div className="min-w-0 space-y-1.5">
 											<div className="flex flex-wrap items-center gap-2">
 												<span className="truncate text-basalt-base font-semibold">{grp.name}</span>
-												<Badge
+												<InfoBadge
 													tone={grp.status === 'completed' ? 'success' : 'info'}
 													variant="soft"
 													dot
+													tooltip={describeCallStatusTooltip(grp.status)}
 												>
 													{grp.status}
-												</Badge>
+												</InfoBadge>
 												<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
 													{formatRunTimestamp(grp.createdAt)}
 												</span>

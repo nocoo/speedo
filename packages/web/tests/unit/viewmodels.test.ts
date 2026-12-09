@@ -12,6 +12,39 @@ import {
 	formatAuditTagLabel,
 } from '../../src/viewmodels/bad-cases.state.ts'
 import {
+	describeAuditTagTooltip,
+	describeCallStatusTooltip,
+	describeCerModeTooltip,
+	describeComparabilityTooltip,
+	describeDisclosureTooltip,
+	describeEditOpTooltip,
+	describeHotwordsTooltip,
+	describeKeySourceTooltip,
+	describeLanguageTooltip,
+	describeLocationTooltip,
+	describeLoopLagTooltip,
+	describeMerTooltip,
+	describeMetricLabelTooltip,
+	describeMfaTooltip,
+	describeModeTooltip,
+	describeNormalizerTooltip,
+	describeParetoTooltip,
+	describeProviderCapabilityTooltip,
+	describeRedlineGuardTooltip,
+	describeRedlineReasonTooltip,
+	describeRootCauseCategoryTooltip,
+	describeRtfxTooltip,
+	describeScore5Tooltip,
+	describeSeverityTooltip,
+	describeSliceTooltip,
+	describeSourceKindTooltip,
+	describeStreamEventTypeTooltip,
+	describeStreamWordStateTooltip,
+	describeUnexpectedBehaviorTooltip,
+	describeVerdictTooltip,
+	describeWinTieLossTooltip,
+} from '../../src/viewmodels/badge-tooltips.state.ts'
+import {
 	CASES_DEFAULT_PAGE_SIZE,
 	buildDatasetHierarchy,
 	casesFilterToRunSelector,
@@ -617,5 +650,100 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(hasHotwordsConfig({ invokeConfig: {} })).toBe(false)
 		expect(WORKSPACE_LABELS.cases).toBe('Cases')
 		expect(WORKSPACE_LABELS.runs).toBe('Eval Runs')
+	})
+
+	test('explains all badge glossary tooltips cleanly', () => {
+		expect(describeMerTooltip('Norm', 3.2)).toContain('归一化')
+		expect(describeMerTooltip('Fmt', 12)).toContain('书面格式')
+		expect(describeMerTooltip(undefined, 20)).toContain('偏高')
+		expect(describeMerTooltip('Norm', null)).toContain('N/A')
+		expect(describeMetricLabelTooltip('TTFT')).toContain('首字延迟')
+		expect(describeMetricLabelTooltip('Unknown')).toBeUndefined()
+		expect(describeNormalizerTooltip('norm-ts-v1.0.0')).toContain('norm-ts-v1.0.0')
+		expect(describeLoopLagTooltip('idle', null)).toContain('未运行')
+		expect(describeLoopLagTooltip('healthy', 1.2)).toContain('健康')
+		expect(describeLoopLagTooltip('elevated', 12)).toContain('拥挤')
+		expect(describeLoopLagTooltip('saturated', 55)).toContain('过载')
+		expect(describeMfaTooltip(8)).toContain('8 个单元')
+		expect(describeMfaTooltip()).toContain('Forced Aligner')
+		expect(describeParetoTooltip()).toContain('Pareto')
+		expect(describeScore5Tooltip(4.6)).toContain('4.60')
+		expect(describeRtfxTooltip(30)).toContain('30.00x')
+		expect(describeModeTooltip('streaming')).toContain('Streaming')
+		expect(describeModeTooltip('batch')).toContain('Batch')
+		expect(describeHotwordsTooltip()).toContain('+HW')
+		expect(describeLocationTooltip('local')).toContain('Local')
+		expect(describeLocationTooltip('cloud')).toContain('Cloud')
+		expect(describeProviderCapabilityTooltip('batch', true)).toContain('支持')
+		expect(describeProviderCapabilityTooltip('streaming', false)).toContain('不支持')
+		expect(describeProviderCapabilityTooltip('partials', true)).toContain('中间')
+		expect(describeProviderCapabilityTooltip('hotwords', false)).toContain('热词')
+		expect(describeKeySourceTooltip('none', false)).toContain('未检测')
+		expect(describeKeySourceTooltip('settings', true)).toContain('本地配置库')
+		expect(describeKeySourceTooltip('env', true)).toContain('GEMINI_API_KEY')
+		expect(describeKeySourceTooltip('magpie', true)).toContain('magpie')
+		for (const st of [
+			'ok',
+			'empty',
+			'timeout',
+			'error',
+			'completed',
+			'running',
+			'failed',
+			'harness_saturated',
+			'custom',
+		]) {
+			expect(describeCallStatusTooltip(st).length).toBeGreaterThan(4)
+		}
+		expect(describeLanguageTooltip('none', true)).toContain('非语音')
+		expect(describeLanguageTooltip('zh')).toContain('中文')
+		expect(describeLanguageTooltip('custom')).toContain('custom')
+		expect(describeSliceTooltip('en_mfa_latency')).toContain('MFA')
+		expect(describeSliceTooltip('custom_slice')).toContain('custom_slice')
+		expect(describeSourceKindTooltip('dataset_sample')).toContain('内置评测集')
+		expect(describeSourceKindTooltip('upload_wav')).toContain('上传')
+		expect(describeSourceKindTooltip('mic_recording')).toContain('麦克风')
+		expect(describeSourceKindTooltip('other')).toContain('other')
+		expect(describeRedlineGuardTooltip(true)).toContain('PASS')
+		expect(describeRedlineGuardTooltip(false, ['Empty Hypothesis'])).toContain('Empty Hypothesis')
+		expect(describeRedlineReasonTooltip('Empty Hypothesis')).toContain('空转写')
+		expect(describeRedlineReasonTooltip('Call Failure: 2/16')).toContain('接口调用异常')
+		expect(describeRedlineReasonTooltip('Other')).toContain('Other')
+		expect(describeAuditTagTooltip(null)).toContain('尚未')
+		expect(describeAuditTagTooltip('dirty_ground_truth')).toContain('Dirty Ground Truth')
+		expect(describeAuditTagTooltip('custom_tag')).toContain('custom_tag')
+		for (const op of ['sub', 'del', 'ins', 'eq']) {
+			expect(describeEditOpTooltip(op).length).toBeGreaterThan(4)
+		}
+		expect(describeCerModeTooltip()).toContain('字符错误率')
+		expect(describeUnexpectedBehaviorTooltip('Hallucination')).toContain('False Emission')
+		expect(describeUnexpectedBehaviorTooltip('Other')).toContain('Other')
+		expect(describeComparabilityTooltip(true)).toContain('PASS')
+		expect(describeComparabilityTooltip(false, ['Dataset mismatch'])).toContain('Dataset mismatch')
+		for (const d of [
+			'Cross-track',
+			'hotwords differ',
+			'ITN differ',
+			'Formatted mismatch',
+			'Other',
+		]) {
+			expect(describeDisclosureTooltip(d).length).toBeGreaterThan(4)
+		}
+		expect(describeVerdictTooltip('pass')).toContain('Pass')
+		expect(describeVerdictTooltip('unknown_v')).toContain('unknown_v')
+		expect(describeWinTieLossTooltip('win', 5)).toContain('5W')
+		expect(describeWinTieLossTooltip('tie', 2)).toContain('2T')
+		expect(describeWinTieLossTooltip('loss', 1)).toContain('1L')
+		expect(describeRootCauseCategoryTooltip('acoustic')).toContain('声学')
+		expect(describeRootCauseCategoryTooltip('other')).toContain('other')
+		expect(describeSeverityTooltip('high')).toContain('High')
+		expect(describeSeverityTooltip('medium')).toContain('Medium')
+		expect(describeSeverityTooltip('low')).toContain('Low')
+		for (const ev of ['partial', 'final', 'endpoint', 'error', 'other']) {
+			expect(describeStreamEventTypeTooltip(ev).length).toBeGreaterThan(4)
+		}
+		expect(describeStreamWordStateTooltip('current', 'hi', 100, 200)).toContain('正在发声')
+		expect(describeStreamWordStateTooltip('spoken', 'hi', 100, 200)).toContain('完成发声')
+		expect(describeStreamWordStateTooltip('upcoming', 'hi', 100, 200)).toContain('尚未发声')
 	})
 })

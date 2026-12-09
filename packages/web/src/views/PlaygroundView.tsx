@@ -1,4 +1,3 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Checkbox } from '@nocoo/basalt/components/checkbox'
 import { Field } from '@nocoo/basalt/components/field'
@@ -23,7 +22,7 @@ import type {
 	ProviderDescriptor,
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
-import { CountPill, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
+import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
 import {
 	fetchDatasetDetail,
 	runPlaygroundAudio,
@@ -31,6 +30,11 @@ import {
 } from '../services/api-client.ts'
 import { playFullAudioUrl, stopAudioPlayback } from '../services/audio-clip-player.ts'
 import { type MicRecordingHandle, startMicWavRecording } from '../services/mic-recorder.ts'
+import {
+	describeCallStatusTooltip,
+	describeModeTooltip,
+	describeSourceKindTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 
 export function PlaygroundView({
@@ -320,9 +324,14 @@ export function PlaygroundView({
 										)}
 									</Button>
 									{micWavBlob ? (
-										<Badge tone="success" variant="soft" className="tabular-nums">
+										<InfoBadge
+											tone="success"
+											variant="soft"
+											className="tabular-nums"
+											tooltip="已通过浏览器纯 TS 转码为标准 16kHz Mono PCM16 WAV，可直接发起多模型对比"
+										>
 											Captured {(micWavBlob.size / 1024).toFixed(1)} KB
-										</Badge>
+										</InfoBadge>
 									) : null}
 								</div>
 							</TabsContent>
@@ -351,15 +360,25 @@ export function PlaygroundView({
 												</label>
 											</div>
 											<div className="flex shrink-0 items-center gap-1.5">
-												<Badge
+												<InfoBadge
 													tone={choice.spec.mode === 'streaming' ? 'info' : 'neutral'}
 													variant="outline"
+													tooltip={describeModeTooltip(choice.spec.mode)}
 												>
 													{choice.spec.mode}
-												</Badge>
-												<Badge tone={choice.configured ? 'success' : 'warning'} variant="soft" dot>
+												</InfoBadge>
+												<InfoBadge
+													tone={choice.configured ? 'success' : 'warning'}
+													variant="soft"
+													dot
+													tooltip={
+														choice.configured
+															? '该模型凭据或本地服务地址已就绪，可直接运行'
+															: '该模型尚未配置凭据或接口地址，请先在 Settings 页面配置'
+													}
+												>
 													{choice.configured ? 'Ready' : 'Config'}
-												</Badge>
+												</InfoBadge>
 											</div>
 										</div>
 									)
@@ -395,11 +414,21 @@ export function PlaygroundView({
 							</div>
 							{activeSession ? (
 								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
-									<Badge tone="info" variant="soft">
+									<InfoBadge
+										tone="info"
+										variant="soft"
+										tooltip={describeSourceKindTooltip(activeSession.sourceKind)}
+									>
 										{activeSession.sourceKind}
-									</Badge>
-									<MetricPill value={`${(activeSession.durationMs / 1000).toFixed(2)}s`} />
-									<MetricPill value={`${activeSession.sampleRate} Hz`} />
+									</InfoBadge>
+									<MetricPill
+										value={`${(activeSession.durationMs / 1000).toFixed(2)}s`}
+										tooltip="试跑输入音频总时长"
+									/>
+									<MetricPill
+										value={`${activeSession.sampleRate} Hz`}
+										tooltip="输入音频采样率（规范格式为 16000 Hz Mono PCM16）"
+									/>
 								</div>
 							) : null}
 						</LayerCard.Header>
@@ -447,14 +476,15 @@ export function PlaygroundView({
 												<span className="min-w-0 text-basalt-md font-semibold leading-snug">
 													{out.displayName}
 												</span>
-												<Badge
+												<InfoBadge
 													tone={out.callStatus === 'ok' ? 'success' : 'danger'}
 													variant="soft"
 													dot
 													className="shrink-0 whitespace-nowrap"
+													tooltip={`${describeModeTooltip(out.mode)} · ${describeCallStatusTooltip(out.callStatus)}`}
 												>
 													{out.mode} · {out.callStatus}
-												</Badge>
+												</InfoBadge>
 											</div>
 											<div className="flex flex-wrap items-center gap-1.5">
 												<MetricPill label="Wall" value={`${Math.round(out.wallElapsedMs)}ms`} />

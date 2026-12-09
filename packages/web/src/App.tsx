@@ -210,7 +210,7 @@ export function App() {
 	return (
 		<ThemeProvider defaultTheme="system">
 			<AccentProvider defaultAccent="primary">
-				<TooltipProvider>
+				<TooltipProvider delayDuration={200}>
 					<Toaster />
 					<AppFrame
 						activeRoute={nav.view}

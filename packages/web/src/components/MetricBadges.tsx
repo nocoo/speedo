@@ -1,7 +1,17 @@
-import { Badge, type BadgeTone, type BadgeVariant } from '@nocoo/basalt/components/badge'
+import {
+	Badge,
+	type BadgeProps,
+	type BadgeTone,
+	type BadgeVariant,
+} from '@nocoo/basalt/components/badge'
 import { Code } from '@nocoo/basalt/components/code'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import type { EvalRunRecord } from '@speedo/shared'
 import type { ReactNode } from 'react'
+import {
+	describeMerTooltip,
+	describeMetricLabelTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 import {
 	formatRunTimestamp,
 	formatShortRunId,
@@ -9,16 +19,59 @@ import {
 	hasHotwordsConfig,
 } from '../viewmodels/run-identity.state.ts'
 
+export function InfoTooltip({
+	tooltip,
+	side = 'top',
+	children,
+}: {
+	tooltip?: ReactNode
+	side?: 'top' | 'right' | 'bottom' | 'left'
+	children: ReactNode
+}) {
+	if (!tooltip) return <>{children}</>
+	return (
+		<Tooltip disableHoverableContent>
+			<TooltipTrigger asChild>
+				<span className="inline-flex max-w-full shrink-0 cursor-help">{children}</span>
+			</TooltipTrigger>
+			<TooltipContent
+				side={side}
+				sideOffset={6}
+				className="max-w-xs text-left text-basalt-xs leading-snug"
+			>
+				{tooltip}
+			</TooltipContent>
+		</Tooltip>
+	)
+}
+
+export function InfoBadge({
+	tooltip,
+	side = 'top',
+	...props
+}: BadgeProps & {
+	tooltip?: ReactNode
+	side?: 'top' | 'right' | 'bottom' | 'left'
+}) {
+	return (
+		<InfoTooltip tooltip={tooltip} side={side}>
+			<Badge {...props} />
+		</InfoTooltip>
+	)
+}
+
 export function MerBadge({
 	rate,
 	pct,
 	prefix,
 	variant = 'soft',
+	tooltip,
 }: {
 	rate?: number | null | undefined
 	pct?: number | null | undefined
 	prefix?: string
 	variant?: BadgeVariant
+	tooltip?: ReactNode
 }) {
 	const resolvedPct =
 		pct !== undefined && pct !== null
@@ -27,21 +80,28 @@ export function MerBadge({
 				? rate * 100
 				: null
 
+	const tip = tooltip ?? describeMerTooltip(prefix, resolvedPct)
+
 	if (resolvedPct === null || !Number.isFinite(resolvedPct)) {
 		return (
-			<Badge tone="neutral" variant={variant} className="tabular-nums">
+			<InfoBadge tooltip={tip} tone="neutral" variant={variant} className="tabular-nums">
 				{prefix ? `${prefix} N/A` : 'N/A'}
-			</Badge>
+			</InfoBadge>
 		)
 	}
 
 	const tone: BadgeTone = resolvedPct <= 5 ? 'success' : resolvedPct <= 15 ? 'warning' : 'danger'
 
 	return (
-		<Badge tone={tone} variant={variant} className="shrink-0 whitespace-nowrap tabular-nums">
+		<InfoBadge
+			tooltip={tip}
+			tone={tone}
+			variant={variant}
+			className="shrink-0 whitespace-nowrap tabular-nums"
+		>
 			{prefix ? `${prefix} ` : ''}
 			{resolvedPct.toFixed(2)}%
-		</Badge>
+		</InfoBadge>
 	)
 }
 
@@ -50,17 +110,25 @@ export function MetricPill({
 	value,
 	tone = 'neutral',
 	variant = 'outline',
+	tooltip,
 }: {
 	label?: string
 	value: ReactNode
 	tone?: BadgeTone
 	variant?: BadgeVariant
+	tooltip?: ReactNode
 }) {
+	const tip = tooltip ?? (label ? describeMetricLabelTooltip(label) : undefined)
 	return (
-		<Badge tone={tone} variant={variant} className="shrink-0 whitespace-nowrap tabular-nums">
+		<InfoBadge
+			tooltip={tip}
+			tone={tone}
+			variant={variant}
+			className="shrink-0 whitespace-nowrap tabular-nums"
+		>
 			{label ? <span className="text-basalt-muted-foreground">{label}</span> : null}
 			<span>{value}</span>
-		</Badge>
+		</InfoBadge>
 	)
 }
 
@@ -68,25 +136,32 @@ export function CountPill({
 	count,
 	tone = 'neutral',
 	variant = 'soft',
+	tooltip,
 }: {
 	count: ReactNode
 	tone?: BadgeTone
 	variant?: BadgeVariant
+	tooltip?: ReactNode
 }) {
 	return (
-		<Badge tone={tone} variant={variant} className="shrink-0 whitespace-nowrap tabular-nums">
+		<InfoBadge
+			tooltip={tooltip}
+			tone={tone}
+			variant={variant}
+			className="shrink-0 whitespace-nowrap tabular-nums"
+		>
 			{count}
-		</Badge>
+		</InfoBadge>
 	)
 }
 
-function RunIdPill({ runId }: { runId: string }) {
+function RunIdPill({ runId, showTooltip = true }: { runId: string; showTooltip?: boolean }) {
 	const swatch = getRunSwatch(runId)
 	const shortId = formatShortRunId(runId)
 
-	return (
+	const pill = (
 		<span
-			title={runId}
+			title={showTooltip ? undefined : runId}
 			data-run-swatch={swatch.id}
 			className="inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-basalt-full border px-2 font-mono text-basalt-xs font-medium tabular-nums"
 			style={{
@@ -102,6 +177,13 @@ function RunIdPill({ runId }: { runId: string }) {
 			/>
 			<span>{shortId}</span>
 		</span>
+	)
+
+	if (!showTooltip) return pill
+	return (
+		<InfoTooltip tooltip={`Run ID：${runId}（同色圆点徽章在全局统一标识同一次评测运行）`}>
+			{pill}
+		</InfoTooltip>
 	)
 }
 
@@ -137,7 +219,7 @@ export function RunSelectOption({
 	const hasHw = hasHotwordsConfig(run)
 	return (
 		<span className="inline-flex min-w-0 items-center gap-1.5">
-			<RunIdPill runId={run.runId} />
+			<RunIdPill runId={run.runId} showTooltip={false} />
 			<span className="truncate font-medium">{run.providerId}</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
 				{run.mode === 'streaming' ? 'stream' : 'batch'}

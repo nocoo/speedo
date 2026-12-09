@@ -29,6 +29,22 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			(el) => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0,
 		)
 		expect(logoReady).toBe(true)
+
+		// Hovering domain badges surfaces explanatory Chinese+English tooltips
+		const normBadge = page
+			.locator('main')
+			.getByText(/^norm-ts-v/i)
+			.first()
+		await normBadge.hover()
+		await expect(page.getByRole('tooltip').filter({ hasText: /归一化引擎版本/ })).toBeVisible()
+
+		await page.mouse.move(10, 10)
+		await expect(page.getByRole('tooltip').filter({ hasText: /归一化引擎版本/ })).toBeHidden()
+
+		const mfaPill = page.getByText('1 MFA', { exact: true }).first()
+		await mfaPill.hover()
+		await expect(page.getByRole('tooltip').filter({ hasText: /Forced Aligner/ })).toBeVisible()
+		await page.mouse.move(10, 10)
 		for (const assetPath of [
 			'/favicon.ico',
 			'/favicon.png',

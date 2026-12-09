@@ -1,4 +1,3 @@
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
@@ -31,13 +30,18 @@ import type {
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import { MfaWordChips } from '../components/DiffTokens.tsx'
-import { CountPill, MetricPill } from '../components/MetricBadges.tsx'
+import { CountPill, InfoBadge, InfoTooltip, MetricPill } from '../components/MetricBadges.tsx'
 import { fetchDatasetDetail } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
+import {
+	describeLanguageTooltip,
+	describeMfaTooltip,
+	describeSliceTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 import {
 	CASES_DEFAULT_PAGE_SIZE,
 	type CasesFilterState,
@@ -410,9 +414,20 @@ export function CasesView({
 						</div>
 
 						<div className="flex shrink-0 flex-wrap items-center gap-1.5">
-							<MetricPill value={`${filteredSamples.length} cases`} tone="info" />
-							<MetricPill value={formatDurationCompact(totalFilteredDuration)} />
-							<MetricPill value={`${mfaFilteredCount} MFA`} tone="success" />
+							<MetricPill
+								value={`${filteredSamples.length} cases`}
+								tone="info"
+								tooltip="当前筛选条件下命中的测试样本数量"
+							/>
+							<MetricPill
+								value={formatDurationCompact(totalFilteredDuration)}
+								tooltip="当前筛选样本的音频总时长"
+							/>
+							<MetricPill
+								value={`${mfaFilteredCount} MFA`}
+								tone="success"
+								tooltip={describeMfaTooltip(mfaFilteredCount)}
+							/>
 						</div>
 					</div>
 
@@ -519,13 +534,19 @@ export function CasesView({
 											<div className="mt-1 flex flex-wrap items-center justify-between gap-2">
 												<div className="flex min-w-0 flex-wrap items-center gap-1.5">
 													<Code className="text-basalt-xs">{row.sampleId}</Code>
-													<TagBadge name={row.tags.slice} size="sm" />
-													<Badge
+													<InfoTooltip tooltip={describeSliceTooltip(row.tags.slice)}>
+														<TagBadge name={row.tags.slice} size="sm" />
+													</InfoTooltip>
+													<InfoBadge
 														tone={row.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
 														variant="soft"
+														tooltip={describeLanguageTooltip(
+															row.groundTruth.language,
+															row.groundTruth.isNonSpeechFixture,
+														)}
 													>
 														{row.groundTruth.language}
-													</Badge>
+													</InfoBadge>
 												</div>
 												<span className="shrink-0 text-basalt-sm text-basalt-muted-foreground tabular-nums">
 													{(row.audio.durationMs / 1000).toFixed(1)}s
@@ -576,14 +597,19 @@ export function CasesView({
 									{selectedSample ? (
 										<>
 											<Code className="text-basalt-md">{selectedSample.sampleId}</Code>
-											<Badge
+											<InfoBadge
 												tone={selectedSample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
 												variant="soft"
+												tooltip={describeLanguageTooltip(
+													selectedSample.groundTruth.language,
+													selectedSample.groundTruth.isNonSpeechFixture,
+												)}
 											>
 												{selectedSample.groundTruth.language}
-											</Badge>
+											</InfoBadge>
 											<MetricPill
 												value={`${(selectedSample.audio.durationMs / 1000).toFixed(2)}s`}
+												tooltip="当前样本 WAV 音频原始时长"
 											/>
 										</>
 									) : (
@@ -623,9 +649,15 @@ export function CasesView({
 												Stop
 											</Button>
 											{playingState ? (
-												<Badge tone="info" variant="soft" dot className="tabular-nums">
+												<InfoBadge
+													tone="info"
+													variant="soft"
+													dot
+													className="tabular-nums"
+													tooltip="当前正在试听的音频范围或词片段"
+												>
 													{playingState}
-												</Badge>
+												</InfoBadge>
 											) : null}
 										</div>
 										<div className="flex items-center gap-1">
@@ -684,7 +716,12 @@ export function CasesView({
 										{selectedSample.groundTruth.entities.length > 0 ? (
 											<div className="flex flex-wrap gap-1.5 pt-1">
 												{selectedSample.groundTruth.entities.map((ent) => (
-													<TagBadge key={ent} name={ent} size="sm" />
+													<InfoTooltip
+														key={ent}
+														tooltip={`待考命名实体「${ent}」：模型未准确拼写出该实体将计入 Entity FNR 漏识率`}
+													>
+														<TagBadge name={ent} size="sm" />
+													</InfoTooltip>
 												))}
 											</div>
 										) : null}
@@ -706,7 +743,10 @@ export function CasesView({
 										<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
 											Word Timestamps
 										</span>
-										<CountPill count={`${selectedSample.wordAlignments.length}w`} />
+										<CountPill
+											count={`${selectedSample.wordAlignments.length}w`}
+											tooltip={describeMfaTooltip(selectedSample.wordAlignments.length)}
+										/>
 									</div>
 									<MfaWordChips
 										words={selectedSample.wordAlignments}

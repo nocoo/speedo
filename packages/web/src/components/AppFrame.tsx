@@ -1,6 +1,5 @@
 import { AppHeader, ProjectLinks } from '@nocoo/basalt/components/app-header'
 import { AppMain, AppShell, AppSkipLink } from '@nocoo/basalt/components/app-shell'
-import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import {
@@ -29,9 +28,13 @@ import {
 	Sparkles,
 } from '@nocoo/basalt/icons'
 import type { ReactNode } from 'react'
+import {
+	describeLoopLagTooltip,
+	describeNormalizerTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 import { type LiveExecutionState, classifyLoopLagHealth } from '../viewmodels/live-runs.state.ts'
 import { WORKSPACE_LABELS, type WorkspaceRoute } from '../viewmodels/navigation.state.ts'
-import { CountPill } from './MetricBadges.tsx'
+import { CountPill, InfoBadge } from './MetricBadges.tsx'
 
 const NAV_ITEMS: Array<{
 	route: WorkspaceRoute
@@ -154,11 +157,11 @@ export function AppFrame({
 							<div className="space-y-2 px-2 text-basalt-sm text-basalt-muted-foreground">
 								<div className="flex items-center justify-between gap-2">
 									<span>Datasets</span>
-									<CountPill count={totalDatasets} />
+									<CountPill count={totalDatasets} tooltip="已纳管的本地评测数据集数量" />
 								</div>
 								<div className="flex items-center justify-between gap-2">
 									<span>Eval Runs</span>
-									<CountPill count={totalRuns} />
+									<CountPill count={totalRuns} tooltip="已保存在本地 SQLite 中的评测运行总数" />
 								</div>
 								<div className="pt-0.5">
 									<Code className="max-w-full truncate text-basalt-xs">{normalizerVersion}</Code>
@@ -174,18 +177,29 @@ export function AppFrame({
 						actions={
 							<div className="flex items-center gap-2">
 								{liveState.activeRunId ? (
-									<Badge tone={lagTone} variant="soft" dot>
+									<InfoBadge
+										tone={lagTone}
+										variant="soft"
+										dot
+										side="bottom"
+										tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)}
+									>
 										<span className="tabular-nums">
 											Running {liveState.completed}/{liveState.total}
 											{liveState.loopLagP99Ms !== null
 												? ` · Lag ${liveState.loopLagP99Ms.toFixed(1)}ms`
 												: ''}
 										</span>
-									</Badge>
+									</InfoBadge>
 								) : (
-									<Badge tone="neutral" variant="soft">
+									<InfoBadge
+										tone="neutral"
+										variant="soft"
+										side="bottom"
+										tooltip={describeNormalizerTooltip(normalizerVersion)}
+									>
 										{normalizerVersion}
-									</Badge>
+									</InfoBadge>
 								)}
 								<Button
 									type="button"
