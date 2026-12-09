@@ -271,7 +271,7 @@ export function CasesView({
 							}}
 						>
 							<SelectTrigger className="w-[280px] sm:w-[300px]">
-								<SelectValue placeholder="Dataset" />
+								<SelectValue placeholder="Suite" />
 							</SelectTrigger>
 							<SelectContent>
 								{datasets.map((d) => (
@@ -417,11 +417,11 @@ export function CasesView({
 							<MetricPill
 								value={`${filteredSamples.length} cases`}
 								tone="info"
-								tooltip="当前筛选条件下命中的测试样本数量"
+								tooltip="当前筛选条件下命中的 Case 数量"
 							/>
 							<MetricPill
 								value={formatDurationCompact(totalFilteredDuration)}
-								tooltip="当前筛选样本的音频总时长"
+								tooltip="当前筛选 Case 的音频总时长"
 							/>
 							<MetricPill
 								value={`${mfaFilteredCount} MFA`}
@@ -481,7 +481,7 @@ export function CasesView({
 						) : null}
 					</LayerCard.Header>
 					{loading ? (
-						<LayerCard.Loading label="Loading dataset cases..." />
+						<LayerCard.Loading label="Loading suite cases..." />
 					) : pagedSamples.length === 0 ? (
 						<LayerCard.Empty
 							title="No matching cases"

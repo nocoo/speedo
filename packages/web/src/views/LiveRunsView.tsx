@@ -104,7 +104,7 @@ export function LiveRunsView({
 				fixtureMode: 'include',
 			},
 	)
-	const [groupName, setGroupName] = useState('Smoke Evaluation Suite')
+	const [groupName, setGroupName] = useState('Smoke Comparison Group')
 	const [maxSamplesInput, setMaxSamplesInput] = useState(
 		initialSelector?.maxSamples ? String(initialSelector.maxSamples) : '',
 	)
@@ -224,7 +224,7 @@ export function LiveRunsView({
 					selector: effectiveSelector,
 					invokeConfig: hw.length > 0 ? { hotwords: hw } : undefined,
 				})
-				toast.success(`Launched single run (${res.matchedCount} samples)`)
+				toast.success(`Launched single run (${res.matchedCount} cases)`)
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
 					providerId: s.providerId,
@@ -249,7 +249,7 @@ export function LiveRunsView({
 						}
 					}),
 				})
-				toast.success(`Launched group '${res.group.name}' (${res.matchedCount} samples)`)
+				toast.success(`Launched group '${res.group.name}' (${res.matchedCount} cases)`)
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
 					providerId: specs[0]?.providerId ?? '',
@@ -325,7 +325,7 @@ export function LiveRunsView({
 		},
 		{
 			id: 'model',
-			header: 'Model · Dataset',
+			header: 'Model · Suite',
 			accessor: (r) => (
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5">
@@ -407,13 +407,13 @@ export function LiveRunsView({
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
 						<div className="space-y-3">
-							<Field label="Dataset">
+							<Field label="Suite">
 								<Select
 									value={effectiveSelector.datasetId}
 									onValueChange={(datasetId) => setSelector((p) => ({ ...p, datasetId }))}
 								>
 									<SelectTrigger className="[&>span]:truncate">
-										<SelectValue placeholder="Dataset" />
+										<SelectValue placeholder="Suite" />
 									</SelectTrigger>
 									<SelectContent>
 										{datasets.map((d) => (
@@ -468,13 +468,13 @@ export function LiveRunsView({
 									tone="info"
 									variant="soft"
 									className="tabular-nums"
-									tooltip="本次 DatasetRunSelector 选择器命中的待测样本数"
+									tooltip="本次选择器命中的待测 Case 数"
 								>
 									{preview.matchedCount} cases
 								</InfoBadge>
 								<MetricPill
 									value={formatDurationCompact(preview.totalDurationMs)}
-									tooltip="选中待测样本的音频总时长"
+									tooltip="选中待测 Case 的音频总时长"
 								/>
 								<InfoBadge
 									tone="success"
@@ -499,7 +499,7 @@ export function LiveRunsView({
 										variant="soft"
 										tooltip={
 											specs.length > 1
-												? `将在相同样本指纹上串行跑 ${specs.length} 个模型并自动创建 EvalGroup 对比组`
+												? `将在相同 Case 指纹上串行跑 ${specs.length} 个模型并自动创建 EvalGroup 对比组`
 												: '当前仅队列 1 个模型，将作为单次 EvalRun 独立运行'
 										}
 									>
@@ -653,7 +653,7 @@ export function LiveRunsView({
 											tone="info"
 											variant="soft"
 											className="tabular-nums"
-											tooltip="当前 Run 已完成样本进度（点击右上角 Open Progress Page 查看实时明细）"
+											tooltip="当前 Run 已完成 Case 进度（点击右上角 Open Progress Page 查看实时明细）"
 										>
 											{liveState.completed} / {liveState.total} ({progressPct}%)
 										</InfoBadge>

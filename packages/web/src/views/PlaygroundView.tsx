@@ -178,7 +178,7 @@ export function PlaygroundView({
 
 	const handleRunPlayground = async () => {
 		if (selectedTargets.length === 0) {
-			toast.danger('Select at least one provider target')
+			toast.danger('Select at least one model target')
 			return
 		}
 		const hotwords = hotwordsInput
@@ -253,10 +253,10 @@ export function PlaygroundView({
 							</TabsList>
 
 							<TabsContent value="dataset_sample" className="space-y-3 pt-3">
-								<Field label="Dataset">
+								<Field label="Suite">
 									<Select value={datasetId} onValueChange={setDatasetId}>
 										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Dataset" />
+											<SelectValue placeholder="Suite" />
 										</SelectTrigger>
 										<SelectContent>
 											{datasets.map((d) => (
@@ -267,10 +267,10 @@ export function PlaygroundView({
 										</SelectContent>
 									</Select>
 								</Field>
-								<Field label="Sample">
+								<Field label="Case">
 									<Select value={sampleId} onValueChange={setSampleId}>
 										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Select sample" />
+											<SelectValue placeholder="Select case" />
 										</SelectTrigger>
 										<SelectContent>
 											{samples.map((s) => (

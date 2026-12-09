@@ -20,7 +20,7 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 			await page.getByRole('tab', { name: new RegExp(`^${tabName}`, 'i') }).click()
 		}
 
-		await page.getByPlaceholder('Sample ID').fill('sil_04')
+		await page.getByPlaceholder('Case ID').fill('sil_04')
 		await page.getByPlaceholder('Optional note').fill('Verified hallucination in E2E')
 		await page.getByRole('button', { name: 'Save Tag', exact: true }).click()
 		await expect(page.getByText(/Saved audit tag/i).first()).toBeVisible()

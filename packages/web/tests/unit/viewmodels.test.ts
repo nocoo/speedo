@@ -935,7 +935,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(describeLanguageTooltip('custom')).toContain('custom')
 		expect(describeSliceTooltip('en_mfa_latency')).toContain('MFA')
 		expect(describeSliceTooltip('custom_slice')).toContain('custom_slice')
-		expect(describeSourceKindTooltip('dataset_sample')).toContain('内置评测集')
+		expect(describeSourceKindTooltip('dataset_sample')).toContain('Suite 内置标注 Case')
 		expect(describeSourceKindTooltip('upload_wav')).toContain('上传')
 		expect(describeSourceKindTooltip('mic_recording')).toContain('麦克风')
 		expect(describeSourceKindTooltip('other')).toContain('other')
@@ -984,7 +984,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 
 	test('aggregates Case Suites rows, stats, charts, filters, and navigation route', () => {
 		expect(parseNavigationSearch('?view=suites').view).toBe('suites')
-		expect(WORKSPACE_LABELS.suites).toBe('Case Suites')
+		expect(WORKSPACE_LABELS.suites).toBe('Suites')
 		expect(formatHoursCompact(0)).toBe('0s')
 		expect(formatHoursCompact(45_000)).toBe('45.0s')
 		expect(formatHoursCompact(1_800_000)).toBe('30.0m')

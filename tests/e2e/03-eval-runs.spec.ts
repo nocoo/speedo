@@ -46,7 +46,7 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		await checkboxes.nth(0).click()
 		await checkboxes.nth(1).click()
 		await page.getByRole('button', { name: 'Create Group (2)', exact: true }).click()
-		await expect(page.getByText('Smoke Evaluation Suite').first()).toBeVisible()
+		await expect(page.getByText('Smoke Comparison Group').first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

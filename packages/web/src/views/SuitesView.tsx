@@ -352,8 +352,8 @@ export function SuitesView({
 	return (
 		<div className="space-y-basalt-layout-lg">
 			<PageHeader
-				title="Case Suites"
-				description="Local dataset inventory, multi-suite corpus analytics, slice taxonomy, and persistent suite annotations."
+				title="Suites"
+				description="Local suite inventory, cross-suite analytics, slice taxonomy, and persistent suite notes."
 				actions={
 					selectedSuite ? (
 						<div className="flex flex-wrap items-center gap-2">
@@ -377,14 +377,14 @@ export function SuitesView({
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Case Suites"
+					label="Suites"
 					value={stats.totalSuites}
 					subtitle={`${stats.evaluatedSuites} evaluated · ${stats.annotatedSuites} annotated`}
 					trendContent={
 						<CountPill
 							count={`${stats.evaluatedSuites}/${stats.totalSuites} tested`}
 							tone={stats.evaluatedSuites > 0 ? 'success' : 'neutral'}
-							tooltip="已至少运行过 1 次评测的 Case Suite 比例"
+							tooltip="已至少运行过 1 次评测的 Suite 比例"
 						/>
 					}
 				/>
@@ -399,25 +399,25 @@ export function SuitesView({
 					}
 				/>
 				<StatCard
-					label="Audio Corpus"
+					label="Total Audio"
 					value={formatHoursCompact(stats.totalDurationMs)}
-					subtitle={`avg ${stats.avgSampleSec}s per clip`}
+					subtitle={`avg ${stats.avgSampleSec}s per case`}
 					trendContent={
 						<MetricPill
 							value={`${Math.round(stats.totalDurationMs / 60_000)} min`}
-							tooltip="全部入库测试集语音样本累加总时长（分钟）"
+							tooltip="全部 Suite 的音频累加总时长（分钟）"
 						/>
 					}
 				/>
 				<StatCard
-					label="Taxonomy Coverage"
+					label="Slice Taxonomy"
 					value={`${stats.distinctLanguages} langs`}
 					subtitle={`${stats.totalSlices} diagnostic slices`}
 					trendContent={
 						<MetricPill
 							value={`${stats.totalSlices} slices`}
 							tone="info"
-							tooltip="全库所有 Case Suite 的细分业务切片（slice）总计"
+							tooltip="全部 Suite 的 Slice 总计"
 						/>
 					}
 				/>
@@ -430,7 +430,7 @@ export function SuitesView({
 							<LayerCard.Title>Suite Inventory Comparison</LayerCard.Title>
 							<CountPill
 								count={volumeData.length}
-								tooltip="点击柱条可直接选中对应 Case Suite 查看切片详情与备注"
+								tooltip="点击柱条可直接选中对应 Suite 查看 Slice 分布与备注"
 							/>
 						</div>
 						<ToggleGroup
@@ -586,13 +586,13 @@ export function SuitesView({
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>
-								{distScope === 'corpus' ? 'Corpus Languages' : 'Selected Suite Languages'}
+								{distScope === 'corpus' ? 'All Suites Languages' : 'Selected Suite Languages'}
 							</LayerCard.Title>
 							<CountPill
 								count={
 									distScope === 'corpus' ? corpusLangData.length : selectedCharts.languages.length
 								}
-								tooltip="全库或当前选中 Suite 的语种样本分布"
+								tooltip="全部 Suite 或当前选中 Suite 的语种 Case 分布"
 							/>
 						</div>
 						<ToggleGroup
@@ -613,7 +613,7 @@ export function SuitesView({
 							legend={
 								<ChartLegend
 									shape="bar"
-									items={[{ key: 'cases', label: 'Sample Count by Language', color: chart.teal }]}
+									items={[{ key: 'cases', label: 'Cases by Language', color: chart.teal }]}
 								/>
 							}
 						>
@@ -651,7 +651,7 @@ export function SuitesView({
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>Suites Directory</LayerCard.Title>
-							<CountPill count={filteredRows.length} tooltip="当前筛选命中的 Case Suite 数量" />
+							<CountPill count={filteredRows.length} tooltip="当前筛选命中的 Suite 数量" />
 						</div>
 						<div className="w-60">
 							<Input
@@ -667,7 +667,7 @@ export function SuitesView({
 						columns={columns}
 						density="compact"
 						getRowId={(r) => r.datasetId}
-						aria-label="Case suites inventory table"
+						aria-label="Suites inventory table"
 					/>
 				</LayerCard>
 
@@ -680,7 +680,7 @@ export function SuitesView({
 										<LayerCard.Title className="truncate">{selectedSuite.name}</LayerCard.Title>
 										<div className="flex flex-wrap items-center gap-1.5">
 											<Code className="text-basalt-xs">{selectedSuite.datasetId}</Code>
-											<MetricPill value={`v${selectedSuite.version}`} tooltip="数据集清单版本号" />
+											<MetricPill value={`v${selectedSuite.version}`} tooltip="Suite 清单版本号" />
 											<MetricPill
 												value={`${selectedSuite.sampleCount} cases`}
 												tone="info"
@@ -739,7 +739,7 @@ export function SuitesView({
 												rows={3}
 												value={noteDraft}
 												onChange={(e) => setNoteDraft(e.target.value)}
-												placeholder="记录这套 Case Suite 的适用场景、标注特点、已知真值噪音或评测关注点..."
+												placeholder="记录这套 Suite 的适用场景、标注特点、已知真值噪音或评测关注点..."
 											/>
 										</Field>
 										<div className="flex items-center justify-end gap-2">
@@ -772,7 +772,7 @@ export function SuitesView({
 										<LayerCard.Title>Slice Breakdown</LayerCard.Title>
 										<CountPill
 											count={selectedCharts.slices.length}
-											tooltip="当前选中 Case Suite 内部各业务切片的样本分布"
+											tooltip="当前选中 Suite 内部各 Slice 的 Case 分布"
 										/>
 									</div>
 								</LayerCard.Header>

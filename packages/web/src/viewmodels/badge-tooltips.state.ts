@@ -1,6 +1,6 @@
 const METRIC_LABEL_TOOLTIPS: Record<string, string> = {
 	TTFT: '首字延迟 (Time To First Token)：从音频覆盖真实首词起算，到流式模型吐出第一个有效字符的时间。',
-	P90: 'P90 稳定延迟 (Stable Latency P90)：90% 样本的终稿前缀锁定延迟，衡量终稿真正不再回改的实时体验。',
+	P90: 'P90 稳定延迟 (Stable Latency P90)：90% Case 的终稿前缀锁定延迟，衡量终稿真正不再回改的实时体验。',
 	WFC: '词定稿完成延迟 (Word Finalization Completion)：词界出现到流式输出稳定匹配该词的时间间隔。',
 	NE: '归一化擦除率 (Normalized Erasure)：流式中间结果回改/擦除字符占最终文本的比例，越高说明屏幕闪烁越严重。',
 	Wall: '端到端总耗时 (Wall Elapsed)：从发起请求到收到完整转写结果的总耗时。',
@@ -26,7 +26,7 @@ const SLICE_TOOLTIPS: Record<string, string> = {
 const UNEXPECTED_BEHAVIOR_TOOLTIPS: Record<string, string> = {
 	RepeatingInput: '重复循环 (Repeating / Looping)：模型连续重复相同 5-gram 短语或死循环输出。',
 	NoMeaningfulOutput:
-		'空输出 / 无有效内容 (No Meaningful Output)：有效语音样本返回空串、纯标点或无意义占位字符。',
+		'空输出 / 无有效内容 (No Meaningful Output)：有效语音 Case 返回空串、纯标点或无意义占位字符。',
 	Hallucination:
 		'非语音幻觉误输出 (False Emission)：纯静音或背景噪声切片上凭空吐字（如 "Thank you."）。',
 	IncorrectLanguage:
@@ -64,10 +64,10 @@ const VERDICT_TOOLTIPS: Record<string, string> = {
 	statistically_worse:
 		'统计显著更差 (Paired Bootstrap p < 0.05 且 95% CI 全在零点以上)：候选模型错误率显著高于基线。',
 	not_significant:
-		'无统计显著差异 (Not Significant)：95% 置信区间跨零，当前样本量下无法判定优于或劣于基线。',
-	win: '单条胜出 (Win)：候选模型在该样本上的错误率低于基线模型。',
-	tie: '单条平局 (Tie)：候选模型与基线模型在该样本上的错误率相同。',
-	loss: '单条落败 (Loss)：候选模型在该样本上的错误率高于基线模型。',
+		'无统计显著差异 (Not Significant)：95% 置信区间跨零，当前 Case 量下无法判定优于或劣于基线。',
+	win: '单条胜出 (Win)：候选模型在该 Case 上的错误率低于基线模型。',
+	tie: '单条平局 (Tie)：候选模型与基线模型在该 Case 上的错误率相同。',
+	loss: '单条落败 (Loss)：候选模型在该 Case 上的错误率高于基线模型。',
 }
 
 const ROOT_CAUSE_CATEGORY_TOOLTIPS: Record<string, string> = {
@@ -88,7 +88,7 @@ export function describeMerTooltip(prefix?: string, pct?: number | null): string
 				: '混合错误率 (MER)：中文按字、英文按词统一计算的识别错误率'
 
 	if (pct === null || pct === undefined || !Number.isFinite(pct)) {
-		return `${trackDesc}。当前为 N/A（无有效语音真值、全部调用失败或仅包含非语音测试集）。`
+		return `${trackDesc}。当前为 N/A（无有效语音真值、全部调用失败或仅包含非语音 Suite）。`
 	}
 	const level =
 		pct <= 5 ? '优秀（绿色 ≤5%）' : pct <= 15 ? '一般（黄色 5%~15%）' : '偏高（红色 >15%）'
@@ -121,7 +121,7 @@ export function describeLoopLagTooltip(
 
 export function describeMfaTooltip(count?: number): string {
 	const detail = count !== undefined ? `当前已对齐 ${count} 个单元。` : ''
-	return `MFA 物理词边界 (Montreal Forced Aligner)：${detail}流式延迟（TTFT / WFC / Stable）均以真实物理发声时刻为基准，防止模型偷跑或虚报低延迟，点击词块可试听原声切片。`
+	return `MFA 物理词边界 (Montreal Forced Aligner)：${detail}流式延迟（TTFT / WFC / Stable）均以真实物理发声时刻为基准，防止模型偷跑或虚报低延迟，点击词块可试听原声片段。`
 }
 
 export function describeParetoTooltip(): string {
@@ -203,9 +203,9 @@ export function describeCallStatusTooltip(status: string): string {
 		case 'empty':
 			return '空返回 (Empty)：接口成功响应但输出文本为空。'
 		case 'timeout':
-			return '请求超时 (Timeout)：超出单条样本超时门限，已从 MER 分母安全隔离并计入失败率。'
+			return '请求超时 (Timeout)：超出单条 Case 超时门限，已从 MER 分母安全隔离并计入失败率。'
 		case 'error':
-			return '调用报错 (Error)：鉴权失败、参数错误或网络异常，已隔离不污染正常样本 MER。'
+			return '调用报错 (Error)：鉴权失败、参数错误或网络异常，已隔离不污染正常 Case MER。'
 		case 'completed':
 			return '已完成 (Completed)：本评测组全部成员均已运行结束并完成双轨计分。'
 		case 'running':
@@ -231,19 +231,16 @@ export function describeLanguageTooltip(lang: string, isNonSpeech?: boolean): st
 		fr: '法语 (French)：主要采用词级对齐计分。',
 		es: '西班牙语 (Spanish)：主要采用词级对齐计分。',
 	}
-	return names[lang] ?? `样本语种标签 (${lang})：用于语言切片聚合与提示模型主要语言。`
+	return names[lang] ?? `Case 语种标签 (${lang})：用于语言 Slice 聚合与提示模型主要语言。`
 }
 
 export function describeSliceTooltip(slice: string): string {
-	return (
-		SLICE_TOOLTIPS[slice] ??
-		`业务分类切片 (${slice})：用于按场景分桶统计指标，避免全局平均掩盖短板。`
-	)
+	return SLICE_TOOLTIPS[slice] ?? `Slice (${slice})：用于按场景分桶统计指标，避免全局平均掩盖短板。`
 }
 
 export function describeSourceKindTooltip(sourceKind: string): string {
 	if (sourceKind === 'dataset_sample')
-		return '数据来源：内置评测集真实标注样本（支持同时计算 Norm MER 错误率）。'
+		return '数据来源：Suite 内置标注 Case（支持同时计算 Norm MER 错误率）。'
 	if (sourceKind === 'upload_wav')
 		return '数据来源：浏览器本地上传的音频文件（自动重采样为 16kHz Mono PCM16）。'
 	if (sourceKind === 'mic_recording')
@@ -325,9 +322,9 @@ export function describeVerdictTooltip(verdict: string): string {
 }
 
 export function describeWinTieLossTooltip(kind: 'win' | 'tie' | 'loss', count: number): string {
-	if (kind === 'win') return `胜出样本数 (${count}W)：候选模型 Norm MER 严格低于基线的样本数。`
-	if (kind === 'tie') return `平局样本数 (${count}T)：候选与基线 Norm MER 完全相等的样本数。`
-	return `落败样本数 (${count}L)：候选模型 Norm MER 高于基线的样本数。`
+	if (kind === 'win') return `胜出 Case 数 (${count}W)：候选模型 Norm MER 严格低于基线的 Case 数。`
+	if (kind === 'tie') return `平局 Case 数 (${count}T)：候选与基线 Norm MER 完全相等的 Case 数。`
+	return `落败 Case 数 (${count}L)：候选模型 Norm MER 高于基线的 Case 数。`
 }
 
 export function describeRootCauseCategoryTooltip(category: string): string {

@@ -293,7 +293,7 @@ export function RunProgressView({
 						<CountPill
 							count={`${metrics.overallPct}%`}
 							tone={isCompleted ? 'success' : isLiveRunning ? 'info' : 'neutral'}
-							tooltip="本次单次评测或对比组队列全部样本的总体完成比例"
+							tooltip="本次单次评测或对比组队列全部 Case 的总体完成比例"
 						/>
 					}
 				/>
@@ -319,7 +319,7 @@ export function RunProgressView({
 					}
 					trendContent={
 						effectiveState.activeSamples.length > 0 ? (
-							<InfoBadge tone="info" variant="soft" tooltip="当前正在调用模型推理的活跃样本序号">
+							<InfoBadge tone="info" variant="soft" tooltip="当前正在调用模型推理的活跃 Case 序号">
 								#{firstActive?.orderIndex}/{effectiveState.total}
 							</InfoBadge>
 						) : isCompleted ? (
@@ -355,7 +355,7 @@ export function RunProgressView({
 						metrics.avgSampleMs !== null ? (
 							<MetricPill
 								value={`${Math.round(metrics.avgSampleMs)}ms/case`}
-								tooltip="已完成样本的平均端到端请求耗时"
+								tooltip="已完成 Case 的平均端到端请求耗时"
 							/>
 						) : undefined
 					}
@@ -386,7 +386,7 @@ export function RunProgressView({
 								tone="info"
 								variant="soft"
 								className="tabular-nums"
-								tooltip="当前执行 Run 的样本完成进度"
+								tooltip="当前执行 Run 的 Case 完成进度"
 							>
 								{effectiveState.completed} / {effectiveState.total} ({metrics.currentRunPct}%)
 							</InfoBadge>
@@ -453,7 +453,7 @@ export function RunProgressView({
 									<CountPill
 										count={effectiveState.activeSamples.length}
 										tone="info"
-										tooltip="当前并发执行中的样本数（Batch 并发或 Streaming 逐句）"
+										tooltip="当前并发执行中的 Case 数（Batch 并发或 Streaming 逐句）"
 									/>
 								</div>
 								<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -493,7 +493,7 @@ export function RunProgressView({
 												<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 													<MetricPill
 														value={formatDurationCompact(active.durationMs)}
-														tooltip="该测试样本音频时长"
+														tooltip="该 Case 音频时长"
 													/>
 													<span className="inline-flex items-center gap-1">
 														<Clock className="size-3" />
@@ -506,7 +506,7 @@ export function RunProgressView({
 								</div>
 							) : (
 								<div className="text-basalt-sm text-basalt-muted-foreground">
-									Initializing provider / queuing next case...
+									Initializing model / queuing next case...
 								</div>
 							)}
 						</div>
@@ -537,7 +537,7 @@ export function RunProgressView({
 						<LayerCard.Title>Completed Cases</LayerCard.Title>
 						<CountPill
 							count={`${filteredFeed.length}/${effectiveState.feed.length}`}
-							tooltip="已完成推理并即时评分的结果列表（最新完成的置顶显示）"
+							tooltip="已完成推理并即时评分的 Case 列表（最新完成的置顶显示）"
 						/>
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
@@ -556,14 +556,14 @@ export function RunProgressView({
 						<Input
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
-							placeholder="Filter sample, slice, text..."
+							placeholder="Filter case ID, slice, text..."
 							className="w-56"
 						/>
 					</div>
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-2.5">
 					{hydrating ? (
-						<LayerCard.Loading label="Loading completed samples..." />
+						<LayerCard.Loading label="Loading completed cases..." />
 					) : filteredFeed.length === 0 ? (
 						<div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-basalt-md text-basalt-muted-foreground">
 							{isLiveRunning ? (
@@ -589,7 +589,7 @@ export function RunProgressView({
 									<div className="flex flex-wrap items-center gap-1.5">
 										<CountPill
 											count={`${item.index}/${item.total}`}
-											tooltip="已完成样本序号 / 当前 Run 总样本数"
+											tooltip="已完成 Case 序号 / 当前 Run 总 Case 数"
 										/>
 										<Code className="text-basalt-sm">{item.sampleId}</Code>
 										<InfoTooltip tooltip={describeSliceTooltip(item.slice)}>
@@ -620,7 +620,7 @@ export function RunProgressView({
 										) : null}
 										<MetricPill
 											value={`${Math.round(item.elapsedMs)}ms`}
-											tooltip="单条样本请求端到端耗时"
+											tooltip="单条 Case 请求端到端耗时"
 										/>
 										{item.ttftMs !== null ? (
 											<MetricPill

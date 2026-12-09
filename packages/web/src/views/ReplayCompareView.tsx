@@ -334,7 +334,7 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
-				<ChartTooltipRow label="Samples" value={datum.sampleCount} hideIndicator />
+				<ChartTooltipRow label="Cases" value={datum.sampleCount} hideIndicator />
 				<ChartTooltipRow
 					label="Frontier"
 					value={datum.optimal ? 'Pareto Optimal' : 'Dominated'}
@@ -431,7 +431,7 @@ function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
 					value={`[${datum.ciLowPct.toFixed(2)}%, ${datum.ciHighPct.toFixed(2)}%]`}
 					hideIndicator
 				/>
-				<ChartTooltipRow label="Samples" value={datum.sampleCount} hideIndicator />
+				<ChartTooltipRow label="Cases" value={datum.sampleCount} hideIndicator />
 			</div>
 		</ChartTooltip>
 	)
@@ -766,11 +766,11 @@ export function ReplayCompareView({
 		},
 		{
 			id: 'dataset',
-			header: 'Dataset',
+			header: 'Suite',
 			accessor: (row) => (
 				<div className="flex items-center gap-1.5">
 					<Code className="text-basalt-sm">{row.datasetId}</Code>
-					<CountPill count={row.sampleCount} tooltip="本次 Run 参与评测的样本总数" />
+					<CountPill count={row.sampleCount} tooltip="本次 Run 参与评测的 Case 总数" />
 				</div>
 			),
 			sortValue: (row) => row.datasetId,
@@ -907,7 +907,7 @@ export function ReplayCompareView({
 	const outcomeCols: DataTableColumn<SampleDiffOutcome>[] = [
 		{
 			id: 'sampleId',
-			header: 'Sample ID',
+			header: 'Case ID',
 			accessor: (o) => <Code className="text-basalt-sm">{o.sampleId}</Code>,
 		},
 		{
@@ -1052,10 +1052,10 @@ export function ReplayCompareView({
 							</ToggleGroup>
 							<Select value={leaderboardDataset} onValueChange={setLeaderboardDataset}>
 								<SelectTrigger className="w-[260px]">
-									<SelectValue placeholder="All datasets" />
+									<SelectValue placeholder="All suites" />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="all">All datasets</SelectItem>
+									<SelectItem value="all">All suites</SelectItem>
 									{datasetOptions.map((ds) => (
 										<SelectItem key={ds} value={ds}>
 											{ds}
@@ -1609,7 +1609,7 @@ export function ReplayCompareView({
 							<LayerCard>
 								<LayerCard.Header divided>
 									<div className="flex items-center gap-2">
-										<LayerCard.Title>Sample Diffs</LayerCard.Title>
+										<LayerCard.Title>Case Diffs</LayerCard.Title>
 										<CountPill count={filteredOutcomes.length} />
 									</div>
 									<ToggleGroup
@@ -1634,7 +1634,7 @@ export function ReplayCompareView({
 									pageSize={filteredOutcomes.length > 10 ? 10 : undefined}
 									density="compact"
 									getRowId={(r) => r.sampleId}
-									aria-label="Sample diff outcomes"
+									aria-label="Case diff outcomes"
 								/>
 							</LayerCard>
 
@@ -1798,10 +1798,10 @@ export function ReplayCompareView({
 						</div>
 						<div className="flex items-end gap-2">
 							<div className="min-w-0 flex-1">
-								<Field label="Sample">
+								<Field label="Case">
 									<Select value={inspectSampleId} onValueChange={setInspectSampleId}>
 										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Select Sample" />
+											<SelectValue placeholder="Select case" />
 										</SelectTrigger>
 										<SelectContent>
 											{runSamples.map(({ sample, score }) => (
@@ -1823,7 +1823,7 @@ export function ReplayCompareView({
 									type="button"
 									size="icon"
 									variant="outline"
-									aria-label="Previous sample"
+									aria-label="Previous case"
 									disabled={inspectSampleIdx <= 0}
 									onClick={() => {
 										const prev = runSamples[inspectSampleIdx - 1]
@@ -1836,7 +1836,7 @@ export function ReplayCompareView({
 									type="button"
 									size="icon"
 									variant="outline"
-									aria-label="Next sample"
+									aria-label="Next case"
 									disabled={inspectSampleIdx < 0 || inspectSampleIdx >= runSamples.length - 1}
 									onClick={() => {
 										const next = runSamples[inspectSampleIdx + 1]
@@ -2066,7 +2066,7 @@ export function ReplayCompareView({
 						</div>
 					) : (
 						<LayerCard>
-							<LayerCard.Empty title="Select a run and sample" />
+							<LayerCard.Empty title="Select a run and case" />
 						</LayerCard>
 					)}
 				</TabsContent>

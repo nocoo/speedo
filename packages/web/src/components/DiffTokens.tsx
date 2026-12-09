@@ -49,7 +49,7 @@ export function AlignmentTokenList({
 								)
 							}
 							className={`h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium ${toneClass}`}
-							title={`Play ±1.5s slice (${tok.clipStartMs}ms–${tok.clipEndMs}ms)`}
+							title={`Play ±1.5s clip (${tok.clipStartMs}ms–${tok.clipEndMs}ms)`}
 						>
 							{tok.label}
 						</Button>

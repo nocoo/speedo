@@ -72,7 +72,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await themeBtn.click()
 
 		for (const label of [
-			'Case Suites',
+			'Suites',
 			'Playground',
 			'Eval Runs',
 			'Replay & Compare',
@@ -88,7 +88,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		expect(consoleErrors).toEqual([])
 	})
 
-	test('displays Case Suites Recharts analytics and persists user notes across reloads', async ({
+	test('displays Suites Recharts analytics and persists user notes across reloads', async ({
 		page,
 	}) => {
 		const consoleErrors: string[] = []
@@ -97,19 +97,17 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		})
 
 		await page.goto('/?view=suites')
-		await expect(
-			page.getByRole('heading', { name: 'Case Suites', exact: true }).first(),
-		).toBeVisible()
+		await expect(page.getByRole('heading', { name: 'Suites', exact: true }).first()).toBeVisible()
 		await expect(page.locator('.recharts-responsive-container').first()).toBeVisible()
 
-		const noteBox = page.getByPlaceholder(/记录这套 Case Suite/)
+		const noteBox = page.getByPlaceholder(/记录这套 Suite/)
 		await expect(noteBox).toBeVisible()
 		await noteBox.fill('重点关注中英混说与静音红线表现')
 		await page.getByRole('button', { name: 'Save Note', exact: true }).click()
 		await expect(page.getByText(/Saved note/i)).toBeVisible()
 
 		await page.reload()
-		await expect(page.getByPlaceholder(/记录这套 Case Suite/)).toHaveValue(
+		await expect(page.getByPlaceholder(/记录这套 Suite/)).toHaveValue(
 			'重点关注中英混说与静音红线表现',
 		)
 		await expect(page.getByText('Note', { exact: true }).first()).toBeVisible()

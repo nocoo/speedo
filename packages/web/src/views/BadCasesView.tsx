@@ -93,7 +93,7 @@ export function BadCasesView({
 
 	const handleSaveAudit = async () => {
 		if (!runId || !auditSampleId) {
-			toast.danger('Select a sample ID to annotate')
+			toast.danger('Select a case ID to annotate')
 			return
 		}
 		setSaving(true)
@@ -111,7 +111,7 @@ export function BadCasesView({
 	const redlineCols: DataTableColumn<BadCaseRedlineBreach>[] = [
 		{
 			id: 'sampleId',
-			header: 'Sample',
+			header: 'Case',
 			accessor: (r) => <Code className="text-basalt-sm">{r.sampleId}</Code>,
 		},
 		{
@@ -180,7 +180,7 @@ export function BadCasesView({
 	const fmtCols: DataTableColumn<BadCaseFormatDivergence>[] = [
 		{
 			id: 'sampleId',
-			header: 'Sample',
+			header: 'Case',
 			accessor: (r) => <Code className="text-basalt-sm">{r.sampleId}</Code>,
 		},
 		{
@@ -246,7 +246,7 @@ export function BadCasesView({
 		},
 		{
 			id: 'samples',
-			header: 'Affected Samples',
+			header: 'Affected Cases',
 			accessor: (e) => (
 				<div className="flex flex-wrap gap-1.5">
 					{e.sampleIds.slice(0, 4).map((sid) => (
@@ -360,7 +360,7 @@ export function BadCasesView({
 									tone="neutral"
 									variant="soft"
 									className="tabular-nums"
-									tooltip="已完成人工复核打标的 Bad Case 样本数量（Zero-Cost 重算永久保留）"
+									tooltip="已完成人工复核打标的 Bad Case 数量（Zero-Cost 重算永久保留）"
 								>
 									{report.summary.auditedCount} tagged
 								</InfoBadge>
@@ -621,14 +621,14 @@ export function BadCasesView({
 
 						<LayerCard className="xl:col-span-4">
 							<LayerCard.Header divided>
-								<LayerCard.Title>Tag Sample</LayerCard.Title>
+								<LayerCard.Title>Tag Case</LayerCard.Title>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
-								<Field label="Sample ID">
+								<Field label="Case ID">
 									<Input
 										value={auditSampleId}
 										onChange={(e) => setAuditSampleId(e.target.value)}
-										placeholder="Sample ID"
+										placeholder="Case ID"
 									/>
 								</Field>
 								<Field label="Issue Type">

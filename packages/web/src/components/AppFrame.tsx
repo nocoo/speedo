@@ -43,7 +43,7 @@ const NAV_ITEMS: Array<{
 	group: 'evaluate' | 'analyze' | 'system'
 	icon: typeof Database
 }> = [
-	{ route: 'suites', label: 'Case Suites', group: 'evaluate', icon: Layers },
+	{ route: 'suites', label: 'Suites', group: 'evaluate', icon: Layers },
 	{ route: 'cases', label: 'Cases', group: 'evaluate', icon: Database },
 	{ route: 'playground', label: 'Playground', group: 'evaluate', icon: FlaskConical },
 	{ route: 'runs', label: 'Eval Runs', group: 'evaluate', icon: Play },
@@ -164,12 +164,12 @@ export function AppFrame({
 						{!collapsed ? (
 							<div className="space-y-2 px-2 text-basalt-sm text-basalt-muted-foreground">
 								<div className="flex items-center justify-between gap-2">
-									<span>Datasets</span>
-									<CountPill count={totalDatasets} tooltip="已纳管的本地评测数据集数量" />
+									<span>Suites</span>
+									<CountPill count={totalDatasets} tooltip="已纳管的本地 Suite 总数" />
 								</div>
 								<div className="flex items-center justify-between gap-2">
 									<span>Eval Runs</span>
-									<CountPill count={totalRuns} tooltip="已保存在本地 SQLite 中的评测运行总数" />
+									<CountPill count={totalRuns} tooltip="已保存在本地 SQLite 中的 Run 总数" />
 								</div>
 								<div className="pt-0.5">
 									<Code className="max-w-full truncate text-basalt-xs">{normalizerVersion}</Code>
