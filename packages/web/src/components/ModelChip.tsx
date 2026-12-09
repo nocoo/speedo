@@ -1,11 +1,41 @@
 import { Button } from '@nocoo/basalt/components/button'
-import { Code } from '@nocoo/basalt/components/code'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { ArrowRight } from '@nocoo/basalt/icons'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
-import { InfoBadge, MerBadge, MetricPill } from './MetricBadges.tsx'
+import { InfoBadge } from './MetricBadges.tsx'
 import { useModelCatalog } from './ModelCatalogContext.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
+
+function getVendorAccentStyle(vendorId: string): string {
+	switch (vendorId.toLowerCase()) {
+		case 'microsoft':
+		case 'microsoft-ai':
+		case 'mai':
+			return '#5F4E41'
+		case 'google':
+		case 'gemini':
+			return 'linear-gradient(90deg, #3186FF 0%, #08B962 35%, #FABC12 70%, #F94543 100%)'
+		case 'local':
+			return '#10B981'
+		case 'speedo':
+			return '#D97706'
+		case 'deepgram':
+			return '#059669'
+		case 'assemblyai':
+			return '#2563EB'
+		case 'qwen':
+			return '#6366F1'
+		default:
+			return 'var(--basalt-primary)'
+	}
+}
+
+function getMerToneClass(pct: number | null | undefined): string {
+	if (pct === null || pct === undefined) return 'text-basalt-muted-foreground'
+	if (pct <= 5) return 'text-emerald-600 dark:text-emerald-400'
+	if (pct <= 15) return 'text-amber-600 dark:text-amber-400'
+	return 'text-rose-600 dark:text-rose-400'
+}
 
 export function ModelLabel({
 	providerId,
@@ -49,6 +79,29 @@ export function ModelChip({
 	const provider = entry?.provider
 	const identity = resolveModelIdentity(providerId, providers)
 
+	const avgMerPct = entry?.avgNormMerPct ?? null
+	const speedValue =
+		entry?.medianRtfx != null
+			? `${entry.medianRtfx.toFixed(1)}x`
+			: entry?.bestTtftP50Ms != null
+				? `${entry.bestTtftP50Ms}ms`
+				: '—'
+	const speedLabel =
+		entry?.medianRtfx != null ? 'Median RTFx' : entry?.bestTtftP50Ms != null ? 'Best TTFT' : 'Speed'
+	const runsValue = entry
+		? entry.excludedRunCount > 0
+			? `${entry.includedRunCount}/${entry.runCount}`
+			: `${entry.runCount}`
+		: '—'
+	const capabilityLabels = provider
+		? [
+				provider.capabilities.supportsBatch ? 'Batch' : null,
+				provider.capabilities.supportsStreaming ? 'Streaming' : null,
+				provider.capabilities.supportsContextualBiasing ? 'Hotwords' : null,
+				provider.capabilities.supportsPartials ? 'Partials' : null,
+			].filter((x): x is string => x !== null)
+		: []
+
 	return (
 		<HoverCard openDelay={180} closeDelay={120}>
 			<HoverCardTrigger asChild>
@@ -60,99 +113,112 @@ export function ModelChip({
 					<ModelLabel providerId={providerId} size={size} showVendor={showVendor} />
 				</button>
 			</HoverCardTrigger>
-			<HoverCardContent side="top" align="start" className="w-80 space-y-2.5 p-3.5">
-				<div className="flex items-start justify-between gap-2">
-					<div className="flex min-w-0 items-center gap-2">
-						<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={24} />
-						<div className="min-w-0">
-							<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground">
+			<HoverCardContent
+				side="top"
+				align="start"
+				className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+			>
+				<div
+					className="h-[2px] w-full"
+					style={{ background: getVendorAccentStyle(identity.vendorId) }}
+				/>
+
+				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
+					<div className="flex min-w-0 items-start gap-2.5">
+						<div className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border border-basalt-border/70 bg-basalt-background/85 shadow-xs">
+							<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={24} />
+						</div>
+						<div className="min-w-0 space-y-0.5">
+							<div className="truncate text-[11px] font-medium text-basalt-muted-foreground">
 								{identity.vendorName} · {identity.family}
 							</div>
-							<div className="truncate text-basalt-base font-semibold">
+							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
 								{identity.canonicalName}
+							</div>
+							<div className="flex items-center gap-1.5 text-[11px] text-basalt-muted-foreground">
+								<span className="truncate font-mono">{providerId}</span>
+								<span>·</span>
+								<span>{identity.location === 'local' ? 'Local' : 'Cloud'}</span>
 							</div>
 						</div>
 					</div>
 					{provider ? (
-						<InfoBadge tone={provider.configured ? 'success' : 'warning'} variant="soft" dot>
+						<InfoBadge
+							tone={provider.configured ? 'success' : 'warning'}
+							variant="soft"
+							dot
+							className="shrink-0"
+						>
 							{provider.configured ? 'Ready' : 'Setup'}
 						</InfoBadge>
 					) : null}
 				</div>
 
-				<div className="flex flex-wrap items-center gap-1.5">
-					<Code className="text-basalt-xs">{providerId}</Code>
-					<InfoBadge tone={identity.location === 'local' ? 'neutral' : 'info'} variant="outline">
-						{identity.location}
-					</InfoBadge>
+				<div className="space-y-3 px-4 py-3">
+					{provider?.description ? (
+						<p className="line-clamp-2 text-[12px] leading-relaxed text-basalt-muted-foreground">
+							{provider.description}
+						</p>
+					) : null}
+
+					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
+						<div className="px-2.5 py-2 text-center">
+							<div
+								className={`text-basalt-sm font-semibold tabular-nums ${getMerToneClass(avgMerPct)}`}
+							>
+								{avgMerPct !== null ? `${avgMerPct.toFixed(2)}%` : '—'}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Avg MER</div>
+						</div>
+						<div className="px-2.5 py-2 text-center">
+							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
+								{speedValue}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">{speedLabel}</div>
+						</div>
+						<div className="px-2.5 py-2 text-center">
+							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
+								{runsValue}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">
+								{entry ? 'Eval Runs' : 'Historical'}
+							</div>
+						</div>
+					</div>
+
 					{provider ? (
-						<MetricPill
-							value={provider.pricing.unitLabel}
-							tone={provider.pricing.ratePerMinUsd <= 0 ? 'success' : 'neutral'}
-						/>
+						<div className="flex flex-wrap items-center justify-between gap-1.5">
+							<div className="flex flex-wrap items-center gap-1">
+								{capabilityLabels.map((cap) => (
+									<span
+										key={cap}
+										className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85"
+									>
+										{cap}
+									</span>
+								))}
+							</div>
+							<span className="text-[11px] text-basalt-muted-foreground tabular-nums">
+								{provider.supportedLanguages.length} langs
+							</span>
+						</div>
 					) : null}
 				</div>
 
-				{provider?.description ? (
-					<p className="line-clamp-2 text-basalt-xs leading-basalt-relaxed text-basalt-muted-foreground">
-						{provider.description}
-					</p>
-				) : null}
-
-				{provider ? (
-					<div className="flex flex-wrap gap-1">
-						<InfoBadge
-							tone={provider.capabilities.supportsBatch ? 'success' : 'neutral'}
-							variant="soft"
-						>
-							Batch
-						</InfoBadge>
-						<InfoBadge
-							tone={provider.capabilities.supportsStreaming ? 'info' : 'neutral'}
-							variant="soft"
-						>
-							Stream
-						</InfoBadge>
-						{provider.capabilities.supportsContextualBiasing ? (
-							<InfoBadge tone="success" variant="outline">
-								Hotwords
-							</InfoBadge>
-						) : null}
-						{provider.capabilities.supportsPartials ? (
-							<InfoBadge tone="info" variant="outline">
-								Partials
-							</InfoBadge>
-						) : null}
-					</div>
-				) : null}
-
-				<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs">
-					<div className="flex items-center gap-1.5">
-						<span className="text-basalt-muted-foreground">Avg MER</span>
-						<MerBadge pct={entry?.avgNormMerPct ?? null} />
-					</div>
-					<div className="flex items-center gap-2 text-basalt-muted-foreground tabular-nums">
-						{entry?.medianRtfx !== null && entry?.medianRtfx !== undefined ? (
-							<span>{entry.medianRtfx.toFixed(1)}x</span>
-						) : entry?.bestTtftP50Ms !== null && entry?.bestTtftP50Ms !== undefined ? (
-							<span>TTFT {entry.bestTtftP50Ms}ms</span>
-						) : null}
-						<span>
-							{entry ? `${entry.includedRunCount}/${entry.runCount} runs` : 'Historical model'}
-						</span>
-					</div>
-				</div>
-
-				<div className="flex justify-end border-t border-basalt-border/60 pt-2">
+				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
+					<span className="text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
+						{provider ? provider.pricing.unitLabel : 'Historical model'}
+					</span>
 					<Button
 						type="button"
+						variant="link"
 						size="sm"
-						variant="ghost"
 						onClick={() => onOpenModel(providerId)}
-						className="h-auto px-2 py-1 text-basalt-xs"
+						aria-label="View Model Details"
+						className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-[11px] font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
 					>
-						View Model Details
-						<ArrowRight className="ml-1 size-3" />
+						<span>Details</span>
+						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
 					</Button>
 				</div>
 			</HoverCardContent>
