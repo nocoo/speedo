@@ -3,7 +3,7 @@ import { Toaster, toast } from '@nocoo/basalt/components/toast'
 import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
-import type { DatasetRunSelector, OverviewResponse } from '@speedo/shared'
+import type { DatasetRunSelector, EvalMode, OverviewResponse } from '@speedo/shared'
 import { useCallback, useEffect, useState } from 'react'
 import { AppFrame } from './components/AppFrame.tsx'
 import { fetchOverview, subscribeRunEvents, triggerRescore } from './services/api-client.ts'
@@ -22,6 +22,7 @@ import { AiReportsView } from './views/AiReportsView.tsx'
 import { BadCasesView } from './views/BadCasesView.tsx'
 import { CasesView } from './views/CasesView.tsx'
 import { LiveRunsView } from './views/LiveRunsView.tsx'
+import { ModelsView } from './views/ModelsView.tsx'
 import { PlaygroundView } from './views/PlaygroundView.tsx'
 import { ReplayCompareView } from './views/ReplayCompareView.tsx'
 import { RunProgressView } from './views/RunProgressView.tsx'
@@ -38,6 +39,10 @@ export function App() {
 	const [liveState, setLiveState] = useState(initialLiveExecutionState)
 	const [rescoring, setRescoring] = useState(false)
 	const [pendingSelector, setPendingSelector] = useState<DatasetRunSelector | null>(null)
+	const [pendingProviderSpec, setPendingProviderSpec] = useState<{
+		providerId: string
+		mode: EvalMode
+	} | null>(null)
 	const [pendingAiScope, setPendingAiScope] = useState<'run' | 'group' | undefined>(undefined)
 	const [pendingAiTarget, setPendingAiTarget] = useState<string | undefined>(undefined)
 
@@ -138,6 +143,22 @@ export function App() {
 						}}
 					/>
 				)
+			case 'models':
+				return (
+					<ModelsView
+						providers={overview.providers}
+						runs={overview.runs}
+						datasets={overview.datasets}
+						onSettingsChanged={() => {
+							void loadOverview()
+						}}
+						onOpenRunDetail={(runId) => navigate({ view: 'replay', runId })}
+						onLaunchWithModel={(providerId, mode) => {
+							setPendingProviderSpec({ providerId, mode })
+							navigate({ view: 'runs' })
+						}}
+					/>
+				)
 			case 'playground':
 				return (
 					<PlaygroundView
@@ -160,6 +181,7 @@ export function App() {
 						groups={overview.groups}
 						liveState={liveState}
 						initialSelector={pendingSelector}
+						initialProviderSpec={pendingProviderSpec}
 						onOpenReplay={(runId) => navigate({ view: 'replay', runId })}
 						onOpenCompare={(baselineRunId, candidateRunId) =>
 							navigate({ view: 'replay', runId: baselineRunId, compareRunId: candidateRunId })
@@ -258,9 +280,11 @@ export function App() {
 				return (
 					<SettingsView
 						providers={overview.providers}
+						normalizerVersion={overview.normalizerVersion}
 						onSettingsChanged={() => {
 							void loadOverview()
 						}}
+						onOpenModels={() => navigate({ view: 'models' })}
 					/>
 				)
 		}
@@ -278,6 +302,7 @@ export function App() {
 						onCollapsedChange={setCollapsed}
 						liveState={liveState}
 						totalDatasets={overview?.datasets.length ?? 0}
+						totalModels={overview?.providers.length ?? 0}
 						totalRuns={overview?.runs.length ?? 0}
 						normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
 						rescoring={rescoring}

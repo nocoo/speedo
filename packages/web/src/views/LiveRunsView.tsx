@@ -77,6 +77,7 @@ export function LiveRunsView({
 	groups,
 	liveState,
 	initialSelector,
+	initialProviderSpec,
 	onOpenReplay,
 	onOpenCompare,
 	onOpenAiEval,
@@ -90,6 +91,7 @@ export function LiveRunsView({
 	groups: readonly EvalGroupRecord[]
 	liveState: LiveExecutionState
 	initialSelector?: DatasetRunSelector | null
+	initialProviderSpec?: { providerId: string; mode: EvalMode } | null
 	onOpenReplay: (runId: string) => void
 	onOpenCompare: (baselineRunId: string, candidateRunId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
@@ -122,6 +124,16 @@ export function LiveRunsView({
 		() => initialSelector?.slices ?? [],
 	)
 	const [specs, setSpecs] = useState<QueuedSpecItem[]>(() => {
+		if (initialProviderSpec) {
+			return [
+				{
+					id: 'spec-1',
+					providerId: initialProviderSpec.providerId,
+					mode: initialProviderSpec.mode,
+					hotwordsText: '',
+				},
+			]
+		}
 		const defProv =
 			providers.find((p) => p.providerId === 'mock')?.providerId ??
 			providers[0]?.providerId ??
@@ -142,6 +154,19 @@ export function LiveRunsView({
 			setMaxSamplesInput(initialSelector.maxSamples ? String(initialSelector.maxSamples) : '')
 		}
 	}, [initialSelector])
+
+	useEffect(() => {
+		if (initialProviderSpec) {
+			setSpecs([
+				{
+					id: `spec-${Date.now()}`,
+					providerId: initialProviderSpec.providerId,
+					mode: initialProviderSpec.mode,
+					hotwordsText: '',
+				},
+			])
+		}
+	}, [initialProviderSpec])
 
 	useEffect(() => {
 		const compatible = filterProvidersForMode(providers, addMode)

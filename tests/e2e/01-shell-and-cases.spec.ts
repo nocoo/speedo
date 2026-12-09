@@ -73,6 +73,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 
 		for (const label of [
 			'Suites',
+			'Models',
 			'Playground',
 			'Eval Runs',
 			'Replay & Compare',

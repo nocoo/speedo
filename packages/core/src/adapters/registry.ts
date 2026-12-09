@@ -50,6 +50,8 @@ interface ProviderRegistration {
 function makeAzureBatchRegistration(opts: {
 	providerId: string
 	defaultModel: string
+	description: string
+	tags: string[]
 	pickModel: (settings: SpeedoAppSettings) => string
 }): ProviderRegistration {
 	const resolveModel = (settings: SpeedoAppSettings) =>
@@ -77,6 +79,24 @@ function makeAzureBatchRegistration(opts: {
 				},
 				configured: azureConfigured,
 				statusNote: azureConfigured ? 'Entra ID (az CLI) ready' : 'Azure host not configured',
+				description: opts.description,
+				tags: opts.tags,
+				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
+				pricing: {
+					ratePerMinUsd: 0.006,
+					unitLabel: '$0.006 / min',
+					billingModel: 'per_minute',
+					notes: 'Azure Speech Fast Transcription reference audio-minute rate',
+				},
+				integration: {
+					vendorId: 'microsoft',
+					vendorName: 'Microsoft Azure',
+					family: 'MAI-Transcribe',
+					protocol: 'REST Multipart (Fast Transcription)',
+					authMethod: 'Entra ID (az CLI)',
+					configGroup: 'azureMai',
+					endpointSummary: `https://${settings.azureMai.host || '<unconfigured>'}/speechtotext/transcriptions:transcribe`,
+				},
 			}
 		},
 		create: (settings, options) =>
@@ -122,6 +142,8 @@ function makeAzureBatchRegistration(opts: {
 function makeGeminiRegistration(opts: {
 	providerId: string
 	defaultModel: string
+	description: string
+	tags: string[]
 	pickModel: (settings: SpeedoAppSettings) => string
 }): ProviderRegistration {
 	const resolveModel = (settings: SpeedoAppSettings) =>
@@ -152,6 +174,24 @@ function makeGeminiRegistration(opts: {
 				statusNote: configured
 					? `Gemini API key (${creds.source})`
 					: 'Gemini API key missing (Settings / GEMINI_API_KEY / Magpie)',
+				description: opts.description,
+				tags: opts.tags,
+				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
+				pricing: {
+					ratePerMinUsd: 0.002,
+					unitLabel: '$0.002 / min',
+					billingModel: 'per_audio_token',
+					notes: '~32 audio tokens/sec @ $1.00/1M audio input tokens',
+				},
+				integration: {
+					vendorId: 'google',
+					vendorName: 'Google DeepMind',
+					family: 'Gemini Multimodal',
+					protocol: 'REST JSON (generateContent inline audio)',
+					authMethod: `API Key (x-goog-api-key · ${creds.source})`,
+					configGroup: 'gemini',
+					endpointSummary: `${creds.baseUrl}/models/${model}`,
+				},
 			}
 		},
 		create: (settings, options) => {
@@ -215,11 +255,17 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 	makeAzureBatchRegistration({
 		providerId: 'azure-mai-2.5',
 		defaultModel: 'MAI-Transcribe-2.5',
+		description:
+			'Azure MAI-Transcribe 2.5 high-accuracy batch Fast Transcription model with formatted ITN and contextual hotword biasing.',
+		tags: ['batch', 'multilingual', 'hotwords', 'fast'],
 		pickModel: (s) => s.azureMai.fastModel,
 	}),
 	makeAzureBatchRegistration({
 		providerId: 'azure-mai-2',
 		defaultModel: 'MAI-Transcribe-2',
+		description:
+			'Azure MAI-Transcribe 2 baseline batch Fast Transcription model for regression benchmarking against MAI-2.5.',
+		tags: ['batch', 'multilingual', 'hotwords', 'baseline'],
 		pickModel: (s) => s.azureMai.mai2Model,
 	}),
 	{
@@ -245,6 +291,25 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 				statusNote: azureConfigured
 					? `WebSocket (${settings.azureMai.streamingDeployment})`
 					: 'Azure host not configured',
+				description:
+					'Azure MAI-Transcribe 2 realtime WebSocket streaming deployment emitting partial deltas and final turns at 16kHz PCM16.',
+				tags: ['streaming', 'partials', 'realtime', 'websocket'],
+				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es'],
+				pricing: {
+					ratePerMinUsd: 0.0167,
+					unitLabel: '$0.0167 / min',
+					billingModel: 'per_minute',
+					notes: 'Azure Realtime Streaming transcription reference rate',
+				},
+				integration: {
+					vendorId: 'microsoft',
+					vendorName: 'Microsoft Azure',
+					family: 'MAI-Transcribe',
+					protocol: 'WebSocket Realtime (16kHz PCM16)',
+					authMethod: 'Entra ID (az CLI)',
+					configGroup: 'azureMai',
+					endpointSummary: `wss://${settings.azureMai.host || '<unconfigured>'}/mai/v1/realtime?intent=transcription`,
+				},
 			}
 		},
 		create: (settings) =>
@@ -332,11 +397,17 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 	makeGeminiRegistration({
 		providerId: 'gemini-2.5-flash',
 		defaultModel: 'gemini-2.5-flash',
+		description:
+			'Google Gemini 2.5 Flash multimodal audio transcription via generateContent with prompt-guided hotword conditioning.',
+		tags: ['batch', 'multimodal', 'hotwords', 'low-cost'],
 		pickModel: (s) => s.gemini.flashModel,
 	}),
 	makeGeminiRegistration({
 		providerId: 'gemini-3.8-flash',
 		defaultModel: 'gemini-3.8-flash',
+		description:
+			'Google Gemini 3.8 Flash latest fast multimodal audio model supporting bilingual code-switching and instruction biasing.',
+		tags: ['batch', 'multimodal', 'hotwords', 'latest'],
 		pickModel: (s) => s.gemini.latestModel,
 	}),
 	{
@@ -358,6 +429,25 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			},
 			configured: Boolean(settings.localWhisper.baseUrl.trim()),
 			statusNote: `Batch HTTP @ ${settings.localWhisper.baseUrl}`,
+			description:
+				'Local Apple Silicon MLX Whisper / OpenAI-compatible HTTP transcription server with word timestamps and zero per-minute cost.',
+			tags: ['local', 'offline', 'word-timestamps', 'free'],
+			supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
+			pricing: {
+				ratePerMinUsd: 0,
+				unitLabel: 'Local (Free)',
+				billingModel: 'local_free',
+				notes: 'On-device inference via local OpenAI-compatible HTTP endpoint',
+			},
+			integration: {
+				vendorId: 'local',
+				vendorName: 'Open Source / Local',
+				family: 'Whisper (MLX / OpenAI HTTP)',
+				protocol: 'OpenAI Audio Transcriptions HTTP',
+				authMethod: 'Local HTTP (No Auth)',
+				configGroup: 'localWhisper',
+				endpointSummary: `${settings.localWhisper.baseUrl}/audio/transcriptions`,
+			},
 		}),
 		create: (settings, options) =>
 			new OpenAiWhisperHttpAdapter({
@@ -416,6 +506,25 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			},
 			configured: true,
 			statusNote: 'Deterministic offline test harness',
+			description:
+				'Deterministic in-process mock adapter for L3/L4 automated verification and reproducible offline pipeline testing.',
+			tags: ['test', 'deterministic', 'batch', 'streaming'],
+			supportedLanguages: ['en', 'zh', 'zh-en', 'none'],
+			pricing: {
+				ratePerMinUsd: 0,
+				unitLabel: 'Mock (Free)',
+				billingModel: 'local_free',
+				notes: 'In-process deterministic harness (SPEEDO_MOCK_PROVIDERS=1)',
+			},
+			integration: {
+				vendorId: 'speedo',
+				vendorName: 'Speedo Harness',
+				family: 'Deterministic Mock',
+				protocol: 'In-Process Mock Adapter',
+				authMethod: 'None',
+				configGroup: 'none',
+				endpointSummary: 'in-process://deterministic-mock',
+			},
 		}),
 		create: (_settings, options) =>
 			new DeterministicMockAdapter({

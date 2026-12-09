@@ -68,18 +68,12 @@ export function resolveProviderPricing(provider: ProviderDescriptor | undefined)
 	ratePerMinUsd: number
 	pricingBasis: string
 } {
-	if (!provider || provider.location === 'local') {
+	if (!provider) {
 		return { ratePerMinUsd: 0, pricingBasis: 'Local (Free)' }
 	}
-	switch (provider.adapterKind) {
-		case 'azure-mai-fast':
-			return { ratePerMinUsd: 0.006, pricingBasis: 'Ref ~$0.006/min (Azure Fast)' }
-		case 'azure-mai-realtime-ws':
-			return { ratePerMinUsd: 0.0167, pricingBasis: 'Ref ~$0.0167/min (Azure Stream)' }
-		case 'gemini-stt':
-			return { ratePerMinUsd: 0.002, pricingBasis: 'Ref ~$0.002/min (Gemini Audio)' }
-		default:
-			return { ratePerMinUsd: 0.01, pricingBasis: 'Ref ~$0.01/min (Cloud est.)' }
+	return {
+		ratePerMinUsd: provider.pricing.ratePerMinUsd,
+		pricingBasis: provider.pricing.unitLabel,
 	}
 }
 

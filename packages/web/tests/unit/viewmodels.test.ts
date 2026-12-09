@@ -72,6 +72,14 @@ import {
 	reduceLiveExecutionEvent,
 } from '../../src/viewmodels/live-runs.state.ts'
 import {
+	buildModelCatalogEntries,
+	buildVendorFacets,
+	computeModelCatalogStats,
+	defaultModeForProvider,
+	defaultModelCatalogFilter,
+	filterAndSortModels,
+} from '../../src/viewmodels/models.state.ts'
+import {
 	WORKSPACE_LABELS,
 	parseNavigationSearch,
 	serializeNavigationSearch,
@@ -507,6 +515,24 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 				},
 				configured: true,
 				statusNote: 'ok',
+				description: 'Local Whisper HTTP server',
+				tags: ['local', 'free'],
+				supportedLanguages: ['en', 'zh'],
+				pricing: {
+					ratePerMinUsd: 0,
+					unitLabel: 'Local (Free)',
+					billingModel: 'local_free',
+					notes: 'Free local inference',
+				},
+				integration: {
+					vendorId: 'local',
+					vendorName: 'Open Source / Local',
+					family: 'Whisper',
+					protocol: 'HTTP',
+					authMethod: 'None',
+					configGroup: 'localWhisper',
+					endpointSummary: 'http://127.0.0.1:18080/v1',
+				},
 			},
 		]
 		expect(filterProvidersForMode(providers, 'streaming').length).toBe(0)
@@ -1162,6 +1188,24 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			},
 			configured: true,
 			statusNote: 'ok',
+			description: 'Local Whisper HTTP server',
+			tags: ['local', 'free'],
+			supportedLanguages: ['en', 'zh'],
+			pricing: {
+				ratePerMinUsd: 0,
+				unitLabel: 'Local (Free)',
+				billingModel: 'local_free',
+				notes: 'Free local inference',
+			},
+			integration: {
+				vendorId: 'local',
+				vendorName: 'Open Source / Local',
+				family: 'Whisper',
+				protocol: 'HTTP',
+				authMethod: 'None',
+				configGroup: 'localWhisper',
+				endpointSummary: 'http://127.0.0.1:18080/v1',
+			},
 		}
 		const azureFastProv: ProviderDescriptor = {
 			...localProv,
@@ -1170,6 +1214,21 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			displayName: 'Azure MAI 2.5',
 			location: 'cloud',
 			capabilities: { ...localProv.capabilities, supportsContextualBiasing: true },
+			pricing: {
+				ratePerMinUsd: 0.006,
+				unitLabel: '$0.006 / min',
+				billingModel: 'per_minute',
+				notes: 'Azure Fast reference',
+			},
+			integration: {
+				vendorId: 'microsoft',
+				vendorName: 'Microsoft Azure',
+				family: 'MAI-Transcribe',
+				protocol: 'REST',
+				authMethod: 'Entra ID',
+				configGroup: 'azureMai',
+				endpointSummary: 'https://example.services.ai.azure.com',
+			},
 		}
 		const azureStreamProv: ProviderDescriptor = {
 			...azureFastProv,
@@ -1181,17 +1240,44 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 				supportsStreaming: true,
 				supportsPartials: true,
 			},
+			pricing: {
+				ratePerMinUsd: 0.0167,
+				unitLabel: '$0.0167 / min',
+				billingModel: 'per_minute',
+				notes: 'Azure Stream reference',
+			},
 		}
 		const geminiProv: ProviderDescriptor = {
 			...azureFastProv,
 			providerId: 'gemini-2.5-flash',
 			adapterKind: 'gemini-stt',
+			pricing: {
+				ratePerMinUsd: 0.002,
+				unitLabel: '$0.002 / min',
+				billingModel: 'per_audio_token',
+				notes: 'Gemini reference',
+			},
+			integration: {
+				vendorId: 'google',
+				vendorName: 'Google DeepMind',
+				family: 'Gemini',
+				protocol: 'REST',
+				authMethod: 'API Key',
+				configGroup: 'gemini',
+				endpointSummary: 'https://generativelanguage.googleapis.com',
+			},
 		}
 		const otherCloudProv: ProviderDescriptor = {
 			...azureFastProv,
 			providerId: 'custom-cloud',
 			adapterKind: 'custom-http',
 			configured: false,
+			pricing: {
+				ratePerMinUsd: 0.01,
+				unitLabel: '$0.01 / min',
+				billingModel: 'per_minute',
+				notes: 'Cloud est.',
+			},
 		}
 		const mockProv: ProviderDescriptor = {
 			...localProv,
@@ -1199,6 +1285,8 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			adapterKind: 'mock',
 			capabilities: { ...localProv.capabilities, supportsStreaming: true },
 		}
+
+		expect(resolveProviderPricing(undefined).ratePerMinUsd).toBe(0)
 
 		expect(resolveProviderPricing(localProv).ratePerMinUsd).toBe(0)
 		expect(resolveProviderPricing(azureFastProv).ratePerMinUsd).toBe(0.006)
@@ -1631,5 +1719,133 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(pickBestComparePeer(runSummary, [runSummary, peerExact])).toBe('run_b')
 		expect(pickBestComparePeer(runSummary, [runSummary, peerDiffSuite])).toBe('run_c')
 		expect(pickBestComparePeer(runSummary, [runSummary])).toBeNull()
+	})
+
+	test('aggregates multi-vendor model catalog, benchmarks, facets, filters, and sort orders', () => {
+		expect(parseNavigationSearch('?view=models').view).toBe('models')
+		expect(WORKSPACE_LABELS.models).toBe('Models')
+
+		const mkProvider = (
+			id: string,
+			vendorId: string,
+			vendorName: string,
+			location: 'cloud' | 'local',
+			ratePerMinUsd: number,
+			configured: boolean,
+			supportsStreaming = false,
+		): ProviderDescriptor => ({
+			providerId: id,
+			adapterKind: location === 'local' ? 'openai-whisper-http' : 'azure-mai-fast',
+			displayName: id.toUpperCase(),
+			modelName: id,
+			modelVersion: 'v1',
+			location,
+			capabilities: {
+				supportsBatch: !supportsStreaming,
+				supportsStreaming,
+				supportsPartials: supportsStreaming,
+				supportsWordTimestamps: location === 'local',
+				supportsContextualBiasing: location === 'cloud' && !supportsStreaming,
+				outputsFormattedText: true,
+			},
+			configured,
+			statusNote: configured ? 'ready' : 'missing creds',
+			description: `${vendorName} model ${id}`,
+			tags: [location, supportsStreaming ? 'streaming' : 'batch'],
+			supportedLanguages: ['en', 'zh'],
+			pricing: {
+				ratePerMinUsd,
+				unitLabel: ratePerMinUsd === 0 ? 'Local (Free)' : `$${ratePerMinUsd}/min`,
+				billingModel: ratePerMinUsd === 0 ? 'local_free' : 'per_minute',
+				notes: 'ref rate',
+			},
+			integration: {
+				vendorId,
+				vendorName,
+				family: vendorName,
+				protocol: supportsStreaming ? 'WS' : 'REST',
+				authMethod: location === 'local' ? 'None' : 'Token',
+				configGroup: location === 'local' ? 'localWhisper' : 'azureMai',
+				endpointSummary: 'https://endpoint',
+			},
+		})
+
+		const pAzure = mkProvider('azure-mai-2.5', 'microsoft', 'Microsoft Azure', 'cloud', 0.006, true)
+		const pStream = mkProvider(
+			'azure-mai-2-stream',
+			'microsoft',
+			'Microsoft Azure',
+			'cloud',
+			0.0167,
+			false,
+			true,
+		)
+		const pGemini = mkProvider(
+			'gemini-2.5-flash',
+			'google',
+			'Google DeepMind',
+			'cloud',
+			0.002,
+			true,
+		)
+		const pWhisper = mkProvider('local-whisper-http', 'local', 'Open Source', 'local', 0, true)
+
+		const r1 = runSummaryFixture('r1', 0.04, 30)
+		const r2 = runSummaryFixture('r2', 0.08, 20)
+		const r3 = runSummaryFixture('r3', 0.12, 18)
+		r3.run.providerId = 'gemini-2.5-flash'
+		const r4 = runSummaryFixture('r4', 0.09, 1.0)
+		r4.run.providerId = 'azure-mai-2-stream'
+		if (r4.overall) r4.overall.ttftP50Ms = 190
+
+		const entries = buildModelCatalogEntries([pAzure, pStream, pGemini, pWhisper], [r1, r2, r3, r4])
+		expect(entries.length).toBe(4)
+		expect(entries[0]?.bestNormMerPct).toBe(4)
+		expect(entries[0]?.avgNormMerPct).toBe(6)
+		expect(entries[0]?.medianRtfx).toBe(25)
+		expect(entries[1]?.bestTtftP50Ms).toBe(190)
+		expect(entries[3]?.runCount).toBe(0)
+
+		const facets = buildVendorFacets(entries)
+		expect(facets[0]?.vendorId).toBe('microsoft')
+		expect(facets[0]?.count).toBe(2)
+		expect(facets[0]?.readyCount).toBe(1)
+
+		const stats = computeModelCatalogStats(entries)
+		expect(stats.totalModels).toBe(4)
+		expect(stats.vendorCount).toBe(3)
+		expect(stats.readyCount).toBe(3)
+		expect(stats.setupCount).toBe(1)
+		expect(stats.freeCount).toBe(1)
+		expect(stats.minCloudRatePerMin).toBe(0.002)
+		expect(stats.maxCloudRatePerMin).toBe(0.0167)
+
+		const baseFilter = defaultModelCatalogFilter()
+		expect(filterAndSortModels(entries, { ...baseFilter, vendorId: 'google' }).length).toBe(1)
+		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'batch' }).length).toBe(3)
+		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'streaming' }).length).toBe(1)
+		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'hotwords' }).length).toBe(2)
+		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'local' }).length).toBe(1)
+		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'cloud' }).length).toBe(3)
+		expect(filterAndSortModels(entries, { ...baseFilter, status: 'ready' }).length).toBe(3)
+		expect(filterAndSortModels(entries, { ...baseFilter, status: 'setup' }).length).toBe(1)
+		expect(filterAndSortModels(entries, { ...baseFilter, status: 'evaluated' }).length).toBe(3)
+		expect(filterAndSortModels(entries, { ...baseFilter, query: 'deepmind' }).length).toBe(1)
+
+		expect(
+			filterAndSortModels(entries, { ...baseFilter, sortBy: 'best-mer' })[0]?.provider.providerId,
+		).toBe('azure-mai-2.5')
+		expect(
+			filterAndSortModels(entries, { ...baseFilter, sortBy: 'fastest' })[0]?.provider.providerId,
+		).toBe('azure-mai-2.5')
+		expect(
+			filterAndSortModels(entries, { ...baseFilter, sortBy: 'cheapest' })[0]?.provider.providerId,
+		).toBe('local-whisper-http')
+		expect(
+			filterAndSortModels(entries, { ...baseFilter, sortBy: 'most-runs' })[0]?.provider.providerId,
+		).toBe('azure-mai-2.5')
+
+		expect(defaultModeForProvider(pAzure)).toBe('batch')
+		expect(defaultModeForProvider(pStream)).toBe('streaming')
 	})
 })

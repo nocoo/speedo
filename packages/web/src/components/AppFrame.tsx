@@ -19,6 +19,7 @@ import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import {
 	Activity,
+	Cpu,
 	Database,
 	FileWarning,
 	FlaskConical,
@@ -45,6 +46,7 @@ const NAV_ITEMS: Array<{
 }> = [
 	{ route: 'suites', label: 'Suites', group: 'evaluate', icon: Layers },
 	{ route: 'cases', label: 'Cases', group: 'evaluate', icon: Database },
+	{ route: 'models', label: 'Models', group: 'evaluate', icon: Cpu },
 	{ route: 'playground', label: 'Playground', group: 'evaluate', icon: FlaskConical },
 	{ route: 'runs', label: 'Eval Runs', group: 'evaluate', icon: Play },
 	{ route: 'replay', label: 'Replay & Compare', group: 'analyze', icon: Activity },
@@ -60,6 +62,7 @@ export function AppFrame({
 	onCollapsedChange,
 	liveState,
 	totalDatasets,
+	totalModels,
 	totalRuns,
 	normalizerVersion,
 	rescoring,
@@ -72,6 +75,7 @@ export function AppFrame({
 	onCollapsedChange: (next: boolean) => void
 	liveState: LiveExecutionState
 	totalDatasets: number
+	totalModels: number
 	totalRuns: number
 	normalizerVersion: string
 	rescoring: boolean
@@ -166,6 +170,10 @@ export function AppFrame({
 								<div className="flex items-center justify-between gap-2">
 									<span>Suites</span>
 									<CountPill count={totalDatasets} tooltip="已纳管的本地 Suite 总数" />
+								</div>
+								<div className="flex items-center justify-between gap-2">
+									<span>Models</span>
+									<CountPill count={totalModels} tooltip="已注册接入的 ASR 模型总数" />
 								</div>
 								<div className="flex items-center justify-between gap-2">
 									<span>Eval Runs</span>

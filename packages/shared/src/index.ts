@@ -422,6 +422,26 @@ export interface RedactedAppSettings {
 	}
 }
 
+export interface ProviderPricingInfo {
+	ratePerMinUsd: number
+	unitLabel: string
+	billingModel: 'per_minute' | 'per_audio_token' | 'local_free'
+	notes: string
+}
+
+export type ProviderConfigGroup = 'azureMai' | 'gemini' | 'localWhisper' | 'none'
+
+export interface ProviderIntegrationSpec {
+	vendorId: string
+	vendorName: string
+	family: string
+	protocol: string
+	authMethod: string
+	configGroup: ProviderConfigGroup
+	endpointSummary: string
+	docsUrl?: string
+}
+
 export interface ProviderDescriptor {
 	providerId: string
 	adapterKind: string
@@ -432,6 +452,11 @@ export interface ProviderDescriptor {
 	capabilities: ProviderCapabilities
 	configured: boolean
 	statusNote: string
+	description: string
+	tags: string[]
+	supportedLanguages: string[]
+	pricing: ProviderPricingInfo
+	integration: ProviderIntegrationSpec
 }
 
 export interface ProviderProbeResult {
