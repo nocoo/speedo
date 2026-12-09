@@ -23,6 +23,24 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await expect(hexlyLink).toHaveAttribute('href', 'https://hexly.ai/projects/speedo')
 		await expect(hexlyLink).toHaveAttribute('target', '_blank')
 
+		const sidebarLogo = page.getByTestId('sidebar-logo').first()
+		await expect(sidebarLogo).toBeVisible()
+		const logoReady = await sidebarLogo.evaluate(
+			(el) => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0,
+		)
+		expect(logoReady).toBe(true)
+		for (const assetPath of [
+			'/favicon.ico',
+			'/favicon.png',
+			'/apple-touch-icon.png',
+			'/logo-64.png',
+			'/logo-128.png',
+		]) {
+			const res = await page.request.get(assetPath)
+			expect(res.status(), assetPath).toBe(200)
+			expect(res.headers()['content-type'] ?? '').toMatch(/^image\//)
+		}
+
 		const themeBtn = page.getByRole('button', {
 			name: /Switch to (dark|light) theme|Use system theme/i,
 		})

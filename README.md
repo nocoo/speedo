@@ -1,3 +1,6 @@
+<p align="center">
+  <img src="assets/brand/icon-rounded.png" width="128" height="128" alt="Speedo" />
+</p>
 <h1 align="center">Speedo</h1>
 <p align="center">面向云端与本地语音识别（ASR）模型的本地双轨（Batch & Streaming）评估、统计显著性对比与听音诊断平台。</p>
 <p align="center"><a href="docs/README.en.md">English</a></p>
