@@ -84,6 +84,8 @@ async function main(): Promise<void> {
 						})),
 						azureMaiConfigured: Boolean(cfg.azureMai.host),
 						azureFastModel: cfg.azureMai.fastModel,
+						azureMai2Model: cfg.azureMai.mai2Model,
+						geminiKeySource: store.getRedacted().gemini.keySource,
 						totalRuns: runs.length,
 					},
 					null,
@@ -161,7 +163,12 @@ async function main(): Promise<void> {
 		const evalDb = new EvalDatabase(evalDbPath)
 		try {
 			let settings = store.get()
-			if (values.provider === 'azure-mai-2.5' && !settings.azureMai.host) {
+			if (
+				(values.provider === 'azure-mai-2.5' ||
+					values.provider === 'azure-mai-2' ||
+					values.provider === 'azure-mai-2-stream') &&
+				!settings.azureMai.host
+			) {
 				if (store.syncAzureMaiFromRoso()) {
 					settings = store.get()
 					console.log('Auto-imported Azure MAI host & tenant configuration from ~/.roso/app.sqlite')
@@ -369,7 +376,7 @@ Commands:
   sync-roso                     Import MAI host & tenantId from ~/.roso/app.sqlite and verify az token
   status                        Show local database and configuration summary
   run [options]                 Execute an evaluation run at arbitrary granularity
-    --provider <id>             Provider ID (azure-mai-2.5 | azure-mai-2-stream | local-whisper-http | mock)
+    --provider <id>             Provider ID (azure-mai-2.5 | azure-mai-2 | azure-mai-2-stream | gemini-2.5-flash | gemini-3.8-flash | local-whisper-http | mock)
     --dataset <id>              Dataset ID (default: smoke-v1.0 | baseline-100-v1.0)
     --mode <batch|streaming>    Execution track (default: batch)
     --tier <csv>                Filter by tiers (tier0_smoke,tier1_golden,tier2_stress)

@@ -4,57 +4,344 @@ import type {
 	ProviderProbeResult,
 	SpeedoAppSettings,
 } from '@speedo/shared'
+import { resolveGeminiCredentials } from '../db/app-settings.ts'
 import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
 import { AzureMaiBatchAdapter } from './azure-mai-batch.ts'
 import { AzureMaiStreamAdapter, type StreamSocketLike } from './azure-mai-stream.ts'
+import { GeminiSttAdapter } from './gemini-stt.ts'
 import { DeterministicMockAdapter } from './mock.ts'
 import { OpenAiWhisperHttpAdapter } from './openai-whisper-http.ts'
 
-export function listProviderDescriptors(
-	settings: SpeedoAppSettings,
-	mockEnabled = false,
-): ProviderDescriptor[] {
-	const azureConfigured = isAllowedAzureAiHost(settings.azureMai.host)
-	const providers: ProviderDescriptor[] = [
+export interface RegistryResolveOptions {
+	mockEnabled?: boolean
+	magpieProvidersPath?: string
+	fetchImpl?: typeof globalThis.fetch
+	behaviors?: Record<
+		string,
 		{
-			providerId: 'azure-mai-2.5',
-			adapterKind: 'azure-mai-fast',
-			displayName: `Azure AI Foundry (${settings.azureMai.fastModel || 'MAI-Transcribe-2.5'})`,
-			modelName: settings.azureMai.fastModel || 'MAI-Transcribe-2.5',
-			modelVersion: `${settings.azureMai.fastModel || 'MAI-Transcribe-2.5'}@2025-10-15`,
-			location: 'cloud',
-			capabilities: {
-				supportsBatch: true,
-				supportsStreaming: false,
-				supportsPartials: false,
-				supportsWordTimestamps: false,
-				supportsContextualBiasing: true,
-				outputsFormattedText: true,
-			},
-			configured: azureConfigured,
-			statusNote: azureConfigured ? 'Entra ID (az CLI) ready' : 'Azure host not configured',
+			batchText?: string
+			partials?: Array<{ afterChunk: number; text: string; isFinal?: boolean }>
+		}
+	>
+}
+
+export interface RegistryProbeDeps {
+	getToken?: (tenantId: string) => Promise<string>
+	wsFactory?: (url: string, headers: Record<string, string>) => StreamSocketLike
+	magpieProvidersPath?: string
+}
+
+interface ProviderRegistration {
+	providerId: string
+	includeInList?: (mockEnabled: boolean) => boolean
+	describe: (
+		settings: SpeedoAppSettings,
+		options?: { magpieProvidersPath?: string },
+	) => ProviderDescriptor
+	create: (settings: SpeedoAppSettings, options?: RegistryResolveOptions) => AsrModelAdapter
+	probe: (
+		settings: SpeedoAppSettings,
+		mockEnabled: boolean,
+		fetchImpl: typeof globalThis.fetch,
+		deps?: RegistryProbeDeps,
+	) => Promise<ProviderProbeResult>
+}
+
+function makeAzureBatchRegistration(opts: {
+	providerId: string
+	defaultModel: string
+	pickModel: (settings: SpeedoAppSettings) => string
+}): ProviderRegistration {
+	const resolveModel = (settings: SpeedoAppSettings) =>
+		opts.pickModel(settings).trim() || opts.defaultModel
+
+	return {
+		providerId: opts.providerId,
+		describe: (settings) => {
+			const azureConfigured = isAllowedAzureAiHost(settings.azureMai.host)
+			const model = resolveModel(settings)
+			return {
+				providerId: opts.providerId,
+				adapterKind: 'azure-mai-fast',
+				displayName: `Azure AI Foundry (${model})`,
+				modelName: model,
+				modelVersion: `${model}@2025-10-15`,
+				location: 'cloud',
+				capabilities: {
+					supportsBatch: true,
+					supportsStreaming: false,
+					supportsPartials: false,
+					supportsWordTimestamps: false,
+					supportsContextualBiasing: true,
+					outputsFormattedText: true,
+				},
+				configured: azureConfigured,
+				statusNote: azureConfigured ? 'Entra ID (az CLI) ready' : 'Azure host not configured',
+			}
 		},
-		{
-			providerId: 'azure-mai-2-stream',
-			adapterKind: 'azure-mai-realtime-ws',
-			displayName: 'Azure MAI-Transcribe-2 (Streaming)',
-			modelName: 'MAI-Transcribe-2-Streaming',
-			modelVersion: settings.azureMai.streamingDeployment || 'mai-transcribe-2-streaming',
-			location: 'cloud',
-			capabilities: {
-				supportsBatch: false,
-				supportsStreaming: true,
-				supportsPartials: true,
-				supportsWordTimestamps: false,
-				supportsContextualBiasing: false,
-				outputsFormattedText: true,
-			},
-			configured: azureConfigured,
-			statusNote: azureConfigured
-				? `WebSocket (${settings.azureMai.streamingDeployment})`
-				: 'Azure host not configured',
+		create: (settings, options) =>
+			new AzureMaiBatchAdapter({
+				providerId: opts.providerId,
+				host: settings.azureMai.host,
+				tenantId: settings.azureMai.tenantId,
+				model: resolveModel(settings),
+				fetchImpl: options?.fetchImpl,
+			}),
+		probe: async (settings, _mockEnabled, _fetchImpl, deps) => {
+			const t0 = performance.now()
+			if (!isAllowedAzureAiHost(settings.azureMai.host)) {
+				return {
+					providerId: opts.providerId,
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: 'Azure MAI host is not configured or invalid',
+				}
+			}
+			try {
+				const token = deps?.getToken
+					? await deps.getToken(settings.azureMai.tenantId)
+					: await new AzCliTokenProvider(settings.azureMai.tenantId).getToken(AZURE_AI_SCOPE)
+				return {
+					providerId: opts.providerId,
+					ok: true,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: `Entra ID token OK (len=${token.length}), model=${resolveModel(settings)}`,
+				}
+			} catch (err) {
+				return {
+					providerId: opts.providerId,
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: err instanceof Error ? err.message : String(err),
+				}
+			}
 		},
-		{
+	}
+}
+
+function makeGeminiRegistration(opts: {
+	providerId: string
+	defaultModel: string
+	pickModel: (settings: SpeedoAppSettings) => string
+}): ProviderRegistration {
+	const resolveModel = (settings: SpeedoAppSettings) =>
+		opts.pickModel(settings).trim() || opts.defaultModel
+
+	return {
+		providerId: opts.providerId,
+		describe: (settings, options) => {
+			const model = resolveModel(settings)
+			const creds = resolveGeminiCredentials(settings, process.env, options?.magpieProvidersPath)
+			const configured = Boolean(creds.apiKey)
+			return {
+				providerId: opts.providerId,
+				adapterKind: 'gemini-stt',
+				displayName: `Google Gemini (${model})`,
+				modelName: model,
+				modelVersion: model,
+				location: 'cloud',
+				capabilities: {
+					supportsBatch: true,
+					supportsStreaming: false,
+					supportsPartials: false,
+					supportsWordTimestamps: false,
+					supportsContextualBiasing: true,
+					outputsFormattedText: true,
+				},
+				configured,
+				statusNote: configured
+					? `Gemini API key (${creds.source})`
+					: 'Gemini API key missing (Settings / GEMINI_API_KEY / Magpie)',
+			}
+		},
+		create: (settings, options) => {
+			const model = resolveModel(settings)
+			const creds = resolveGeminiCredentials(settings, process.env, options?.magpieProvidersPath)
+			return new GeminiSttAdapter({
+				providerId: opts.providerId,
+				model,
+				baseUrl: creds.baseUrl,
+				apiKey: creds.apiKey,
+				keySource: creds.source,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
+		probe: async (settings, _mockEnabled, fetchImpl, deps) => {
+			const t0 = performance.now()
+			const model = resolveModel(settings)
+			const creds = resolveGeminiCredentials(settings, process.env, deps?.magpieProvidersPath)
+			if (!creds.apiKey) {
+				return {
+					providerId: opts.providerId,
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: 'Gemini API key is missing',
+				}
+			}
+			try {
+				const url = `${creds.baseUrl}/models/${encodeURIComponent(model)}`
+				const res = await fetchImpl(url, {
+					headers: { 'x-goog-api-key': creds.apiKey },
+					signal: AbortSignal.timeout(4000),
+				})
+				const latencyMs = Number((performance.now() - t0).toFixed(1))
+				if (!res.ok) {
+					return {
+						providerId: opts.providerId,
+						ok: false,
+						latencyMs,
+						detail: `HTTP ${res.status} for ${model} (${creds.source})`,
+					}
+				}
+				return {
+					providerId: opts.providerId,
+					ok: true,
+					latencyMs,
+					detail: `Gemini ${model} reachable (key=${creds.source})`,
+				}
+			} catch (err) {
+				return {
+					providerId: opts.providerId,
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: err instanceof Error ? err.message : String(err),
+				}
+			}
+		},
+	}
+}
+
+const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
+	makeAzureBatchRegistration({
+		providerId: 'azure-mai-2.5',
+		defaultModel: 'MAI-Transcribe-2.5',
+		pickModel: (s) => s.azureMai.fastModel,
+	}),
+	makeAzureBatchRegistration({
+		providerId: 'azure-mai-2',
+		defaultModel: 'MAI-Transcribe-2',
+		pickModel: (s) => s.azureMai.mai2Model,
+	}),
+	{
+		providerId: 'azure-mai-2-stream',
+		describe: (settings) => {
+			const azureConfigured = isAllowedAzureAiHost(settings.azureMai.host)
+			return {
+				providerId: 'azure-mai-2-stream',
+				adapterKind: 'azure-mai-realtime-ws',
+				displayName: 'Azure MAI-Transcribe-2 (Streaming)',
+				modelName: 'MAI-Transcribe-2-Streaming',
+				modelVersion: settings.azureMai.streamingDeployment || 'mai-transcribe-2-streaming',
+				location: 'cloud',
+				capabilities: {
+					supportsBatch: false,
+					supportsStreaming: true,
+					supportsPartials: true,
+					supportsWordTimestamps: false,
+					supportsContextualBiasing: false,
+					outputsFormattedText: true,
+				},
+				configured: azureConfigured,
+				statusNote: azureConfigured
+					? `WebSocket (${settings.azureMai.streamingDeployment})`
+					: 'Azure host not configured',
+			}
+		},
+		create: (settings) =>
+			new AzureMaiStreamAdapter({
+				host: settings.azureMai.host,
+				tenantId: settings.azureMai.tenantId,
+				streamingDeployment: settings.azureMai.streamingDeployment,
+			}),
+		probe: async (settings, _mockEnabled, _fetchImpl, deps) => {
+			const t0 = performance.now()
+			if (!isAllowedAzureAiHost(settings.azureMai.host)) {
+				return {
+					providerId: 'azure-mai-2-stream',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: 'Azure MAI host is not configured or invalid',
+				}
+			}
+			try {
+				const token = deps?.getToken
+					? await deps.getToken(settings.azureMai.tenantId)
+					: await new AzCliTokenProvider(settings.azureMai.tenantId).getToken(AZURE_AI_SCOPE)
+				const wsUrl = `wss://${settings.azureMai.host}/mai/v1/realtime?intent=transcription`
+				const ws = deps?.wsFactory
+					? deps.wsFactory(wsUrl, { Authorization: `Bearer ${token}` })
+					: (new WebSocket(wsUrl, {
+							headers: { Authorization: `Bearer ${token}` },
+						} as unknown as string) as unknown as StreamSocketLike)
+				const detail = await new Promise<string>((resolve, reject) => {
+					const timer = setTimeout(() => {
+						ws.close()
+						reject(new Error('WebSocket handshake timed out'))
+					}, 10_000)
+					ws.addEventListener('open', () => {
+						ws.send(
+							JSON.stringify({
+								type: 'session.update',
+								event_id: 'speedo-probe-1',
+								session: {
+									type: 'transcription',
+									audio: {
+										input: {
+											format: { type: 'audio/pcm', rate: 16000 },
+											transcription: { model: settings.azureMai.streamingDeployment },
+											turn_detection: null,
+										},
+									},
+								},
+							}),
+						)
+					})
+					ws.addEventListener('message', (ev) => {
+						try {
+							const msg = JSON.parse(String(ev.data)) as { type?: string }
+							if (msg.type === 'session.updated') {
+								clearTimeout(timer)
+								ws.close(1000, 'probe-ok')
+								resolve(`WebSocket session.updated OK (${settings.azureMai.streamingDeployment})`)
+							}
+						} catch {
+							// Ignore non-JSON frames during probe
+						}
+					})
+					ws.addEventListener('error', () => {
+						clearTimeout(timer)
+						reject(new Error('WebSocket connection error'))
+					})
+				})
+				return {
+					providerId: 'azure-mai-2-stream',
+					ok: true,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail,
+				}
+			} catch (err) {
+				return {
+					providerId: 'azure-mai-2-stream',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: err instanceof Error ? err.message : String(err),
+				}
+			}
+		},
+	},
+	makeGeminiRegistration({
+		providerId: 'gemini-2.5-flash',
+		defaultModel: 'gemini-2.5-flash',
+		pickModel: (s) => s.gemini.flashModel,
+	}),
+	makeGeminiRegistration({
+		providerId: 'gemini-3.8-flash',
+		defaultModel: 'gemini-3.8-flash',
+		pickModel: (s) => s.gemini.latestModel,
+	}),
+	{
+		providerId: 'local-whisper-http',
+		describe: (settings) => ({
 			providerId: 'local-whisper-http',
 			adapterKind: 'openai-whisper-http',
 			displayName: `Local Whisper (${settings.localWhisper.model})`,
@@ -71,11 +358,48 @@ export function listProviderDescriptors(
 			},
 			configured: Boolean(settings.localWhisper.baseUrl.trim()),
 			statusNote: `Batch HTTP @ ${settings.localWhisper.baseUrl}`,
+		}),
+		create: (settings, options) =>
+			new OpenAiWhisperHttpAdapter({
+				baseUrl: settings.localWhisper.baseUrl,
+				model: settings.localWhisper.model,
+				fetchImpl: options?.fetchImpl,
+			}),
+		probe: async (settings, _mockEnabled, fetchImpl) => {
+			const t0 = performance.now()
+			try {
+				const res = await fetchImpl(`${settings.localWhisper.baseUrl}/models`, {
+					signal: AbortSignal.timeout(3000),
+				})
+				const latencyMs = Number((performance.now() - t0).toFixed(1))
+				if (!res.ok) {
+					return {
+						providerId: 'local-whisper-http',
+						ok: false,
+						latencyMs,
+						detail: `HTTP ${res.status} at ${settings.localWhisper.baseUrl}`,
+					}
+				}
+				return {
+					providerId: 'local-whisper-http',
+					ok: true,
+					latencyMs,
+					detail: `Local Whisper endpoint reachable (${settings.localWhisper.baseUrl})`,
+				}
+			} catch (err) {
+				return {
+					providerId: 'local-whisper-http',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: `Offline (${err instanceof Error ? err.message : String(err)})`,
+				}
+			}
 		},
-	]
-
-	if (mockEnabled) {
-		providers.push({
+	},
+	{
+		providerId: 'mock',
+		includeInList: (mockEnabled) => mockEnabled,
+		describe: () => ({
 			providerId: 'mock',
 			adapterKind: 'mock',
 			displayName: 'Deterministic Mock ASR (Test)',
@@ -92,55 +416,107 @@ export function listProviderDescriptors(
 			},
 			configured: true,
 			statusNote: 'Deterministic offline test harness',
-		})
-	}
+		}),
+		create: (_settings, options) =>
+			new DeterministicMockAdapter({
+				providerId: 'mock',
+				behaviors: options?.behaviors,
+			}),
+		probe: async (_settings, mockEnabled) => ({
+			providerId: 'mock',
+			ok: true,
+			latencyMs: 0.1,
+			detail: mockEnabled
+				? 'Deterministic mock harness active (SPEEDO_MOCK_PROVIDERS=1)'
+				: 'Deterministic mock adapter ready',
+		}),
+	},
+]
 
-	return providers
+const REGISTRATION_MAP = new Map<string, ProviderRegistration>(
+	PROVIDER_REGISTRATIONS.map((reg) => [reg.providerId, reg]),
+)
+
+export function listProviderDescriptors(
+	settings: SpeedoAppSettings,
+	mockEnabled = false,
+	options?: { magpieProvidersPath?: string },
+): ProviderDescriptor[] {
+	return PROVIDER_REGISTRATIONS.filter(
+		(reg) => !reg.includeInList || reg.includeInList(mockEnabled),
+	).map((reg) => reg.describe(settings, options))
 }
 
 export function resolveProviderAdapter(
 	providerId: string,
 	settings: SpeedoAppSettings,
-	options?: {
-		mockEnabled?: boolean
-		behaviors?: Record<
-			string,
-			{
-				batchText?: string
-				partials?: Array<{ afterChunk: number; text: string; isFinal?: boolean }>
-			}
-		>
-	},
+	options?: RegistryResolveOptions,
 ): AsrModelAdapter {
-	if (providerId === 'azure-mai-2.5') {
-		return new AzureMaiBatchAdapter({
-			host: settings.azureMai.host,
-			tenantId: settings.azureMai.tenantId,
-			model: settings.azureMai.fastModel,
-		})
+	const registration = REGISTRATION_MAP.get(providerId)
+	if (registration) {
+		return registration.create(settings, options)
 	}
-	if (providerId === 'azure-mai-2-stream') {
-		return new AzureMaiStreamAdapter({
-			host: settings.azureMai.host,
-			tenantId: settings.azureMai.tenantId,
-			streamingDeployment: settings.azureMai.streamingDeployment,
-		})
-	}
-	if (providerId === 'local-whisper-http') {
-		return new OpenAiWhisperHttpAdapter({
-			baseUrl: settings.localWhisper.baseUrl,
-			model: settings.localWhisper.model,
-		})
-	}
-	if (providerId === 'mock' || options?.mockEnabled) {
+	if (options?.mockEnabled) {
 		return new DeterministicMockAdapter({
 			providerId: 'mock',
-			behaviors: options?.behaviors,
+			behaviors: options.behaviors,
 		})
 	}
-	throw new Error(
-		`Unknown provider '${providerId}'. Supported: azure-mai-2.5, azure-mai-2-stream, local-whisper-http, mock`,
-	)
+	const supported = PROVIDER_REGISTRATIONS.map((r) => r.providerId).join(', ')
+	throw new Error(`Unknown provider '${providerId}'. Supported: ${supported}`)
+}
+
+async function probeMagpieJudge(
+	settings: SpeedoAppSettings,
+	mockEnabled: boolean,
+	fetchImpl: typeof globalThis.fetch,
+): Promise<ProviderProbeResult> {
+	const t0 = performance.now()
+	if (mockEnabled) {
+		return {
+			providerId: 'magpie-judge',
+			ok: true,
+			latencyMs: 1.0,
+			detail: `Mock Magpie judge ready (${settings.magpie.model})`,
+		}
+	}
+	try {
+		const headers: Record<string, string> = {}
+		if (settings.magpie.apiKey.trim()) {
+			headers.Authorization = `Bearer ${settings.magpie.apiKey.trim()}`
+		}
+		const res = await fetchImpl(`${settings.magpie.baseUrl}/models`, {
+			headers,
+			signal: AbortSignal.timeout(4000),
+		})
+		const latencyMs = Number((performance.now() - t0).toFixed(1))
+		if (!res.ok) {
+			return {
+				providerId: 'magpie-judge',
+				ok: false,
+				latencyMs,
+				detail: `HTTP ${res.status} from ${settings.magpie.baseUrl}`,
+			}
+		}
+		const payload = (await res.json()) as { data?: Array<{ id?: string }> }
+		const ids = (payload.data ?? []).map((m) => m.id).filter(Boolean)
+		const hasTarget = ids.includes(settings.magpie.model)
+		return {
+			providerId: 'magpie-judge',
+			ok: hasTarget,
+			latencyMs,
+			detail: hasTarget
+				? `Magpie online (${ids.length} models, '${settings.magpie.model}' available)`
+				: `Magpie online, but model '${settings.magpie.model}' not listed`,
+		}
+	} catch (err) {
+		return {
+			providerId: 'magpie-judge',
+			ok: false,
+			latencyMs: Number((performance.now() - t0).toFixed(1)),
+			detail: err instanceof Error ? err.message : String(err),
+		}
+	}
 }
 
 export async function probeProviderConnection(
@@ -148,13 +524,13 @@ export async function probeProviderConnection(
 	settings: SpeedoAppSettings,
 	mockEnabled = false,
 	fetchImpl: typeof globalThis.fetch = globalThis.fetch,
-	deps?: {
-		getToken?: (tenantId: string) => Promise<string>
-		wsFactory?: (url: string, headers: Record<string, string>) => StreamSocketLike
-	},
+	deps?: RegistryProbeDeps,
 ): Promise<ProviderProbeResult> {
 	const t0 = performance.now()
-	if (providerId === 'mock' || (mockEnabled && providerId !== 'magpie-judge')) {
+	if (providerId === 'magpie-judge') {
+		return probeMagpieJudge(settings, mockEnabled, fetchImpl)
+	}
+	if (providerId === 'mock' || mockEnabled) {
 		return {
 			providerId,
 			ok: true,
@@ -165,167 +541,9 @@ export async function probeProviderConnection(
 		}
 	}
 
-	if (providerId === 'magpie-judge') {
-		if (mockEnabled) {
-			return {
-				providerId,
-				ok: true,
-				latencyMs: 1.0,
-				detail: `Mock Magpie judge ready (${settings.magpie.model})`,
-			}
-		}
-		try {
-			const headers: Record<string, string> = {}
-			if (settings.magpie.apiKey.trim()) {
-				headers.Authorization = `Bearer ${settings.magpie.apiKey.trim()}`
-			}
-			const res = await fetchImpl(`${settings.magpie.baseUrl}/models`, {
-				headers,
-				signal: AbortSignal.timeout(4000),
-			})
-			const latencyMs = Number((performance.now() - t0).toFixed(1))
-			if (!res.ok) {
-				return {
-					providerId,
-					ok: false,
-					latencyMs,
-					detail: `HTTP ${res.status} from ${settings.magpie.baseUrl}`,
-				}
-			}
-			const payload = (await res.json()) as { data?: Array<{ id?: string }> }
-			const ids = (payload.data ?? []).map((m) => m.id).filter(Boolean)
-			const hasTarget = ids.includes(settings.magpie.model)
-			return {
-				providerId,
-				ok: hasTarget,
-				latencyMs,
-				detail: hasTarget
-					? `Magpie online (${ids.length} models, '${settings.magpie.model}' available)`
-					: `Magpie online, but model '${settings.magpie.model}' not listed`,
-			}
-		} catch (err) {
-			return {
-				providerId,
-				ok: false,
-				latencyMs: Number((performance.now() - t0).toFixed(1)),
-				detail: err instanceof Error ? err.message : String(err),
-			}
-		}
-	}
-
-	if (providerId === 'local-whisper-http') {
-		try {
-			const res = await fetchImpl(`${settings.localWhisper.baseUrl}/models`, {
-				signal: AbortSignal.timeout(3000),
-			})
-			const latencyMs = Number((performance.now() - t0).toFixed(1))
-			if (!res.ok) {
-				return {
-					providerId,
-					ok: false,
-					latencyMs,
-					detail: `HTTP ${res.status} at ${settings.localWhisper.baseUrl}`,
-				}
-			}
-			return {
-				providerId,
-				ok: true,
-				latencyMs,
-				detail: `Local Whisper endpoint reachable (${settings.localWhisper.baseUrl})`,
-			}
-		} catch (err) {
-			return {
-				providerId,
-				ok: false,
-				latencyMs: Number((performance.now() - t0).toFixed(1)),
-				detail: `Offline (${err instanceof Error ? err.message : String(err)})`,
-			}
-		}
-	}
-
-	if (providerId === 'azure-mai-2.5' || providerId === 'azure-mai-2-stream') {
-		if (!isAllowedAzureAiHost(settings.azureMai.host)) {
-			return {
-				providerId,
-				ok: false,
-				latencyMs: Number((performance.now() - t0).toFixed(1)),
-				detail: 'Azure MAI host is not configured or invalid',
-			}
-		}
-		try {
-			const token = deps?.getToken
-				? await deps.getToken(settings.azureMai.tenantId)
-				: await new AzCliTokenProvider(settings.azureMai.tenantId).getToken(AZURE_AI_SCOPE)
-			if (providerId === 'azure-mai-2.5') {
-				return {
-					providerId,
-					ok: true,
-					latencyMs: Number((performance.now() - t0).toFixed(1)),
-					detail: `Entra ID token OK (len=${token.length}), fastModel=${settings.azureMai.fastModel}`,
-				}
-			}
-
-			// Verify real WebSocket session.updated handshake against MAI Realtime endpoint
-			const wsUrl = `wss://${settings.azureMai.host}/mai/v1/realtime?intent=transcription`
-			const ws = deps?.wsFactory
-				? deps.wsFactory(wsUrl, { Authorization: `Bearer ${token}` })
-				: (new WebSocket(wsUrl, {
-						headers: { Authorization: `Bearer ${token}` },
-					} as unknown as string) as unknown as StreamSocketLike)
-			const detail = await new Promise<string>((resolve, reject) => {
-				const timer = setTimeout(() => {
-					ws.close()
-					reject(new Error('WebSocket handshake timed out'))
-				}, 10_000)
-				ws.addEventListener('open', () => {
-					ws.send(
-						JSON.stringify({
-							type: 'session.update',
-							event_id: 'speedo-probe-1',
-							session: {
-								type: 'transcription',
-								audio: {
-									input: {
-										format: { type: 'audio/pcm', rate: 16000 },
-										transcription: { model: settings.azureMai.streamingDeployment },
-										turn_detection: null,
-									},
-								},
-							},
-						}),
-					)
-				})
-				ws.addEventListener('message', (ev) => {
-					try {
-						const msg = JSON.parse(String(ev.data)) as { type?: string; session?: { id?: string } }
-						if (msg.type === 'session.updated') {
-							clearTimeout(timer)
-							ws.close(1000, 'probe-ok')
-							resolve(`WebSocket session.updated OK (${settings.azureMai.streamingDeployment})`)
-						}
-					} catch {
-						// Ignore non-JSON frames during probe
-					}
-				})
-				ws.addEventListener('error', () => {
-					clearTimeout(timer)
-					reject(new Error('WebSocket connection error'))
-				})
-			})
-			return {
-				providerId,
-				ok: true,
-				latencyMs: Number((performance.now() - t0).toFixed(1)),
-				detail,
-			}
-		} catch (err) {
-			return {
-				providerId,
-				ok: false,
-				latencyMs: Number((performance.now() - t0).toFixed(1)),
-				detail: err instanceof Error ? err.message : String(err),
-			}
-		}
+	const registration = REGISTRATION_MAP.get(providerId)
+	if (registration) {
+		return registration.probe(settings, mockEnabled, fetchImpl, deps)
 	}
 
 	return {

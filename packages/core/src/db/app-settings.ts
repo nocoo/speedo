@@ -1,8 +1,87 @@
 import { Database } from 'bun:sqlite'
-import { chmodSync, existsSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { RedactedAppSettings, SpeedoAppSettings } from '@speedo/shared'
+
+export type GeminiKeySource = 'settings' | 'env' | 'magpie' | 'none'
+
+export interface ResolvedGeminiCredentials {
+	apiKey: string
+	baseUrl: string
+	source: GeminiKeySource
+}
+
+const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
+
+export function readGeminiConfigFromMagpie(
+	providersPath = join(homedir(), '.config', 'magpie', 'providers.json'),
+): { apiKey: string; baseUrl?: string } | null {
+	if (!existsSync(providersPath)) return null
+	try {
+		const raw = readFileSync(providersPath, 'utf8')
+		const parsed = JSON.parse(raw) as unknown
+		const list = Array.isArray(parsed)
+			? parsed
+			: typeof parsed === 'object' &&
+					parsed !== null &&
+					Array.isArray((parsed as { providers?: unknown[] }).providers)
+				? (parsed as { providers: unknown[] }).providers
+				: []
+		const googleEntry =
+			list.find(
+				(item): item is Record<string, unknown> =>
+					typeof item === 'object' &&
+					item !== null &&
+					(item as { id?: unknown }).id === 'google' &&
+					typeof (item as { key?: unknown }).key === 'string',
+			) ??
+			list.find(
+				(item): item is Record<string, unknown> =>
+					typeof item === 'object' &&
+					item !== null &&
+					typeof (item as { gemini?: unknown }).gemini === 'string' &&
+					typeof (item as { key?: unknown }).key === 'string',
+			)
+		if (!googleEntry) return null
+		const apiKey = typeof googleEntry.key === 'string' ? googleEntry.key.trim() : ''
+		if (!apiKey) return null
+		const baseUrl =
+			typeof googleEntry.gemini === 'string' && googleEntry.gemini.trim()
+				? googleEntry.gemini.trim().replace(/\/+$/, '')
+				: undefined
+		return { apiKey, ...(baseUrl ? { baseUrl } : {}) }
+	} catch {
+		return null
+	}
+}
+
+export function resolveGeminiCredentials(
+	settings: SpeedoAppSettings,
+	env: Record<string, string | undefined> = process.env,
+	magpieProvidersPath?: string,
+): ResolvedGeminiCredentials {
+	const magpieConfig = readGeminiConfigFromMagpie(magpieProvidersPath)
+	const baseUrl = (
+		settings.gemini.baseUrl.trim() ||
+		env.GEMINI_BASE_URL?.trim() ||
+		magpieConfig?.baseUrl ||
+		DEFAULT_GEMINI_BASE_URL
+	).replace(/\/+$/, '')
+
+	const savedKey = settings.gemini.apiKey.trim()
+	if (savedKey) {
+		return { apiKey: savedKey, baseUrl, source: 'settings' }
+	}
+	const envKey = env.GEMINI_API_KEY?.trim() || ''
+	if (envKey) {
+		return { apiKey: envKey, baseUrl, source: 'env' }
+	}
+	if (magpieConfig?.apiKey) {
+		return { apiKey: magpieConfig.apiKey, baseUrl, source: 'magpie' }
+	}
+	return { apiKey: '', baseUrl, source: 'none' }
+}
 
 export function defaultSpeedoSettings(
 	env: Record<string, string | undefined> = process.env,
@@ -12,8 +91,15 @@ export function defaultSpeedoSettings(
 			host: env.AZURE_MAI_HOST?.trim() || '',
 			tenantId: env.AZURE_TENANT_ID?.trim() || '',
 			fastModel: env.AZURE_MAI_FAST_MODEL?.trim() || 'MAI-Transcribe-2.5',
+			mai2Model: env.AZURE_MAI_2_MODEL?.trim() || 'MAI-Transcribe-2',
 			streamingDeployment:
 				env.AZURE_MAI_STREAMING_DEPLOYMENT?.trim() || 'mai-transcribe-2-streaming',
+		},
+		gemini: {
+			baseUrl: (env.GEMINI_BASE_URL?.trim() || DEFAULT_GEMINI_BASE_URL).replace(/\/+$/, ''),
+			flashModel: env.GEMINI_FLASH_MODEL?.trim() || 'gemini-2.5-flash',
+			latestModel: env.GEMINI_LATEST_MODEL?.trim() || 'gemini-3.8-flash',
+			apiKey: env.GEMINI_API_KEY?.trim() || '',
 		},
 		localWhisper: {
 			baseUrl: (env.LOCAL_WHISPER_BASE_URL?.trim() || 'http://127.0.0.1:18080/v1').replace(
@@ -37,14 +123,27 @@ export function maskTenantId(tenantId: string): string {
 	return `${trimmed.slice(0, 8)}-****-****-${trimmed.slice(-4)}`
 }
 
-export function redactSpeedoSettings(settings: SpeedoAppSettings): RedactedAppSettings {
+export function redactSpeedoSettings(
+	settings: SpeedoAppSettings,
+	env: Record<string, string | undefined> = process.env,
+	magpieProvidersPath?: string,
+): RedactedAppSettings {
+	const resolvedGemini = resolveGeminiCredentials(settings, env, magpieProvidersPath)
 	return {
 		azureMai: {
 			host: settings.azureMai.host,
 			tenantIdMasked: maskTenantId(settings.azureMai.tenantId),
 			hasTenantId: Boolean(settings.azureMai.tenantId.trim()),
 			fastModel: settings.azureMai.fastModel,
+			mai2Model: settings.azureMai.mai2Model,
 			streamingDeployment: settings.azureMai.streamingDeployment,
+		},
+		gemini: {
+			baseUrl: resolvedGemini.baseUrl,
+			flashModel: settings.gemini.flashModel,
+			latestModel: settings.gemini.latestModel,
+			hasApiKey: Boolean(resolvedGemini.apiKey),
+			keySource: resolvedGemini.source,
 		},
 		localWhisper: { ...settings.localWhisper },
 		magpie: {
@@ -56,26 +155,25 @@ export function redactSpeedoSettings(settings: SpeedoAppSettings): RedactedAppSe
 }
 
 export class AppSettingsStore {
-	readonly dbPath: string
 	private readonly db: Database
+	private readonly env: Record<string, string | undefined>
+	private readonly magpieProvidersPath?: string
 	private current: SpeedoAppSettings
 
-	constructor(dbPath: string, env: Record<string, string | undefined> = process.env) {
-		this.dbPath = resolve(dbPath)
-		mkdirSync(dirname(this.dbPath), { recursive: true })
-		this.db = new Database(this.dbPath)
-		try {
-			chmodSync(this.dbPath, 0o600)
-		} catch {
-			// Ignore chmod errors on non-POSIX temp mounts
-		}
-
+	constructor(
+		dbPath: string,
+		env: Record<string, string | undefined> = process.env,
+		magpieProvidersPath?: string,
+	) {
+		this.db = new Database(dbPath)
+		this.env = env
+		this.magpieProvidersPath = magpieProvidersPath
 		this.db.run(`
 			CREATE TABLE IF NOT EXISTS app_settings (
 				key TEXT PRIMARY KEY,
 				value_json TEXT NOT NULL,
 				updated_at TEXT NOT NULL
-			);
+			)
 		`)
 
 		const defaults = defaultSpeedoSettings(env)
@@ -87,6 +185,7 @@ export class AppSettingsStore {
 			const saved = JSON.parse(row.value_json) as Partial<SpeedoAppSettings>
 			this.current = {
 				azureMai: { ...defaults.azureMai, ...saved.azureMai },
+				gemini: { ...defaults.gemini, ...saved.gemini },
 				localWhisper: { ...defaults.localWhisper, ...saved.localWhisper },
 				magpie: { ...defaults.magpie, ...saved.magpie },
 			}
@@ -101,11 +200,12 @@ export class AppSettingsStore {
 	}
 
 	getRedacted(): RedactedAppSettings {
-		return redactSpeedoSettings(this.current)
+		return redactSpeedoSettings(this.current, this.env, this.magpieProvidersPath)
 	}
 
 	update(patch: {
 		azureMai?: Partial<SpeedoAppSettings['azureMai']>
+		gemini?: Partial<SpeedoAppSettings['gemini']>
 		localWhisper?: Partial<SpeedoAppSettings['localWhisper']>
 		magpie?: Partial<SpeedoAppSettings['magpie']>
 	}): SpeedoAppSettings {
@@ -113,18 +213,29 @@ export class AppSettingsStore {
 		const shouldKeepMaskedTenant =
 			rawTenantPatch !== undefined &&
 			rawTenantPatch.trim() === maskTenantId(this.current.azureMai.tenantId)
+		const nextGeminiKey = patch.gemini?.apiKey?.trim()
+		const nextMagpieKey = patch.magpie?.apiKey?.trim()
 		this.current = {
 			azureMai: {
 				...this.current.azureMai,
 				...patch.azureMai,
-				host:
-					patch.azureMai?.host !== undefined
-						? patch.azureMai.host.trim()
-						: this.current.azureMai.host,
+				host: (patch.azureMai?.host ?? this.current.azureMai.host).trim(),
 				tenantId:
-					rawTenantPatch !== undefined && !shouldKeepMaskedTenant
-						? rawTenantPatch.trim()
-						: this.current.azureMai.tenantId,
+					rawTenantPatch === undefined || shouldKeepMaskedTenant
+						? this.current.azureMai.tenantId
+						: rawTenantPatch.trim(),
+				fastModel: patch.azureMai?.fastModel?.trim() || this.current.azureMai.fastModel,
+				mai2Model: patch.azureMai?.mai2Model?.trim() || this.current.azureMai.mai2Model,
+				streamingDeployment:
+					patch.azureMai?.streamingDeployment?.trim() || this.current.azureMai.streamingDeployment,
+			},
+			gemini: {
+				...this.current.gemini,
+				...patch.gemini,
+				baseUrl: (patch.gemini?.baseUrl?.trim() || this.current.gemini.baseUrl).replace(/\/+$/, ''),
+				flashModel: patch.gemini?.flashModel?.trim() || this.current.gemini.flashModel,
+				latestModel: patch.gemini?.latestModel?.trim() || this.current.gemini.latestModel,
+				apiKey: nextGeminiKey || this.current.gemini.apiKey,
 			},
 			localWhisper: {
 				...this.current.localWhisper,
@@ -133,16 +244,14 @@ export class AppSettingsStore {
 					/\/+$/,
 					'',
 				),
+				model: patch.localWhisper?.model?.trim() || this.current.localWhisper.model,
 			},
 			magpie: {
 				...this.current.magpie,
 				...patch.magpie,
 				baseUrl: (patch.magpie?.baseUrl?.trim() || this.current.magpie.baseUrl).replace(/\/+$/, ''),
 				model: patch.magpie?.model?.trim() || this.current.magpie.model,
-				apiKey:
-					patch.magpie?.apiKey !== undefined && patch.magpie.apiKey.trim() !== ''
-						? patch.magpie.apiKey.trim()
-						: this.current.magpie.apiKey,
+				apiKey: nextMagpieKey || this.current.magpie.apiKey,
 			},
 		}
 		this.persist()

@@ -190,12 +190,20 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 		expect(maskTenantId('short')).toBe('sh****')
 
 		store.update({
-			azureMai: { tenantId: masked, fastModel: 'MAI-Transcribe-2.5' },
+			azureMai: {
+				tenantId: masked,
+				fastModel: 'MAI-Transcribe-2.5',
+				mai2Model: 'MAI-Transcribe-2',
+			},
+			gemini: { apiKey: 'saved-gemini-key', flashModel: 'gemini-2.5-flash' },
 			localWhisper: { baseUrl: 'http://127.0.0.1:18080/v1/' },
 			magpie: { baseUrl: 'http://127.0.0.1:3425/v1/', apiKey: 'new-key' },
 		})
 		expect(store.get().azureMai.tenantId).toBe('11112222-3333-4444-5555-666677778888')
+		expect(store.getRedacted().gemini.keySource).toBe('settings')
 		expect(store.getRedacted().magpie.hasApiKey).toBe(true)
+		store.update({ gemini: { apiKey: '' } })
+		expect(store.get().gemini.apiKey).toBe('saved-gemini-key')
 		expect(store.syncAzureMaiFromRoso(join(dir, 'missing-roso.sqlite'))).toBe(false)
 		store.close()
 

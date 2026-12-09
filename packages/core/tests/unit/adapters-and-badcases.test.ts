@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ManifestSample, SampleScoreRecord } from '@speedo/shared'
 import {
 	AzureMaiStreamAdapter,
@@ -6,6 +9,7 @@ import {
 	dedupeHypothesis,
 	joinStreamSegments,
 } from '../../src/adapters/azure-mai-stream.ts'
+import { GeminiSttAdapter, buildGeminiSttPrompt } from '../../src/adapters/gemini-stt.ts'
 import { OpenAiWhisperHttpAdapter } from '../../src/adapters/openai-whisper-http.ts'
 import {
 	listProviderDescriptors,
@@ -13,7 +17,12 @@ import {
 	resolveProviderAdapter,
 } from '../../src/adapters/registry.ts'
 import { buildCanonicalPcm16MonoWav, normalizeAnyPcmWavTo16kMono } from '../../src/audio/wav.ts'
-import { defaultSpeedoSettings, maskTenantId } from '../../src/db/app-settings.ts'
+import {
+	defaultSpeedoSettings,
+	maskTenantId,
+	readGeminiConfigFromMagpie,
+	resolveGeminiCredentials,
+} from '../../src/db/app-settings.ts'
 import {
 	type MagpieGroupEvidenceInput,
 	type MagpieRunEvidenceInput,
@@ -704,166 +713,353 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 	})
 
 	test('lists providers, resolves adapters, and probes connections across mock & injected fetch states', async () => {
-		const settings = defaultSpeedoSettings({})
-		settings.azureMai.host = 'demo.services.ai.azure.com'
-		settings.azureMai.tenantId = '11112222-3333-4444-5555-666677778888'
+		const tmpDir = mkdtempSync(join(tmpdir(), 'speedo-provider-test-'))
+		try {
+			const missingMagpiePath = join(tmpDir, 'missing-magpie.json')
+			const magpieFile = join(tmpDir, 'providers.json')
+			writeFileSync(
+				magpieFile,
+				JSON.stringify([
+					{ id: 'openai', key: 'ignored' },
+					{
+						id: 'google',
+						key: 'magpie-secret-gemini-key',
+						gemini: 'https://generativelanguage.googleapis.com/v1beta/',
+					},
+				]),
+			)
+			const badMagpieFile = join(tmpDir, 'bad.json')
+			writeFileSync(badMagpieFile, '{not valid json')
 
-		const withoutMock = listProviderDescriptors(settings, false)
-		expect(withoutMock.map((p) => p.providerId)).toEqual([
-			'azure-mai-2.5',
-			'azure-mai-2-stream',
-			'local-whisper-http',
-		])
-		const withMock = listProviderDescriptors(settings, true)
-		expect(withMock.some((p) => p.providerId === 'mock')).toBe(true)
+			const settings = defaultSpeedoSettings({})
+			settings.azureMai.host = 'demo.services.ai.azure.com'
+			settings.azureMai.tenantId = '11112222-3333-4444-5555-666677778888'
 
-		expect(resolveProviderAdapter('azure-mai-2.5', settings).providerId).toBe('azure-mai-2.5')
-		expect(resolveProviderAdapter('azure-mai-2-stream', settings).providerId).toBe(
-			'azure-mai-2-stream',
-		)
-		expect(resolveProviderAdapter('local-whisper-http', settings).providerId).toBe(
-			'local-whisper-http',
-		)
-		expect(resolveProviderAdapter('mock', settings).providerId).toBe('mock')
-		expect(() => resolveProviderAdapter('unknown-id', settings)).toThrow(/Unknown provider/)
+			expect(readGeminiConfigFromMagpie(missingMagpiePath)).toBeNull()
+			expect(readGeminiConfigFromMagpie(badMagpieFile)).toBeNull()
+			expect(readGeminiConfigFromMagpie(magpieFile)).toEqual({
+				apiKey: 'magpie-secret-gemini-key',
+				baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+			})
 
-		expect((await probeProviderConnection('mock', settings, false)).ok).toBe(true)
-		expect((await probeProviderConnection('magpie-judge', settings, true)).ok).toBe(true)
+			expect(resolveGeminiCredentials(settings, {}, missingMagpiePath).source).toBe('none')
+			expect(resolveGeminiCredentials(settings, {}, magpieFile).source).toBe('magpie')
+			expect(
+				resolveGeminiCredentials(settings, { GEMINI_API_KEY: 'env-key' }, magpieFile).source,
+			).toBe('env')
+			expect(
+				resolveGeminiCredentials(
+					{ ...settings, gemini: { ...settings.gemini, apiKey: 'saved-key' } },
+					{ GEMINI_API_KEY: 'env-key' },
+					magpieFile,
+				).source,
+			).toBe('settings')
 
-		const okMagpie = await probeProviderConnection(
-			'magpie-judge',
-			settings,
-			false,
-			mockFetch(
-				async () =>
-					new Response(JSON.stringify({ data: [{ id: settings.magpie.model }] }), {
-						status: 200,
-					}),
-			),
-		)
-		expect(okMagpie.ok).toBe(true)
+			const withoutMock = listProviderDescriptors(settings, false, {
+				magpieProvidersPath: magpieFile,
+			})
+			expect(withoutMock.map((p) => p.providerId)).toEqual([
+				'azure-mai-2.5',
+				'azure-mai-2',
+				'azure-mai-2-stream',
+				'gemini-2.5-flash',
+				'gemini-3.8-flash',
+				'local-whisper-http',
+			])
+			expect(withoutMock.find((p) => p.providerId === 'gemini-2.5-flash')?.configured).toBe(true)
 
-		const missingModelMagpie = await probeProviderConnection(
-			'magpie-judge',
-			settings,
-			false,
-			mockFetch(
-				async () =>
-					new Response(JSON.stringify({ data: [{ id: 'other-model' }] }), {
-						status: 200,
-					}),
-			),
-		)
-		expect(missingModelMagpie.ok).toBe(false)
+			const unconfiguredGemini = listProviderDescriptors(settings, false, {
+				magpieProvidersPath: missingMagpiePath,
+			})
+			expect(unconfiguredGemini.find((p) => p.providerId === 'gemini-3.8-flash')?.configured).toBe(
+				false,
+			)
 
-		const errMagpie = await probeProviderConnection(
-			'magpie-judge',
-			settings,
-			false,
-			mockFetch(async () => new Response('down', { status: 503 })),
-		)
-		expect(errMagpie.ok).toBe(false)
+			const withMock = listProviderDescriptors(settings, true, {
+				magpieProvidersPath: magpieFile,
+			})
+			expect(withMock.some((p) => p.providerId === 'mock')).toBe(true)
 
-		const throwMagpie = await probeProviderConnection(
-			'magpie-judge',
-			settings,
-			false,
-			mockFetch(async () => {
-				throw new Error('ECONNREFUSED')
-			}),
-		)
-		expect(throwMagpie.ok).toBe(false)
+			expect(resolveProviderAdapter('azure-mai-2.5', settings).providerId).toBe('azure-mai-2.5')
+			expect(resolveProviderAdapter('azure-mai-2', settings).providerId).toBe('azure-mai-2')
+			expect(resolveProviderAdapter('azure-mai-2-stream', settings).providerId).toBe(
+				'azure-mai-2-stream',
+			)
+			expect(
+				resolveProviderAdapter('gemini-2.5-flash', settings, {
+					magpieProvidersPath: magpieFile,
+				}).providerId,
+			).toBe('gemini-2.5-flash')
+			expect(
+				resolveProviderAdapter('gemini-3.8-flash', settings, {
+					magpieProvidersPath: magpieFile,
+				}).providerId,
+			).toBe('gemini-3.8-flash')
+			expect(resolveProviderAdapter('local-whisper-http', settings).providerId).toBe(
+				'local-whisper-http',
+			)
+			expect(resolveProviderAdapter('mock', settings).providerId).toBe('mock')
+			expect(() => resolveProviderAdapter('unknown-id', settings)).toThrow(/Unknown provider/)
 
-		const okWhisper = await probeProviderConnection(
-			'local-whisper-http',
-			settings,
-			false,
-			mockFetch(async () => new Response('{}', { status: 200 })),
-		)
-		expect(okWhisper.ok).toBe(true)
+			expect(
+				buildGeminiSttPrompt({
+					language: 'zh',
+					hotwords: ['Speedo', 'Basalt'],
+				}),
+			).toContain('Speedo, Basalt')
 
-		const badWhisper = await probeProviderConnection(
-			'local-whisper-http',
-			settings,
-			false,
-			mockFetch(async () => new Response('err', { status: 500 })),
-		)
-		expect(badWhisper.ok).toBe(false)
+			let seenHeader = ''
+			const gemAdapter = new GeminiSttAdapter({
+				providerId: 'gemini-2.5-flash',
+				model: 'gemini-2.5-flash',
+				apiKey: 'secret-gem',
+				keySource: 'magpie',
+				fetchImpl: Object.assign(
+					async (_url: RequestInfo | URL, init?: RequestInit) => {
+						seenHeader = ((init?.headers as Record<string, string>)['x-goog-api-key'] ??
+							'') as string
+						return new Response(
+							JSON.stringify({
+								modelVersion: 'gemini-2.5-flash',
+								candidates: [
+									{ content: { parts: [{ text: 'hello world' }] }, finishReason: 'STOP' },
+								],
+								usageMetadata: { totalTokenCount: 12 },
+							}),
+							{ status: 200 },
+						)
+					},
+					{ preconnect: () => {} },
+				) as typeof fetch,
+			})
+			await gemAdapter.warmup(new Uint8Array([1, 2, 3]), { language: 'en' })
+			expect(seenHeader).toBe('secret-gem')
+			const gemRes = await gemAdapter.transcribeBatch(
+				new Uint8Array([1, 2, 3]),
+				{ sampleId: 's1', durationMs: 500, sampleRate: 16000 },
+				{},
+				new AbortController().signal,
+			)
+			expect(gemRes.text).toBe('hello world')
 
-		const throwWhisper = await probeProviderConnection(
-			'local-whisper-http',
-			settings,
-			false,
-			mockFetch(async () => {
-				throw new Error('timeout')
-			}),
-		)
-		expect(throwWhisper.ok).toBe(false)
+			const errGemAdapter = new GeminiSttAdapter({
+				providerId: 'gemini-3.8-flash',
+				model: 'gemini-3.8-flash',
+				apiKey: 'secret-gem',
+				fetchImpl: mockFetch(async () => new Response('bad request', { status: 400 })),
+			})
+			await expect(
+				errGemAdapter.transcribeBatch(
+					new Uint8Array([1]),
+					{ sampleId: 's2', durationMs: 500, sampleRate: 16000 },
+					{},
+					new AbortController().signal,
+				),
+			).rejects.toThrow(/Gemini STT HTTP 400/)
 
-		const unconfiguredMai = { ...settings, azureMai: { ...settings.azureMai, host: '' } }
-		expect((await probeProviderConnection('azure-mai-2.5', unconfiguredMai, false)).ok).toBe(false)
+			const unauthGem = new GeminiSttAdapter({
+				providerId: 'gemini-2.5-flash',
+				model: 'gemini-2.5-flash',
+				apiKey: '',
+			})
+			await expect(
+				unauthGem.transcribeBatch(
+					new Uint8Array([1]),
+					{ sampleId: 's3', durationMs: 500, sampleRate: 16000 },
+					{},
+					new AbortController().signal,
+				),
+			).rejects.toThrow(/Gemini API key is not configured/)
 
-		const okMaiBatch = await probeProviderConnection('azure-mai-2.5', settings, false, fetch, {
-			getToken: async () => 'fake-mai-bearer',
-		})
-		expect(okMaiBatch.ok).toBe(true)
+			expect(
+				(
+					await probeProviderConnection('gemini-2.5-flash', settings, false, fetch, {
+						magpieProvidersPath: missingMagpiePath,
+					})
+				).ok,
+			).toBe(false)
+			expect(
+				(
+					await probeProviderConnection(
+						'gemini-2.5-flash',
+						settings,
+						false,
+						mockFetch(async () => new Response('{}', { status: 200 })),
+						{ magpieProvidersPath: magpieFile },
+					)
+				).ok,
+			).toBe(true)
+			expect(
+				(
+					await probeProviderConnection(
+						'gemini-3.8-flash',
+						settings,
+						false,
+						mockFetch(async () => new Response('not found', { status: 404 })),
+						{ magpieProvidersPath: magpieFile },
+					)
+				).ok,
+			).toBe(false)
+			expect(
+				(
+					await probeProviderConnection(
+						'gemini-3.8-flash',
+						settings,
+						false,
+						mockFetch(async () => {
+							throw new Error('network down')
+						}),
+						{ magpieProvidersPath: magpieFile },
+					)
+				).ok,
+			).toBe(false)
 
-		const wsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
-		const okMaiStream = await probeProviderConnection(
-			'azure-mai-2-stream',
-			settings,
-			false,
-			fetch,
-			{
+			expect((await probeProviderConnection('mock', settings, false)).ok).toBe(true)
+			expect((await probeProviderConnection('magpie-judge', settings, true)).ok).toBe(true)
+
+			const okMagpie = await probeProviderConnection(
+				'magpie-judge',
+				settings,
+				false,
+				mockFetch(
+					async () =>
+						new Response(JSON.stringify({ data: [{ id: settings.magpie.model }] }), {
+							status: 200,
+						}),
+				),
+			)
+			expect(okMagpie.ok).toBe(true)
+
+			const missingModelMagpie = await probeProviderConnection(
+				'magpie-judge',
+				settings,
+				false,
+				mockFetch(
+					async () =>
+						new Response(JSON.stringify({ data: [{ id: 'other-model' }] }), {
+							status: 200,
+						}),
+				),
+			)
+			expect(missingModelMagpie.ok).toBe(false)
+
+			const errMagpie = await probeProviderConnection(
+				'magpie-judge',
+				settings,
+				false,
+				mockFetch(async () => new Response('down', { status: 503 })),
+			)
+			expect(errMagpie.ok).toBe(false)
+
+			const throwMagpie = await probeProviderConnection(
+				'magpie-judge',
+				settings,
+				false,
+				mockFetch(async () => {
+					throw new Error('ECONNREFUSED')
+				}),
+			)
+			expect(throwMagpie.ok).toBe(false)
+
+			const okWhisper = await probeProviderConnection(
+				'local-whisper-http',
+				settings,
+				false,
+				mockFetch(async () => new Response('{}', { status: 200 })),
+			)
+			expect(okWhisper.ok).toBe(true)
+
+			const badWhisper = await probeProviderConnection(
+				'local-whisper-http',
+				settings,
+				false,
+				mockFetch(async () => new Response('err', { status: 500 })),
+			)
+			expect(badWhisper.ok).toBe(false)
+
+			const throwWhisper = await probeProviderConnection(
+				'local-whisper-http',
+				settings,
+				false,
+				mockFetch(async () => {
+					throw new Error('timeout')
+				}),
+			)
+			expect(throwWhisper.ok).toBe(false)
+
+			const unconfiguredMai = { ...settings, azureMai: { ...settings.azureMai, host: '' } }
+			expect((await probeProviderConnection('azure-mai-2.5', unconfiguredMai, false)).ok).toBe(
+				false,
+			)
+
+			const okMaiBatch = await probeProviderConnection('azure-mai-2.5', settings, false, fetch, {
 				getToken: async () => 'fake-mai-bearer',
-				wsFactory: () => {
-					queueMicrotask(() => {
-						for (const fn of wsListeners.open ?? []) fn({})
-					})
-					return {
-						readyState: 1,
-						send() {
-							queueMicrotask(() => {
-								for (const fn of wsListeners.message ?? []) {
-									fn({ data: JSON.stringify({ type: 'session.updated' }) })
-								}
-							})
-						},
-						close() {},
-						addEventListener(t, fn) {
-							wsListeners[t] = [...(wsListeners[t] ?? []), fn]
-						},
-					}
-				},
-			},
-		)
-		expect(okMaiStream.ok).toBe(true)
+			})
+			expect(okMaiBatch.ok).toBe(true)
+			const okMai2Batch = await probeProviderConnection('azure-mai-2', settings, false, fetch, {
+				getToken: async () => 'fake-mai-bearer',
+			})
+			expect(okMai2Batch.ok).toBe(true)
 
-		const errWsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
-		const failMaiStream = await probeProviderConnection(
-			'azure-mai-2-stream',
-			settings,
-			false,
-			fetch,
-			{
-				getToken: async () => 'tok',
-				wsFactory: () => {
-					queueMicrotask(() => {
-						for (const fn of errWsListeners.error ?? []) fn({})
-					})
-					return {
-						readyState: 3,
-						send() {},
-						close() {},
-						addEventListener(t, fn) {
-							errWsListeners[t] = [...(errWsListeners[t] ?? []), fn]
-						},
-					}
+			const wsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
+			const okMaiStream = await probeProviderConnection(
+				'azure-mai-2-stream',
+				settings,
+				false,
+				fetch,
+				{
+					getToken: async () => 'fake-mai-bearer',
+					wsFactory: () => {
+						queueMicrotask(() => {
+							for (const fn of wsListeners.open ?? []) fn({})
+						})
+						return {
+							readyState: 1,
+							send() {
+								queueMicrotask(() => {
+									for (const fn of wsListeners.message ?? []) {
+										fn({ data: JSON.stringify({ type: 'session.updated' }) })
+									}
+								})
+							},
+							close() {},
+							addEventListener(t, fn) {
+								wsListeners[t] = [...(wsListeners[t] ?? []), fn]
+							},
+						}
+					},
 				},
-			},
-		)
-		expect(failMaiStream.ok).toBe(false)
-		expect((await probeProviderConnection('unknown', settings, false)).ok).toBe(false)
+			)
+			expect(okMaiStream.ok).toBe(true)
+
+			const errWsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
+			const failMaiStream = await probeProviderConnection(
+				'azure-mai-2-stream',
+				settings,
+				false,
+				fetch,
+				{
+					getToken: async () => 'tok',
+					wsFactory: () => {
+						queueMicrotask(() => {
+							for (const fn of errWsListeners.error ?? []) fn({})
+						})
+						return {
+							readyState: 3,
+							send() {},
+							close() {},
+							addEventListener(t, fn) {
+								errWsListeners[t] = [...(errWsListeners[t] ?? []), fn]
+							},
+						}
+					},
+				},
+			)
+			expect(failMaiStream.ok).toBe(false)
+			expect((await probeProviderConnection('unknown', settings, false)).ok).toBe(false)
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true })
+		}
 	})
 
 	test('parses <verdict_json>, fenced JSON, group prompts, and invokes Magpie over SSE & JSON', async () => {

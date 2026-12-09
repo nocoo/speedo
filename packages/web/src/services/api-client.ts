@@ -215,7 +215,14 @@ export async function updateSettings(patch: {
 		host: string
 		tenantId: string
 		fastModel: string
+		mai2Model: string
 		streamingDeployment: string
+	}>
+	gemini?: Partial<{
+		baseUrl: string
+		flashModel: string
+		latestModel: string
+		apiKey: string
 	}>
 	localWhisper?: Partial<{ baseUrl: string; model: string }>
 	magpie?: Partial<{ baseUrl: string; model: string; apiKey: string }>

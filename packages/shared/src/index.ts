@@ -372,7 +372,14 @@ export interface SpeedoAppSettings {
 		host: string
 		tenantId: string
 		fastModel: string
+		mai2Model: string
 		streamingDeployment: string
+	}
+	gemini: {
+		baseUrl: string
+		flashModel: string
+		latestModel: string
+		apiKey: string
 	}
 	localWhisper: {
 		baseUrl: string
@@ -391,7 +398,15 @@ export interface RedactedAppSettings {
 		tenantIdMasked: string
 		hasTenantId: boolean
 		fastModel: string
+		mai2Model: string
 		streamingDeployment: string
+	}
+	gemini: {
+		baseUrl: string
+		flashModel: string
+		latestModel: string
+		hasApiKey: boolean
+		keySource: 'settings' | 'env' | 'magpie' | 'none'
 	}
 	localWhisper: {
 		baseUrl: string

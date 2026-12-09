@@ -144,6 +144,29 @@ export function LiveRunsView({
 	const activeDataset = datasets.find((d) => d.datasetId === effectiveSelector.datasetId)
 	const availableSlices = activeDataset ? Object.keys(activeDataset.slices).sort() : []
 	const modeProviders = filterProvidersForMode(providers, addMode)
+	const batchQueuePool = providers.filter(
+		(p) => p.capabilities.supportsBatch && p.configured && p.providerId !== 'mock',
+	)
+
+	const handleQueueAllBatch = () => {
+		const pool =
+			batchQueuePool.length > 0
+				? batchQueuePool
+				: providers.filter((p) => p.capabilities.supportsBatch && p.configured)
+		if (pool.length === 0) return
+		setSpecs((prev) => {
+			const existing = new Set(prev.map((x) => `${x.providerId}:${x.mode}`))
+			const additions = pool
+				.filter((p) => !existing.has(`${p.providerId}:batch`))
+				.map((p, idx) => ({
+					id: `spec-batch-${Date.now()}-${idx}`,
+					providerId: p.providerId,
+					mode: 'batch' as EvalMode,
+					hotwordsText: '',
+				}))
+			return additions.length > 0 ? [...prev, ...additions] : prev
+		})
+	}
 
 	const handleAddSpec = () => {
 		if (!addProviderId) return
@@ -394,9 +417,14 @@ export function LiveRunsView({
 						<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 							<div className="flex items-center justify-between gap-2">
 								<span className="text-basalt-base font-medium">Models</span>
-								<Badge tone={specs.length > 1 ? 'info' : 'neutral'} variant="soft">
-									{specs.length > 1 ? `Group (${specs.length})` : 'Single'}
-								</Badge>
+								<div className="flex items-center gap-1.5">
+									<Button type="button" size="sm" variant="ghost" onClick={handleQueueAllBatch}>
+										All Batch
+									</Button>
+									<Badge tone={specs.length > 1 ? 'info' : 'neutral'} variant="soft">
+										{specs.length > 1 ? `Group (${specs.length})` : 'Single'}
+									</Badge>
+								</div>
 							</div>
 							{specs.length > 1 ? (
 								<Field label="Group Name">

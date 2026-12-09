@@ -28,7 +28,12 @@ export function SettingsView({
 	const [host, setHost] = useState('')
 	const [tenantId, setTenantId] = useState('')
 	const [fastModel, setFastModel] = useState('MAI-Transcribe-2.5')
+	const [mai2Model, setMai2Model] = useState('MAI-Transcribe-2')
 	const [streamingDeployment, setStreamingDeployment] = useState('mai-transcribe-2-streaming')
+	const [geminiUrl, setGeminiUrl] = useState('https://generativelanguage.googleapis.com/v1beta')
+	const [geminiFlashModel, setGeminiFlashModel] = useState('gemini-2.5-flash')
+	const [geminiLatestModel, setGeminiLatestModel] = useState('gemini-3.8-flash')
+	const [geminiApiKey, setGeminiApiKey] = useState('')
 	const [whisperUrl, setWhisperUrl] = useState('http://127.0.0.1:18080/v1')
 	const [whisperModel, setWhisperModel] = useState('whisper-large-v3-turbo')
 	const [magpieUrl, setMagpieUrl] = useState('http://127.0.0.1:3425/v1')
@@ -42,7 +47,12 @@ export function SettingsView({
 		setHost(s.azureMai.host)
 		setTenantId(s.azureMai.tenantIdMasked)
 		setFastModel(s.azureMai.fastModel)
+		setMai2Model(s.azureMai.mai2Model)
 		setStreamingDeployment(s.azureMai.streamingDeployment)
+		setGeminiUrl(s.gemini.baseUrl)
+		setGeminiFlashModel(s.gemini.flashModel)
+		setGeminiLatestModel(s.gemini.latestModel)
+		setGeminiApiKey('')
 		setWhisperUrl(s.localWhisper.baseUrl)
 		setWhisperModel(s.localWhisper.model)
 		setMagpieUrl(s.magpie.baseUrl)
@@ -73,7 +83,13 @@ export function SettingsView({
 		setSaving(true)
 		try {
 			const res = await updateSettings({
-				azureMai: { host, tenantId, fastModel, streamingDeployment },
+				azureMai: { host, tenantId, fastModel, mai2Model, streamingDeployment },
+				gemini: {
+					baseUrl: geminiUrl,
+					flashModel: geminiFlashModel,
+					latestModel: geminiLatestModel,
+					...(geminiApiKey.trim() ? { apiKey: geminiApiKey.trim() } : {}),
+				},
 				localWhisper: { baseUrl: whisperUrl, model: whisperModel },
 				magpie: { baseUrl: magpieUrl, model: magpieModel },
 			})
@@ -259,13 +275,49 @@ export function SettingsView({
 							placeholder="Tenant GUID"
 						/>
 					</Field>
-					<Field label="MAI Batch Model">
+					<Field label="MAI 2.5 Batch Model">
 						<Input value={fastModel} onChange={(e) => setFastModel(e.target.value)} />
+					</Field>
+					<Field label="MAI 2 Batch Model">
+						<Input value={mai2Model} onChange={(e) => setMai2Model(e.target.value)} />
 					</Field>
 					<Field label="MAI Streaming Deployment">
 						<Input
 							value={streamingDeployment}
 							onChange={(e) => setStreamingDeployment(e.target.value)}
+						/>
+					</Field>
+					<Field label="Gemini Base URL">
+						<Input value={geminiUrl} onChange={(e) => setGeminiUrl(e.target.value)} />
+					</Field>
+					<Field label="Gemini 2.5 Flash Model">
+						<Input value={geminiFlashModel} onChange={(e) => setGeminiFlashModel(e.target.value)} />
+					</Field>
+					<Field label="Gemini 3.8 Flash Model">
+						<Input
+							value={geminiLatestModel}
+							onChange={(e) => setGeminiLatestModel(e.target.value)}
+						/>
+					</Field>
+					<Field
+						label={
+							<span className="inline-flex items-center gap-2">
+								<span>Gemini API Key</span>
+								<Badge tone={settings?.gemini.hasApiKey ? 'success' : 'neutral'} variant="soft" dot>
+									{settings?.gemini.hasApiKey ? `Source: ${settings.gemini.keySource}` : 'Not set'}
+								</Badge>
+							</span>
+						}
+					>
+						<Input
+							type="password"
+							value={geminiApiKey}
+							onChange={(e) => setGeminiApiKey(e.target.value)}
+							placeholder={
+								settings?.gemini.hasApiKey
+									? `Using ${settings.gemini.keySource} key (leave blank to keep)`
+									: 'AIza... (or auto from ~/.config/magpie/providers.json)'
+							}
 						/>
 					</Field>
 					<Field label="Local Whisper HTTP Base URL">
