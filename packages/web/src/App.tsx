@@ -161,6 +161,9 @@ export function App() {
 						liveState={liveState}
 						initialSelector={pendingSelector}
 						onOpenReplay={(runId) => navigate({ view: 'replay', runId })}
+						onOpenCompare={(baselineRunId, candidateRunId) =>
+							navigate({ view: 'replay', runId: baselineRunId, compareRunId: candidateRunId })
+						}
 						onOpenAiEval={(scope, targetId) => {
 							setPendingAiScope(scope)
 							setPendingAiTarget(targetId)
@@ -217,6 +220,7 @@ export function App() {
 						initialRunId={nav.runId}
 						initialCompareRunId={nav.compareRunId}
 						initialSampleId={nav.sampleId}
+						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId })}
 						onOpenAiEval={(scope, targetId) => {
 							setPendingAiScope(scope)
 							setPendingAiTarget(targetId)

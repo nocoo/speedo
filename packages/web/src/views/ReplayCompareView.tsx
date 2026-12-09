@@ -72,6 +72,7 @@ import {
 	RunBadge,
 	RunSelectOption,
 } from '../components/MetricBadges.tsx'
+import { RunDetailPanel } from '../components/RunDetailPanel.tsx'
 import {
 	Select,
 	SelectContent,
@@ -442,21 +443,23 @@ export function ReplayCompareView({
 	initialRunId,
 	initialCompareRunId,
 	initialSampleId,
+	onOpenBadCases,
 	onOpenAiEval,
 }: {
 	runs: readonly RunSummaryItem[]
 	initialRunId?: string
 	initialCompareRunId?: string
 	initialSampleId?: string
+	onOpenBadCases: (runId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 }) {
-	const [tab, setTab] = useState<'leaderboard' | 'compare' | 'replay'>(
+	const [tab, setTab] = useState<'leaderboard' | 'detail' | 'compare' | 'replay'>(
 		initialSampleId
 			? 'replay'
 			: initialCompareRunId
 				? 'compare'
 				: initialRunId
-					? 'replay'
+					? 'detail'
 					: 'leaderboard',
 	)
 	const [trackMode, setTrackMode] = useState<EvalMode>('batch')
@@ -476,6 +479,7 @@ export function ReplayCompareView({
 
 	const [inspectRunId, setInspectRunId] = useState<string>(initialRunId ?? runs[0]?.run.runId ?? '')
 	const [runSamples, setRunSamples] = useState<EvaluatedSampleDetail[]>([])
+	const [loadingSamples, setLoadingSamples] = useState(false)
 	const [inspectSampleId, setInspectSampleId] = useState<string>(initialSampleId ?? '')
 	const [tracePayload, setTracePayload] = useState<SampleTracePayload | null>(null)
 	const [cursorMs, setCursorMs] = useState<number>(0)
@@ -492,6 +496,8 @@ export function ReplayCompareView({
 		} else if (initialSampleId) {
 			setInspectSampleId(initialSampleId)
 			setTab('replay')
+		} else if (initialRunId) {
+			setTab('detail')
 		}
 	}, [initialRunId, initialCompareRunId, initialSampleId])
 
@@ -526,6 +532,7 @@ export function ReplayCompareView({
 	useEffect(() => {
 		if (!inspectRunId) return
 		let cancelled = false
+		setLoadingSamples(true)
 		fetchRunSamples(inspectRunId)
 			.then((res) => {
 				if (cancelled) return
@@ -540,6 +547,9 @@ export function ReplayCompareView({
 			})
 			.catch((err) => {
 				if (!cancelled) toast.danger(err instanceof Error ? err.message : String(err))
+			})
+			.finally(() => {
+				if (!cancelled) setLoadingSamples(false)
 			})
 		return () => {
 			cancelled = true
@@ -751,7 +761,18 @@ export function ReplayCompareView({
 			header: 'Run · Model',
 			accessor: (row) => (
 				<div className="space-y-1">
-					<RunBadge runId={row.runId} startedAt={row.startedAt} showTime />
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						className="h-auto p-0 hover:bg-transparent"
+						onClick={() => {
+							setInspectRunId(row.runId)
+							setTab('detail')
+						}}
+					>
+						<RunBadge runId={row.runId} startedAt={row.startedAt} showTime />
+					</Button>
 					<div className="flex items-center gap-1.5">
 						<span className="text-basalt-md font-semibold">{row.providerId}</span>
 						{row.isParetoOptimal ? (
@@ -886,20 +907,33 @@ export function ReplayCompareView({
 		},
 		{
 			id: 'inspect',
-			header: 'Replay',
+			header: 'Actions',
 			sortable: false,
 			accessor: (row) => (
-				<Button
-					type="button"
-					size="sm"
-					variant="outline"
-					onClick={() => {
-						setInspectRunId(row.runId)
-						setTab('replay')
-					}}
-				>
-					Replay
-				</Button>
+				<div className="flex items-center gap-1.5">
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						onClick={() => {
+							setInspectRunId(row.runId)
+							setTab('detail')
+						}}
+					>
+						Details
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						onClick={() => {
+							setInspectRunId(row.runId)
+							setTab('replay')
+						}}
+					>
+						Replay
+					</Button>
+				</div>
 			),
 		},
 	]
@@ -996,7 +1030,8 @@ export function ReplayCompareView({
 		}
 	}
 
-	const inspectRunMeta = runs.find((r) => r.run.runId === inspectRunId)?.run
+	const inspectRunSummary = runs.find((r) => r.run.runId === inspectRunId) ?? null
+	const inspectRunMeta = inspectRunSummary?.run
 	const inspectSampleIdx = runSamples.findIndex((s) => s.sample.sampleId === inspectSampleId)
 
 	return (
@@ -1030,9 +1065,13 @@ export function ReplayCompareView({
 				}
 			/>
 
-			<Tabs value={tab} onValueChange={(v) => setTab(v as 'leaderboard' | 'compare' | 'replay')}>
+			<Tabs
+				value={tab}
+				onValueChange={(v) => setTab(v as 'leaderboard' | 'detail' | 'compare' | 'replay')}
+			>
 				<TabsList>
 					<TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
+					<TabsTrigger value="detail">Run Detail</TabsTrigger>
 					<TabsTrigger value="compare">Compare</TabsTrigger>
 					<TabsTrigger value="replay">Replay</TabsTrigger>
 				</TabsList>
@@ -1472,6 +1511,28 @@ export function ReplayCompareView({
 					</LayerCard>
 				</TabsContent>
 
+				<TabsContent value="detail" className="space-y-basalt-layout pt-3">
+					<RunDetailPanel
+						key={inspectRunId || 'none'}
+						runs={runs}
+						selectedRun={inspectRunSummary}
+						runSamples={runSamples}
+						loadingSamples={loadingSamples}
+						onSelectRun={setInspectRunId}
+						onReplayCase={(sampleId) => {
+							setInspectSampleId(sampleId)
+							setTab('replay')
+						}}
+						onCompareWith={(baseId, candId) => {
+							setBaselineRunId(baseId)
+							setCandidateRunId(candId)
+							setTab('compare')
+						}}
+						onOpenBadCases={onOpenBadCases}
+						onOpenAiEval={onOpenAiEval}
+					/>
+				</TabsContent>
+
 				<TabsContent value="compare" className="space-y-basalt-layout pt-3">
 					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
 						<Field label="Baseline">
@@ -1519,25 +1580,51 @@ export function ReplayCompareView({
 
 					{compareResult ? (
 						<div className="space-y-basalt-layout">
-							<div className="flex flex-wrap items-center gap-2">
-								<InfoBadge
-									tone={compareResult.guard.comparable ? 'success' : 'danger'}
-									variant="soft"
-									dot
-									tooltip={describeComparabilityTooltip(
-										compareResult.guard.comparable,
-										compareResult.guard.hardBlocks,
-									)}
-								>
-									{compareResult.guard.comparable
-										? 'Comparability Guard: PASS'
-										: (compareResult.guard.hardBlocks[0] ?? 'Not Comparable')}
-								</InfoBadge>
-								{compareResult.guard.disclosures.map((d) => (
-									<InfoTooltip key={d} tooltip={describeDisclosureTooltip(d)}>
-										<TagBadge name={d} size="sm" />
-									</InfoTooltip>
-								))}
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<div className="flex flex-wrap items-center gap-2">
+									<InfoBadge
+										tone={compareResult.guard.comparable ? 'success' : 'danger'}
+										variant="soft"
+										dot
+										tooltip={describeComparabilityTooltip(
+											compareResult.guard.comparable,
+											compareResult.guard.hardBlocks,
+										)}
+									>
+										{compareResult.guard.comparable
+											? 'Comparability Guard: PASS'
+											: (compareResult.guard.hardBlocks[0] ?? 'Not Comparable')}
+									</InfoBadge>
+									{compareResult.guard.disclosures.map((d) => (
+										<InfoTooltip key={d} tooltip={describeDisclosureTooltip(d)}>
+											<TagBadge name={d} size="sm" />
+										</InfoTooltip>
+									))}
+								</div>
+								<div className="flex items-center gap-1.5">
+									<Button
+										type="button"
+										size="sm"
+										variant="ghost"
+										onClick={() => {
+											setInspectRunId(baselineRunId)
+											setTab('detail')
+										}}
+									>
+										Baseline Detail
+									</Button>
+									<Button
+										type="button"
+										size="sm"
+										variant="ghost"
+										onClick={() => {
+											setInspectRunId(candidateRunId)
+											setTab('detail')
+										}}
+									>
+										Candidate Detail
+									</Button>
+								</div>
 							</div>
 
 							{compareResult.overall ? (
@@ -1780,21 +1867,34 @@ export function ReplayCompareView({
 
 				<TabsContent value="replay" className="space-y-basalt-layout pt-3">
 					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
-						<div className="min-w-0">
-							<Field label="Run">
-								<Select value={inspectRunId} onValueChange={setInspectRunId}>
-									<SelectTrigger>
-										<SelectValue placeholder="Select Run" />
-									</SelectTrigger>
-									<SelectContent>
-										{runs.map((r) => (
-											<SelectItem key={r.run.runId} value={r.run.runId}>
-												<RunSelectOption run={r.run} />
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</Field>
+						<div className="flex items-end gap-2">
+							<div className="min-w-0 flex-1">
+								<Field label="Run">
+									<Select value={inspectRunId} onValueChange={setInspectRunId}>
+										<SelectTrigger>
+											<SelectValue placeholder="Select Run" />
+										</SelectTrigger>
+										<SelectContent>
+											{runs.map((r) => (
+												<SelectItem key={r.run.runId} value={r.run.runId}>
+													<RunSelectOption run={r.run} />
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</Field>
+							</div>
+							{inspectRunId ? (
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="shrink-0"
+									onClick={() => setTab('detail')}
+								>
+									Run Detail
+								</Button>
+							) : null}
 						</div>
 						<div className="flex items-end gap-2">
 							<div className="min-w-0 flex-1">

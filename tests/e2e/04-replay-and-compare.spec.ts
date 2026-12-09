@@ -84,4 +84,45 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 
 		expect(consoleErrors).toEqual([])
 	})
+
+	test('drills down from Eval Runs into Run Detail and pivots to Replay and Compare', async ({
+		page,
+	}) => {
+		const consoleErrors: string[] = []
+		page.on('console', (msg) => {
+			if (msg.type() === 'error') consoleErrors.push(msg.text())
+		})
+
+		await page.goto('/?view=runs')
+		await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+
+		await expect(page.getByRole('tab', { name: 'Run Detail', exact: true })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		)
+		await expect(page.getByText('Execution Config & Environment')).toBeVisible()
+		await expect(page.getByText('Slice Breakdown')).toBeVisible()
+		await expect(page.getByText('Executed Cases')).toBeVisible()
+
+		await page.getByRole('button', { name: 'Replay', exact: true }).first().click()
+		await expect(page.getByRole('tab', { name: 'Replay', exact: true })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		)
+
+		await page.getByRole('button', { name: 'Run Detail', exact: true }).click()
+		await expect(page.getByRole('tab', { name: 'Run Detail', exact: true })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		)
+
+		await page.getByRole('button', { name: 'Compare', exact: true }).first().click()
+		await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		)
+		await expect(page.getByText(/95% Bootstrap CI/i)).toBeVisible()
+
+		expect(consoleErrors).toEqual([])
+	})
 })

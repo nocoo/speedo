@@ -78,6 +78,7 @@ export function LiveRunsView({
 	liveState,
 	initialSelector,
 	onOpenReplay,
+	onOpenCompare,
 	onOpenAiEval,
 	onRefreshOverview,
 	onLaunchStarted,
@@ -90,6 +91,7 @@ export function LiveRunsView({
 	liveState: LiveExecutionState
 	initialSelector?: DatasetRunSelector | null
 	onOpenReplay: (runId: string) => void
+	onOpenCompare: (baselineRunId: string, candidateRunId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 	onRefreshOverview: () => void
 	onLaunchStarted: (pending: {
@@ -333,7 +335,17 @@ export function LiveRunsView({
 		{
 			id: 'run',
 			header: 'Run',
-			accessor: (r) => <RunBadge runId={r.run.runId} startedAt={r.run.startedAt} showTime />,
+			accessor: (r) => (
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-auto p-0 hover:bg-transparent"
+					onClick={() => onOpenReplay(r.run.runId)}
+				>
+					<RunBadge runId={r.run.runId} startedAt={r.run.startedAt} showTime />
+				</Button>
+			),
 			sortValue: (r) => r.run.startedAt,
 		},
 		{
@@ -391,7 +403,7 @@ export function LiveRunsView({
 						variant="outline"
 						onClick={() => onOpenReplay(r.run.runId)}
 					>
-						Replay
+						Details
 					</Button>
 					<Button
 						type="button"
@@ -792,19 +804,43 @@ export function LiveRunsView({
 											<div className="flex flex-wrap items-center gap-1.5">
 												<Code className="text-basalt-xs">{grp.datasetId}</Code>
 												{grp.runIds.map((rid) => (
-													<RunBadge key={rid} runId={rid} />
+													<Button
+														key={rid}
+														type="button"
+														size="sm"
+														variant="ghost"
+														className="h-auto p-0 hover:bg-transparent"
+														onClick={() => onOpenReplay(rid)}
+													>
+														<RunBadge runId={rid} />
+													</Button>
 												))}
 											</div>
 										</div>
-										<Button
-											type="button"
-											size="sm"
-											variant="secondary"
-											className="shrink-0"
-											onClick={() => onOpenAiEval('group', grp.groupId)}
-										>
-											AI Judge
-										</Button>
+										<div className="flex shrink-0 items-center gap-1.5">
+											{grp.runIds.length >= 2 && grp.runIds[0] && grp.runIds[1] ? (
+												<Button
+													type="button"
+													size="sm"
+													variant="outline"
+													onClick={() => {
+														if (grp.runIds[0] && grp.runIds[1]) {
+															onOpenCompare(grp.runIds[0], grp.runIds[1])
+														}
+													}}
+												>
+													Compare
+												</Button>
+											) : null}
+											<Button
+												type="button"
+												size="sm"
+												variant="secondary"
+												onClick={() => onOpenAiEval('group', grp.groupId)}
+											>
+												AI Judge
+											</Button>
+										</div>
 									</div>
 								))}
 							</LayerCard.Body>

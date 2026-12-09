@@ -81,6 +81,14 @@ import {
 	computeStreamTimelineState,
 } from '../../src/viewmodels/replay-inspector.state.ts'
 import {
+	buildRunSliceBreakdown,
+	computeRunExecutionStats,
+	extractRunEnvFacts,
+	filterAndSortRunCases,
+	pickBestComparePeer,
+	summarizeRunSelector,
+} from '../../src/viewmodels/run-detail.state.ts'
+import {
 	RUN_SWATCHES,
 	formatRunTimestamp,
 	formatShortRunId,
@@ -1372,5 +1380,256 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			'c1',
 		])
 		expect(filterAndSortPlanCases(plan.cases, 'redline', 'order').length).toBe(1)
+	})
+
+	test('extracts run env facts, execution stats, slice breakdown, compare peers, and case filters', () => {
+		const envFacts = extractRunEnvFacts({
+			hostname: 'mac-mini',
+			platform: 'darwin',
+			cpuModel: 'Apple M3',
+			cpuLogicalCores: 12,
+			bunVersion: '1.4.0',
+			loopLag: { p50Ms: 0.4, p99Ms: 1.8, maxMs: 2.5 },
+			totalSentChunks: 200,
+			totalLateChunks: 1,
+			lateChunkPct: 0.005,
+		})
+		expect(envFacts.hostname).toBe('mac-mini')
+		expect(envFacts.cpuCores).toBe(12)
+		expect(envFacts.loopLagP99Ms).toBe(1.8)
+		expect(envFacts.lateChunkPct).toBe(0.005)
+		expect(extractRunEnvFacts({}).loopLagP50Ms).toBeNull()
+
+		const runSummary = runSummaryFixture('run_a', 0.08, 22)
+		runSummary.run.batchWallMs = null
+		runSummary.run.startedAt = '2026-12-09T01:00:00.000Z'
+		runSummary.run.completedAt = '2026-12-09T01:00:12.000Z'
+		runSummary.run.selector = {
+			datasetId: 'smoke-v1.0',
+			slices: ['en_mfa_latency'],
+			tiers: ['tier0_smoke'],
+			languages: ['en'],
+			requireWordAlignments: true,
+			fixtureMode: 'exclude',
+			maxSamples: 10,
+		}
+		expect(summarizeRunSelector(runSummary.run.selector).length).toBe(6)
+		expect(summarizeRunSelector({ datasetId: 'smoke-v1.0' })).toEqual(['Full Suite'])
+
+		const baseSample = sampleFixture()
+		const sampleB = sampleFixture({
+			sampleId: 's2',
+			audio: { ...baseSample.audio, durationMs: 2000 },
+			tags: { ...baseSample.tags, slice: 'redline_and_longform' },
+		})
+		const sampleC = sampleFixture({
+			sampleId: 's3',
+			audio: { ...baseSample.audio, durationMs: 1000 },
+		})
+		const details = [
+			{
+				sample: baseSample,
+				score: {
+					runId: 'run_a',
+					sampleId: 's1',
+					callStatus: 'ok' as const,
+					errorMessage: null,
+					hypRaw: 'Hello Speedo world.',
+					hypNormalized: 'hello speedo world',
+					normAlignment: [],
+					fmtAlignment: [],
+					normS: 0,
+					normD: 0,
+					normI: 0,
+					normN: 3,
+					normErrorRate: 0,
+					fmtS: 0,
+					fmtD: 0,
+					fmtI: 0,
+					fmtN: 3,
+					fmtErrorRate: 0,
+					entityTotal: 1,
+					entityHits: 1,
+					tail3ExactMatch: 1,
+					falseEmission: 0,
+					hasLooping: 0,
+					wallElapsedMs: 100,
+					engineDecodeMs: 80,
+					ttftMs: null,
+					wfcMedianMs: null,
+					stableLatencyMedianMs: null,
+					endpointLatencyMs: null,
+					prematureCutoff: 0,
+					neFormatted: 0,
+					neNormalized: 0,
+					wordTimings: [],
+					auditTag: null,
+					auditNote: null,
+				},
+			},
+			{
+				sample: sampleB,
+				score: {
+					runId: 'run_a',
+					sampleId: 's2',
+					callStatus: 'error' as const,
+					errorMessage: 'timeout err',
+					hypRaw: null,
+					hypNormalized: null,
+					normAlignment: [],
+					fmtAlignment: [],
+					normS: null,
+					normD: null,
+					normI: null,
+					normN: null,
+					normErrorRate: 0.4,
+					fmtS: null,
+					fmtD: null,
+					fmtI: null,
+					fmtN: null,
+					fmtErrorRate: null,
+					entityTotal: 0,
+					entityHits: 0,
+					tail3ExactMatch: null,
+					falseEmission: 1,
+					hasLooping: 0,
+					wallElapsedMs: 500,
+					engineDecodeMs: null,
+					ttftMs: null,
+					wfcMedianMs: null,
+					stableLatencyMedianMs: null,
+					endpointLatencyMs: null,
+					prematureCutoff: 0,
+					neFormatted: null,
+					neNormalized: null,
+					wordTimings: [],
+					auditTag: 'confirmed_model_bug' as const,
+					auditNote: 'hallucination note',
+				},
+			},
+			{
+				sample: sampleC,
+				score: {
+					runId: 'run_a',
+					sampleId: 's3',
+					callStatus: 'empty' as const,
+					errorMessage: null,
+					hypRaw: '',
+					hypNormalized: '',
+					normAlignment: [],
+					fmtAlignment: [],
+					normS: 0,
+					normD: 3,
+					normI: 0,
+					normN: 3,
+					normErrorRate: 1,
+					fmtS: 0,
+					fmtD: 3,
+					fmtI: 0,
+					fmtN: 3,
+					fmtErrorRate: 1,
+					entityTotal: 0,
+					entityHits: 0,
+					tail3ExactMatch: 0,
+					falseEmission: 0,
+					hasLooping: 0,
+					wallElapsedMs: 240,
+					engineDecodeMs: null,
+					ttftMs: null,
+					wfcMedianMs: null,
+					stableLatencyMedianMs: null,
+					endpointLatencyMs: null,
+					prematureCutoff: 1,
+					neFormatted: null,
+					neNormalized: null,
+					wordTimings: [],
+					auditTag: null,
+					auditNote: null,
+				},
+			},
+		]
+
+		const stats = computeRunExecutionStats(runSummary.run, details)
+		expect(stats.totalCases).toBe(3)
+		expect(stats.okCount).toBe(1)
+		expect(stats.errorCount).toBe(1)
+		expect(stats.emptyCount).toBe(1)
+		expect(stats.auditedCount).toBe(1)
+		expect(stats.redlineBreachCount).toBe(2)
+		expect(stats.wallDurationMs).toBe(12_000)
+		expect(stats.totalAudioMs).toBe(7000)
+		expect(stats.avgCaseMs).toBe(280)
+
+		const overallSlice = runSummary.overall
+		if (!overallSlice) throw new Error('Expected overall slice fixture')
+		const sliceRows = buildRunSliceBreakdown([
+			overallSlice,
+			{ ...overallSlice, sliceKey: 'slice:en_mfa_latency', normMer: 0.05, sampleCount: 4 },
+			{ ...overallSlice, sliceKey: 'slice:redline_and_longform', normMer: null, sampleCount: 2 },
+			{ ...overallSlice, sliceKey: 'slice:zhen_codeswitch', normMer: 0.14, sampleCount: 5 },
+		])
+		expect(sliceRows.map((s) => s.sliceLabel)).toEqual([
+			'zhen_codeswitch',
+			'en_mfa_latency',
+			'redline_and_longform',
+		])
+		expect(sliceRows[0]?.normMerPct).toBe(14)
+
+		expect(
+			filterAndSortRunCases(details, {
+				filter: 'all',
+				slice: 'all',
+				query: '',
+				sortBy: 'order',
+			}).length,
+		).toBe(3)
+		expect(
+			filterAndSortRunCases(details, {
+				filter: 'ok',
+				slice: 'all',
+				query: '',
+				sortBy: 'order',
+			}).length,
+		).toBe(1)
+		expect(
+			filterAndSortRunCases(details, {
+				filter: 'issues',
+				slice: 'all',
+				query: '',
+				sortBy: 'order',
+			}).length,
+		).toBe(2)
+		expect(
+			filterAndSortRunCases(details, {
+				filter: 'high-mer',
+				slice: 'all',
+				query: '',
+				sortBy: 'worst-mer',
+			}).map((x) => x.sample.sampleId),
+		).toEqual(['s3', 's2'])
+		expect(
+			filterAndSortRunCases(details, {
+				filter: 'audited',
+				slice: 'redline_and_longform',
+				query: 'hallucination',
+				sortBy: 'slowest',
+			}).map((x) => x.sample.sampleId),
+		).toEqual(['s2'])
+		expect(
+			filterAndSortRunCases(details, {
+				filter: 'all',
+				slice: 'all',
+				query: '',
+				sortBy: 'slowest',
+			}).map((x) => x.sample.sampleId),
+		).toEqual(['s2', 's3', 's1'])
+
+		const peerExact = runSummaryFixture('run_b', 0.04, 25)
+		const peerDiffSuite = runSummaryFixture('run_c', 0.04, 25)
+		peerDiffSuite.run.datasetId = 'other-v1.0'
+		peerDiffSuite.run.selectedSamplesSha256 = 'diff'
+		expect(pickBestComparePeer(runSummary, [runSummary, peerExact])).toBe('run_b')
+		expect(pickBestComparePeer(runSummary, [runSummary, peerDiffSuite])).toBe('run_c')
+		expect(pickBestComparePeer(runSummary, [runSummary])).toBeNull()
 	})
 })

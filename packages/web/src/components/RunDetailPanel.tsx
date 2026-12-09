@@ -1,0 +1,703 @@
+import { Button } from '@nocoo/basalt/components/button'
+import { Code } from '@nocoo/basalt/components/code'
+import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
+import { DescriptionList } from '@nocoo/basalt/components/description-list'
+import { Field } from '@nocoo/basalt/components/field'
+import { Input } from '@nocoo/basalt/components/input'
+import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
+import { TagBadge } from '@nocoo/basalt/components/tag-badge'
+import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
+import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles } from '@nocoo/basalt/icons'
+import type { EvaluatedSampleDetail, RunSummaryItem } from '@speedo/shared'
+import { useMemo, useState } from 'react'
+import {
+	describeAuditTagTooltip,
+	describeCallStatusTooltip,
+	describeHotwordsTooltip,
+	describeLanguageTooltip,
+	describeModeTooltip,
+	describeRedlineGuardTooltip,
+	describeRtfxTooltip,
+	describeSliceTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
+import { formatDurationCompact } from '../viewmodels/cases.state.ts'
+import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
+import { formatElapsedCompact } from '../viewmodels/live-runs.state.ts'
+import {
+	type RunCaseFilter,
+	type RunCaseSort,
+	type RunSliceBreakdownRow,
+	buildRunSliceBreakdown,
+	computeRunExecutionStats,
+	extractRunEnvFacts,
+	filterAndSortRunCases,
+	pickBestComparePeer,
+	summarizeRunSelector,
+} from '../viewmodels/run-detail.state.ts'
+import { formatRunTimestamp, hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import {
+	CountPill,
+	InfoBadge,
+	InfoTooltip,
+	MerBadge,
+	MetricPill,
+	RunBadge,
+	RunSelectOption,
+} from './MetricBadges.tsx'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
+
+const DETAIL_CASES_PAGE_SIZE = 30
+
+export function RunDetailPanel({
+	runs,
+	selectedRun,
+	runSamples,
+	loadingSamples,
+	onSelectRun,
+	onReplayCase,
+	onCompareWith,
+	onOpenBadCases,
+	onOpenAiEval,
+}: {
+	runs: readonly RunSummaryItem[]
+	selectedRun: RunSummaryItem | null
+	runSamples: readonly EvaluatedSampleDetail[]
+	loadingSamples: boolean
+	onSelectRun: (runId: string) => void
+	onReplayCase: (sampleId: string) => void
+	onCompareWith: (baselineRunId: string, candidateRunId: string) => void
+	onOpenBadCases: (runId: string) => void
+	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
+}) {
+	const [caseFilter, setCaseFilter] = useState<RunCaseFilter>('all')
+	const [sliceFilter, setSliceFilter] = useState<string>('all')
+	const [sortBy, setSortBy] = useState<RunCaseSort>('order')
+	const [query, setQuery] = useState('')
+	const [page, setPage] = useState(1)
+
+	const run = selectedRun?.run ?? null
+	const overall = selectedRun?.overall ?? null
+
+	const stats = useMemo(
+		() => (run ? computeRunExecutionStats(run, runSamples) : null),
+		[run, runSamples],
+	)
+	const envFacts = useMemo(() => (run ? extractRunEnvFacts(run.envSnapshot) : null), [run])
+	const sliceRows = useMemo(
+		() => (selectedRun ? buildRunSliceBreakdown(selectedRun.slices) : []),
+		[selectedRun],
+	)
+	const redline = useMemo(
+		() => (selectedRun ? evaluateRedlines(selectedRun, overall) : null),
+		[selectedRun, overall],
+	)
+	const comparePeerId = useMemo(
+		() => (selectedRun ? pickBestComparePeer(selectedRun, runs) : null),
+		[selectedRun, runs],
+	)
+	const selectorPills = useMemo(() => (run ? summarizeRunSelector(run.selector) : []), [run])
+
+	const availableSlices = useMemo(() => {
+		const set = new Set<string>()
+		for (const item of runSamples) {
+			set.add(item.sample.tags.slice)
+		}
+		return [...set].sort()
+	}, [runSamples])
+
+	const filteredCases = useMemo(
+		() =>
+			filterAndSortRunCases(runSamples, { filter: caseFilter, slice: sliceFilter, query, sortBy }),
+		[runSamples, caseFilter, sliceFilter, query, sortBy],
+	)
+
+	const totalPages = Math.max(1, Math.ceil(filteredCases.length / DETAIL_CASES_PAGE_SIZE))
+	const safePage = Math.min(page, totalPages)
+	const pagedCases = useMemo(() => {
+		const start = (safePage - 1) * DETAIL_CASES_PAGE_SIZE
+		return filteredCases.slice(start, start + DETAIL_CASES_PAGE_SIZE)
+	}, [filteredCases, safePage])
+
+	if (!selectedRun || !run || !stats || !envFacts || !redline) {
+		return (
+			<LayerCard>
+				<LayerCard.Empty title="Select a run to inspect execution details" />
+			</LayerCard>
+		)
+	}
+
+	const sliceCols: DataTableColumn<RunSliceBreakdownRow>[] = [
+		{
+			id: 'slice',
+			header: 'Slice',
+			accessor: (row) => (
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-auto px-1 py-0.5"
+					onClick={() => {
+						setSliceFilter((prev) => (prev === row.sliceLabel ? 'all' : row.sliceLabel))
+						setPage(1)
+					}}
+				>
+					<TagBadge name={row.sliceLabel} size="sm" />
+				</Button>
+			),
+		},
+		{
+			id: 'cases',
+			header: 'Cases',
+			textAlign: 'end',
+			accessor: (row) => (
+				<span className="text-basalt-sm tabular-nums">
+					{row.sampleCount} ({row.speechSampleCount} sp)
+				</span>
+			),
+			sortValue: (row) => row.sampleCount,
+		},
+		{
+			id: 'normMer',
+			header: 'Norm MER',
+			textAlign: 'end',
+			accessor: (row) => (
+				<div className="flex justify-end">
+					<MerBadge pct={row.normMerPct} />
+				</div>
+			),
+			sortValue: (row) => row.normMerPct ?? 999,
+		},
+		{
+			id: 'fmtMer',
+			header: 'Fmt MER',
+			textAlign: 'end',
+			accessor: (row) => (
+				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+					{row.fmtMerPct !== null ? `${row.fmtMerPct.toFixed(2)}%` : '—'}
+				</span>
+			),
+			sortValue: (row) => row.fmtMerPct ?? 999,
+		},
+		{
+			id: 'sdi',
+			header: 'S / D / I',
+			textAlign: 'end',
+			accessor: (row) => (
+				<span className="text-basalt-sm tabular-nums">
+					{row.subRatePct !== null
+						? `${row.subRatePct.toFixed(1)} / ${(row.delRatePct ?? 0).toFixed(1)} / ${(row.insRatePct ?? 0).toFixed(1)}%`
+						: '—'}
+				</span>
+			),
+		},
+		{
+			id: 'entity',
+			header: 'Entity FNR',
+			textAlign: 'end',
+			accessor: (row) => (
+				<span className="text-basalt-sm tabular-nums">
+					{row.entityFnrPct !== null ? `${row.entityFnrPct.toFixed(1)}%` : '—'}
+				</span>
+			),
+		},
+		{
+			id: 'perf',
+			header: run.mode === 'streaming' ? 'TTFT · Stable P90' : 'RTFx',
+			textAlign: 'end',
+			accessor: (row) =>
+				run.mode === 'streaming' ? (
+					<span className="text-basalt-sm tabular-nums">
+						{row.ttftP50Ms !== null ? `${Math.round(row.ttftP50Ms)}ms` : '—'} ·{' '}
+						{row.stableLatencyP90Ms !== null ? `${Math.round(row.stableLatencyP90Ms)}ms` : '—'}
+					</span>
+				) : (
+					<span className="text-basalt-sm tabular-nums">
+						{row.rtfxThroughput !== null ? `${row.rtfxThroughput.toFixed(1)}x` : '—'}
+					</span>
+				),
+		},
+		{
+			id: 'errors',
+			header: 'Fail / Empty',
+			textAlign: 'end',
+			accessor: (row) => (
+				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+					{row.failureRatePct}% / {row.emptyRatePct}%
+				</span>
+			),
+		},
+	]
+
+	const hotwords = run.invokeConfig.hotwords ?? []
+
+	return (
+		<div className="space-y-basalt-layout">
+			<div className="flex flex-wrap items-end justify-between gap-3">
+				<div className="min-w-0 flex-1 max-w-xl">
+					<Field label="Run">
+						<Select value={run.runId} onValueChange={onSelectRun}>
+							<SelectTrigger>
+								<SelectValue placeholder="Select Run" />
+							</SelectTrigger>
+							<SelectContent>
+								{runs.map((r) => (
+									<SelectItem key={r.run.runId} value={r.run.runId}>
+										<RunSelectOption run={r.run} />
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</Field>
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					{comparePeerId ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							onClick={() => onCompareWith(run.runId, comparePeerId)}
+						>
+							<ArrowLeftRight className="mr-1.5 size-3.5" />
+							Compare
+						</Button>
+					) : null}
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						onClick={() => onOpenBadCases(run.runId)}
+					>
+						<FileWarning className="mr-1.5 size-3.5" />
+						Bad Cases
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						onClick={() => {
+							const firstId = runSamples[0]?.sample.sampleId
+							if (firstId) onReplayCase(firstId)
+						}}
+						disabled={runSamples.length === 0}
+					>
+						<Play className="mr-1.5 size-3.5" />
+						Open Replay
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="secondary"
+						onClick={() => onOpenAiEval('run', run.runId)}
+					>
+						<Sparkles className="mr-1.5 size-3.5" />
+						AI Judge
+					</Button>
+				</div>
+			</div>
+
+			<StatGrid columns={4}>
+				<StatCard
+					label="Quality (Norm MER)"
+					value={
+						overall?.normMer !== null && overall?.normMer !== undefined
+							? `${(overall.normMer * 100).toFixed(2)}%`
+							: 'N/A'
+					}
+					subtitle={
+						overall?.fmtMer !== null && overall?.fmtMer !== undefined
+							? `Fmt MER ${(overall.fmtMer * 100).toFixed(2)}%`
+							: 'Fmt MER N/A'
+					}
+					trendContent={
+						<InfoBadge
+							tone={redline.passed ? 'success' : 'danger'}
+							variant="soft"
+							dot
+							tooltip={describeRedlineGuardTooltip(redline.passed, redline.reasons)}
+						>
+							{redline.passed ? 'Redlines PASS' : (redline.reasons[0] ?? 'Redline FAIL')}
+						</InfoBadge>
+					}
+				/>
+				<StatCard
+					label="Execution Outcome"
+					value={`${stats.okCount} / ${stats.totalCases} OK`}
+					subtitle={`Empty ${stats.emptyCount} · Err ${stats.errorCount} · Redlines ${stats.redlineBreachCount}`}
+					trendContent={
+						<InfoBadge
+							tone={run.status === 'completed' ? 'success' : 'warning'}
+							variant="soft"
+							dot
+							tooltip={describeCallStatusTooltip(run.status)}
+						>
+							{run.status}
+						</InfoBadge>
+					}
+				/>
+				<StatCard
+					label="Wall Time & Speed"
+					value={formatElapsedCompact(stats.wallDurationMs)}
+					subtitle={`Audio ${formatDurationCompact(stats.totalAudioMs)} · ${stats.avgCaseMs !== null ? `${stats.avgCaseMs}ms/case` : '—'}`}
+					trendContent={
+						run.mode === 'batch' && overall?.rtfxThroughput !== null && overall?.rtfxThroughput ? (
+							<InfoBadge
+								tone="info"
+								variant="outline"
+								tooltip={describeRtfxTooltip(overall.rtfxThroughput)}
+							>
+								{overall.rtfxThroughput.toFixed(1)}x RTFx
+							</InfoBadge>
+						) : run.mode === 'streaming' && overall?.ttftP50Ms !== null && overall?.ttftP50Ms ? (
+							<MetricPill
+								label="TTFT P50"
+								value={`${Math.round(overall.ttftP50Ms)}ms`}
+								tone="info"
+							/>
+						) : undefined
+					}
+				/>
+				<StatCard
+					label="Model & Suite"
+					value={run.providerId}
+					subtitle={`${run.datasetId} · ${formatRunTimestamp(run.startedAt, run.runId)}`}
+					trendContent={
+						<div className="flex items-center gap-1.5">
+							<InfoBadge
+								tone={run.mode === 'streaming' ? 'info' : 'neutral'}
+								variant="soft"
+								tooltip={describeModeTooltip(run.mode)}
+							>
+								{run.mode}
+							</InfoBadge>
+							{hasHotwordsConfig(run) ? (
+								<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
+									+HW ({hotwords.length})
+								</InfoBadge>
+							) : null}
+						</div>
+					}
+				/>
+			</StatGrid>
+
+			<LayerCard>
+				<LayerCard.Header divided>
+					<div className="flex flex-wrap items-center gap-2">
+						<LayerCard.Title>Execution Config & Environment</LayerCard.Title>
+						<RunBadge runId={run.runId} startedAt={run.startedAt} showTime />
+					</div>
+					{stats.auditedCount > 0 ? (
+						<CountPill
+							count={`${stats.auditedCount} audited`}
+							tone="info"
+							tooltip="该 Run 中已完成人工复核打标的 Case 数"
+						/>
+					) : null}
+				</LayerCard.Header>
+				<LayerCard.Body className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
+					<DescriptionList columns={2}>
+						<DescriptionList.Item term="Suite">
+							<Code className="text-basalt-xs">{run.datasetId}</Code>
+						</DescriptionList.Item>
+						<DescriptionList.Item term="Selector">
+							<div className="flex flex-wrap gap-1">
+								{selectorPills.map((pill) => (
+									<MetricPill key={pill} value={pill} />
+								))}
+							</div>
+						</DescriptionList.Item>
+						<DescriptionList.Item term="Invoke Config">
+							<span className="text-basalt-sm tabular-nums">
+								{run.mode === 'batch'
+									? `concurrency=${run.invokeConfig.concurrency ?? 2}`
+									: `chunk=${run.invokeConfig.chunkMs ?? 100}ms`}
+								{` · timeout=${Math.round((run.invokeConfig.timeoutMs ?? 90_000) / 1000)}s`}
+							</span>
+						</DescriptionList.Item>
+						<DescriptionList.Item term="Hotwords">
+							{hotwords.length > 0 ? hotwords.join(', ') : 'None'}
+						</DescriptionList.Item>
+						<DescriptionList.Item term="Normalizer">
+							<Code className="text-basalt-xs">{run.normalizerVersion}</Code>
+						</DescriptionList.Item>
+						<DescriptionList.Item term="Hashes">
+							<span className="text-basalt-xs text-basalt-muted-foreground font-mono">
+								set:{run.selectedSamplesSha256.slice(0, 10)} · cfg:
+								{run.configFingerprint.slice(0, 10)}
+							</span>
+						</DescriptionList.Item>
+					</DescriptionList>
+
+					<DescriptionList columns={2}>
+						<DescriptionList.Item term="Host">
+							<span className="text-basalt-sm">
+								{envFacts.hostname ?? '—'} ({envFacts.platform ?? '—'})
+							</span>
+						</DescriptionList.Item>
+						<DescriptionList.Item term="CPU & Runtime">
+							<span className="text-basalt-sm">
+								{envFacts.cpuModel ?? '—'}
+								{envFacts.cpuCores !== null ? ` (${envFacts.cpuCores}c)` : ''}
+								{envFacts.bunVersion ? ` · Bun ${envFacts.bunVersion}` : ''}
+							</span>
+						</DescriptionList.Item>
+						<DescriptionList.Item term="Started">{run.startedAt}</DescriptionList.Item>
+						<DescriptionList.Item term="Completed">
+							{run.completedAt ?? 'In progress'}
+						</DescriptionList.Item>
+						{run.mode === 'streaming' ? (
+							<>
+								<DescriptionList.Item term="Loop Lag">
+									<span className="text-basalt-sm tabular-nums">
+										P50{' '}
+										{envFacts.loopLagP50Ms !== null ? `${envFacts.loopLagP50Ms.toFixed(2)}ms` : '—'}{' '}
+										· P99{' '}
+										{envFacts.loopLagP99Ms !== null ? `${envFacts.loopLagP99Ms.toFixed(2)}ms` : '—'}{' '}
+										· Max{' '}
+										{envFacts.loopLagMaxMs !== null ? `${envFacts.loopLagMaxMs.toFixed(2)}ms` : '—'}
+									</span>
+								</DescriptionList.Item>
+								<DescriptionList.Item term="Late Chunks">
+									<span className="text-basalt-sm tabular-nums">
+										{envFacts.totalLateChunks ?? 0} / {envFacts.totalSentChunks ?? 0} (
+										{envFacts.lateChunkPct !== null
+											? `${(envFacts.lateChunkPct * 100).toFixed(2)}%`
+											: '0.00%'}
+										)
+									</span>
+								</DescriptionList.Item>
+							</>
+						) : null}
+					</DescriptionList>
+				</LayerCard.Body>
+			</LayerCard>
+
+			{sliceRows.length > 0 ? (
+				<LayerCard>
+					<LayerCard.Header divided>
+						<div className="flex items-center gap-2">
+							<LayerCard.Title>Slice Breakdown</LayerCard.Title>
+							<CountPill
+								count={sliceRows.length}
+								tooltip="按 Slice 聚合的明细指标（点击 Slice 徽章可联动过滤下方 Executed Cases）"
+							/>
+						</div>
+						{sliceFilter !== 'all' ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								onClick={() => {
+									setSliceFilter('all')
+									setPage(1)
+								}}
+							>
+								Reset Slice ({sliceFilter})
+							</Button>
+						) : null}
+					</LayerCard.Header>
+					<DataTable
+						edge="attached"
+						data={sliceRows}
+						columns={sliceCols}
+						density="compact"
+						getRowId={(r) => r.sliceKey}
+						aria-label="Run slice breakdown"
+					/>
+				</LayerCard>
+			) : null}
+
+			<LayerCard>
+				<LayerCard.Header divided>
+					<div className="flex flex-wrap items-center gap-2">
+						<LayerCard.Title>Executed Cases</LayerCard.Title>
+						<CountPill
+							count={`${filteredCases.length}/${runSamples.length}`}
+							tooltip="本次 Run 逐条执行并评分的完整 Case 明细，点击 Replay 可听音并查看对齐轨迹"
+						/>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<ToggleGroup
+							type="single"
+							value={caseFilter}
+							onValueChange={(v) => {
+								if (v) {
+									setCaseFilter(v as RunCaseFilter)
+									setPage(1)
+								}
+							}}
+						>
+							<ToggleGroupItem value="all">All</ToggleGroupItem>
+							<ToggleGroupItem value="ok">OK</ToggleGroupItem>
+							<ToggleGroupItem value="issues">Issues</ToggleGroupItem>
+							<ToggleGroupItem value="high-mer">MER ≥ 15%</ToggleGroupItem>
+							<ToggleGroupItem value="audited">Audited</ToggleGroupItem>
+						</ToggleGroup>
+						<Select
+							value={sliceFilter}
+							onValueChange={(v) => {
+								setSliceFilter(v)
+								setPage(1)
+							}}
+						>
+							<SelectTrigger className="w-[180px]">
+								<SelectValue placeholder="All slices" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All slices</SelectItem>
+								{availableSlices.map((sl) => (
+									<SelectItem key={sl} value={sl}>
+										{sl}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<ToggleGroup
+							type="single"
+							value={sortBy}
+							onValueChange={(v) => {
+								if (v) {
+									setSortBy(v as RunCaseSort)
+									setPage(1)
+								}
+							}}
+						>
+							<ToggleGroupItem value="order">Order</ToggleGroupItem>
+							<ToggleGroupItem value="worst-mer">Worst MER</ToggleGroupItem>
+							<ToggleGroupItem value="slowest">Slowest</ToggleGroupItem>
+						</ToggleGroup>
+						<Input
+							value={query}
+							onChange={(e) => {
+								setQuery(e.target.value)
+								setPage(1)
+							}}
+							placeholder="Filter case ID, slice, text..."
+							className="w-52"
+						/>
+					</div>
+				</LayerCard.Header>
+				<LayerCard.Body className="space-y-2.5">
+					{loadingSamples ? (
+						<LayerCard.Loading label="Loading executed cases..." />
+					) : pagedCases.length === 0 ? (
+						<LayerCard.Empty
+							title="No matching cases"
+							description="Adjust status, slice, or search filters."
+						/>
+					) : (
+						<>
+							{pagedCases.map(({ sample, score }) => (
+								<div
+									key={sample.sampleId}
+									className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+								>
+									<div className="flex flex-wrap items-center justify-between gap-2">
+										<div className="flex flex-wrap items-center gap-1.5">
+											<Code className="text-basalt-sm">{sample.sampleId}</Code>
+											<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice)}>
+												<TagBadge name={sample.tags.slice} size="sm" />
+											</InfoTooltip>
+											<InfoBadge
+												tone={sample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
+												variant="outline"
+												tooltip={describeLanguageTooltip(
+													sample.groundTruth.language,
+													sample.groundTruth.isNonSpeechFixture,
+												)}
+											>
+												{sample.groundTruth.isNonSpeechFixture
+													? 'non-speech'
+													: sample.groundTruth.language}
+											</InfoBadge>
+											{score.auditTag ? (
+												<InfoBadge
+													tone="info"
+													variant="soft"
+													tooltip={describeAuditTagTooltip(score.auditTag)}
+												>
+													{score.auditTag}
+												</InfoBadge>
+											) : null}
+										</div>
+										<div className="flex flex-wrap items-center gap-1.5">
+											<InfoBadge
+												tone={score.callStatus === 'ok' ? 'success' : 'danger'}
+												variant="soft"
+												dot
+												tooltip={describeCallStatusTooltip(score.callStatus)}
+											>
+												{score.callStatus}
+											</InfoBadge>
+											<MerBadge rate={score.normErrorRate} prefix="Norm" />
+											<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />
+											<MetricPill
+												value={
+													score.wallElapsedMs !== null
+														? `${Math.round(score.wallElapsedMs)}ms`
+														: '—'
+												}
+												tooltip="单条 Case 端到端请求耗时"
+											/>
+											{score.ttftMs !== null ? (
+												<MetricPill
+													label="TTFT"
+													value={`${Math.round(score.ttftMs)}ms`}
+													tone="info"
+												/>
+											) : null}
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												onClick={() => onReplayCase(sample.sampleId)}
+											>
+												<Activity className="mr-1 size-3.5" />
+												Replay
+											</Button>
+										</div>
+									</div>
+									<div className="text-basalt-sm text-basalt-muted-foreground">
+										Ref: {sample.groundTruth.refFormatted || '(Non-Speech)'}
+									</div>
+									<div className="text-basalt-base">
+										Hyp:{' '}
+										{score.errorMessage ? `ERR: ${score.errorMessage}` : score.hypRaw || '(empty)'}
+									</div>
+								</div>
+							))}
+
+							{totalPages > 1 ? (
+								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-3">
+									<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+										Page {safePage} / {totalPages} ({filteredCases.length} cases)
+									</span>
+									<div className="flex items-center gap-2">
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											disabled={safePage <= 1}
+											onClick={() => setPage((p) => Math.max(1, p - 1))}
+										>
+											Previous
+										</Button>
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											disabled={safePage >= totalPages}
+											onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+										>
+											Next
+										</Button>
+									</div>
+								</div>
+							) : null}
+						</>
+					)}
+				</LayerCard.Body>
+			</LayerCard>
+		</div>
+	)
+}
