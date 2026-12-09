@@ -6,7 +6,46 @@ import type {
 	BadCaseRedlineBreach,
 	ManifestSample,
 	SampleScoreRecord,
+	UnexpectedBehaviorBucket,
+	UnexpectedBehaviorKey,
 } from '@speedo/shared'
+import { alignMerUnits } from './mer.ts'
+import { normalizeSpoken } from './normalizer.ts'
+
+const TRADITIONAL_ONLY_RE = /[這說會對點時間機國灣為經與開關無現]/
+const SIMPLIFIED_ONLY_RE = /[这说会对点时间机国湾为经与开关无现]/
+const CJK_SCRIPT_RE = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g
+const LATIN_LETTER_RE = /[A-Za-z]/g
+
+export function detectScriptMismatch(
+	expectedLang: string,
+	refText: string,
+	hypText: string,
+): boolean {
+	const hyp = hypText.trim()
+	if (hyp.length < 4) return false
+	const lang = expectedLang.toLowerCase()
+	const cjkMatches = hyp.match(CJK_SCRIPT_RE)?.length ?? 0
+	const latinMatches = hyp.match(LATIN_LETTER_RE)?.length ?? 0
+
+	if (lang.startsWith('zh') || lang === 'ja' || lang === 'ko') {
+		if (cjkMatches === 0 && latinMatches >= 4) return true
+		if (
+			(lang === 'zh-tw' || TRADITIONAL_ONLY_RE.test(refText)) &&
+			!TRADITIONAL_ONLY_RE.test(hyp) &&
+			SIMPLIFIED_ONLY_RE.test(hyp)
+		) {
+			return true
+		}
+		return false
+	}
+
+	if (['en', 'de', 'fr', 'es', 'it', 'pt'].includes(lang)) {
+		const refCjk = refText.match(CJK_SCRIPT_RE)?.length ?? 0
+		if (refCjk === 0 && cjkMatches >= 4) return true
+	}
+	return false
+}
 
 export function analyzeBadCases(
 	runId: string,
@@ -36,6 +75,24 @@ export function analyzeBadCases(
 	let entityTotalOccurrences = 0
 	let entityMissOccurrences = 0
 	let auditedCount = 0
+
+	let validSpeechCount = 0
+	let sentenceErrorCount = 0
+	let cjkSpeechCount = 0
+	let sumNormS = 0
+	let sumNormD = 0
+	let sumNormI = 0
+	let sumNormN = 0
+	let sumCharErr = 0
+	let sumCharN = 0
+
+	const behaviorHits: Record<UnexpectedBehaviorKey, Set<string>> = {
+		RepeatingInput: new Set(),
+		NoMeaningfulOutput: new Set(),
+		Hallucination: new Set(),
+		IncorrectLanguage: new Set(),
+		PrematureCutoff: new Set(),
+	}
 
 	for (const score of scores) {
 		const sample = samplesById.get(score.sampleId)
@@ -80,7 +137,56 @@ export function analyzeBadCases(
 			})
 		}
 
+		if (score.hasLooping > 0) behaviorHits.RepeatingInput.add(sample.sampleId)
+		if (
+			score.callStatus === 'timeout' ||
+			score.callStatus === 'error' ||
+			(!sample.groundTruth.isNonSpeechFixture && score.callStatus === 'empty')
+		) {
+			behaviorHits.NoMeaningfulOutput.add(sample.sampleId)
+		}
+		if (score.prematureCutoff > 0) behaviorHits.PrematureCutoff.add(sample.sampleId)
+		if (sample.groundTruth.isNonSpeechFixture && score.falseEmission > 0) {
+			behaviorHits.Hallucination.add(sample.sampleId)
+		}
+
 		if (sample.groundTruth.isNonSpeechFixture) continue
+
+		if (score.callStatus !== 'timeout' && score.callStatus !== 'error') {
+			validSpeechCount++
+			const lang = sample.groundTruth.language.toLowerCase()
+			if (lang.startsWith('zh') || lang === 'ja' || lang === 'ko') cjkSpeechCount++
+			if ((score.normErrorRate ?? 0) > 0 || score.callStatus === 'empty') {
+				sentenceErrorCount++
+			}
+			if ((score.normN ?? 0) > 0) {
+				sumNormS += score.normS ?? 0
+				sumNormD += score.normD ?? 0
+				sumNormI += score.normI ?? 0
+				sumNormN += score.normN ?? 0
+				if ((score.normI ?? 0) / (score.normN ?? 1) >= 0.5) {
+					behaviorHits.Hallucination.add(sample.sampleId)
+				}
+			}
+			const refCompact = Array.from(
+				normalizeSpoken(sample.groundTruth.refSpoken, lang).replace(/\s+/g, ''),
+			)
+			const hypCompact = Array.from(normalizeSpoken(score.hypRaw ?? '', lang).replace(/\s+/g, ''))
+			if (refCompact.length > 0) {
+				const charAlign = alignMerUnits(refCompact, hypCompact)
+				sumCharErr += charAlign.s + charAlign.d + charAlign.i
+				sumCharN += charAlign.n
+			}
+			if (
+				detectScriptMismatch(
+					sample.groundTruth.language,
+					sample.groundTruth.refFormatted,
+					score.hypRaw ?? '',
+				)
+			) {
+				behaviorHits.IncorrectLanguage.add(sample.sampleId)
+			}
+		}
 
 		const normErr = score.normErrorRate ?? 0
 		const fmtErr = score.fmtErrorRate ?? 0
@@ -164,6 +270,33 @@ export function analyzeBadCases(
 			sampleIds: [...c.sampleIds],
 		}))
 
+	const totalEdits = sumNormS + sumNormD + sumNormI
+	const normMer = sumNormN > 0 ? totalEdits / sumNormN : null
+	const cer = sumCharN > 0 ? sumCharErr / sumCharN : null
+	const ser = validSpeechCount > 0 ? sentenceErrorCount / validSpeechCount : null
+	const overallScore5 = normMer !== null ? Number((Math.max(0, 1 - normMer) * 5).toFixed(2)) : null
+	const isCharModeDominant = validSpeechCount > 0 && cjkSpeechCount * 2 >= validSpeechCount
+	const totalEvaluated = Math.max(1, scores.length)
+	const behaviorLabels: Record<UnexpectedBehaviorKey, string> = {
+		RepeatingInput: 'Repeating / Looping',
+		NoMeaningfulOutput: 'No Meaningful Output',
+		Hallucination: 'Hallucination / False Emission',
+		IncorrectLanguage: 'Wrong Language / Script',
+		PrematureCutoff: 'Premature Cutoff',
+	}
+	const unexpectedBehaviors: UnexpectedBehaviorBucket[] = (
+		Object.keys(behaviorLabels) as UnexpectedBehaviorKey[]
+	).map((key) => {
+		const ids = [...behaviorHits[key]]
+		return {
+			key,
+			label: behaviorLabels[key],
+			count: ids.length,
+			ratePct: Number(((ids.length / totalEvaluated) * 100).toFixed(2)),
+			sampleIds: ids,
+		}
+	})
+
 	return {
 		runId,
 		summary: {
@@ -176,6 +309,21 @@ export function analyzeBadCases(
 			entityTotalOccurrences,
 			entityMissOccurrences,
 			auditedCount,
+		},
+		diagnostics: {
+			overallScore5,
+			normMer,
+			cer,
+			ser,
+			isCharModeDominant,
+			editBreakdown: {
+				substitutions: sumNormS,
+				deletions: sumNormD,
+				insertions: sumNormI,
+				totalEdits,
+				referenceUnits: sumNormN,
+			},
+			unexpectedBehaviors,
 		},
 		redlineBreaches,
 		formatDivergences,

@@ -56,6 +56,11 @@ import {
 	BarChart,
 	CartesianGrid,
 	Cell,
+	PolarAngleAxis,
+	PolarGrid,
+	PolarRadiusAxis,
+	Radar,
+	RadarChart,
 	ReferenceLine,
 	ResponsiveContainer,
 	Scatter,
@@ -82,6 +87,7 @@ import {
 import {
 	type LeaderboardRow,
 	type MetricTrack,
+	buildAsrRadarData,
 	buildLeaderboardRows,
 	filterSampleOutcomes,
 	pickDefaultComparablePair,
@@ -711,6 +717,19 @@ export function ReplayCompareView({
 		[compareResult, verdictFilter],
 	)
 
+	const baselineRunItem = useMemo(
+		() => runs.find((r) => r.run.runId === baselineRunId) ?? null,
+		[runs, baselineRunId],
+	)
+	const candidateRunItem = useMemo(
+		() => runs.find((r) => r.run.runId === candidateRunId) ?? null,
+		[runs, candidateRunId],
+	)
+	const radarData = useMemo(
+		() => (baselineRunItem ? buildAsrRadarData(baselineRunItem, candidateRunItem) : []),
+		[baselineRunItem, candidateRunItem],
+	)
+
 	const leaderboardCols: DataTableColumn<LeaderboardRow>[] = [
 		{
 			id: 'run',
@@ -756,6 +775,20 @@ export function ReplayCompareView({
 				</div>
 			),
 			sortValue: (row) => row.merPct ?? 999,
+		},
+		{
+			id: 'score5',
+			header: 'Score',
+			textAlign: 'end',
+			accessor: (row) =>
+				row.overallScore5 !== null ? (
+					<Badge tone="info" variant="soft" className="tabular-nums">
+						{row.overallScore5.toFixed(2)} / 5
+					</Badge>
+				) : (
+					<span className="text-basalt-sm text-basalt-muted-foreground">—</span>
+				),
+			sortValue: (row) => row.overallScore5 ?? -1,
 		},
 		{
 			id: 'split',
@@ -1533,64 +1566,141 @@ export function ReplayCompareView({
 								/>
 							</LayerCard>
 
-							{sliceCompareData.length > 0 ? (
-								<LayerCard>
-									<LayerCard.Header divided>
-										<LayerCard.Title>Slice Δ MER (%)</LayerCard.Title>
-									</LayerCard.Header>
-									<LayerCard.Body>
-										<ChartFrame
-											ariaLabel="Slice Delta MER Chart"
-											size="sm"
-											legend={
-												<ChartLegend
-													shape="bar"
-													items={[
-														{ key: 'improved', label: 'Improved (<0%)', color: chart.jade },
-														{ key: 'regressed', label: 'Regressed (>0%)', color: chart.rose },
-													]}
-												/>
-											}
-										>
-											<ResponsiveContainer width="100%" height="100%">
-												<BarChart
-													data={sliceCompareData}
-													margin={{ top: 10, right: 12, bottom: 4, left: 0 }}
+							{radarData.length > 0 || sliceCompareData.length > 0 ? (
+								<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-2">
+									{radarData.length > 0 ? (
+										<LayerCard>
+											<LayerCard.Header divided>
+												<LayerCard.Title>5-Axis ASR Capability Radar (0–5)</LayerCard.Title>
+											</LayerCard.Header>
+											<LayerCard.Body>
+												<ChartFrame
+													ariaLabel="ASR Multi-Dimensional Capability Radar Chart"
+													size="sm"
+													legend={
+														<ChartLegend
+															items={[
+																{
+																	key: 'baseline',
+																	label: baselineRunItem?.run.providerId ?? 'Baseline',
+																	color: chart.primary,
+																},
+																...(candidateRunItem
+																	? [
+																			{
+																				key: 'candidate',
+																				label: candidateRunItem.run.providerId,
+																				color: chart.jade,
+																			},
+																		]
+																	: []),
+															]}
+														/>
+													}
 												>
-													<CartesianGrid {...GRID_PROPS} />
-													<XAxis dataKey="slice" {...cartesianAxisProps()} />
-													<YAxis tickFormatter={(v: number) => `${v}%`} {...cartesianAxisProps()} />
-													<ReferenceLine y={0} stroke={chartAxis} strokeOpacity={0.5} />
-													<Tooltip
-														{...chartTooltipProps({
-															cursor: 'bar',
-															customTooltip: (tipProps) => <SliceCompareTooltip {...tipProps} />,
-														})}
-													/>
-													<Bar
-														dataKey="deltaPct"
-														name="Δ MER %"
-														radius={BAR_RADIUS.vertical}
-														{...ANIMATION_PROPS}
-													>
-														{sliceCompareData.map((entry) => (
-															<Cell
-																key={entry.slice}
-																fill={
-																	entry.deltaPct < 0
-																		? chart.jade
-																		: entry.deltaPct > 0
-																			? chart.rose
-																			: chart.gray
-																}
+													<ResponsiveContainer width="100%" height="100%">
+														<RadarChart data={radarData} cx="50%" cy="50%" outerRadius="72%">
+															<PolarGrid stroke={chartAxis} strokeOpacity={0.25} />
+															<PolarAngleAxis
+																dataKey="dimension"
+																tick={{ fill: chartAxis, fontSize: 11 }}
 															/>
-														))}
-													</Bar>
-												</BarChart>
-											</ResponsiveContainer>
-										</ChartFrame>
-									</LayerCard.Body>
-								</LayerCard>
+															<PolarRadiusAxis
+																angle={30}
+																domain={[0, 5]}
+																tick={{ fill: chartAxis, fontSize: 10 }}
+															/>
+															<Radar
+																name={baselineRunItem?.run.providerId ?? 'Baseline'}
+																dataKey="baseline"
+																stroke={chart.primary}
+																fill={chart.primary}
+																fillOpacity={0.22}
+																{...ANIMATION_PROPS}
+															/>
+															{candidateRunItem ? (
+																<Radar
+																	name={candidateRunItem.run.providerId}
+																	dataKey="candidate"
+																	stroke={chart.jade}
+																	fill={chart.jade}
+																	fillOpacity={0.22}
+																	{...ANIMATION_PROPS}
+																/>
+															) : null}
+															<Tooltip {...chartTooltipProps({ cursor: 'line' })} />
+														</RadarChart>
+													</ResponsiveContainer>
+												</ChartFrame>
+											</LayerCard.Body>
+										</LayerCard>
+									) : null}
+
+									{sliceCompareData.length > 0 ? (
+										<LayerCard>
+											<LayerCard.Header divided>
+												<LayerCard.Title>Slice Δ MER (%)</LayerCard.Title>
+											</LayerCard.Header>
+											<LayerCard.Body>
+												<ChartFrame
+													ariaLabel="Slice Delta MER Chart"
+													size="sm"
+													legend={
+														<ChartLegend
+															shape="bar"
+															items={[
+																{ key: 'improved', label: 'Improved (<0%)', color: chart.jade },
+																{ key: 'regressed', label: 'Regressed (>0%)', color: chart.rose },
+															]}
+														/>
+													}
+												>
+													<ResponsiveContainer width="100%" height="100%">
+														<BarChart
+															data={sliceCompareData}
+															margin={{ top: 10, right: 12, bottom: 4, left: 0 }}
+														>
+															<CartesianGrid {...GRID_PROPS} />
+															<XAxis dataKey="slice" {...cartesianAxisProps()} />
+															<YAxis
+																tickFormatter={(v: number) => `${v}%`}
+																{...cartesianAxisProps()}
+															/>
+															<ReferenceLine y={0} stroke={chartAxis} strokeOpacity={0.5} />
+															<Tooltip
+																{...chartTooltipProps({
+																	cursor: 'bar',
+																	customTooltip: (tipProps) => (
+																		<SliceCompareTooltip {...tipProps} />
+																	),
+																})}
+															/>
+															<Bar
+																dataKey="deltaPct"
+																name="Δ MER %"
+																radius={BAR_RADIUS.vertical}
+																{...ANIMATION_PROPS}
+															>
+																{sliceCompareData.map((entry) => (
+																	<Cell
+																		key={entry.slice}
+																		fill={
+																			entry.deltaPct < 0
+																				? chart.jade
+																				: entry.deltaPct > 0
+																					? chart.rose
+																					: chart.gray
+																		}
+																	/>
+																))}
+															</Bar>
+														</BarChart>
+													</ResponsiveContainer>
+												</ChartFrame>
+											</LayerCard.Body>
+										</LayerCard>
+									) : null}
+								</div>
 							) : null}
 						</div>
 					) : null}

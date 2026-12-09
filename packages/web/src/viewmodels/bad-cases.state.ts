@@ -1,6 +1,26 @@
-import type { AuditTag } from '@speedo/shared'
+import type { AuditTag, BadCaseEditBreakdown } from '@speedo/shared'
 
 export type BadCaseBucketTab = 'redlines' | 'format_divergence' | 'entities' | 'confusions'
+
+export interface EditMixSegments {
+	subPct: number
+	delPct: number
+	insPct: number
+	totalEdits: number
+}
+
+export function computeEditMixSegments(breakdown: BadCaseEditBreakdown): EditMixSegments {
+	const total = breakdown.totalEdits
+	if (total <= 0) {
+		return { subPct: 0, delPct: 0, insPct: 0, totalEdits: 0 }
+	}
+	return {
+		subPct: Number(((breakdown.substitutions / total) * 100).toFixed(1)),
+		delPct: Number(((breakdown.deletions / total) * 100).toFixed(1)),
+		insPct: Number(((breakdown.insertions / total) * 100).toFixed(1)),
+		totalEdits: total,
+	}
+}
 
 export const AUDIT_TAG_OPTIONS: Array<{
 	value: AuditTag

@@ -115,10 +115,31 @@ Given structured evaluation metrics, Bad Case buckets, and sample diffs, produce
       "recommendedProvider": "providerId or config",
       "rationale": "short Chinese rationale"
     }
+  ],
+  "rubricScores": {
+    "overall": 4.5,
+    "accuracy": 4.6,
+    "terminology": 4.2,
+    "formatting": 4.0,
+    "entity": 3.8,
+    "number": 4.4,
+    "stability": 5.0
+  },
+  "unexpectedBehaviors": [
+    {
+      "behavior": "RepeatingInput | NoMeaningfulOutput | Hallucination | IncorrectLanguage | PrematureCutoff",
+      "ratePct": 0.0,
+      "assessment": "concise Chinese assessment grounded in evidence",
+      "sampleIds": ["affected sampleId strings if any"]
+    }
   ]
 }
 2. Immediately after </verdict_json>, a well-structured Chinese Markdown diagnostic report with headings, concise comparison tables, exact sampleId citations, and concrete next steps.
-Rules: Only cite metrics, sampleIds, and hypotheses that appear verbatim in the evidence. Distinguish reference-format divergence (e.g. spoken_only_gt or ALL-CAPS/punctuationless ground truth) from acoustic errors, and classify streaming duplication or truncation under "streaming_endpoint" rather than "acoustic".`
+Rules:
+- Only cite metrics, sampleIds, and hypotheses that appear verbatim in the evidence. Use null for rubric dimensions without measurement evidence (e.g. entity when entityTotalOccurrences=0).
+- Analyze S/D/I edit error shapes (SUB=acoustic/homophone/entity, DEL=truncation/VAD, INS=hallucination/duplication) together with SER (widespread vs outlier-driven).
+- Explicitly separate reference-format divergence (spoken_only_gt, Traditional vs Simplified Chinese script mismatch, CJK CER mode, ALL-CAPS/punctuationless ground truth) from acoustic errors.
+- Classify streaming duplication or truncation under "streaming_endpoint" rather than "acoustic", and audit all non-zero unexpectedBehaviors from diagnostics.`
 
 export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 	if (input.scope === 'run') {
@@ -174,6 +195,7 @@ export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 					neNormalizedMean: s.neNormalizedMean,
 				})),
 				badCaseSummary: input.badCases.summary,
+				diagnostics: input.badCases.diagnostics ?? null,
 				redlineBreaches: input.badCases.redlineBreaches.slice(0, 6),
 				entityMisses: input.badCases.entityMisses.slice(0, 8),
 				topConfusions: input.badCases.topConfusions.slice(0, 10),
@@ -200,6 +222,7 @@ export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 				invokeConfig: r.run.invokeConfig,
 				overall: r.overall,
 				badCaseSummary: r.badCases.summary,
+				diagnostics: r.badCases.diagnostics ?? null,
 				keySlices: r.slices.filter((s) => s.sliceKey.startsWith('slice:') || s.sliceKey === 'ALL'),
 			})),
 			pairedBootstrapVsBaseline: input.comparisons,
@@ -247,6 +270,14 @@ export function parseMagpieJudgeResponse(rawContent: string): {
 			: [],
 		recommendedRunId: parsed?.recommendedRunId ?? null,
 		...(Array.isArray(parsed?.scenarioRouting) ? { scenarioRouting: parsed.scenarioRouting } : {}),
+		...(parsed?.rubricScores &&
+		typeof parsed.rubricScores === 'object' &&
+		typeof parsed.rubricScores.overall === 'number'
+			? { rubricScores: parsed.rubricScores }
+			: {}),
+		...(Array.isArray(parsed?.unexpectedBehaviors)
+			? { unexpectedBehaviors: parsed.unexpectedBehaviors }
+			: {}),
 	}
 
 	return {

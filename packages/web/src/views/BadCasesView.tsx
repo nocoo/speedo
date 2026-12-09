@@ -6,6 +6,7 @@ import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
+import { Progress } from '@nocoo/basalt/components/progress'
 import {
 	Select,
 	SelectContent,
@@ -32,6 +33,7 @@ import { fetchBadCases, saveSampleAudit } from '../services/api-client.ts'
 import {
 	AUDIT_TAG_OPTIONS,
 	type BadCaseBucketTab,
+	computeEditMixSegments,
 	formatAuditTagLabel,
 } from '../viewmodels/bad-cases.state.ts'
 
@@ -326,6 +328,136 @@ export function BadCasesView({
 							}
 						/>
 					</StatGrid>
+
+					{report.diagnostics ? (
+						<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+							<LayerCard className="xl:col-span-5">
+								<LayerCard.Header divided>
+									<div className="flex items-center gap-2">
+										<LayerCard.Title>ASR Scorecard & Edit Split</LayerCard.Title>
+										{report.diagnostics.isCharModeDominant ? (
+											<TagBadge name="CER Mode" size="sm" />
+										) : null}
+									</div>
+									{report.diagnostics.overallScore5 !== null ? (
+										<Badge tone="info" variant="soft" className="tabular-nums">
+											{report.diagnostics.overallScore5.toFixed(2)} / 5
+										</Badge>
+									) : null}
+								</LayerCard.Header>
+								<LayerCard.Body className="space-y-4">
+									<div className="grid grid-cols-3 gap-3">
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+											<div className="text-basalt-xs text-basalt-muted-foreground">Norm MER</div>
+											<div className="text-basalt-lg font-semibold tabular-nums">
+												{report.diagnostics.normMer !== null
+													? `${(report.diagnostics.normMer * 100).toFixed(2)}%`
+													: '—'}
+											</div>
+										</div>
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+											<div className="text-basalt-xs text-basalt-muted-foreground">CER</div>
+											<div className="text-basalt-lg font-semibold tabular-nums">
+												{report.diagnostics.cer !== null
+													? `${(report.diagnostics.cer * 100).toFixed(2)}%`
+													: '—'}
+											</div>
+										</div>
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+											<div className="text-basalt-xs text-basalt-muted-foreground">SER</div>
+											<div className="text-basalt-lg font-semibold tabular-nums">
+												{report.diagnostics.ser !== null
+													? `${(report.diagnostics.ser * 100).toFixed(1)}%`
+													: '—'}
+											</div>
+										</div>
+									</div>
+
+									{(() => {
+										const mix = computeEditMixSegments(report.diagnostics.editBreakdown)
+										return (
+											<div className="space-y-2">
+												<div className="flex items-center justify-between text-basalt-xs text-basalt-muted-foreground tabular-nums">
+													<span>
+														Edits: {report.diagnostics.editBreakdown.totalEdits} /{' '}
+														{report.diagnostics.editBreakdown.referenceUnits} ref units
+													</span>
+													<span>
+														S {report.diagnostics.editBreakdown.substitutions} · D{' '}
+														{report.diagnostics.editBreakdown.deletions} · I{' '}
+														{report.diagnostics.editBreakdown.insertions}
+													</span>
+												</div>
+												<div className="flex h-2.5 w-full overflow-hidden rounded-full bg-basalt-muted">
+													{mix.subPct > 0 ? (
+														<div
+															className="bg-basalt-danger"
+															style={{ width: `${mix.subPct}%` }}
+															title={`Substitutions ${mix.subPct}%`}
+														/>
+													) : null}
+													{mix.delPct > 0 ? (
+														<div
+															className="bg-basalt-warning"
+															style={{ width: `${mix.delPct}%` }}
+															title={`Deletions ${mix.delPct}%`}
+														/>
+													) : null}
+													{mix.insPct > 0 ? (
+														<div
+															className="bg-basalt-primary"
+															style={{ width: `${mix.insPct}%` }}
+															title={`Insertions ${mix.insPct}%`}
+														/>
+													) : null}
+												</div>
+											</div>
+										)
+									})()}
+								</LayerCard.Body>
+							</LayerCard>
+
+							<LayerCard className="xl:col-span-7">
+								<LayerCard.Header divided>
+									<LayerCard.Title>Unexpected Behaviors (5-Bucket Audit)</LayerCard.Title>
+									<CountPill
+										count={report.diagnostics.unexpectedBehaviors.reduce((s, b) => s + b.count, 0)}
+									/>
+								</LayerCard.Header>
+								<LayerCard.Body className="space-y-2.5">
+									{report.diagnostics.unexpectedBehaviors.map((b) => (
+										<div key={b.key} className="space-y-1">
+											<div className="flex items-center justify-between gap-2 text-basalt-sm">
+												<span className="font-medium">{b.label}</span>
+												<div className="flex items-center gap-2">
+													{b.sampleIds.slice(0, 2).map((sid) => (
+														<Button
+															key={sid}
+															type="button"
+															size="sm"
+															variant="outline"
+															onClick={() => onReplaySample(runId, sid)}
+															className="h-auto px-1.5 py-0.5 text-basalt-xs"
+														>
+															{sid}
+														</Button>
+													))}
+													<Badge
+														tone={b.count > 0 ? 'warning' : 'success'}
+														variant="soft"
+														className="tabular-nums"
+													>
+														{b.ratePct.toFixed(1)}% ({b.count})
+													</Badge>
+												</div>
+											</div>
+											<Progress value={Math.min(100, b.ratePct)} />
+										</div>
+									))}
+								</LayerCard.Body>
+							</LayerCard>
+						</div>
+					) : null}
 
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 						<div className="xl:col-span-8">

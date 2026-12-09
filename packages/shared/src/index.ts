@@ -490,6 +490,39 @@ export interface BadCaseConfusionPair {
 	sampleIds: string[]
 }
 
+export type UnexpectedBehaviorKey =
+	| 'RepeatingInput'
+	| 'NoMeaningfulOutput'
+	| 'Hallucination'
+	| 'IncorrectLanguage'
+	| 'PrematureCutoff'
+
+export interface UnexpectedBehaviorBucket {
+	key: UnexpectedBehaviorKey
+	label: string
+	count: number
+	ratePct: number
+	sampleIds: string[]
+}
+
+export interface BadCaseEditBreakdown {
+	substitutions: number
+	deletions: number
+	insertions: number
+	totalEdits: number
+	referenceUnits: number
+}
+
+export interface BadCaseDiagnostics {
+	overallScore5: number | null
+	normMer: number | null
+	cer: number | null
+	ser: number | null
+	isCharModeDominant: boolean
+	editBreakdown: BadCaseEditBreakdown
+	unexpectedBehaviors: UnexpectedBehaviorBucket[]
+}
+
 export interface BadCaseAnalysisReport {
 	runId: string
 	summary: {
@@ -503,6 +536,7 @@ export interface BadCaseAnalysisReport {
 		entityMissOccurrences: number
 		auditedCount: number
 	}
+	diagnostics?: BadCaseDiagnostics
 	redlineBreaches: BadCaseRedlineBreach[]
 	formatDivergences: BadCaseFormatDivergence[]
 	entityMisses: BadCaseEntityMiss[]
@@ -562,6 +596,23 @@ export interface AiEvaluationScenarioRoute {
 	rationale: string
 }
 
+export interface AiEvaluationRubricScores {
+	overall: number
+	accuracy: number
+	terminology?: number | null
+	formatting?: number | null
+	entity?: number | null
+	number?: number | null
+	stability?: number | null
+}
+
+export interface AiEvaluationUnexpectedBehavior {
+	behavior: UnexpectedBehaviorKey
+	ratePct: number
+	assessment: string
+	sampleIds: string[]
+}
+
 export interface AiEvaluationStructured {
 	verdictLevel: 'pass' | 'conditional' | 'fail' | 'comparative'
 	headline: string
@@ -570,6 +621,8 @@ export interface AiEvaluationStructured {
 	recommendations: string[]
 	recommendedRunId?: string | null
 	scenarioRouting?: AiEvaluationScenarioRoute[]
+	rubricScores?: AiEvaluationRubricScores
+	unexpectedBehaviors?: AiEvaluationUnexpectedBehavior[]
 }
 
 export interface AiEvaluationRecord {

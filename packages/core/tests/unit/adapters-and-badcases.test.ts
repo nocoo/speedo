@@ -23,7 +23,7 @@ import {
 	parseMagpieJudgeResponse,
 	summarizeStreamTraceRecords,
 } from '../../src/judge/magpie-judge.ts'
-import { analyzeBadCases } from '../../src/scoring/bad-cases.ts'
+import { analyzeBadCases, detectScriptMismatch } from '../../src/scoring/bad-cases.ts'
 
 const mockFetch = (fn: () => Promise<Response>): typeof fetch =>
 	Object.assign(fn, { preconnect: () => {} }) as typeof fetch
@@ -621,6 +621,86 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 		expect(detailed.redlineBreaches.length).toBe(4)
 		expect(detailed.topConfusions.length).toBe(3)
 		expect(detailed.summary.trueAcousticErrorCount).toBe(3)
+		expect(detailed.diagnostics?.editBreakdown.totalEdits).toBe(0)
+		expect(
+			detailed.diagnostics?.unexpectedBehaviors.find((b) => b.key === 'RepeatingInput')?.count,
+		).toBe(1)
+		expect(
+			detailed.diagnostics?.unexpectedBehaviors.find((b) => b.key === 'NoMeaningfulOutput')?.count,
+		).toBe(1)
+		expect(
+			detailed.diagnostics?.unexpectedBehaviors.find((b) => b.key === 'PrematureCutoff')?.count,
+		).toBe(1)
+
+		// Script mismatch & CJK CER mode + Hallucination spike diagnostics
+		expect(detectScriptMismatch('zh-tw', '這是一個測試電話會議', '这是一个测试电话会议')).toBe(true)
+		expect(detectScriptMismatch('zh', '你好世界', 'hello world test')).toBe(true)
+		expect(detectScriptMismatch('en', 'hello world test', '你好世界测试')).toBe(true)
+		expect(detectScriptMismatch('en', 'hello world', 'hello world')).toBe(false)
+		expect(detectScriptMismatch('zh', '你好', 'hi')).toBe(false)
+
+		const speechSampleTemplate = samples[1]
+		if (!speechSampleTemplate) throw new Error('Expected speech sample fixture')
+		const zhTwSamples: ManifestSample[] = [
+			{
+				...speechSampleTemplate,
+				sampleId: 'zh_tw_1',
+				groundTruth: {
+					language: 'zh-tw',
+					refFormatted: '這是一個測試',
+					refSpoken: '這是一個測試',
+					entities: [],
+					isNonSpeechFixture: false,
+				},
+			},
+			{
+				...speechSampleTemplate,
+				sampleId: 'zh_ins_1',
+				groundTruth: {
+					language: 'zh',
+					refFormatted: '你好',
+					refSpoken: '你好',
+					entities: [],
+					isNonSpeechFixture: false,
+				},
+			},
+		]
+		const zhTwScores: SampleScoreRecord[] = [
+			{
+				...baseScore,
+				sampleId: 'zh_tw_1',
+				hypRaw: '这是一个测试',
+				hypNormalized: '这是一个测试',
+				normS: 1,
+				normD: 0,
+				normI: 0,
+				normN: 6,
+				normErrorRate: 1 / 6,
+			},
+			{
+				...baseScore,
+				sampleId: 'zh_ins_1',
+				hypRaw: '你好啊哈哈哈',
+				hypNormalized: '你好啊哈哈哈',
+				normS: 0,
+				normD: 0,
+				normI: 4,
+				normN: 2,
+				normErrorRate: 2,
+			},
+		]
+		const zhDiag = analyzeBadCases('r3', zhTwSamples, zhTwScores)
+		expect(zhDiag.diagnostics?.editBreakdown.totalEdits).toBe(5)
+		expect(zhDiag.diagnostics?.isCharModeDominant).toBe(true)
+		expect(zhDiag.diagnostics?.cer).not.toBeNull()
+		expect(zhDiag.diagnostics?.ser).toBe(1)
+		expect(zhDiag.diagnostics?.overallScore5).toBeLessThan(5)
+		expect(
+			zhDiag.diagnostics?.unexpectedBehaviors.find((b) => b.key === 'IncorrectLanguage')?.sampleIds,
+		).toContain('zh_tw_1')
+		expect(
+			zhDiag.diagnostics?.unexpectedBehaviors.find((b) => b.key === 'Hallucination')?.sampleIds,
+		).toContain('zh_ins_1')
 	})
 
 	test('lists providers, resolves adapters, and probes connections across mock & injected fetch states', async () => {
@@ -788,13 +868,15 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 
 	test('parses <verdict_json>, fenced JSON, group prompts, and invokes Magpie over SSE & JSON', async () => {
 		const raw = `<verdict_json>
-{"verdictLevel":"pass","headline":"整体通过","strengths":["静音红线0%"],"rootCauses":[],"recommendations":["保持"]}
+{"verdictLevel":"pass","headline":"整体通过","strengths":["静音红线0%"],"rootCauses":[],"recommendations":["保持"],"rubricScores":{"overall":4.8,"accuracy":4.9,"stability":5.0},"unexpectedBehaviors":[{"behavior":"RepeatingInput","ratePct":0,"assessment":"未见重复","sampleIds":[]}]}
 </verdict_json>
 ## 结论
 表现稳定。`
 		const parsed = parseMagpieJudgeResponse(raw)
 		expect(parsed.structured.verdictLevel).toBe('pass')
 		expect(parsed.structured.headline).toBe('整体通过')
+		expect(parsed.structured.rubricScores?.overall).toBe(4.8)
+		expect(parsed.structured.unexpectedBehaviors?.length).toBe(1)
 		expect(parsed.markdownReport).toContain('表现稳定')
 
 		const fenced = parseMagpieJudgeResponse(

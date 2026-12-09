@@ -21,6 +21,7 @@ export interface LeaderboardRow {
 	groupId: string | null
 	sampleCount: number
 	merPct: number | null
+	overallScore5: number | null
 	normMerPct: number | null
 	fmtMerPct: number | null
 	fmtGapPct: number | null
@@ -122,6 +123,10 @@ export function buildLeaderboardRows(params: {
 		const pctOrNull = (v: number | null | undefined) =>
 			v !== null && v !== undefined ? Number((v * 100).toFixed(2)) : null
 
+		const merPct = merVal !== null ? Number((merVal * 100).toFixed(2)) : null
+		const overallScore5 =
+			merPct !== null ? Number((Math.max(0, 1 - merPct / 100) * 5).toFixed(2)) : null
+
 		return {
 			runId: item.run.runId,
 			providerId: item.run.providerId,
@@ -130,7 +135,8 @@ export function buildLeaderboardRows(params: {
 			datasetId: item.run.datasetId,
 			groupId: item.run.groupId ?? null,
 			sampleCount: sliceAgg?.sampleCount ?? item.run.selectedSampleCount,
-			merPct: merVal !== null ? Number((merVal * 100).toFixed(2)) : null,
+			merPct,
+			overallScore5,
 			normMerPct,
 			fmtMerPct,
 			fmtGapPct:
@@ -220,4 +226,72 @@ export function filterSampleOutcomes(
 ): SampleDiffOutcome[] {
 	if (verdictFilter === 'all') return [...outcomes]
 	return outcomes.filter((o) => o.verdict === verdictFilter)
+}
+
+export interface AsrRadarPoint {
+	dimension: string
+	baseline: number
+	candidate?: number
+	fullMark: 5
+}
+
+function toScore5(rate: number | null | undefined): number {
+	const clamped = Math.max(0, Math.min(1, rate ?? 0))
+	return Number(((1 - clamped) * 5).toFixed(2))
+}
+
+function extractGuardrailScore5(overall: SliceAggregateRecord | null): number {
+	if (!overall) return 5
+	if (overall.entityFnr !== null) return toScore5(overall.entityFnr)
+	if (overall.falseEmissionRate !== null) return toScore5(overall.falseEmissionRate)
+	return toScore5(overall.loopingRate)
+}
+
+function extractTailIntegrityScore5(overall: SliceAggregateRecord | null): number {
+	if (!overall) return 5
+	if (overall.tail3ExactMatchRate !== null) {
+		return Number((Math.max(0, Math.min(1, overall.tail3ExactMatchRate)) * 5).toFixed(2))
+	}
+	return toScore5(overall.prematureCutoffRate)
+}
+
+export function buildAsrRadarData(
+	baseline: RunSummaryItem,
+	candidate?: RunSummaryItem | null,
+): AsrRadarPoint[] {
+	const b = baseline.overall
+	const c = candidate?.overall
+	const rows: Array<{ dimension: string; base: number; cand: number | null }> = [
+		{
+			dimension: 'Word Accuracy',
+			base: toScore5(b?.normMer),
+			cand: c ? toScore5(c.normMer) : null,
+		},
+		{
+			dimension: 'Format & ITN',
+			base: toScore5(b?.fmtMer),
+			cand: c ? toScore5(c.fmtMer) : null,
+		},
+		{
+			dimension: 'System Stability',
+			base: toScore5((b?.failureRate ?? 0) + (b?.emptyRate ?? 0)),
+			cand: c ? toScore5(c.failureRate + c.emptyRate) : null,
+		},
+		{
+			dimension: 'Tail Integrity',
+			base: extractTailIntegrityScore5(b),
+			cand: c ? extractTailIntegrityScore5(c) : null,
+		},
+		{
+			dimension: 'Guardrail / Entity',
+			base: extractGuardrailScore5(b),
+			cand: c ? extractGuardrailScore5(c) : null,
+		},
+	]
+	return rows.map((r) => ({
+		dimension: r.dimension,
+		baseline: r.base,
+		...(r.cand !== null ? { candidate: r.cand } : {}),
+		fullMark: 5,
+	}))
 }

@@ -7,7 +7,10 @@ import type {
 	SliceAggregateRecord,
 	StreamTraceRecord,
 } from '@speedo/shared'
-import { formatAuditTagLabel } from '../../src/viewmodels/bad-cases.state.ts'
+import {
+	computeEditMixSegments,
+	formatAuditTagLabel,
+} from '../../src/viewmodels/bad-cases.state.ts'
 import {
 	CASES_DEFAULT_PAGE_SIZE,
 	buildDatasetHierarchy,
@@ -17,6 +20,7 @@ import {
 	formatDurationCompact,
 } from '../../src/viewmodels/cases.state.ts'
 import {
+	buildAsrRadarData,
 	buildLeaderboardRows,
 	evaluateRedlines,
 	filterSampleOutcomes,
@@ -252,6 +256,25 @@ describe('Navigation & Cases ViewModels', () => {
 
 		expect(formatAuditTagLabel(null)).toBe('Unreviewed')
 		expect(formatAuditTagLabel('confirmed_model_bug')).toBe('Confirmed Model Bug')
+
+		expect(
+			computeEditMixSegments({
+				substitutions: 0,
+				deletions: 0,
+				insertions: 0,
+				totalEdits: 0,
+				referenceUnits: 10,
+			}),
+		).toEqual({ subPct: 0, delPct: 0, insPct: 0, totalEdits: 0 })
+		expect(
+			computeEditMixSegments({
+				substitutions: 2,
+				deletions: 1,
+				insertions: 1,
+				totalEdits: 4,
+				referenceUnits: 10,
+			}),
+		).toEqual({ subPct: 50, delPct: 25, insPct: 25, totalEdits: 4 })
 	})
 })
 
@@ -286,10 +309,36 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 		})
 		expect(rows[0]?.runId).toBe(rFastClean.run.runId)
 		expect(rows[0]?.isParetoOptimal).toBe(true)
+		expect(rows[0]?.overallScore5).toBe(4.8)
 		expect(rows[0]?.subRatePct).toBe(4)
 		expect(rows[0]?.fmtGapPct).toBe(2)
 		expect(rows[0]?.tail3ExactPct).toBe(100)
 		expect(rows[1]?.redline.passed).toBe(false)
+
+		const radarPair = buildAsrRadarData(rFastClean, rSlowDirty)
+		expect(radarPair.length).toBe(5)
+		expect(radarPair[0]?.baseline).toBe(4.8)
+		expect(radarPair[0]?.candidate).toBe(4.55)
+		const radarSingle = buildAsrRadarData({
+			...rFastClean,
+			overall: rFastClean.overall
+				? {
+						...rFastClean.overall,
+						entityFnr: null,
+						tail3ExactMatchRate: null,
+						falseEmissionRate: null,
+					}
+				: null,
+		})
+		expect(radarSingle[3]?.candidate).toBeUndefined()
+		expect(radarSingle[4]?.baseline).toBe(5)
+		const radarFalseEm = buildAsrRadarData({
+			...rFastClean,
+			overall: rFastClean.overall
+				? { ...rFastClean.overall, entityFnr: null, falseEmissionRate: 0.2 }
+				: null,
+		})
+		expect(radarFalseEm[4]?.baseline).toBe(4)
 
 		const pair = pickDefaultComparablePair([rFastClean, rSlowDirty])
 		expect(pair?.baselineRunId).toBe(rFastClean.run.runId)

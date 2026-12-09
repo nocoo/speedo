@@ -255,6 +255,85 @@ export function AiReportsView({
 								</p>
 							</div>
 
+							{activeEval.structured.rubricScores ? (
+								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+										Multi-Dimensional Rubric (0–5)
+									</div>
+									<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+										{(
+											[
+												['Overall', activeEval.structured.rubricScores.overall],
+												['Accuracy', activeEval.structured.rubricScores.accuracy],
+												['Terminology', activeEval.structured.rubricScores.terminology],
+												['Formatting', activeEval.structured.rubricScores.formatting],
+												['Entity', activeEval.structured.rubricScores.entity],
+												['Number', activeEval.structured.rubricScores.number],
+												['Stability', activeEval.structured.rubricScores.stability],
+											] as Array<[string, number | null | undefined]>
+										)
+											.filter(([, v]) => typeof v === 'number')
+											.map(([label, val]) => (
+												<div
+													key={label}
+													className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-2.5"
+												>
+													<div className="text-basalt-xs text-basalt-muted-foreground">{label}</div>
+													<div className="text-basalt-md font-semibold tabular-nums">
+														{(val as number).toFixed(2)}
+													</div>
+												</div>
+											))}
+									</div>
+								</div>
+							) : null}
+
+							{activeEval.structured.unexpectedBehaviors &&
+							activeEval.structured.unexpectedBehaviors.length > 0 ? (
+								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+										Unexpected Behaviors Audit
+									</div>
+									<div className="space-y-2">
+										{activeEval.structured.unexpectedBehaviors.map((ub, idx) => (
+											<div
+												key={`${ub.behavior}-${idx}`}
+												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
+											>
+												<div className="flex flex-wrap items-center justify-between gap-2">
+													<TagBadge name={ub.behavior} size="sm" />
+													<Badge
+														tone={ub.ratePct > 0 ? 'warning' : 'success'}
+														variant="soft"
+														className="tabular-nums"
+													>
+														{ub.ratePct.toFixed(2)}%
+													</Badge>
+												</div>
+												<p className="text-basalt-md leading-basalt-relaxed">{ub.assessment}</p>
+												{ub.sampleIds.length > 0 && fallbackRunIdForCitations ? (
+													<div className="flex flex-wrap gap-1.5">
+														{ub.sampleIds.map((sid) => (
+															<Button
+																key={sid}
+																type="button"
+																size="sm"
+																variant="outline"
+																onClick={() => onReplaySample(fallbackRunIdForCitations, sid)}
+																className="h-auto gap-1.5 px-2 py-1"
+															>
+																<span>Replay</span>
+																<Code className="text-basalt-xs">{sid}</Code>
+															</Button>
+														))}
+													</div>
+												) : null}
+											</div>
+										))}
+									</div>
+								</div>
+							) : null}
+
 							{activeEval.structured.strengths.length > 0 ? (
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
