@@ -61,9 +61,14 @@ import {
 	pickDefaultComparablePair,
 } from '../../src/viewmodels/leaderboard-compare.state.ts'
 import {
+	buildFeedFromEvaluatedSamples,
 	classifyLoopLagHealth,
+	computeLiveProgressMetrics,
+	filterLiveFeed,
 	filterProvidersForMode,
+	formatElapsedCompact,
 	initialLiveExecutionState,
+	markLaunchPending,
 	reduceLiveExecutionEvent,
 } from '../../src/viewmodels/live-runs.state.ts'
 import {
@@ -517,6 +522,17 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 		expect(redlineSat.reasons.length).toBe(5)
 
 		let live = initialLiveExecutionState()
+		live = markLaunchPending(live, {
+			datasetId: 'd1',
+			providerId: 'mock',
+			mode: 'batch',
+			total: 3,
+			groupId: 'g1',
+			groupName: 'Grp',
+		})
+		expect(live.phase).toBe('starting')
+		expect(live.groupSteps.length).toBe(1)
+
 		live = reduceLiveExecutionEvent(live, {
 			type: 'snapshot',
 			activeRun: {
@@ -530,9 +546,24 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 				total: 3,
 				loopLagP99Ms: 1.5,
 				startedAt: '2026-12-08T00:00:00Z',
+				activeSamples: [],
+				recentFeed: [],
+				groupSteps: [
+					{
+						stepIndex: 0,
+						providerId: 'mock',
+						mode: 'streaming',
+						status: 'running',
+						runId: 'r1',
+						completed: 1,
+						total: 3,
+					},
+				],
+				currentStepIndex: 0,
 			},
 		})
 		expect(live.activeRunId).toBe('r1')
+		expect(live.phase).toBe('running')
 		live = reduceLiveExecutionEvent(live, {
 			type: 'group_started',
 			group: {
@@ -548,12 +579,44 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 				createdAt: '2026-12-08T00:00:00Z',
 				completedAt: null,
 			},
+			steps: [
+				{
+					stepIndex: 0,
+					providerId: 'mock',
+					mode: 'streaming',
+					status: 'pending',
+					runId: null,
+					completed: 0,
+					total: 3,
+				},
+			],
 		})
 		live = reduceLiveExecutionEvent(live, {
 			type: 'run_started',
-			run: saturated.run,
+			run: { ...saturated.run, groupId: 'g1' },
 			total: 3,
+			stepIndex: 0,
+			totalSteps: 1,
 		})
+		live = reduceLiveExecutionEvent(live, {
+			type: 'sample_started',
+			runId: 'r1',
+			groupId: 'g1',
+			orderIndex: 1,
+			total: 3,
+			sampleId: 's1',
+			slice: 'en',
+			language: 'en',
+			durationMs: 4000,
+			startedAt: '2026-12-08T00:00:01Z',
+		})
+		expect(live.activeSamples.length).toBe(1)
+		// Already received activeRunId, so late markLaunchPending is ignored
+		expect(
+			markLaunchPending(live, { datasetId: 'd1', providerId: 'mock', mode: 'batch', total: 3 })
+				.activeRunId,
+		).toBe(saturated.run.runId)
+
 		live = reduceLiveExecutionEvent(live, {
 			type: 'sample_progress',
 			runId: 'r1',
@@ -571,7 +634,64 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 			fmtErrorRate: 0,
 			ttftMs: 50,
 		})
+		expect(live.activeSamples.length).toBe(0)
 		expect(live.feed.length).toBe(1)
+
+		live = reduceLiveExecutionEvent(live, {
+			type: 'sample_progress',
+			runId: 'r1',
+			groupId: 'g1',
+			index: 2,
+			total: 3,
+			sampleId: 's2',
+			slice: 'zh',
+			language: 'zh',
+			callStatus: 'error',
+			elapsedMs: 28,
+			refFormatted: '你好',
+			previewText: '',
+			normErrorRate: 0.5,
+			fmtErrorRate: 0.5,
+			ttftMs: null,
+			errorMessage: 'timeout',
+		})
+		live = reduceLiveExecutionEvent(live, {
+			type: 'sample_progress',
+			runId: 'r1',
+			groupId: 'g1',
+			index: 3,
+			total: 3,
+			sampleId: 's3',
+			slice: 'zh',
+			language: 'zh',
+			callStatus: 'empty',
+			elapsedMs: 20,
+			refFormatted: '测试',
+			previewText: '',
+			normErrorRate: 1,
+			fmtErrorRate: 1,
+			ttftMs: null,
+		})
+
+		const midMetrics = computeLiveProgressMetrics(live, Date.parse('2026-12-08T00:00:10Z'))
+		expect(midMetrics.okCount).toBe(1)
+		expect(midMetrics.errorCount).toBe(1)
+		expect(midMetrics.emptyCount).toBe(1)
+		expect(midMetrics.runningNormMer).toBeCloseTo(0.5, 4)
+		expect(midMetrics.avgSampleMs).toBe(20)
+		expect(midMetrics.elapsedWallMs).toBe(10_000)
+
+		expect(filterLiveFeed(live.feed, 'all', '').length).toBe(3)
+		expect(filterLiveFeed(live.feed, 'ok', '').length).toBe(1)
+		expect(filterLiveFeed(live.feed, 'issues', '').length).toBe(2)
+		expect(filterLiveFeed(live.feed, 'high-mer', '').length).toBe(2)
+		expect(filterLiveFeed(live.feed, 'all', 'timeout').length).toBe(1)
+		expect(filterLiveFeed(live.feed, 'all', 'not-matching').length).toBe(0)
+
+		expect(formatElapsedCompact(null)).toBe('—')
+		expect(formatElapsedCompact(420)).toBe('420ms')
+		expect(formatElapsedCompact(3500)).toBe('3.5s')
+		expect(formatElapsedCompact(125_000)).toBe('2m 5s')
 		live = reduceLiveExecutionEvent(live, {
 			type: 'ai_eval_delta',
 			evalId: 'e1',
@@ -623,6 +743,111 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 			},
 		})
 		expect(live.activeGroupId).toBeNull()
+		expect(live.phase).toBe('completed')
+
+		const singleFail = reduceLiveExecutionEvent(
+			reduceLiveExecutionEvent(initialLiveExecutionState(), {
+				type: 'run_started',
+				run: { ...saturated.run, groupId: null },
+				total: 2,
+			}),
+			{
+				type: 'run_failed',
+				runId: saturated.run.runId,
+				groupId: null,
+				error: 'boom',
+			},
+		)
+		expect(singleFail.phase).toBe('failed')
+		expect(singleFail.lastError).toBe('boom')
+		expect(reduceLiveExecutionEvent(singleFail, { type: 'snapshot', activeRun: null }).phase).toBe(
+			'failed',
+		)
+		expect(
+			reduceLiveExecutionEvent(
+				{ ...singleFail, phase: 'running' },
+				{ type: 'snapshot', activeRun: null },
+			).phase,
+		).toBe('idle')
+
+		const multiGroupMetrics = computeLiveProgressMetrics(
+			{
+				...live,
+				phase: 'running',
+				finishedAt: null,
+				startedAt: '2026-12-08T00:00:00Z',
+				groupSteps: [
+					{
+						stepIndex: 0,
+						providerId: 'm1',
+						mode: 'batch',
+						status: 'completed',
+						runId: 'r1',
+						completed: 3,
+						total: 3,
+					},
+					{
+						stepIndex: 1,
+						providerId: 'm2',
+						mode: 'batch',
+						status: 'running',
+						runId: 'r2',
+						completed: 1,
+						total: 3,
+					},
+				],
+			},
+			Date.parse('2026-12-08T00:00:08Z'),
+		)
+		expect(multiGroupMetrics.overallCompleted).toBe(4)
+		expect(multiGroupMetrics.overallTotal).toBe(6)
+		expect(multiGroupMetrics.etaMs).toBe(4000)
+
+		const hydrated = buildFeedFromEvaluatedSamples('r_done', null, [
+			{
+				sample: sampleFixture(),
+				score: {
+					runId: 'r_done',
+					sampleId: 's1',
+					callStatus: 'ok',
+					errorMessage: null,
+					hypRaw: 'Hello Speedo world.',
+					hypNormalized: 'hello speedo world',
+					normAlignment: [],
+					fmtAlignment: [],
+					normS: 0,
+					normD: 0,
+					normI: 0,
+					normN: 3,
+					normErrorRate: 0,
+					fmtS: 0,
+					fmtD: 0,
+					fmtI: 0,
+					fmtN: 3,
+					fmtErrorRate: 0,
+					entityTotal: 1,
+					entityHits: 1,
+					tail3ExactMatch: 1,
+					falseEmission: 0,
+					hasLooping: 0,
+					wallElapsedMs: 95,
+					engineDecodeMs: 80,
+					ttftMs: null,
+					wfcMedianMs: null,
+					stableLatencyMedianMs: null,
+					endpointLatencyMs: null,
+					prematureCutoff: 0,
+					neFormatted: 0,
+					neNormalized: 0,
+					wordTimings: [],
+				},
+			},
+		])
+		expect(hydrated[0]?.index).toBe(1)
+		expect(hydrated[0]?.previewText).toBe('Hello Speedo world.')
+
+		expect(parseNavigationSearch('?view=run-progress').view).toBe('run-progress')
+		expect(WORKSPACE_LABELS['run-progress']).toBe('Run Progress')
 	})
 })
 

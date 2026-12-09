@@ -95,7 +95,10 @@ export function AppFrame({
 				<Tooltip key={item.route} delayDuration={0}>
 					<TooltipTrigger asChild>
 						<SidebarIconItem
-							active={activeRoute === item.route}
+							active={
+								activeRoute === item.route ||
+								(activeRoute === 'run-progress' && item.route === 'runs')
+							}
 							aria-label={item.label}
 							onClick={() => onNavigate(item.route)}
 						>
@@ -114,7 +117,10 @@ export function AppFrame({
 					{items.map((item) => (
 						<SidebarItem
 							key={item.route}
-							active={activeRoute === item.route}
+							active={
+								activeRoute === item.route ||
+								(activeRoute === 'run-progress' && item.route === 'runs')
+							}
 							onClick={() => onNavigate(item.route)}
 						>
 							<item.icon className="size-basalt-icon-lg shrink-0" />
@@ -179,20 +185,28 @@ export function AppFrame({
 						actions={
 							<div className="flex items-center gap-2">
 								{liveState.activeRunId ? (
-									<InfoBadge
-										tone={lagTone}
-										variant="soft"
-										dot
-										side="bottom"
-										tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)}
+									<Button
+										type="button"
+										size="sm"
+										variant="ghost"
+										className="h-auto p-0 hover:bg-transparent"
+										onClick={() => onNavigate('run-progress')}
 									>
-										<span className="tabular-nums">
-											Running {liveState.completed}/{liveState.total}
-											{liveState.loopLagP99Ms !== null
-												? ` · Lag ${liveState.loopLagP99Ms.toFixed(1)}ms`
-												: ''}
-										</span>
-									</InfoBadge>
+										<InfoBadge
+											tone={lagTone}
+											variant="soft"
+											dot
+											side="bottom"
+											tooltip={`${describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)} — 点击进入实时评测进度页`}
+										>
+											<span className="tabular-nums">
+												Running {liveState.completed}/{liveState.total}
+												{liveState.loopLagP99Ms !== null
+													? ` · Lag ${liveState.loopLagP99Ms.toFixed(1)}ms`
+													: ''}
+											</span>
+										</InfoBadge>
+									</Button>
 								) : (
 									<InfoBadge
 										tone="neutral"

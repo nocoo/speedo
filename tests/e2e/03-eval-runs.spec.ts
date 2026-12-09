@@ -19,10 +19,18 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		expect(swatches).toBeGreaterThanOrEqual(3)
 
 		await page.getByRole('button', { name: 'Start Run', exact: true }).click()
+		await expect(
+			page.getByRole('heading', { name: 'Run Progress', exact: true }).first(),
+		).toBeVisible()
+		await expect(page.getByText('Completed Cases').first()).toBeVisible()
+		await expect(
+			page.getByRole('button', { name: 'Open Replay & Compare', exact: true }),
+		).toBeVisible({ timeout: 15_000 })
+
+		await page.getByRole('button', { name: 'Back to Eval Runs', exact: true }).click()
 		await expect(page.locator('table[aria-label="Eval runs"] tbody tr')).toHaveCount(4, {
 			timeout: 15_000,
 		})
-		await expect(page.getByText('Live Progress').first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

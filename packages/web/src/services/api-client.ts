@@ -264,6 +264,7 @@ export function subscribeRunEvents(onEvent: (ev: RunStreamSseEvent) => void): ()
 		'snapshot',
 		'group_started',
 		'run_started',
+		'sample_started',
 		'sample_progress',
 		'loop_lag',
 		'run_completed',

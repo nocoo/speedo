@@ -3,6 +3,7 @@ export type WorkspaceRoute =
 	| 'cases'
 	| 'playground'
 	| 'runs'
+	| 'run-progress'
 	| 'replay'
 	| 'bad-cases'
 	| 'ai-reports'
@@ -23,6 +24,7 @@ const VALID_VIEWS = new Set<WorkspaceRoute>([
 	'cases',
 	'playground',
 	'runs',
+	'run-progress',
 	'replay',
 	'bad-cases',
 	'ai-reports',
@@ -34,6 +36,7 @@ export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
 	cases: 'Cases',
 	playground: 'Playground',
 	runs: 'Eval Runs',
+	'run-progress': 'Run Progress',
 	replay: 'Replay & Compare',
 	'bad-cases': 'Bad Cases',
 	'ai-reports': 'AI Reports',

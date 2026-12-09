@@ -688,6 +688,43 @@ export interface CompareRunsResponse {
 	}
 }
 
+export interface ActiveSampleProgress {
+	sampleId: string
+	orderIndex: number
+	slice: string
+	language: string
+	durationMs: number
+	startedAt: string
+}
+
+export interface GroupStepProgress {
+	stepIndex: number
+	providerId: string
+	mode: EvalMode
+	status: 'pending' | 'running' | 'completed' | 'failed'
+	runId: string | null
+	completed: number
+	total: number
+}
+
+export interface LiveSampleFeedItem {
+	runId: string
+	groupId: string | null
+	index: number
+	total: number
+	sampleId: string
+	slice: string
+	language: string
+	callStatus: SampleCallStatus
+	elapsedMs: number
+	refFormatted: string
+	previewText: string
+	normErrorRate: number | null
+	fmtErrorRate: number | null
+	ttftMs: number | null
+	errorMessage?: string
+}
+
 export interface ActiveRunSnapshot {
 	groupId: string | null
 	groupName: string | null
@@ -699,6 +736,10 @@ export interface ActiveRunSnapshot {
 	total: number
 	loopLagP99Ms: number | null
 	startedAt: string
+	activeSamples: ActiveSampleProgress[]
+	recentFeed: LiveSampleFeedItem[]
+	groupSteps: GroupStepProgress[]
+	currentStepIndex: number
 }
 
 export interface DatasetDetailResponse {
@@ -734,11 +775,27 @@ export type RunStreamSseEvent =
 	| {
 			type: 'group_started'
 			group: EvalGroupRecord
+			steps?: GroupStepProgress[]
 	  }
 	| {
 			type: 'run_started'
 			run: EvalRunRecord
 			total: number
+			stepIndex?: number
+			totalSteps?: number
+			groupSteps?: GroupStepProgress[]
+	  }
+	| {
+			type: 'sample_started'
+			runId: string
+			groupId: string | null
+			orderIndex: number
+			total: number
+			sampleId: string
+			slice: string
+			language: string
+			durationMs: number
+			startedAt: string
 	  }
 	| {
 			type: 'sample_progress'

@@ -369,6 +369,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				},
 			})
 
+			const batchStarts: string[] = []
 			const r1 = await executeEvaluationRun({
 				datasetsRoot,
 				runsRoot,
@@ -377,7 +378,12 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				mode: 'batch',
 				selector: { datasetId },
 				skipWarmup: false,
+				onSampleStart(ev) {
+					batchStarts.push(`${ev.orderIndex}/${ev.total}:${ev.sample.sampleId}`)
+				},
 			})
+			expect(batchStarts.length).toBeGreaterThan(0)
+			const streamStarts: string[] = []
 			const r2 = await executeEvaluationRun({
 				datasetsRoot,
 				runsRoot,
@@ -387,7 +393,11 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				selector: { datasetId },
 				invokeConfig: { chunkMs: 100 },
 				skipWarmup: true,
+				onSampleStart(ev) {
+					streamStarts.push(`${ev.orderIndex}/${ev.total}:${ev.sample.sampleId}`)
+				},
 			})
+			expect(streamStarts[0]).toMatch(/^1\//)
 			const rFail = await executeEvaluationRun({
 				datasetsRoot,
 				runsRoot,
@@ -665,6 +675,25 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 					})
 				).status,
 			).toBe(400)
+			const liveSseAbort = new AbortController()
+			const liveSseRes = await call('/api/runs/events', { signal: liveSseAbort.signal })
+			expect(liveSseRes.status).toBe(200)
+			const liveChunks: string[] = []
+			const liveReader = liveSseRes.body?.getReader()
+			const livePump = (async () => {
+				if (!liveReader) return
+				const decoder = new TextDecoder()
+				try {
+					for (;;) {
+						const { value, done } = await liveReader.read()
+						if (done) break
+						if (value) liveChunks.push(decoder.decode(value))
+					}
+				} catch {
+					// Aborted when SSE client closes
+				}
+			})()
+
 			const grpLaunch = await call('/api/groups', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -689,6 +718,13 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(409)
 			await router.waitForActiveJob()
+			liveSseAbort.abort()
+			await liveReader?.cancel().catch(() => {})
+			await livePump
+			const sseLog = liveChunks.join('')
+			expect(sseLog).toContain('event: sample_started')
+			expect(sseLog).toContain('event: sample_progress')
+			expect(sseLog).toContain('event: group_completed')
 		} finally {
 			await router.waitForActiveJob()
 			router.close()

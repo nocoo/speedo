@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join, resolve, sep } from 'node:path'
 import type {
 	ActiveRunSnapshot,
+	ActiveSampleProgress,
 	AiEvaluationRecord,
 	AuditTag,
 	BatchTraceFile,
@@ -13,6 +14,8 @@ import type {
 	EvalMode,
 	EvalRunRecord,
 	EvaluatedSampleDetail,
+	GroupStepProgress,
+	LiveSampleFeedItem,
 	ManifestSample,
 	OverviewResponse,
 	PlaygroundSessionRecord,
@@ -273,6 +276,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		group: EvalGroupRecord | null
 		specs: Array<{ providerId: string; mode: EvalMode; invokeConfig?: EvalInvokeConfig }>
 		selector: DatasetRunSelector
+		matchedCount: number
 	}) => {
 		const probe = new LoopLagProbe(20)
 		probe.start()
@@ -293,9 +297,24 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 
 		activeJobPromise = (async () => {
 			const group = params.group
+			const groupSteps: GroupStepProgress[] = params.specs.map((spec, stepIndex) => ({
+				stepIndex,
+				providerId: spec.providerId,
+				mode: spec.mode,
+				status: 'pending',
+				runId: null,
+				completed: 0,
+				total: params.matchedCount,
+			}))
+			let recentFeed: LiveSampleFeedItem[] = []
+
 			if (group) {
 				evalDb.upsertGroup(group)
-				broadcast({ type: 'group_started', group })
+				broadcast({
+					type: 'group_started',
+					group,
+					steps: groupSteps.map((s) => ({ ...s })),
+				})
 			}
 
 			let failedAny = false
@@ -304,7 +323,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 
 			try {
 				const settings = settingsStore.get()
-				for (const spec of params.specs) {
+				for (let stepIndex = 0; stepIndex < params.specs.length; stepIndex++) {
+					const spec = params.specs[stepIndex]
+					if (!spec) continue
 					const adapter = resolveProviderAdapter(spec.providerId, settings, { mockEnabled })
 					const startedAt = new Date().toISOString()
 					try {
@@ -320,6 +341,17 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 							onRunCreated(run) {
 								createdRunIds.push(run.runId)
 								if (!firstRunId) firstRunId = run.runId
+								const step = groupSteps[stepIndex]
+								if (step) {
+									groupSteps[stepIndex] = {
+										...step,
+										status: 'running',
+										runId: run.runId,
+										completed: 0,
+										total: run.selectedSampleCount,
+									}
+								}
+								const snapshotSteps = groupSteps.map((s) => ({ ...s }))
 								activeRun = {
 									groupId: group?.groupId ?? null,
 									groupName: group?.name ?? null,
@@ -331,19 +363,53 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 									total: run.selectedSampleCount,
 									loopLagP99Ms: latestLagP99,
 									startedAt,
+									activeSamples: [],
+									recentFeed,
+									groupSteps: snapshotSteps,
+									currentStepIndex: stepIndex,
 								}
 								broadcast({
 									type: 'run_started',
 									run,
 									total: run.selectedSampleCount,
+									stepIndex,
+									totalSteps: params.specs.length,
+									groupSteps: snapshotSteps,
+								})
+							},
+							onSampleStart(ev) {
+								const entry: ActiveSampleProgress = {
+									sampleId: ev.sample.sampleId,
+									orderIndex: ev.orderIndex,
+									slice: ev.sample.tags.slice,
+									language: ev.sample.groundTruth.language,
+									durationMs: ev.sample.audio.durationMs,
+									startedAt: ev.startedAt,
+								}
+								if (activeRun && activeRun.runId === ev.runId) {
+									activeRun = {
+										...activeRun,
+										activeSamples: [
+											...activeRun.activeSamples.filter((s) => s.sampleId !== entry.sampleId),
+											entry,
+										].sort((a, b) => a.orderIndex - b.orderIndex),
+									}
+								}
+								broadcast({
+									type: 'sample_started',
+									runId: ev.runId,
+									groupId: ev.groupId,
+									orderIndex: ev.orderIndex,
+									total: ev.total,
+									sampleId: entry.sampleId,
+									slice: entry.slice,
+									language: entry.language,
+									durationMs: entry.durationMs,
+									startedAt: entry.startedAt,
 								})
 							},
 							onProgress(ev) {
-								if (activeRun && activeRun.runId === ev.runId) {
-									activeRun = { ...activeRun, completed: ev.index }
-								}
-								broadcast({
-									type: 'sample_progress',
+								const feedItem: LiveSampleFeedItem = {
 									runId: ev.runId,
 									groupId: ev.groupId,
 									index: ev.index,
@@ -359,9 +425,44 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 									fmtErrorRate: ev.fmtErrorRate,
 									ttftMs: ev.ttftMs,
 									...(ev.errorMessage ? { errorMessage: ev.errorMessage } : {}),
+								}
+								recentFeed = [feedItem, ...recentFeed].slice(0, 200)
+								const step = groupSteps[stepIndex]
+								if (step) {
+									groupSteps[stepIndex] = { ...step, completed: ev.index }
+								}
+								if (activeRun && activeRun.runId === ev.runId) {
+									activeRun = {
+										...activeRun,
+										completed: ev.index,
+										activeSamples: activeRun.activeSamples.filter(
+											(s) => s.sampleId !== ev.sample.sampleId,
+										),
+										recentFeed,
+										groupSteps: groupSteps.map((s) => ({ ...s })),
+									}
+								}
+								broadcast({
+									type: 'sample_progress',
+									...feedItem,
 								})
 							},
 						})
+						const completedStep = groupSteps[stepIndex]
+						if (completedStep) {
+							groupSteps[stepIndex] = {
+								...completedStep,
+								status: 'completed',
+								completed: res.run.selectedSampleCount,
+							}
+						}
+						if (activeRun && activeRun.runId === res.run.runId) {
+							activeRun = {
+								...activeRun,
+								activeSamples: [],
+								groupSteps: groupSteps.map((s) => ({ ...s })),
+							}
+						}
 						broadcast({
 							type: 'run_completed',
 							runId: res.run.runId,
@@ -371,6 +472,17 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 						})
 					} catch (err) {
 						failedAny = true
+						const failedStep = groupSteps[stepIndex]
+						if (failedStep) {
+							groupSteps[stepIndex] = { ...failedStep, status: 'failed' }
+						}
+						if (activeRun) {
+							activeRun = {
+								...activeRun,
+								activeSamples: [],
+								groupSteps: groupSteps.map((s) => ({ ...s })),
+							}
+						}
 						broadcast({
 							type: 'run_failed',
 							runId: activeRun?.runId ?? null,
@@ -945,6 +1057,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				runQueuedSpecs({
 					group: null,
 					selector: body.selector,
+					matchedCount: samples.length,
 					specs: [
 						{ providerId: body.providerId, mode: body.mode, invokeConfig: body.invokeConfig },
 					],
@@ -992,7 +1105,12 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					createdAt: new Date().toISOString(),
 					completedAt: null,
 				}
-				runQueuedSpecs({ group, selector: body.selector, specs: body.specs })
+				runQueuedSpecs({
+					group,
+					selector: body.selector,
+					matchedCount: samples.length,
+					specs: body.specs,
+				})
 				return jsonResponse({ accepted: true, group, matchedCount: samples.length }, 202)
 			}
 

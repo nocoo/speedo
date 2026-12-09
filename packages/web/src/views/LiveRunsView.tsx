@@ -8,14 +8,14 @@ import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Progress } from '@nocoo/basalt/components/progress'
 import { Switch } from '@nocoo/basalt/components/switch'
-import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
-import { Play, Plus, Trash2 } from '@nocoo/basalt/icons'
+import { Activity, Play, Plus, Trash2 } from '@nocoo/basalt/icons'
 import type {
 	DatasetCatalogEntry,
 	DatasetRunSelector,
 	EvalGroupRecord,
 	EvalMode,
+	GroupStepProgress,
 	ProviderDescriptor,
 	RunSummaryItem,
 } from '@speedo/shared'
@@ -23,7 +23,6 @@ import { useEffect, useMemo, useState } from 'react'
 import {
 	CountPill,
 	InfoBadge,
-	InfoTooltip,
 	MerBadge,
 	MetricPill,
 	RunBadge,
@@ -47,7 +46,6 @@ import {
 	describeLoopLagTooltip,
 	describeMfaTooltip,
 	describeModeTooltip,
-	describeSliceTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import {
@@ -74,6 +72,8 @@ export function LiveRunsView({
 	onOpenReplay,
 	onOpenAiEval,
 	onRefreshOverview,
+	onLaunchStarted,
+	onOpenProgress,
 }: {
 	datasets: readonly DatasetCatalogEntry[]
 	providers: readonly ProviderDescriptor[]
@@ -84,6 +84,18 @@ export function LiveRunsView({
 	onOpenReplay: (runId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 	onRefreshOverview: () => void
+	onLaunchStarted: (pending: {
+		datasetId: string
+		providerId: string
+		mode: EvalMode
+		total: number
+		groupId?: string | null
+		groupName?: string | null
+		groupSteps?: GroupStepProgress[]
+		previousRunId?: string | null
+		previousGroupId?: string | null
+	}) => void
+	onOpenProgress: () => void
 }) {
 	const [selector, setSelector] = useState<DatasetRunSelector>(
 		() =>
@@ -196,6 +208,8 @@ export function LiveRunsView({
 			return
 		}
 		setLaunching(true)
+		const previousRunId = liveState.lastRunId
+		const previousGroupId = liveState.lastGroupId
 		try {
 			if (specs.length === 1) {
 				const s = specs[0]
@@ -211,6 +225,14 @@ export function LiveRunsView({
 					invokeConfig: hw.length > 0 ? { hotwords: hw } : undefined,
 				})
 				toast.success(`Launched single run (${res.matchedCount} samples)`)
+				onLaunchStarted({
+					datasetId: effectiveSelector.datasetId,
+					providerId: s.providerId,
+					mode: s.mode,
+					total: res.matchedCount,
+					previousRunId,
+					previousGroupId,
+				})
 			} else {
 				const res = await launchEvalGroup({
 					name: groupName.trim() || `${effectiveSelector.datasetId} Multi-Run Group`,
@@ -228,6 +250,25 @@ export function LiveRunsView({
 					}),
 				})
 				toast.success(`Launched group '${res.group.name}' (${res.matchedCount} samples)`)
+				onLaunchStarted({
+					datasetId: effectiveSelector.datasetId,
+					providerId: specs[0]?.providerId ?? '',
+					mode: specs[0]?.mode ?? 'batch',
+					total: res.matchedCount,
+					groupId: res.group.groupId,
+					groupName: res.group.name,
+					previousRunId,
+					previousGroupId,
+					groupSteps: specs.map((s, stepIndex) => ({
+						stepIndex,
+						providerId: s.providerId,
+						mode: s.mode,
+						status: 'pending',
+						runId: null,
+						completed: 0,
+						total: res.matchedCount,
+					})),
+				})
 			}
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -352,7 +393,8 @@ export function LiveRunsView({
 		},
 	]
 
-	const showLiveCard = Boolean(liveState.activeRunId) || liveState.feed.length > 0
+	const showLiveCard =
+		liveState.phase === 'running' || liveState.phase === 'starting' || liveState.feed.length > 0
 
 	return (
 		<div className="space-y-basalt-layout">
@@ -571,94 +613,53 @@ export function LiveRunsView({
 					{showLiveCard ? (
 						<LayerCard>
 							<LayerCard.Header divided>
-								<LayerCard.Title>Live Progress</LayerCard.Title>
-								<InfoBadge
-									tone={
-										lagHealth === 'saturated'
-											? 'danger'
-											: lagHealth === 'healthy'
-												? 'success'
-												: 'neutral'
-									}
-									variant="soft"
-									dot
-									className="shrink-0 tabular-nums"
-									tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)}
-								>
-									Lag P99:{' '}
-									{liveState.loopLagP99Ms !== null
-										? `${liveState.loopLagP99Ms.toFixed(1)}ms`
-										: 'idle'}
-								</InfoBadge>
+								<div className="flex items-center gap-2">
+									<LayerCard.Title>Live Progress</LayerCard.Title>
+									<InfoBadge
+										tone={
+											lagHealth === 'saturated'
+												? 'danger'
+												: lagHealth === 'healthy'
+													? 'success'
+													: 'neutral'
+										}
+										variant="soft"
+										dot
+										className="shrink-0 tabular-nums"
+										tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)}
+									>
+										Lag P99:{' '}
+										{liveState.loopLagP99Ms !== null
+											? `${liveState.loopLagP99Ms.toFixed(1)}ms`
+											: 'idle'}
+									</InfoBadge>
+								</div>
+								<Button type="button" size="sm" variant="secondary" onClick={onOpenProgress}>
+									<Activity className="mr-1.5 size-3.5" />
+									Open Progress Page
+								</Button>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-3">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<div className="text-basalt-md font-medium">
 										{liveState.activeRunId
 											? `${liveState.activeGroupName ? `${liveState.activeGroupName} · ` : ''}${liveState.providerId} (${liveState.mode})`
-											: 'Completed'}
+											: liveState.phase === 'failed'
+												? 'Failed'
+												: 'Completed'}
 									</div>
 									{liveState.total > 0 ? (
 										<InfoBadge
 											tone="info"
 											variant="soft"
 											className="tabular-nums"
-											tooltip="当前 Run 已完成样本进度（逐句经 SSE 实时推流）"
+											tooltip="当前 Run 已完成样本进度（点击右上角 Open Progress Page 查看实时明细）"
 										>
 											{liveState.completed} / {liveState.total} ({progressPct}%)
 										</InfoBadge>
 									) : null}
 								</div>
-
 								<Progress value={progressPct} />
-
-								<div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
-									{liveState.feed.map((item) => (
-										<div
-											key={`${item.runId}-${item.sampleId}-${item.index}`}
-											className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
-										>
-											<div className="flex flex-wrap items-center justify-between gap-2">
-												<div className="flex flex-wrap items-center gap-1.5">
-													<CountPill
-														count={`${item.index}/${item.total}`}
-														tooltip="当前已完成样本序号 / 本次任务总样本数"
-													/>
-													<Code className="text-basalt-sm">{item.sampleId}</Code>
-													<InfoTooltip tooltip={describeSliceTooltip(item.slice)}>
-														<TagBadge name={item.slice} size="sm" />
-													</InfoTooltip>
-												</div>
-												<div className="flex items-center gap-1.5">
-													<InfoBadge
-														tone={item.callStatus === 'ok' ? 'success' : 'danger'}
-														variant="soft"
-														dot
-														tooltip={describeCallStatusTooltip(item.callStatus)}
-													>
-														{item.callStatus}
-													</InfoBadge>
-													{item.normErrorRate !== null ? (
-														<MerBadge rate={item.normErrorRate} prefix="Norm" />
-													) : null}
-													<MetricPill
-														value={`${Math.round(item.elapsedMs)}ms`}
-														tooltip="单条样本请求端到端耗时"
-													/>
-												</div>
-											</div>
-											<div className="text-basalt-sm text-basalt-muted-foreground">
-												Ref: {item.refFormatted || '(Non-Speech)'}
-											</div>
-											<div className="text-basalt-base">
-												Hyp:{' '}
-												{item.errorMessage
-													? `ERR: ${item.errorMessage}`
-													: item.previewText || '(empty)'}
-											</div>
-										</div>
-									))}
-								</div>
 							</LayerCard.Body>
 						</LayerCard>
 					) : null}

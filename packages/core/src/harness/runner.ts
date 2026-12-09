@@ -25,6 +25,15 @@ import {
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import { LoopLagProbe } from './loop-lag-probe.ts'
 
+export interface SampleStartEvent {
+	runId: string
+	groupId: string | null
+	orderIndex: number
+	total: number
+	sample: ManifestSample
+	startedAt: string
+}
+
 export interface SampleProgressEvent {
 	runId: string
 	groupId: string | null
@@ -51,6 +60,7 @@ export interface RunEvaluationOptions {
 	invokeConfig?: EvalInvokeConfig
 	skipWarmup?: boolean
 	onRunCreated?: (run: EvalRunRecord) => void
+	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
 }
 
@@ -182,6 +192,7 @@ export async function executeEvaluationRun(
 			samples,
 			adapter: options.adapter,
 			invokeConfig,
+			onSampleStart: options.onSampleStart,
 			onProgress: options.onProgress,
 		})
 		batchWallMs = Number((performance.now() - batchStart).toFixed(3))
@@ -194,6 +205,7 @@ export async function executeEvaluationRun(
 			samples,
 			adapter: options.adapter,
 			invokeConfig,
+			onSampleStart: options.onSampleStart,
 			onProgress: options.onProgress,
 		})
 		enrichedEnv = {
@@ -283,6 +295,7 @@ async function runBatchTrack(params: {
 	samples: readonly ManifestSample[]
 	adapter: AsrModelAdapter
 	invokeConfig: EvalInvokeConfig
+	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
 }): Promise<void> {
 	const concurrency = Math.max(1, params.invokeConfig.concurrency ?? 2)
@@ -305,6 +318,14 @@ async function runBatchTrack(params: {
 			parseRiffPcm16MonoWav(wavBytes)
 
 			const startedAtIso = new Date().toISOString()
+			params.onSampleStart?.({
+				runId: params.runId,
+				groupId: params.groupId,
+				orderIndex: idx + 1,
+				total: params.samples.length,
+				sample,
+				startedAt: startedAtIso,
+			})
 			const t0 = performance.now()
 			const controller = new AbortController()
 			let timedOut = false
@@ -398,6 +419,7 @@ async function runStreamingTrack(params: {
 	samples: readonly ManifestSample[]
 	adapter: AsrModelAdapter
 	invokeConfig: EvalInvokeConfig
+	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
 }): Promise<{
 	loopLag: ReturnType<LoopLagProbe['stop']>
@@ -441,6 +463,15 @@ async function runStreamingTrack(params: {
 		}, timeoutMs)
 
 		const sampleStart = performance.now()
+		const startedAtIso = new Date().toISOString()
+		params.onSampleStart?.({
+			runId: params.runId,
+			groupId: params.groupId,
+			orderIndex: idx + 1,
+			total: params.samples.length,
+			sample,
+			startedAt: startedAtIso,
+		})
 		let callStatus: SampleCallStatus = 'ok'
 		let errorMessage: string | undefined
 		let latestText = ''

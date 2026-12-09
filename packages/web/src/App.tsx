@@ -9,6 +9,7 @@ import { AppFrame } from './components/AppFrame.tsx'
 import { fetchOverview, subscribeRunEvents, triggerRescore } from './services/api-client.ts'
 import {
 	initialLiveExecutionState,
+	markLaunchPending,
 	reduceLiveExecutionEvent,
 } from './viewmodels/live-runs.state.ts'
 import {
@@ -23,6 +24,7 @@ import { CasesView } from './views/CasesView.tsx'
 import { LiveRunsView } from './views/LiveRunsView.tsx'
 import { PlaygroundView } from './views/PlaygroundView.tsx'
 import { ReplayCompareView } from './views/ReplayCompareView.tsx'
+import { RunProgressView } from './views/RunProgressView.tsx'
 import { SettingsView } from './views/SettingsView.tsx'
 import { SuitesView } from './views/SuitesView.tsx'
 
@@ -169,6 +171,42 @@ export function App() {
 						}}
 						onRefreshOverview={() => {
 							void loadOverview()
+						}}
+						onLaunchStarted={(pending) => {
+							setLiveState((prev) => markLaunchPending(prev, pending))
+							navigate({
+								view: 'run-progress',
+								...(pending.groupId ? { groupId: pending.groupId } : {}),
+							})
+						}}
+						onOpenProgress={() =>
+							navigate({
+								view: 'run-progress',
+								...(liveState.activeRunId || liveState.lastRunId
+									? { runId: liveState.activeRunId ?? liveState.lastRunId ?? undefined }
+									: {}),
+							})
+						}
+					/>
+				)
+			case 'run-progress':
+				return (
+					<RunProgressView
+						liveState={liveState}
+						runs={overview.runs}
+						initialRunId={nav.runId}
+						onBackToRuns={() => navigate({ view: 'runs' })}
+						onOpenReplay={(runId, sampleId) =>
+							navigate({ view: 'replay', runId, ...(sampleId ? { sampleId } : {}) })
+						}
+						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId })}
+						onOpenAiEval={(scope, targetId) => {
+							setPendingAiScope(scope)
+							setPendingAiTarget(targetId)
+							navigate({
+								view: 'ai-reports',
+								...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
+							})
 						}}
 					/>
 				)
