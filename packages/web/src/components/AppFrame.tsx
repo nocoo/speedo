@@ -20,7 +20,6 @@ import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import {
 	Activity,
-	AudioLines,
 	Database,
 	FileWarning,
 	FlaskConical,
@@ -130,12 +129,14 @@ export function AppFrame({
 					<SidebarHeader>
 						<SidebarBrand
 							logo={
-								<span
+								<img
+									src="/logo-48.png"
+									alt=""
 									aria-hidden="true"
-									className="flex size-6 items-center justify-center rounded-basalt-sm bg-basalt-primary text-basalt-primary-foreground"
-								>
-									<AudioLines className="size-4" />
-								</span>
+									width={24}
+									height={24}
+									className="size-6 shrink-0 object-contain"
+								/>
 							}
 							name="Speedo"
 							version="v0.1.0"

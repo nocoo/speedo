@@ -1,3 +1,6 @@
+<p align="center">
+  <img src="../assets/brand/icon-rounded.png" alt="Speedo" width="128" height="128" />
+</p>
 <h1 align="center">Speedo</h1>
 <p align="center">Local-first dual-track (Batch & Streaming) evaluation, statistical comparison, and audio diagnostic workbench for cloud and local ASR models.</p>
 <p align="center"><a href="../README.md">简体中文</a></p>

@@ -1,0 +1,29 @@
+{
+	"study": "https://github.com/nocoo/hexly.ai/tree/main/artwork/logo-family/speedo/2026-12-09-02",
+	"localStudy": "artwork/logo-family/speedo/2026-12-09-02",
+	"finishing": "01",
+	"model": "gpt-image-2.5-sunburst",
+	"nativeSize": 2048,
+	"adoptedSize": 1024,
+	"rawSha256": "b0f50243eba0847bb18e2e95faa107e9a13c389f4cd88c28ac905b55b3d4490b",
+	"textureStudy": "artwork/brands/speedo/texture-studies/2026-12-09-gpt-01",
+	"masters": [
+		{
+			"path": "logo.png",
+			"sha256": "066a44ea6948160e7bb4b9ae40ab7750d0c26f6c57548510721c17411ab15375"
+		},
+		{
+			"path": "assets/brand/icon.png",
+			"sha256": "f919b43896f48ae995a2fe359b98d0ea21eb92b97456acfd45bc50d24babb253"
+		},
+		{
+			"path": "assets/brand/icon-rounded.png",
+			"sha256": "f5f05607484af8dfe410cc48a3a83d1dfbc2c6ad41a8029d589a2c912f6b1108"
+		}
+	],
+	"placement": {
+		"scale": 1,
+		"offsetAt2048": [0, 0],
+		"note": "Native 2048x2048 animal portrait extracted cleanly at finishing/01 and exported at 1024x1024 with savanna red-oat grass habitat texture."
+	}
+}
