@@ -141,6 +141,23 @@ Rules:
 - Explicitly separate reference-format divergence (spoken_only_gt, Traditional vs Simplified Chinese script mismatch, CJK CER mode, ALL-CAPS/punctuationless ground truth) from acoustic errors.
 - Classify streaming duplication or truncation under "streaming_endpoint" rather than "acoustic", and audit all non-zero unexpectedBehaviors from diagnostics.`
 
+function compactSlice(s: SliceAggregateRecord) {
+	return {
+		sliceKey: s.sliceKey,
+		samples: s.sampleCount,
+		normMerPct: s.normMer !== null ? Number((s.normMer * 100).toFixed(2)) : null,
+		fmtMerPct: s.fmtMer !== null ? Number((s.fmtMer * 100).toFixed(2)) : null,
+		entityFnrPct: s.entityFnr !== null ? Number((s.entityFnr * 100).toFixed(2)) : null,
+		falseEmissionPct:
+			s.falseEmissionRate !== null ? Number((s.falseEmissionRate * 100).toFixed(2)) : null,
+		rtfxThroughput: s.rtfxThroughput,
+		...(s.ttftP50Ms !== null ? { ttftP50Ms: s.ttftP50Ms } : {}),
+		...(s.wfcP50Ms !== null ? { wfcP50Ms: s.wfcP50Ms } : {}),
+		...(s.stableLatencyP90Ms !== null ? { stableLatencyP90Ms: s.stableLatencyP90Ms } : {}),
+		...(s.neNormalizedMean !== null ? { neNormalizedMean: s.neNormalizedMean } : {}),
+	}
+}
+
 export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 	if (input.scope === 'run') {
 		const topBadSamples = input.samples
@@ -180,20 +197,7 @@ export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 					invokeConfig: input.run.invokeConfig,
 					status: input.run.status,
 				},
-				slices: input.slices.map((s) => ({
-					sliceKey: s.sliceKey,
-					samples: s.sampleCount,
-					normMerPct: s.normMer !== null ? Number((s.normMer * 100).toFixed(2)) : null,
-					fmtMerPct: s.fmtMer !== null ? Number((s.fmtMer * 100).toFixed(2)) : null,
-					entityFnrPct: s.entityFnr !== null ? Number((s.entityFnr * 100).toFixed(2)) : null,
-					falseEmissionPct:
-						s.falseEmissionRate !== null ? Number((s.falseEmissionRate * 100).toFixed(2)) : null,
-					rtfxThroughput: s.rtfxThroughput,
-					ttftP50Ms: s.ttftP50Ms,
-					wfcP50Ms: s.wfcP50Ms,
-					stableLatencyP90Ms: s.stableLatencyP90Ms,
-					neNormalizedMean: s.neNormalizedMean,
-				})),
+				slices: input.slices.map(compactSlice),
 				badCaseSummary: input.badCases.summary,
 				diagnostics: input.badCases.diagnostics ?? null,
 				redlineBreaches: input.badCases.redlineBreaches.slice(0, 6),
@@ -220,10 +224,12 @@ export function buildMagpiePrompt(input: MagpieEvidenceInput): string {
 				providerId: r.run.providerId,
 				mode: r.run.mode,
 				invokeConfig: r.run.invokeConfig,
-				overall: r.overall,
+				overall: r.overall ? compactSlice(r.overall) : null,
 				badCaseSummary: r.badCases.summary,
 				diagnostics: r.badCases.diagnostics ?? null,
-				keySlices: r.slices.filter((s) => s.sliceKey.startsWith('slice:') || s.sliceKey === 'ALL'),
+				keySlices: r.slices
+					.filter((s) => s.sliceKey.startsWith('slice:') || s.sliceKey === 'ALL')
+					.map(compactSlice),
 			})),
 			pairedBootstrapVsBaseline: input.comparisons,
 			topFlipCases: input.flipCases.slice(0, 10),
@@ -357,7 +363,7 @@ export async function invokeMagpieJudge(params: {
 				},
 			],
 		}),
-		signal: AbortSignal.timeout(120_000),
+		signal: AbortSignal.timeout(240_000),
 	})
 
 	if (!res.ok) {

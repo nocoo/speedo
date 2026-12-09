@@ -1421,7 +1421,7 @@ export function createSpeedoServer(options: SpeedoServerOptions): SpeedoServerHa
 	const server = Bun.serve({
 		port: options.port ?? 37069,
 		hostname: options.hostname ?? '127.0.0.1',
-		idleTimeout: 120,
+		idleTimeout: 255,
 		fetch: router.fetch,
 	})
 
