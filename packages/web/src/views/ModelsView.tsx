@@ -4,6 +4,13 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from '@nocoo/basalt/components/sheet'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
@@ -80,9 +87,7 @@ export function ModelsView({
 	const [filter, setFilter] = useState<ModelCatalogFilter>(() => defaultModelCatalogFilter())
 	const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards')
 	const [page, setPage] = useState(1)
-	const [selectedProviderId, setSelectedProviderId] = useState<string>(
-		entries[0]?.provider.providerId ?? '',
-	)
+	const [inspectedProviderId, setInspectedProviderId] = useState<string | null>(null)
 	const [settings, setSettings] = useState<RedactedAppSettings | null>(null)
 	const [probes, setProbes] = useState<Record<string, ProviderProbeResult>>({})
 	const [probingId, setProbingId] = useState<string | null>(null)
@@ -110,14 +115,12 @@ export function ModelsView({
 		[entries, initialModelId],
 	)
 
-	const selectedEntry = useMemo(
+	const inspectedEntry = useMemo(
 		() =>
-			filteredEntries.find((e) => e.provider.providerId === selectedProviderId) ??
-			entries.find((e) => e.provider.providerId === selectedProviderId) ??
-			filteredEntries[0] ??
-			entries[0] ??
-			null,
-		[entries, filteredEntries, selectedProviderId],
+			inspectedProviderId
+				? (entries.find((e) => e.provider.providerId === inspectedProviderId) ?? null)
+				: null,
+		[entries, inspectedProviderId],
 	)
 
 	const totalPages = Math.max(1, Math.ceil(filteredEntries.length / CARDS_PER_PAGE))
@@ -314,7 +317,7 @@ export function ModelsView({
 						type="button"
 						size="sm"
 						variant="ghost"
-						onClick={() => setSelectedProviderId(e.provider.providerId)}
+						onClick={() => setInspectedProviderId(e.provider.providerId)}
 					>
 						Inspect
 					</Button>
@@ -541,285 +544,356 @@ export function ModelsView({
 				</LayerCard.Body>
 			</LayerCard>
 
-			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-				<div className="space-y-basalt-layout xl:col-span-7">
-					{filteredEntries.length === 0 ? (
-						<LayerCard>
-							<LayerCard.Empty
-								title="No matching models"
-								description="Try clearing search keywords or switching vendor and capability filters."
-							/>
-						</LayerCard>
-					) : viewMode === 'table' ? (
-						<LayerCard>
-							<LayerCard.Header divided>
-								<div className="flex items-center gap-2">
-									<LayerCard.Title>Model Registry</LayerCard.Title>
-									<CountPill count={filteredEntries.length} />
-								</div>
-							</LayerCard.Header>
-							<DataTable
-								edge="attached"
-								data={filteredEntries}
-								columns={tableColumns}
-								pageSize={filteredEntries.length > 15 ? 15 : undefined}
-								density="compact"
-								getRowId={(e) => e.provider.providerId}
-								aria-label="Models catalog table"
-							/>
-						</LayerCard>
-					) : (
-						<>
-							<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
-								{pagedCards.map((entry) => {
-									const { provider } = entry
-									const isSelected = selectedEntry?.provider.providerId === provider.providerId
-									const pr = probes[provider.providerId]
-									return (
-										<LayerCard
-											key={provider.providerId}
-											className={
-												isSelected
-													? 'ring-2 ring-basalt-primary/70 border-basalt-primary/60'
-													: undefined
-											}
-										>
-											<LayerCard.Header divided>
-												<div className="flex min-w-0 items-start gap-2.5">
-													<VendorLogo
-														vendorId={provider.integration.vendorId}
-														vendorName={provider.integration.vendorName}
-														size={28}
-														className="mt-0.5"
-													/>
-													<div className="min-w-0 space-y-1">
-														<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-															<span className="truncate font-medium">
-																{provider.integration.vendorName}
-															</span>
-															<span>·</span>
-															<span>{provider.integration.family}</span>
-														</div>
-														<div className="flex items-center gap-2">
-															<Button
-																type="button"
-																size="sm"
-																variant="ghost"
-																className="h-auto p-0 text-left text-basalt-base font-semibold hover:bg-transparent hover:underline"
-																onClick={() => onSelectModelPage(provider.providerId)}
-															>
-																<span className="truncate">{provider.displayName}</span>
-															</Button>
-														</div>
-													</div>
-												</div>
-												<div className="flex shrink-0 items-center gap-1.5">
-													<InfoBadge
-														tone={
-															pr
-																? pr.ok
-																	? 'success'
-																	: 'danger'
-																: provider.configured
-																	? 'success'
-																	: 'warning'
-														}
-														variant="soft"
-														dot
-														tooltip={pr ? pr.detail : provider.statusNote}
-													>
-														{pr
-															? pr.ok
-																? `OK (${pr.latencyMs}ms)`
-																: 'Failed'
-															: provider.configured
-																? 'Ready'
-																: 'Setup'}
-													</InfoBadge>
-												</div>
-											</LayerCard.Header>
-
-											<LayerCard.Body className="space-y-3">
-												<div className="flex flex-wrap items-center gap-1.5">
-													<Code className="text-basalt-xs">{provider.providerId}</Code>
-													<InfoBadge
-														tone={provider.location === 'local' ? 'neutral' : 'info'}
-														variant="outline"
-														tooltip={describeLocationTooltip(provider.location)}
-													>
-														{provider.location}
-													</InfoBadge>
-													<MetricPill
-														value={provider.pricing.unitLabel}
-														tone={provider.pricing.ratePerMinUsd <= 0 ? 'success' : 'neutral'}
-														tooltip={provider.pricing.notes}
-													/>
-												</div>
-
-												<p className="line-clamp-2 text-basalt-sm leading-basalt-relaxed text-basalt-muted-foreground">
-													{provider.description}
-												</p>
-
-												<div className="flex flex-wrap gap-1.5">
-													<InfoBadge
-														tone={provider.capabilities.supportsBatch ? 'success' : 'neutral'}
-														variant="soft"
-														tooltip={describeProviderCapabilityTooltip(
-															'batch',
-															provider.capabilities.supportsBatch,
-														)}
-													>
-														Batch
-													</InfoBadge>
-													<InfoBadge
-														tone={provider.capabilities.supportsStreaming ? 'info' : 'neutral'}
-														variant="soft"
-														tooltip={describeProviderCapabilityTooltip(
-															'streaming',
-															provider.capabilities.supportsStreaming,
-														)}
-													>
-														Stream
-													</InfoBadge>
-													{provider.capabilities.supportsContextualBiasing ? (
-														<InfoBadge
-															tone="success"
-															variant="outline"
-															tooltip={describeProviderCapabilityTooltip('hotwords', true)}
-														>
-															Hotwords
-														</InfoBadge>
-													) : null}
-													{provider.capabilities.supportsPartials ? (
-														<InfoBadge
-															tone="info"
-															variant="outline"
-															tooltip={describeProviderCapabilityTooltip('partials', true)}
-														>
-															Partials
-														</InfoBadge>
-													) : null}
-													{provider.tags.slice(0, 2).map((tag) => (
-														<TagBadge key={tag} name={tag} size="sm" />
-													))}
-												</div>
-
-												<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs">
-													<div className="flex items-center gap-1.5">
-														<span className="text-basalt-muted-foreground">Avg MER</span>
-														<MerBadge pct={entry.avgNormMerPct} />
-													</div>
-													<div className="flex items-center gap-2 text-basalt-muted-foreground tabular-nums">
-														{entry.medianRtfx !== null ? (
-															<span>{entry.medianRtfx.toFixed(1)}x RTFx</span>
-														) : entry.bestTtftP50Ms !== null ? (
-															<span>TTFT {entry.bestTtftP50Ms}ms</span>
-														) : null}
-														<span>
-															{entry.excludedRunCount > 0
-																? `${entry.includedRunCount}/${entry.runCount} runs`
-																: `${entry.runCount} runs`}
+			<div className="space-y-basalt-layout">
+				{filteredEntries.length === 0 ? (
+					<LayerCard>
+						<LayerCard.Empty
+							title="No matching models"
+							description="Try clearing search keywords or switching vendor and capability filters."
+						/>
+					</LayerCard>
+				) : viewMode === 'table' ? (
+					<LayerCard>
+						<LayerCard.Header divided>
+							<div className="flex items-center gap-2">
+								<LayerCard.Title>Model Registry</LayerCard.Title>
+								<CountPill count={filteredEntries.length} />
+							</div>
+						</LayerCard.Header>
+						<DataTable
+							edge="attached"
+							data={filteredEntries}
+							columns={tableColumns}
+							pageSize={filteredEntries.length > 15 ? 15 : undefined}
+							density="compact"
+							getRowId={(e) => e.provider.providerId}
+							aria-label="Models catalog table"
+						/>
+					</LayerCard>
+				) : (
+					<>
+						<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2 xl:grid-cols-3">
+							{pagedCards.map((entry) => {
+								const { provider } = entry
+								const isInspected = inspectedEntry?.provider.providerId === provider.providerId
+								const pr = probes[provider.providerId]
+								return (
+									<LayerCard
+										key={provider.providerId}
+										className={
+											isInspected
+												? 'ring-2 ring-basalt-primary/70 border-basalt-primary/60'
+												: undefined
+										}
+									>
+										<LayerCard.Header divided>
+											<div className="flex min-w-0 items-start gap-2.5">
+												<VendorLogo
+													vendorId={provider.integration.vendorId}
+													vendorName={provider.integration.vendorName}
+													size={28}
+													className="mt-0.5"
+												/>
+												<div className="min-w-0 space-y-1">
+													<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+														<span className="truncate font-medium">
+															{provider.integration.vendorName}
 														</span>
+														<span>·</span>
+														<span>{provider.integration.family}</span>
+													</div>
+													<div className="flex items-center gap-2">
+														<Button
+															type="button"
+															size="sm"
+															variant="ghost"
+															className="h-auto p-0 text-left text-basalt-base font-semibold hover:bg-transparent hover:underline"
+															onClick={() => onSelectModelPage(provider.providerId)}
+														>
+															<span className="truncate">{provider.displayName}</span>
+														</Button>
 													</div>
 												</div>
-											</LayerCard.Body>
+											</div>
+											<div className="flex shrink-0 items-center gap-1.5">
+												<InfoBadge
+													tone={
+														pr
+															? pr.ok
+																? 'success'
+																: 'danger'
+															: provider.configured
+																? 'success'
+																: 'warning'
+													}
+													variant="soft"
+													dot
+													tooltip={pr ? pr.detail : provider.statusNote}
+												>
+													{pr
+														? pr.ok
+															? `OK (${pr.latencyMs}ms)`
+															: 'Failed'
+														: provider.configured
+															? 'Ready'
+															: 'Setup'}
+												</InfoBadge>
+											</div>
+										</LayerCard.Header>
 
-											<LayerCard.Footer className="flex flex-wrap items-center justify-between gap-2">
-												<div className="flex items-center gap-1.5">
-													<Button
-														type="button"
-														size="sm"
+										<LayerCard.Body className="space-y-3">
+											<div className="flex flex-wrap items-center gap-1.5">
+												<Code className="text-basalt-xs">{provider.providerId}</Code>
+												<InfoBadge
+													tone={provider.location === 'local' ? 'neutral' : 'info'}
+													variant="outline"
+													tooltip={describeLocationTooltip(provider.location)}
+												>
+													{provider.location}
+												</InfoBadge>
+												<MetricPill
+													value={provider.pricing.unitLabel}
+													tone={provider.pricing.ratePerMinUsd <= 0 ? 'success' : 'neutral'}
+													tooltip={provider.pricing.notes}
+												/>
+											</div>
+
+											<p className="line-clamp-2 text-basalt-sm leading-basalt-relaxed text-basalt-muted-foreground">
+												{provider.description}
+											</p>
+
+											<div className="flex flex-wrap gap-1.5">
+												<InfoBadge
+													tone={provider.capabilities.supportsBatch ? 'success' : 'neutral'}
+													variant="soft"
+													tooltip={describeProviderCapabilityTooltip(
+														'batch',
+														provider.capabilities.supportsBatch,
+													)}
+												>
+													Batch
+												</InfoBadge>
+												<InfoBadge
+													tone={provider.capabilities.supportsStreaming ? 'info' : 'neutral'}
+													variant="soft"
+													tooltip={describeProviderCapabilityTooltip(
+														'streaming',
+														provider.capabilities.supportsStreaming,
+													)}
+												>
+													Stream
+												</InfoBadge>
+												{provider.capabilities.supportsContextualBiasing ? (
+													<InfoBadge
+														tone="success"
 														variant="outline"
-														disabled={probingId === provider.providerId}
-														onClick={() => {
-															void handleProbe(provider.providerId)
-														}}
+														tooltip={describeProviderCapabilityTooltip('hotwords', true)}
 													>
-														<Activity className="mr-1 size-3.5" />
-														{probingId === provider.providerId ? 'Testing...' : 'Test'}
-													</Button>
-													<Button
-														type="button"
-														size="sm"
-														variant={isSelected ? 'secondary' : 'ghost'}
-														onClick={() => setSelectedProviderId(provider.providerId)}
+														Hotwords
+													</InfoBadge>
+												) : null}
+												{provider.capabilities.supportsPartials ? (
+													<InfoBadge
+														tone="info"
+														variant="outline"
+														tooltip={describeProviderCapabilityTooltip('partials', true)}
 													>
-														Inspect
-													</Button>
-													<Button
-														type="button"
-														size="sm"
-														variant="ghost"
-														onClick={() => onSelectModelPage(provider.providerId)}
-													>
-														Details
-													</Button>
+														Partials
+													</InfoBadge>
+												) : null}
+												{provider.tags.slice(0, 2).map((tag) => (
+													<TagBadge key={tag} name={tag} size="sm" />
+												))}
+											</div>
+
+											<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs">
+												<div className="flex items-center gap-1.5">
+													<span className="text-basalt-muted-foreground">Avg MER</span>
+													<MerBadge pct={entry.avgNormMerPct} />
 												</div>
+												<div className="flex items-center gap-2 text-basalt-muted-foreground tabular-nums">
+													{entry.medianRtfx !== null ? (
+														<span>{entry.medianRtfx.toFixed(1)}x RTFx</span>
+													) : entry.bestTtftP50Ms !== null ? (
+														<span>TTFT {entry.bestTtftP50Ms}ms</span>
+													) : null}
+													<span>
+														{entry.excludedRunCount > 0
+															? `${entry.includedRunCount}/${entry.runCount} runs`
+															: `${entry.runCount} runs`}
+													</span>
+												</div>
+											</div>
+										</LayerCard.Body>
+
+										<LayerCard.Footer className="flex flex-wrap items-center justify-between gap-2">
+											<div className="flex items-center gap-1.5">
 												<Button
 													type="button"
 													size="sm"
-													variant="ghost"
-													onClick={() =>
-														onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))
-													}
+													variant="outline"
+													disabled={probingId === provider.providerId}
+													onClick={() => {
+														void handleProbe(provider.providerId)
+													}}
 												>
-													<Play className="mr-1 size-3.5" />
-													Run Eval
+													<Activity className="mr-1 size-3.5" />
+													{probingId === provider.providerId ? 'Testing...' : 'Test'}
 												</Button>
-											</LayerCard.Footer>
-										</LayerCard>
-									)
-								})}
-							</div>
+												<Button
+													type="button"
+													size="sm"
+													variant={isInspected ? 'secondary' : 'ghost'}
+													onClick={() => setInspectedProviderId(provider.providerId)}
+												>
+													Inspect
+												</Button>
+											</div>
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												onClick={() =>
+													onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))
+												}
+											>
+												<Play className="mr-1 size-3.5" />
+												Run Eval
+											</Button>
+										</LayerCard.Footer>
+									</LayerCard>
+								)
+							})}
+						</div>
 
-							{totalPages > 1 ? (
-								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-3">
-									<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-										Page {safePage} / {totalPages} ({filteredEntries.length} models)
-									</span>
-									<div className="flex items-center gap-2">
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											disabled={safePage <= 1}
-											onClick={() => setPage((p) => Math.max(1, p - 1))}
-										>
-											Previous
-										</Button>
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											disabled={safePage >= totalPages}
-											onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-										>
-											Next
-										</Button>
+						{totalPages > 1 ? (
+							<div className="flex items-center justify-between border-t border-basalt-border/60 pt-3">
+								<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+									Page {safePage} / {totalPages} ({filteredEntries.length} models)
+								</span>
+								<div className="flex items-center gap-2">
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										disabled={safePage <= 1}
+										onClick={() => setPage((p) => Math.max(1, p - 1))}
+									>
+										Previous
+									</Button>
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										disabled={safePage >= totalPages}
+										onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+									>
+										Next
+									</Button>
+								</div>
+							</div>
+						) : null}
+					</>
+				)}
+			</div>
+
+			<Sheet
+				open={Boolean(inspectedEntry)}
+				onOpenChange={(open) => {
+					if (!open) setInspectedProviderId(null)
+				}}
+			>
+				<SheetContent side="right" className="w-full gap-0 overflow-hidden p-0 sm:max-w-[540px]">
+					{inspectedEntry ? (
+						<>
+							<SheetHeader className="border-b border-basalt-border/70 px-5 py-4 pr-12">
+								<div className="flex items-start justify-between gap-3">
+									<div className="flex min-w-0 items-start gap-2.5">
+										<VendorLogo
+											vendorId={inspectedEntry.provider.integration.vendorId}
+											vendorName={inspectedEntry.provider.integration.vendorName}
+											size={26}
+											className="mt-0.5"
+										/>
+										<div className="min-w-0 space-y-1">
+											<SheetTitle className="truncate">
+												{inspectedEntry.provider.displayName}
+											</SheetTitle>
+											<SheetDescription className="truncate">
+												{inspectedEntry.provider.integration.vendorName} ·{' '}
+												{inspectedEntry.provider.integration.family} ·{' '}
+												{inspectedEntry.provider.providerId}
+											</SheetDescription>
+											<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+												<InfoBadge
+													tone={inspectedEntry.provider.location === 'local' ? 'neutral' : 'info'}
+													variant="outline"
+													tooltip={describeLocationTooltip(inspectedEntry.provider.location)}
+												>
+													{inspectedEntry.provider.location}
+												</InfoBadge>
+												<InfoBadge
+													tone={inspectedEntry.provider.configured ? 'success' : 'warning'}
+													variant="soft"
+													dot
+													tooltip={inspectedEntry.provider.statusNote}
+												>
+													{inspectedEntry.provider.configured ? 'Ready' : 'Needs Setup'}
+												</InfoBadge>
+											</div>
+										</div>
 									</div>
 								</div>
-							) : null}
+								<div className="flex flex-wrap items-center gap-2 pt-2">
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										onClick={() => {
+											const pid = inspectedEntry.provider.providerId
+											setInspectedProviderId(null)
+											onSelectModelPage(pid)
+										}}
+									>
+										Full Page
+									</Button>
+									<Button
+										type="button"
+										size="sm"
+										onClick={() => {
+											const p = inspectedEntry.provider
+											setInspectedProviderId(null)
+											onLaunchWithModel(p.providerId, defaultModeForProvider(p))
+										}}
+									>
+										<Play className="mr-1.5 size-3.5" />
+										Run Eval
+									</Button>
+								</div>
+							</SheetHeader>
+							<div className="flex-1 overflow-y-auto px-5 py-4">
+								<ModelInspectorPanel
+									key={inspectedEntry.provider.providerId}
+									entry={inspectedEntry}
+									settings={settings}
+									datasets={datasets}
+									probe={probes[inspectedEntry.provider.providerId]}
+									probing={probingId === inspectedEntry.provider.providerId}
+									layout="drawer"
+									onProbe={handleProbe}
+									onSaveIntegration={handleSaveIntegration}
+									onSyncRoso={handleSyncRoso}
+									onLaunchWithModel={onLaunchWithModel}
+									onOpenRunDetail={(runId) => {
+										setInspectedProviderId(null)
+										onOpenRunDetail(runId)
+									}}
+								/>
+							</div>
 						</>
-					)}
-				</div>
-
-				<div className="xl:sticky xl:top-4 xl:col-span-5">
-					<ModelInspectorPanel
-						key={selectedEntry?.provider.providerId ?? 'none'}
-						entry={selectedEntry}
-						settings={settings}
-						datasets={datasets}
-						probe={selectedEntry ? probes[selectedEntry.provider.providerId] : undefined}
-						probing={selectedEntry ? probingId === selectedEntry.provider.providerId : false}
-						onProbe={handleProbe}
-						onSaveIntegration={handleSaveIntegration}
-						onSyncRoso={handleSyncRoso}
-						onLaunchWithModel={onLaunchWithModel}
-						onOpenRunDetail={onOpenRunDetail}
-						onOpenModelPage={(pid) => onSelectModelPage(pid)}
-					/>
-				</div>
-			</div>
+					) : null}
+				</SheetContent>
+			</Sheet>
 		</div>
 	)
 }

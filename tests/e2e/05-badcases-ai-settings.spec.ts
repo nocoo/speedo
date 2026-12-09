@@ -66,6 +66,9 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await expect(page.getByText('MAI-Transcribe-2.5', { exact: true }).first()).toBeVisible()
 		await expect(page.getByText('Speedo Mock ASR', { exact: true }).first()).toBeVisible()
 		expect(await page.locator('svg').count()).toBeGreaterThan(2)
+		expect(await page.locator('svg rect[fill="#5F4E41"]').count()).toBeGreaterThan(0)
+		expect(await page.locator('svg path[fill="#3186FF"]').count()).toBeGreaterThan(0)
+		expect(await page.locator('svg stop[stop-color="#08B962"]').count()).toBeGreaterThan(0)
 
 		await page.getByRole('button', { name: 'Test', exact: true }).first().click()
 		await expect(page.getByText(/OK \(/i).first()).toBeVisible()
@@ -74,12 +77,22 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await expect(page.locator('table[aria-label="Models catalog table"]')).toBeVisible()
 		await page.getByRole('radio', { name: 'Cards', exact: true }).click()
 
-		await page.getByRole('tab', { name: 'Integration', exact: true }).click()
-		await expect(page.getByText('Protocol').first()).toBeVisible()
+		// Open Inspect slide-over Sheet drawer
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+		await page.getByRole('button', { name: 'Inspect', exact: true }).first().click()
+		const sheetDialog = page.getByRole('dialog')
+		await expect(sheetDialog).toBeVisible()
 
-		await page.getByRole('tab', { name: 'Test', exact: true }).click()
-		await page.getByRole('button', { name: 'Run Quick Transcribe', exact: true }).click()
+		await sheetDialog.getByRole('tab', { name: 'Integration', exact: true }).click()
+		await expect(sheetDialog.getByText('Protocol').first()).toBeVisible()
+
+		await sheetDialog.getByRole('tab', { name: 'Test', exact: true }).click()
+		await sheetDialog.getByRole('button', { name: 'Run Quick Transcribe', exact: true }).click()
 		await expect(page.getByText(/Completed quick transcribe/i).first()).toBeVisible()
+		await expect(sheetDialog.getByText(/Ref:/i).first()).toBeVisible()
+
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog')).toHaveCount(0)
 
 		// Open Speedo Mock ASR detail page and persist run exclusion toggle
 		await page.getByRole('button', { name: 'Speedo Mock ASR', exact: true }).first().click()

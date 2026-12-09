@@ -51,7 +51,7 @@ export function ModelInspectorPanel({
 	datasets: readonly DatasetCatalogEntry[]
 	probe?: ProviderProbeResult
 	probing: boolean
-	layout?: 'tabs' | 'split-integration-test'
+	layout?: 'tabs' | 'drawer' | 'split-integration-test'
 	onProbe: (providerId: string) => void
 	onSaveIntegration: (patch: {
 		azureMai?: Partial<{
@@ -558,6 +558,213 @@ export function ModelInspectorPanel({
 		)
 	}
 
+	const tabsContent = (
+		<Tabs value={tab} onValueChange={(v) => setTab(v as 'overview' | 'integration' | 'test')}>
+			<TabsList>
+				<TabsTrigger value="overview">Overview</TabsTrigger>
+				<TabsTrigger value="integration">Integration</TabsTrigger>
+				<TabsTrigger value="test">Test</TabsTrigger>
+			</TabsList>
+
+			<TabsContent value="overview" className="space-y-4 pt-3">
+				<p className="text-basalt-md leading-basalt-relaxed text-basalt-muted-foreground">
+					{provider.description}
+				</p>
+
+				<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 space-y-1.5">
+					<div className="flex items-center justify-between gap-2">
+						<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+							Reference Pricing
+						</span>
+						<InfoBadge
+							tone={pricing.ratePerMinUsd <= 0 ? 'success' : 'info'}
+							variant="soft"
+							className="tabular-nums"
+						>
+							{pricing.unitLabel}
+						</InfoBadge>
+					</div>
+					<div className="text-basalt-sm text-basalt-muted-foreground">
+						Billing:{' '}
+						<span className="font-medium text-basalt-foreground">{pricing.billingModel}</span> ·{' '}
+						{pricing.notes}
+					</div>
+				</div>
+
+				<div className="space-y-2">
+					<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+						Capabilities
+					</div>
+					<div className="flex flex-wrap gap-1.5">
+						<InfoBadge
+							tone={capabilities.supportsBatch ? 'success' : 'neutral'}
+							variant="soft"
+							tooltip={describeProviderCapabilityTooltip('batch', capabilities.supportsBatch)}
+						>
+							Batch {capabilities.supportsBatch ? 'Yes' : 'No'}
+						</InfoBadge>
+						<InfoBadge
+							tone={capabilities.supportsStreaming ? 'info' : 'neutral'}
+							variant="soft"
+							tooltip={describeProviderCapabilityTooltip(
+								'streaming',
+								capabilities.supportsStreaming,
+							)}
+						>
+							Stream {capabilities.supportsStreaming ? 'Yes' : 'No'}
+						</InfoBadge>
+						<InfoBadge
+							tone={capabilities.supportsPartials ? 'info' : 'neutral'}
+							variant="soft"
+							tooltip={describeProviderCapabilityTooltip('partials', capabilities.supportsPartials)}
+						>
+							Partials {capabilities.supportsPartials ? 'Yes' : 'No'}
+						</InfoBadge>
+						<InfoBadge
+							tone={capabilities.supportsContextualBiasing ? 'success' : 'neutral'}
+							variant="soft"
+							tooltip={describeProviderCapabilityTooltip(
+								'hotwords',
+								capabilities.supportsContextualBiasing,
+							)}
+						>
+							Hotwords {capabilities.supportsContextualBiasing ? 'Yes' : 'No'}
+						</InfoBadge>
+						<InfoBadge
+							tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
+							variant="outline"
+						>
+							Word Timestamps {capabilities.supportsWordTimestamps ? 'Yes' : 'No'}
+						</InfoBadge>
+						<InfoBadge
+							tone={capabilities.outputsFormattedText ? 'success' : 'neutral'}
+							variant="outline"
+						>
+							ITN / Punctuation {capabilities.outputsFormattedText ? 'Yes' : 'No'}
+						</InfoBadge>
+					</div>
+				</div>
+
+				<div className="space-y-2 border-t border-basalt-border/60 pt-3">
+					<div className="flex items-center justify-between">
+						<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+							Observed Benchmarks
+						</span>
+						<CountPill count={`${entry.runCount} runs`} />
+					</div>
+					{entry.runCount > 0 ? (
+						<div className="space-y-2.5">
+							<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
+									<div className="text-basalt-xs text-basalt-muted-foreground">Best Norm MER</div>
+									<div className="mt-1">
+										<MerBadge pct={entry.bestNormMerPct} />
+									</div>
+								</div>
+								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
+									<div className="text-basalt-xs text-basalt-muted-foreground">Avg Norm MER</div>
+									<div className="mt-1">
+										<MerBadge pct={entry.avgNormMerPct} />
+									</div>
+								</div>
+								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
+									<div className="text-basalt-xs text-basalt-muted-foreground">
+										{capabilities.supportsStreaming ? 'Best TTFT P50' : 'Median RTFx'}
+									</div>
+									<div className="mt-1 text-basalt-md font-semibold tabular-nums">
+										{capabilities.supportsStreaming
+											? entry.bestTtftP50Ms !== null
+												? `${entry.bestTtftP50Ms}ms`
+												: '—'
+											: entry.medianRtfx !== null
+												? `${entry.medianRtfx.toFixed(1)}x`
+												: '—'}
+									</div>
+								</div>
+								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
+									<div className="text-basalt-xs text-basalt-muted-foreground">Redline Pass</div>
+									<div className="mt-1 text-basalt-md font-semibold tabular-nums">
+										{entry.redlinePassRatePct !== null ? `${entry.redlinePassRatePct}%` : '—'}
+									</div>
+								</div>
+							</div>
+
+							<div className="space-y-1.5">
+								{entry.recentRuns.map((r) => (
+									<div
+										key={r.run.runId}
+										className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-1.5"
+									>
+										<div className="flex min-w-0 items-center gap-1.5">
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												className="h-auto p-0 hover:bg-transparent"
+												onClick={() => onOpenRunDetail(r.run.runId)}
+											>
+												<RunBadge runId={r.run.runId} startedAt={r.run.startedAt} showTime />
+											</Button>
+											<Code className="truncate text-basalt-xs">{r.run.datasetId}</Code>
+										</div>
+										<MerBadge rate={r.overall?.normMer} prefix="Norm" />
+									</div>
+								))}
+							</div>
+						</div>
+					) : (
+						<div className="rounded-basalt-md border border-dashed border-basalt-border/70 p-3 text-basalt-sm text-basalt-muted-foreground">
+							No historical runs yet for this model. Click <strong>Run Eval</strong> or switch to{' '}
+							<strong>Test</strong> to try a quick transcription.
+						</div>
+					)}
+				</div>
+
+				<div className="grid grid-cols-1 gap-3 border-t border-basalt-border/60 pt-3 sm:grid-cols-2">
+					<div className="space-y-1.5">
+						<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+							Languages ({provider.supportedLanguages.length})
+						</div>
+						<div className="flex flex-wrap gap-1">
+							{provider.supportedLanguages.map((lang) => (
+								<InfoBadge
+									key={lang}
+									tone="neutral"
+									variant="outline"
+									tooltip={describeLanguageTooltip(lang, lang === 'none')}
+								>
+									{lang}
+								</InfoBadge>
+							))}
+						</div>
+					</div>
+					<div className="space-y-1.5">
+						<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+							Tags
+						</div>
+						<div className="flex flex-wrap gap-1">
+							{provider.tags.map((tag) => (
+								<TagBadge key={tag} name={tag} size="sm" />
+							))}
+						</div>
+					</div>
+				</div>
+			</TabsContent>
+
+			<TabsContent value="integration" className="pt-3">
+				{integrationBody}
+			</TabsContent>
+
+			<TabsContent value="test" className="pt-3">
+				{testBody}
+			</TabsContent>
+		</Tabs>
+	)
+
+	if (layout === 'drawer') {
+		return tabsContent
+	}
+
 	return (
 		<LayerCard>
 			<LayerCard.Header divided>
@@ -614,217 +821,7 @@ export function ModelInspectorPanel({
 				</div>
 			</LayerCard.Header>
 
-			<LayerCard.Body className="space-y-4">
-				<Tabs value={tab} onValueChange={(v) => setTab(v as 'overview' | 'integration' | 'test')}>
-					<TabsList>
-						<TabsTrigger value="overview">Overview</TabsTrigger>
-						<TabsTrigger value="integration">Integration</TabsTrigger>
-						<TabsTrigger value="test">Test</TabsTrigger>
-					</TabsList>
-
-					<TabsContent value="overview" className="space-y-4 pt-3">
-						<p className="text-basalt-md leading-basalt-relaxed text-basalt-muted-foreground">
-							{provider.description}
-						</p>
-
-						<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 space-y-1.5">
-							<div className="flex items-center justify-between gap-2">
-								<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-									Reference Pricing
-								</span>
-								<InfoBadge
-									tone={pricing.ratePerMinUsd <= 0 ? 'success' : 'info'}
-									variant="soft"
-									className="tabular-nums"
-								>
-									{pricing.unitLabel}
-								</InfoBadge>
-							</div>
-							<div className="text-basalt-sm text-basalt-muted-foreground">
-								Billing:{' '}
-								<span className="font-medium text-basalt-foreground">{pricing.billingModel}</span> ·{' '}
-								{pricing.notes}
-							</div>
-						</div>
-
-						<div className="space-y-2">
-							<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-								Capabilities
-							</div>
-							<div className="flex flex-wrap gap-1.5">
-								<InfoBadge
-									tone={capabilities.supportsBatch ? 'success' : 'neutral'}
-									variant="soft"
-									tooltip={describeProviderCapabilityTooltip('batch', capabilities.supportsBatch)}
-								>
-									Batch {capabilities.supportsBatch ? 'Yes' : 'No'}
-								</InfoBadge>
-								<InfoBadge
-									tone={capabilities.supportsStreaming ? 'info' : 'neutral'}
-									variant="soft"
-									tooltip={describeProviderCapabilityTooltip(
-										'streaming',
-										capabilities.supportsStreaming,
-									)}
-								>
-									Stream {capabilities.supportsStreaming ? 'Yes' : 'No'}
-								</InfoBadge>
-								<InfoBadge
-									tone={capabilities.supportsPartials ? 'info' : 'neutral'}
-									variant="soft"
-									tooltip={describeProviderCapabilityTooltip(
-										'partials',
-										capabilities.supportsPartials,
-									)}
-								>
-									Partials {capabilities.supportsPartials ? 'Yes' : 'No'}
-								</InfoBadge>
-								<InfoBadge
-									tone={capabilities.supportsContextualBiasing ? 'success' : 'neutral'}
-									variant="soft"
-									tooltip={describeProviderCapabilityTooltip(
-										'hotwords',
-										capabilities.supportsContextualBiasing,
-									)}
-								>
-									Hotwords {capabilities.supportsContextualBiasing ? 'Yes' : 'No'}
-								</InfoBadge>
-								<InfoBadge
-									tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
-									variant="outline"
-								>
-									Word Timestamps {capabilities.supportsWordTimestamps ? 'Yes' : 'No'}
-								</InfoBadge>
-								<InfoBadge
-									tone={capabilities.outputsFormattedText ? 'success' : 'neutral'}
-									variant="outline"
-								>
-									ITN / Punctuation {capabilities.outputsFormattedText ? 'Yes' : 'No'}
-								</InfoBadge>
-							</div>
-						</div>
-
-						<div className="space-y-2 border-t border-basalt-border/60 pt-3">
-							<div className="flex items-center justify-between">
-								<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-									Observed Benchmarks
-								</span>
-								<CountPill count={`${entry.runCount} runs`} />
-							</div>
-							{entry.runCount > 0 ? (
-								<div className="space-y-2.5">
-									<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-											<div className="text-basalt-xs text-basalt-muted-foreground">
-												Best Norm MER
-											</div>
-											<div className="mt-1">
-												<MerBadge pct={entry.bestNormMerPct} />
-											</div>
-										</div>
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-											<div className="text-basalt-xs text-basalt-muted-foreground">
-												Avg Norm MER
-											</div>
-											<div className="mt-1">
-												<MerBadge pct={entry.avgNormMerPct} />
-											</div>
-										</div>
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-											<div className="text-basalt-xs text-basalt-muted-foreground">
-												{capabilities.supportsStreaming ? 'Best TTFT P50' : 'Median RTFx'}
-											</div>
-											<div className="mt-1 text-basalt-md font-semibold tabular-nums">
-												{capabilities.supportsStreaming
-													? entry.bestTtftP50Ms !== null
-														? `${entry.bestTtftP50Ms}ms`
-														: '—'
-													: entry.medianRtfx !== null
-														? `${entry.medianRtfx.toFixed(1)}x`
-														: '—'}
-											</div>
-										</div>
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-											<div className="text-basalt-xs text-basalt-muted-foreground">
-												Redline Pass
-											</div>
-											<div className="mt-1 text-basalt-md font-semibold tabular-nums">
-												{entry.redlinePassRatePct !== null ? `${entry.redlinePassRatePct}%` : '—'}
-											</div>
-										</div>
-									</div>
-
-									<div className="space-y-1.5">
-										{entry.recentRuns.map((r) => (
-											<div
-												key={r.run.runId}
-												className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-1.5"
-											>
-												<div className="flex min-w-0 items-center gap-1.5">
-													<Button
-														type="button"
-														size="sm"
-														variant="ghost"
-														className="h-auto p-0 hover:bg-transparent"
-														onClick={() => onOpenRunDetail(r.run.runId)}
-													>
-														<RunBadge runId={r.run.runId} startedAt={r.run.startedAt} showTime />
-													</Button>
-													<Code className="truncate text-basalt-xs">{r.run.datasetId}</Code>
-												</div>
-												<MerBadge rate={r.overall?.normMer} prefix="Norm" />
-											</div>
-										))}
-									</div>
-								</div>
-							) : (
-								<div className="rounded-basalt-md border border-dashed border-basalt-border/70 p-3 text-basalt-sm text-basalt-muted-foreground">
-									No historical runs yet for this model. Click <strong>Run Eval</strong> or switch
-									to <strong>Test</strong> to try a quick transcription.
-								</div>
-							)}
-						</div>
-
-						<div className="grid grid-cols-1 gap-3 border-t border-basalt-border/60 pt-3 sm:grid-cols-2">
-							<div className="space-y-1.5">
-								<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-									Languages ({provider.supportedLanguages.length})
-								</div>
-								<div className="flex flex-wrap gap-1">
-									{provider.supportedLanguages.map((lang) => (
-										<InfoBadge
-											key={lang}
-											tone="neutral"
-											variant="outline"
-											tooltip={describeLanguageTooltip(lang, lang === 'none')}
-										>
-											{lang}
-										</InfoBadge>
-									))}
-								</div>
-							</div>
-							<div className="space-y-1.5">
-								<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-									Tags
-								</div>
-								<div className="flex flex-wrap gap-1">
-									{provider.tags.map((tag) => (
-										<TagBadge key={tag} name={tag} size="sm" />
-									))}
-								</div>
-							</div>
-						</div>
-					</TabsContent>
-
-					<TabsContent value="integration" className="pt-3">
-						{integrationBody}
-					</TabsContent>
-
-					<TabsContent value="test" className="pt-3">
-						{testBody}
-					</TabsContent>
-				</Tabs>
-			</LayerCard.Body>
+			<LayerCard.Body className="space-y-4">{tabsContent}</LayerCard.Body>
 		</LayerCard>
 	)
 }
