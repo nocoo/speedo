@@ -106,10 +106,10 @@ function makeAzureBatchRegistration(opts: {
 				tags: opts.tags,
 				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
 				pricing: {
-					ratePerMinUsd: 0.006,
-					unitLabel: '$0.006 / min',
-					billingModel: 'per_minute',
-					notes: 'Azure Speech Fast Transcription reference audio-minute rate',
+					ratePerHourUsd: 0.36,
+					unitLabel: '$0.36 / hr',
+					billingModel: 'per_hour',
+					notes: 'Azure Speech Fast Transcription reference audio-hour rate',
 				},
 				integration: {
 					vendorId: 'microsoft',
@@ -201,10 +201,10 @@ function makeGeminiRegistration(opts: {
 				tags: opts.tags,
 				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
 				pricing: {
-					ratePerMinUsd: 0.002,
-					unitLabel: '$0.002 / min',
+					ratePerHourUsd: 0.12,
+					unitLabel: '$0.12 / hr',
 					billingModel: 'per_audio_token',
-					notes: '~32 audio tokens/sec @ $1.00/1M audio input tokens',
+					notes: '~32 audio tokens/sec @ $1.00/1M audio input tokens (~$0.12/hr)',
 				},
 				integration: {
 					vendorId: 'google',
@@ -319,10 +319,10 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 				tags: ['streaming', 'partials', 'realtime', 'websocket'],
 				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es'],
 				pricing: {
-					ratePerMinUsd: 0.0167,
-					unitLabel: '$0.0167 / min',
-					billingModel: 'per_minute',
-					notes: 'Azure Realtime Streaming transcription reference rate',
+					ratePerHourUsd: 1.0,
+					unitLabel: '$1.00 / hr',
+					billingModel: 'per_hour',
+					notes: 'Azure Realtime Streaming transcription reference audio-hour rate',
 				},
 				integration: {
 					vendorId: 'microsoft',
@@ -453,11 +453,11 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			configured: Boolean(settings.localWhisper.baseUrl.trim()),
 			statusNote: `Batch HTTP @ ${settings.localWhisper.baseUrl}`,
 			description:
-				'Local Apple Silicon MLX Whisper / OpenAI-compatible HTTP transcription server with word timestamps and zero per-minute cost.',
+				'Local Apple Silicon MLX Whisper / OpenAI-compatible HTTP transcription server with word timestamps and zero API cost.',
 			tags: ['local', 'offline', 'word-timestamps', 'free'],
 			supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
 			pricing: {
-				ratePerMinUsd: 0,
+				ratePerHourUsd: 0,
 				unitLabel: 'Local (Free)',
 				billingModel: 'local_free',
 				notes: 'On-device inference via local OpenAI-compatible HTTP endpoint',
@@ -534,7 +534,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			tags: ['test', 'deterministic', 'batch', 'streaming'],
 			supportedLanguages: ['en', 'zh', 'zh-en', 'none'],
 			pricing: {
-				ratePerMinUsd: 0,
+				ratePerHourUsd: 0,
 				unitLabel: 'Mock (Free)',
 				billingModel: 'local_free',
 				notes: 'In-process deterministic harness (SPEEDO_MOCK_PROVIDERS=1)',

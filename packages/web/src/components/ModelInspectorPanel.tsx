@@ -577,7 +577,7 @@ export function ModelInspectorPanel({
 							Reference Pricing
 						</span>
 						<InfoBadge
-							tone={pricing.ratePerMinUsd <= 0 ? 'success' : 'info'}
+							tone={pricing.ratePerHourUsd <= 0 ? 'success' : 'info'}
 							variant="soft"
 							className="tabular-nums"
 						>

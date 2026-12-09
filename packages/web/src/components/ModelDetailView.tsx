@@ -666,7 +666,7 @@ export function ModelDetailView({
 						<LayerCard className="lg:col-span-5">
 							<LayerCard.Header divided>
 								<LayerCard.Title>Pricing & Protocol</LayerCard.Title>
-								<InfoBadge tone={pricing.ratePerMinUsd <= 0 ? 'success' : 'info'} variant="soft">
+								<InfoBadge tone={pricing.ratePerHourUsd <= 0 ? 'success' : 'info'} variant="soft">
 									{pricing.unitLabel}
 								</InfoBadge>
 							</LayerCard.Header>

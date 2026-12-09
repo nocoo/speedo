@@ -32,7 +32,7 @@ export interface SpecPlanEstimate {
 	hotwordsSupported: boolean
 	estimatedWallMs: number
 	speedBasis: string
-	ratePerMinUsd: number
+	ratePerHourUsd: number
 	estimatedCostUsd: number
 	pricingBasis: string
 	duplicateRunId: string | null
@@ -65,14 +65,14 @@ export interface EvalExecutionPlan {
 }
 
 export function resolveProviderPricing(provider: ProviderDescriptor | undefined): {
-	ratePerMinUsd: number
+	ratePerHourUsd: number
 	pricingBasis: string
 } {
 	if (!provider) {
-		return { ratePerMinUsd: 0, pricingBasis: 'Local (Free)' }
+		return { ratePerHourUsd: 0, pricingBasis: 'Local (Free)' }
 	}
 	return {
-		ratePerMinUsd: provider.pricing.ratePerMinUsd,
+		ratePerHourUsd: provider.pricing.ratePerHourUsd,
 		pricingBasis: provider.pricing.unitLabel,
 	}
 }
@@ -162,6 +162,7 @@ export function buildEvalExecutionPlan(params: {
 }): EvalExecutionPlan {
 	const { suiteId, suiteName, groupName, preview, specs, providers, runs } = params
 	const totalAudioMinutes = preview.totalDurationMs / 60_000
+	const totalAudioHours = preview.totalDurationMs / 3_600_000
 	const warnings: RunPlanWarning[] = []
 	const seenSpecKeys = new Set<string>()
 
@@ -174,8 +175,8 @@ export function buildEvalExecutionPlan(params: {
 				: provider.capabilities.supportsStreaming
 			: false
 		const hotwordsSupported = provider ? provider.capabilities.supportsContextualBiasing : false
-		const { ratePerMinUsd, pricingBasis } = resolveProviderPricing(provider)
-		const estimatedCostUsd = Number((totalAudioMinutes * ratePerMinUsd).toFixed(4))
+		const { ratePerHourUsd, pricingBasis } = resolveProviderPricing(provider)
+		const estimatedCostUsd = Number((totalAudioHours * ratePerHourUsd).toFixed(4))
 		const { estimatedWallMs, speedBasis } = estimateSpecWallMs({
 			mode: spec.mode,
 			totalDurationMs: preview.totalDurationMs,
@@ -243,7 +244,7 @@ export function buildEvalExecutionPlan(params: {
 			hotwordsSupported,
 			estimatedWallMs,
 			speedBasis,
-			ratePerMinUsd,
+			ratePerHourUsd,
 			estimatedCostUsd,
 			pricingBasis,
 			duplicateRunId,

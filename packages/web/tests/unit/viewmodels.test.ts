@@ -525,7 +525,7 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 				tags: ['local', 'free'],
 				supportedLanguages: ['en', 'zh'],
 				pricing: {
-					ratePerMinUsd: 0,
+					ratePerHourUsd: 0,
 					unitLabel: 'Local (Free)',
 					billingModel: 'local_free',
 					notes: 'Free local inference',
@@ -1198,7 +1198,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			tags: ['local', 'free'],
 			supportedLanguages: ['en', 'zh'],
 			pricing: {
-				ratePerMinUsd: 0,
+				ratePerHourUsd: 0,
 				unitLabel: 'Local (Free)',
 				billingModel: 'local_free',
 				notes: 'Free local inference',
@@ -1221,9 +1221,9 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			location: 'cloud',
 			capabilities: { ...localProv.capabilities, supportsContextualBiasing: true },
 			pricing: {
-				ratePerMinUsd: 0.006,
-				unitLabel: '$0.006 / min',
-				billingModel: 'per_minute',
+				ratePerHourUsd: 0.36,
+				unitLabel: '$0.36 / hr',
+				billingModel: 'per_hour',
 				notes: 'Azure Fast reference',
 			},
 			integration: {
@@ -1247,9 +1247,9 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 				supportsPartials: true,
 			},
 			pricing: {
-				ratePerMinUsd: 0.0167,
-				unitLabel: '$0.0167 / min',
-				billingModel: 'per_minute',
+				ratePerHourUsd: 1.0,
+				unitLabel: '$1.00 / hr',
+				billingModel: 'per_hour',
 				notes: 'Azure Stream reference',
 			},
 		}
@@ -1258,8 +1258,8 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			providerId: 'gemini-2.5-flash',
 			adapterKind: 'gemini-stt',
 			pricing: {
-				ratePerMinUsd: 0.002,
-				unitLabel: '$0.002 / min',
+				ratePerHourUsd: 0.12,
+				unitLabel: '$0.12 / hr',
 				billingModel: 'per_audio_token',
 				notes: 'Gemini reference',
 			},
@@ -1279,9 +1279,9 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			adapterKind: 'custom-http',
 			configured: false,
 			pricing: {
-				ratePerMinUsd: 0.01,
-				unitLabel: '$0.01 / min',
-				billingModel: 'per_minute',
+				ratePerHourUsd: 0.6,
+				unitLabel: '$0.60 / hr',
+				billingModel: 'per_hour',
 				notes: 'Cloud est.',
 			},
 		}
@@ -1292,13 +1292,13 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			capabilities: { ...localProv.capabilities, supportsStreaming: true },
 		}
 
-		expect(resolveProviderPricing(undefined).ratePerMinUsd).toBe(0)
+		expect(resolveProviderPricing(undefined).ratePerHourUsd).toBe(0)
 
-		expect(resolveProviderPricing(localProv).ratePerMinUsd).toBe(0)
-		expect(resolveProviderPricing(azureFastProv).ratePerMinUsd).toBe(0.006)
-		expect(resolveProviderPricing(azureStreamProv).ratePerMinUsd).toBe(0.0167)
-		expect(resolveProviderPricing(geminiProv).ratePerMinUsd).toBe(0.002)
-		expect(resolveProviderPricing(otherCloudProv).ratePerMinUsd).toBe(0.01)
+		expect(resolveProviderPricing(localProv).ratePerHourUsd).toBe(0)
+		expect(resolveProviderPricing(azureFastProv).ratePerHourUsd).toBe(0.36)
+		expect(resolveProviderPricing(azureStreamProv).ratePerHourUsd).toBe(1.0)
+		expect(resolveProviderPricing(geminiProv).ratePerHourUsd).toBe(0.12)
+		expect(resolveProviderPricing(otherCloudProv).ratePerHourUsd).toBe(0.6)
 
 		const histA = runSummaryFixture('r_a', 0.05, 20)
 		histA.run.selectedSamplesSha256 = 'sha-match'
@@ -1417,6 +1417,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(plan.canConfirm).toBe(false)
 		expect(plan.totalApiCalls).toBe(15)
 		expect(plan.specEstimates[0]?.duplicateRunId).toBe('r_a')
+		expect(plan.specEstimates[0]?.estimatedCostUsd).toBe(0.06)
 		expect(plan.warnings.some((w) => w.id === 'streaming-no-mfa')).toBe(true)
 		expect(plan.warnings.some((w) => w.id === 'long-case')).toBe(true)
 		expect(plan.warnings.some((w) => w.id === 'long-wall-time')).toBe(true)
@@ -1736,7 +1737,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			vendorId: string,
 			vendorName: string,
 			location: 'cloud' | 'local',
-			ratePerMinUsd: number,
+			ratePerHourUsd: number,
 			configured: boolean,
 			supportsStreaming = false,
 		): ProviderDescriptor => ({
@@ -1760,9 +1761,9 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			tags: [location, supportsStreaming ? 'streaming' : 'batch'],
 			supportedLanguages: ['en', 'zh'],
 			pricing: {
-				ratePerMinUsd,
-				unitLabel: ratePerMinUsd === 0 ? 'Local (Free)' : `$${ratePerMinUsd}/min`,
-				billingModel: ratePerMinUsd === 0 ? 'local_free' : 'per_minute',
+				ratePerHourUsd,
+				unitLabel: ratePerHourUsd === 0 ? 'Local (Free)' : `$${ratePerHourUsd.toFixed(2)} / hr`,
+				billingModel: ratePerHourUsd === 0 ? 'local_free' : 'per_hour',
 				notes: 'ref rate',
 			},
 			integration: {
@@ -1776,24 +1777,17 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 			},
 		})
 
-		const pAzure = mkProvider('azure-mai-2.5', 'microsoft', 'Microsoft Azure', 'cloud', 0.006, true)
+		const pAzure = mkProvider('azure-mai-2.5', 'microsoft', 'Microsoft Azure', 'cloud', 0.36, true)
 		const pStream = mkProvider(
 			'azure-mai-2-stream',
 			'microsoft',
 			'Microsoft Azure',
 			'cloud',
-			0.0167,
+			1.0,
 			false,
 			true,
 		)
-		const pGemini = mkProvider(
-			'gemini-2.5-flash',
-			'google',
-			'Google DeepMind',
-			'cloud',
-			0.002,
-			true,
-		)
+		const pGemini = mkProvider('gemini-2.5-flash', 'google', 'Google DeepMind', 'cloud', 0.12, true)
 		const pWhisper = mkProvider('local-whisper-http', 'local', 'Open Source', 'local', 0, true)
 
 		const r1 = runSummaryFixture('r1', 0.04, 30)
@@ -1823,8 +1817,8 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(stats.readyCount).toBe(3)
 		expect(stats.setupCount).toBe(1)
 		expect(stats.freeCount).toBe(1)
-		expect(stats.minCloudRatePerMin).toBe(0.002)
-		expect(stats.maxCloudRatePerMin).toBe(0.0167)
+		expect(stats.minCloudRatePerHour).toBe(0.12)
+		expect(stats.maxCloudRatePerHour).toBe(1.0)
 
 		const baseFilter = defaultModelCatalogFilter()
 		expect(filterAndSortModels(entries, { ...baseFilter, vendorId: 'google' }).length).toBe(1)
@@ -1914,9 +1908,9 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 				outputsFormattedText: true,
 			},
 			pricing: {
-				ratePerMinUsd: 0.006,
-				unitLabel: '$0.006/min',
-				billingModel: 'per_minute',
+				ratePerHourUsd: 0.36,
+				unitLabel: '$0.36 / hr',
+				billingModel: 'per_hour',
 				notes: '',
 			},
 			integration: {

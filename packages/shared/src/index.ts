@@ -423,9 +423,9 @@ export interface RedactedAppSettings {
 }
 
 export interface ProviderPricingInfo {
-	ratePerMinUsd: number
+	ratePerHourUsd: number
 	unitLabel: string
-	billingModel: 'per_minute' | 'per_audio_token' | 'local_free'
+	billingModel: 'per_hour' | 'per_audio_token' | 'local_free'
 	notes: string
 }
 

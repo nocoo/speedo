@@ -66,8 +66,8 @@ export interface ModelCatalogStats {
 	evaluatedCount: number
 	totalRuns: number
 	freeCount: number
-	minCloudRatePerMin: number | null
-	maxCloudRatePerMin: number | null
+	minCloudRatePerHour: number | null
+	maxCloudRatePerHour: number | null
 }
 
 export function defaultModelCatalogFilter(): ModelCatalogFilter {
@@ -267,10 +267,10 @@ export function computeModelCatalogStats(entries: readonly ModelCatalogEntry[]):
 		else cloudCount++
 		if (entry.includedRunCount > 0) evaluatedCount++
 		totalRuns += entry.includedRunCount
-		if (provider.pricing.ratePerMinUsd <= 0) {
+		if (provider.pricing.ratePerHourUsd <= 0) {
 			freeCount++
 		} else {
-			cloudRates.push(provider.pricing.ratePerMinUsd)
+			cloudRates.push(provider.pricing.ratePerHourUsd)
 		}
 	}
 
@@ -286,8 +286,8 @@ export function computeModelCatalogStats(entries: readonly ModelCatalogEntry[]):
 		evaluatedCount,
 		totalRuns,
 		freeCount,
-		minCloudRatePerMin: cloudRates.length > 0 ? Math.min(...cloudRates) : null,
-		maxCloudRatePerMin: cloudRates.length > 0 ? Math.max(...cloudRates) : null,
+		minCloudRatePerHour: cloudRates.length > 0 ? Math.min(...cloudRates) : null,
+		maxCloudRatePerHour: cloudRates.length > 0 ? Math.max(...cloudRates) : null,
 	}
 }
 
@@ -345,8 +345,8 @@ export function filterAndSortModels(
 				return a.provider.displayName.localeCompare(b.provider.displayName)
 			}
 			case 'cheapest': {
-				const av = a.provider.pricing.ratePerMinUsd
-				const bv = b.provider.pricing.ratePerMinUsd
+				const av = a.provider.pricing.ratePerHourUsd
+				const bv = b.provider.pricing.ratePerHourUsd
 				if (av !== bv) return av - bv
 				return a.provider.displayName.localeCompare(b.provider.displayName)
 			}

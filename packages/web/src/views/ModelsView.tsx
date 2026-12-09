@@ -272,7 +272,7 @@ export function ModelsView({
 					{e.provider.pricing.unitLabel}
 				</span>
 			),
-			sortValue: (e) => e.provider.pricing.ratePerMinUsd,
+			sortValue: (e) => e.provider.pricing.ratePerHourUsd,
 		},
 		{
 			id: 'mer',
@@ -419,8 +419,8 @@ export function ModelsView({
 				<StatCard
 					label="Price Span"
 					value={
-						stats.minCloudRatePerMin !== null && stats.maxCloudRatePerMin !== null
-							? `$${stats.minCloudRatePerMin.toFixed(3)}–$${stats.maxCloudRatePerMin.toFixed(4)}/m`
+						stats.minCloudRatePerHour !== null && stats.maxCloudRatePerHour !== null
+							? `$${stats.minCloudRatePerHour.toFixed(2)}–$${stats.maxCloudRatePerHour.toFixed(2)}/hr`
 							: 'Free'
 					}
 					subtitle={`${stats.freeCount} free local / mock · cloud ref rates`}
@@ -653,7 +653,7 @@ export function ModelsView({
 												</InfoBadge>
 												<MetricPill
 													value={provider.pricing.unitLabel}
-													tone={provider.pricing.ratePerMinUsd <= 0 ? 'success' : 'neutral'}
+													tone={provider.pricing.ratePerHourUsd <= 0 ? 'success' : 'neutral'}
 													tooltip={provider.pricing.notes}
 												/>
 											</div>
