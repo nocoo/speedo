@@ -18,6 +18,18 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		const swatches = await page.locator('[data-run-swatch]').count()
 		expect(swatches).toBeGreaterThanOrEqual(3)
 
+		await page.getByRole('button', { name: 'Slices', exact: true }).click()
+		await page.getByRole('option', { name: /en_mfa_latency/i }).click()
+		await page.getByRole('option', { name: /entity_and_itn/i }).click()
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('button', { name: 'Slices', exact: true })).toContainText(
+			'2 slices selected',
+		)
+		await page.getByRole('button', { name: 'Clear', exact: true }).click()
+		await expect(page.getByRole('button', { name: 'Slices', exact: true })).toContainText(
+			'All slices',
+		)
+
 		await page.getByRole('button', { name: 'Review Plan', exact: true }).click()
 		await expect(
 			page.getByRole('heading', { name: 'Execution Plan', exact: true }).first(),

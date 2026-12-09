@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { MultiSelect, type MultiSelectOption } from '@nocoo/basalt/components/multi-select'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Progress } from '@nocoo/basalt/components/progress'
 import { Switch } from '@nocoo/basalt/components/switch'
@@ -115,7 +116,9 @@ export function LiveRunsView({
 	const [maxSamplesInput, setMaxSamplesInput] = useState(
 		initialSelector?.maxSamples ? String(initialSelector.maxSamples) : '',
 	)
-	const [sliceFilter, setSliceFilter] = useState(initialSelector?.slices?.[0] ?? 'all')
+	const [selectedSlices, setSelectedSlices] = useState<string[]>(
+		() => initialSelector?.slices ?? [],
+	)
 	const [specs, setSpecs] = useState<QueuedSpecItem[]>(() => {
 		const defProv =
 			providers.find((p) => p.providerId === 'mock')?.providerId ??
@@ -133,7 +136,7 @@ export function LiveRunsView({
 	useEffect(() => {
 		if (initialSelector) {
 			setSelector(initialSelector)
-			setSliceFilter(initialSelector.slices?.[0] ?? 'all')
+			setSelectedSlices(initialSelector.slices ?? [])
 			setMaxSamplesInput(initialSelector.maxSamples ? String(initialSelector.maxSamples) : '')
 		}
 	}, [initialSelector])
@@ -148,12 +151,12 @@ export function LiveRunsView({
 	const effectiveSelector: DatasetRunSelector = useMemo(
 		() => ({
 			...selector,
-			...(sliceFilter !== 'all' ? { slices: [sliceFilter] } : { slices: undefined }),
+			...(selectedSlices.length > 0 ? { slices: selectedSlices } : { slices: undefined }),
 			...(maxSamplesInput.trim()
 				? { maxSamples: Number.parseInt(maxSamplesInput.trim(), 10) || undefined }
 				: { maxSamples: undefined }),
 		}),
-		[selector, sliceFilter, maxSamplesInput],
+		[selector, selectedSlices, maxSamplesInput],
 	)
 
 	useEffect(() => {
@@ -172,6 +175,11 @@ export function LiveRunsView({
 
 	const activeDataset = datasets.find((d) => d.datasetId === effectiveSelector.datasetId)
 	const availableSlices = activeDataset ? Object.keys(activeDataset.slices).sort() : []
+	const sliceOptions: MultiSelectOption[] = availableSlices.map((sl) => ({
+		value: sl,
+		label: sl,
+		description: `${activeDataset?.slices[sl] ?? 0} cases`,
+	}))
 	const modeProviders = filterProvidersForMode(providers, addMode)
 	const batchQueuePool = providers.filter(
 		(p) => p.capabilities.supportsBatch && p.configured && p.providerId !== 'mock',
@@ -451,7 +459,10 @@ export function LiveRunsView({
 							<Field label="Suite">
 								<Select
 									value={effectiveSelector.datasetId}
-									onValueChange={(datasetId) => setSelector((p) => ({ ...p, datasetId }))}
+									onValueChange={(datasetId) => {
+										setSelector((p) => ({ ...p, datasetId }))
+										setSelectedSlices([])
+									}}
 								>
 									<SelectTrigger className="[&>span]:truncate">
 										<SelectValue placeholder="Suite" />
@@ -465,20 +476,35 @@ export function LiveRunsView({
 									</SelectContent>
 								</Select>
 							</Field>
-							<Field label="Slice">
-								<Select value={sliceFilter} onValueChange={setSliceFilter}>
-									<SelectTrigger className="[&>span]:truncate">
-										<SelectValue placeholder="Slice" />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="all">All slices</SelectItem>
-										{availableSlices.map((sl) => (
-											<SelectItem key={sl} value={sl}>
-												{sl}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
+							<Field
+								label={
+									<span className="flex w-full items-center justify-between gap-2">
+										<span>Slices</span>
+										{selectedSlices.length > 0 ? (
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												className="h-auto px-1.5 py-0 text-basalt-xs"
+												onClick={() => setSelectedSlices([])}
+											>
+												Clear
+											</Button>
+										) : null}
+									</span>
+								}
+								required={false}
+							>
+								<MultiSelect
+									label="Slices"
+									options={sliceOptions}
+									value={selectedSlices}
+									onValueChange={setSelectedSlices}
+									placeholder="All slices"
+									searchPlaceholder="Search slices..."
+									emptyLabel="No slices found."
+									formatSelectionCount={(count) => `${count} slice${count > 1 ? 's' : ''} selected`}
+								/>
 							</Field>
 						</div>
 
