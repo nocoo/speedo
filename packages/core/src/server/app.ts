@@ -24,6 +24,8 @@ import type {
 	RunStreamSseEvent,
 	RunSummaryItem,
 	SampleTracePayload,
+	SelectorPreviewCaseItem,
+	SelectorPreviewResponse,
 	StreamTraceRecord,
 } from '@speedo/shared'
 import {
@@ -574,15 +576,47 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const selector = (await req.json()) as DatasetRunSelector
 				const bundle = getBundle(selector.datasetId)
 				const { samples, selectedSamplesSha256 } = selectDatasetSamples(bundle, selector)
-				return jsonResponse({
+				let totalDurationMs = 0
+				let minDurationMs = samples.length > 0 ? Number.POSITIVE_INFINITY : 0
+				let maxDurationMs = 0
+				const sliceCounts: Record<string, number> = {}
+				const languageCounts: Record<string, number> = {}
+				const cases: SelectorPreviewCaseItem[] = []
+
+				for (const s of samples) {
+					const dur = s.audio.durationMs
+					totalDurationMs += dur
+					if (dur < minDurationMs) minDurationMs = dur
+					if (dur > maxDurationMs) maxDurationMs = dur
+					sliceCounts[s.tags.slice] = (sliceCounts[s.tags.slice] ?? 0) + 1
+					const lang = s.groundTruth.isNonSpeechFixture ? 'none' : s.groundTruth.language
+					languageCounts[lang] = (languageCounts[lang] ?? 0) + 1
+					cases.push({
+						sampleId: s.sampleId,
+						slice: s.tags.slice,
+						language: s.groundTruth.language,
+						durationMs: dur,
+						isNonSpeech: s.groundTruth.isNonSpeechFixture,
+						hasWordAlignments: s.tags.hasWordAlignments,
+					})
+				}
+
+				const payload: SelectorPreviewResponse = {
 					matchedCount: samples.length,
 					speechCount: samples.filter((s) => !s.groundTruth.isNonSpeechFixture).length,
 					nonSpeechCount: samples.filter((s) => s.groundTruth.isNonSpeechFixture).length,
 					mfaAlignedCount: samples.filter((s) => s.tags.hasWordAlignments).length,
-					totalDurationMs: samples.reduce((acc, s) => acc + s.audio.durationMs, 0),
+					totalDurationMs,
+					minDurationMs: samples.length > 0 ? minDurationMs : 0,
+					maxDurationMs,
+					avgDurationMs: samples.length > 0 ? Math.round(totalDurationMs / samples.length) : 0,
+					sliceCounts,
+					languageCounts,
 					selectedSamplesSha256,
 					sampleIds: samples.map((s) => s.sampleId),
-				})
+					cases,
+				}
+				return jsonResponse(payload)
 			}
 
 			if (req.method === 'GET' || req.method === 'HEAD') {

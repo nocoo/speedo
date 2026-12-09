@@ -18,7 +18,15 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		const swatches = await page.locator('[data-run-swatch]').count()
 		expect(swatches).toBeGreaterThanOrEqual(3)
 
-		await page.getByRole('button', { name: 'Start Run', exact: true }).click()
+		await page.getByRole('button', { name: 'Review Plan', exact: true }).click()
+		await expect(
+			page.getByRole('heading', { name: 'Execution Plan', exact: true }).first(),
+		).toBeVisible()
+		await expect(page.getByText('Estimated Cost').first()).toBeVisible()
+		await expect(page.getByText('Included Cases').first()).toBeVisible()
+		await expect(page.locator('table[aria-label="Execution plan models"] tbody tr')).toHaveCount(1)
+
+		await page.getByRole('button', { name: 'Confirm & Start Run', exact: true }).click()
 		await expect(
 			page.getByRole('heading', { name: 'Run Progress', exact: true }).first(),
 		).toBeVisible()

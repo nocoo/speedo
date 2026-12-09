@@ -15,6 +15,7 @@ import type {
 	RedactedAppSettings,
 	RunStreamSseEvent,
 	SampleTracePayload,
+	SelectorPreviewResponse,
 } from '@speedo/shared'
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -46,16 +47,10 @@ export async function saveDatasetNote(
 	})
 }
 
-export async function previewDatasetSelector(selector: DatasetRunSelector): Promise<{
-	matchedCount: number
-	speechCount: number
-	nonSpeechCount: number
-	mfaAlignedCount: number
-	totalDurationMs: number
-	selectedSamplesSha256: string
-	sampleIds: string[]
-}> {
-	return requestJson('/api/datasets/preview-selector', {
+export async function previewDatasetSelector(
+	selector: DatasetRunSelector,
+): Promise<SelectorPreviewResponse> {
+	return requestJson<SelectorPreviewResponse>('/api/datasets/preview-selector', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(selector),

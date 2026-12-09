@@ -18,6 +18,7 @@ import type {
 	GroupStepProgress,
 	ProviderDescriptor,
 	RunSummaryItem,
+	SelectorPreviewResponse,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -27,6 +28,7 @@ import {
 	MetricPill,
 	RunBadge,
 } from '../components/MetricBadges.tsx'
+import { RunPlanReview } from '../components/RunPlanReview.tsx'
 import {
 	Select,
 	SelectContent,
@@ -54,6 +56,11 @@ import {
 	filterProvidersForMode,
 } from '../viewmodels/live-runs.state.ts'
 import { formatRunTimestamp, hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import {
+	buildEvalExecutionPlan,
+	formatEstimatedCost,
+	formatEstimatedDuration,
+} from '../viewmodels/run-plan.state.ts'
 
 interface QueuedSpecItem {
 	id: string
@@ -118,12 +125,8 @@ export function LiveRunsView({
 	})
 	const [addMode, setAddMode] = useState<EvalMode>('batch')
 	const [addProviderId, setAddProviderId] = useState<string>(providers[0]?.providerId ?? 'mock')
-	const [preview, setPreview] = useState<{
-		matchedCount: number
-		totalDurationMs: number
-		mfaAlignedCount: number
-		selectedSamplesSha256: string
-	} | null>(null)
+	const [preview, setPreview] = useState<SelectorPreviewResponse | null>(null)
+	const [stage, setStage] = useState<'configure' | 'plan'>('configure')
 	const [launching, setLaunching] = useState(false)
 	const [selectedRunIds, setSelectedRunIds] = useState<string[]>([])
 
@@ -225,6 +228,7 @@ export function LiveRunsView({
 					invokeConfig: hw.length > 0 ? { hotwords: hw } : undefined,
 				})
 				toast.success(`Launched single run (${res.matchedCount} cases)`)
+				setStage('configure')
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
 					providerId: s.providerId,
@@ -250,6 +254,7 @@ export function LiveRunsView({
 					}),
 				})
 				toast.success(`Launched group '${res.group.name}' (${res.matchedCount} cases)`)
+				setStage('configure')
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
 					providerId: specs[0]?.providerId ?? '',
@@ -393,6 +398,42 @@ export function LiveRunsView({
 		},
 	]
 
+	const executionPlan = useMemo(() => {
+		if (!preview) return null
+		return buildEvalExecutionPlan({
+			suiteId: effectiveSelector.datasetId,
+			suiteName: activeDataset?.name ?? effectiveSelector.datasetId,
+			groupName: groupName.trim() || `${effectiveSelector.datasetId} Multi-Run Group`,
+			preview,
+			specs: specs.map((s) => ({
+				id: s.id,
+				providerId: s.providerId,
+				mode: s.mode,
+				hotwords: s.hotwordsText
+					.split(',')
+					.map((x) => x.trim())
+					.filter(Boolean),
+			})),
+			providers,
+			runs,
+		})
+	}, [activeDataset?.name, effectiveSelector.datasetId, groupName, preview, providers, runs, specs])
+
+	if (stage === 'plan' && executionPlan) {
+		return (
+			<RunPlanReview
+				plan={executionPlan}
+				launching={launching}
+				activeRunLocked={Boolean(liveState.activeRunId)}
+				onBack={() => setStage('configure')}
+				onConfirm={() => {
+					void handleLaunch()
+				}}
+				onOpenReplay={onOpenReplay}
+			/>
+		)
+	}
+
 	const showLiveCard =
 		liveState.phase === 'running' || liveState.phase === 'starting' || liveState.feed.length > 0
 
@@ -484,6 +525,12 @@ export function LiveRunsView({
 								>
 									{preview.mfaAlignedCount} MFA
 								</InfoBadge>
+								{executionPlan ? (
+									<MetricPill
+										value={`${formatEstimatedDuration(executionPlan.totalEstimatedWallMs)} · ${formatEstimatedCost(executionPlan.totalEstimatedCostUsd)}`}
+										tooltip="预估耗时与参考费用（点击下方 Review Plan 查看明细）"
+									/>
+								) : null}
 							</div>
 						) : null}
 
@@ -596,15 +643,11 @@ export function LiveRunsView({
 						<Button
 							type="button"
 							className="w-full"
-							disabled={launching || Boolean(liveState.activeRunId) || !preview?.matchedCount}
-							onClick={handleLaunch}
+							disabled={launching || !preview?.matchedCount || specs.length === 0}
+							onClick={() => setStage('plan')}
 						>
 							<Play className="mr-1.5 size-4" />
-							{liveState.activeRunId
-								? 'Running...'
-								: specs.length > 1
-									? `Start Group (${specs.length})`
-									: 'Start Run'}
+							{specs.length > 1 ? `Review Group Plan (${specs.length})` : 'Review Plan'}
 						</Button>
 					</LayerCard.Body>
 				</LayerCard>

@@ -283,7 +283,25 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				body: JSON.stringify({ datasetId }),
 			})
 			expect(previewRes.status).toBe(200)
-			expect((await previewRes.json()).matchedCount).toBe(2)
+			const previewJson = await previewRes.json()
+			expect(previewJson.matchedCount).toBe(2)
+			expect(previewJson.cases.length).toBe(2)
+			expect(previewJson.minDurationMs).toBeGreaterThan(0)
+			expect(previewJson.maxDurationMs).toBeGreaterThanOrEqual(previewJson.minDurationMs)
+			expect(previewJson.avgDurationMs).toBeGreaterThan(0)
+			expect(Object.keys(previewJson.sliceCounts).length).toBeGreaterThan(0)
+			expect(Object.keys(previewJson.languageCounts).length).toBeGreaterThan(0)
+
+			const emptyPreviewRes = await call('/api/datasets/preview-selector', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ datasetId, sampleIds: ['nonexistent'] }),
+			})
+			expect(emptyPreviewRes.status).toBe(200)
+			const emptyPreviewJson = await emptyPreviewRes.json()
+			expect(emptyPreviewJson.matchedCount).toBe(0)
+			expect(emptyPreviewJson.minDurationMs).toBe(0)
+			expect(emptyPreviewJson.avgDurationMs).toBe(0)
 
 			expect((await call(`/api/datasets/${datasetId}/audio/u1`)).status).toBe(200)
 			expect((await call(`/api/datasets/${datasetId}/audio/u1`, { method: 'HEAD' })).status).toBe(

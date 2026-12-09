@@ -742,6 +742,31 @@ export interface ActiveRunSnapshot {
 	currentStepIndex: number
 }
 
+export interface SelectorPreviewCaseItem {
+	sampleId: string
+	slice: string
+	language: string
+	durationMs: number
+	isNonSpeech: boolean
+	hasWordAlignments: boolean
+}
+
+export interface SelectorPreviewResponse {
+	matchedCount: number
+	speechCount: number
+	nonSpeechCount: number
+	mfaAlignedCount: number
+	totalDurationMs: number
+	minDurationMs: number
+	maxDurationMs: number
+	avgDurationMs: number
+	sliceCounts: Record<string, number>
+	languageCounts: Record<string, number>
+	selectedSamplesSha256: string
+	sampleIds: string[]
+	cases: SelectorPreviewCaseItem[]
+}
+
 export interface DatasetDetailResponse {
 	card: DatasetCard
 	facets: {

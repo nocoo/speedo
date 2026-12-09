@@ -89,6 +89,14 @@ import {
 	hashRunSwatchIndex,
 } from '../../src/viewmodels/run-identity.state.ts'
 import {
+	buildEvalExecutionPlan,
+	estimateSpecWallMs,
+	filterAndSortPlanCases,
+	formatEstimatedCost,
+	formatEstimatedDuration,
+	resolveProviderPricing,
+} from '../../src/viewmodels/run-plan.state.ts'
+import {
 	buildCorpusLanguageChartData,
 	buildSelectedSuiteCharts,
 	buildSuiteOverviewStats,
@@ -1126,5 +1134,243 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(selectedCharts.slices[0]?.name).toBe('zhen_codeswitch')
 		expect(selectedCharts.languages[0]?.language).toBe('en')
 		expect(buildSelectedSuiteCharts(rows[1] ?? null).slices).toEqual([])
+	})
+
+	test('builds Execution Plan with RTFx wall time, cloud/local cost estimates, advisories, and case filters', () => {
+		const localProv: ProviderDescriptor = {
+			providerId: 'local-whisper-http',
+			adapterKind: 'openai-whisper-http',
+			displayName: 'Local Whisper',
+			modelName: 'whisper',
+			modelVersion: 'v1',
+			location: 'local',
+			capabilities: {
+				supportsBatch: true,
+				supportsStreaming: false,
+				supportsPartials: false,
+				supportsWordTimestamps: true,
+				supportsContextualBiasing: false,
+				outputsFormattedText: true,
+			},
+			configured: true,
+			statusNote: 'ok',
+		}
+		const azureFastProv: ProviderDescriptor = {
+			...localProv,
+			providerId: 'azure-mai-2.5',
+			adapterKind: 'azure-mai-fast',
+			displayName: 'Azure MAI 2.5',
+			location: 'cloud',
+			capabilities: { ...localProv.capabilities, supportsContextualBiasing: true },
+		}
+		const azureStreamProv: ProviderDescriptor = {
+			...azureFastProv,
+			providerId: 'azure-mai-2-stream',
+			adapterKind: 'azure-mai-realtime-ws',
+			capabilities: {
+				...azureFastProv.capabilities,
+				supportsBatch: false,
+				supportsStreaming: true,
+				supportsPartials: true,
+			},
+		}
+		const geminiProv: ProviderDescriptor = {
+			...azureFastProv,
+			providerId: 'gemini-2.5-flash',
+			adapterKind: 'gemini-stt',
+		}
+		const otherCloudProv: ProviderDescriptor = {
+			...azureFastProv,
+			providerId: 'custom-cloud',
+			adapterKind: 'custom-http',
+			configured: false,
+		}
+		const mockProv: ProviderDescriptor = {
+			...localProv,
+			providerId: 'mock',
+			adapterKind: 'mock',
+			capabilities: { ...localProv.capabilities, supportsStreaming: true },
+		}
+
+		expect(resolveProviderPricing(localProv).ratePerMinUsd).toBe(0)
+		expect(resolveProviderPricing(azureFastProv).ratePerMinUsd).toBe(0.006)
+		expect(resolveProviderPricing(azureStreamProv).ratePerMinUsd).toBe(0.0167)
+		expect(resolveProviderPricing(geminiProv).ratePerMinUsd).toBe(0.002)
+		expect(resolveProviderPricing(otherCloudProv).ratePerMinUsd).toBe(0.01)
+
+		const histA = runSummaryFixture('r_a', 0.05, 20)
+		histA.run.selectedSamplesSha256 = 'sha-match'
+		const histB = runSummaryFixture('r_b', 0.05, 30)
+		expect(
+			estimateSpecWallMs({
+				mode: 'batch',
+				totalDurationMs: 120_000,
+				matchedCount: 4,
+				provider: azureFastProv,
+				runs: [histA, histB],
+			}).speedBasis,
+		).toContain('Observed 25.0x RTFx (2 runs)')
+		expect(
+			estimateSpecWallMs({
+				mode: 'batch',
+				totalDurationMs: 120_000,
+				matchedCount: 4,
+				provider: mockProv,
+				runs: [],
+			}).speedBasis,
+		).toContain('Est. 500x')
+		expect(
+			estimateSpecWallMs({
+				mode: 'batch',
+				totalDurationMs: 60_000,
+				matchedCount: 2,
+				provider: geminiProv,
+				runs: [],
+			}).speedBasis,
+		).toContain('Est. 18x')
+		expect(
+			estimateSpecWallMs({
+				mode: 'batch',
+				totalDurationMs: 60_000,
+				matchedCount: 2,
+				provider: localProv,
+				runs: [],
+			}).speedBasis,
+		).toContain('Est. 12x')
+		expect(
+			estimateSpecWallMs({
+				mode: 'batch',
+				totalDurationMs: 60_000,
+				matchedCount: 2,
+				provider: undefined,
+				runs: [],
+			}).speedBasis,
+		).toContain('Est. 15x')
+		expect(
+			estimateSpecWallMs({
+				mode: 'batch',
+				totalDurationMs: 0,
+				matchedCount: 0,
+				provider: azureFastProv,
+				runs: [],
+			}).estimatedWallMs,
+		).toBe(0)
+
+		const plan = buildEvalExecutionPlan({
+			suiteId: 'smoke-v1.0',
+			suiteName: 'Smoke Benchmark',
+			groupName: 'Group Plan',
+			preview: {
+				matchedCount: 3,
+				speechCount: 2,
+				nonSpeechCount: 1,
+				mfaAlignedCount: 0,
+				totalDurationMs: 600_000,
+				minDurationMs: 5_000,
+				maxDurationMs: 360_000,
+				avgDurationMs: 200_000,
+				sliceCounts: { en_mfa_latency: 2, redline_and_longform: 1 },
+				languageCounts: { en: 2, none: 1 },
+				selectedSamplesSha256: 'sha-match',
+				sampleIds: ['c1', 'c2', 'c3'],
+				cases: [
+					{
+						sampleId: 'c1',
+						slice: 'en_mfa_latency',
+						language: 'en',
+						durationMs: 5_000,
+						isNonSpeech: false,
+						hasWordAlignments: false,
+					},
+					{
+						sampleId: 'c2',
+						slice: 'redline_and_longform',
+						language: 'none',
+						durationMs: 360_000,
+						isNonSpeech: true,
+						hasWordAlignments: false,
+					},
+					{
+						sampleId: 'c3',
+						slice: 'en_mfa_latency',
+						language: 'en',
+						durationMs: 235_000,
+						isNonSpeech: false,
+						hasWordAlignments: false,
+					},
+				],
+			},
+			specs: [
+				{ id: 's1', providerId: 'azure-mai-2.5', mode: 'batch', hotwords: ['Speedo'] },
+				{ id: 's2', providerId: 'azure-mai-2-stream', mode: 'streaming', hotwords: [] },
+				{ id: 's3', providerId: 'local-whisper-http', mode: 'streaming', hotwords: ['AI'] },
+				{ id: 's4', providerId: 'custom-cloud', mode: 'batch', hotwords: [] },
+				{ id: 's5', providerId: 'custom-cloud', mode: 'batch', hotwords: [] },
+			],
+			providers: [localProv, azureFastProv, azureStreamProv, geminiProv, otherCloudProv, mockProv],
+			runs: [histA],
+		})
+
+		expect(plan.isGroup).toBe(true)
+		expect(plan.canConfirm).toBe(false)
+		expect(plan.totalApiCalls).toBe(15)
+		expect(plan.specEstimates[0]?.duplicateRunId).toBe('r_a')
+		expect(plan.warnings.some((w) => w.id === 'streaming-no-mfa')).toBe(true)
+		expect(plan.warnings.some((w) => w.id === 'long-case')).toBe(true)
+		expect(plan.warnings.some((w) => w.id === 'long-wall-time')).toBe(true)
+		expect(plan.warnings.some((w) => w.id.startsWith('dup-spec-'))).toBe(true)
+		expect(plan.warnings.some((w) => w.id.startsWith('hotwords-unsupported-'))).toBe(true)
+
+		const emptyPlan = buildEvalExecutionPlan({
+			suiteId: 'smoke-v1.0',
+			suiteName: 'Smoke',
+			groupName: 'Empty',
+			preview: {
+				matchedCount: 0,
+				speechCount: 0,
+				nonSpeechCount: 0,
+				mfaAlignedCount: 0,
+				totalDurationMs: 0,
+				minDurationMs: 0,
+				maxDurationMs: 0,
+				avgDurationMs: 0,
+				sliceCounts: {},
+				languageCounts: {},
+				selectedSamplesSha256: 'x',
+				sampleIds: [],
+				cases: [],
+			},
+			specs: [],
+			providers: [],
+			runs: [],
+		})
+		expect(emptyPlan.canConfirm).toBe(false)
+		expect(emptyPlan.warnings.some((w) => w.id === 'empty-selector')).toBe(true)
+		expect(emptyPlan.warnings.some((w) => w.id === 'no-specs')).toBe(true)
+
+		expect(formatEstimatedCost(0)).toBe('$0.00')
+		expect(formatEstimatedCost(0.0045)).toBe('$0.0045')
+		expect(formatEstimatedCost(0.123)).toBe('$0.123')
+		expect(formatEstimatedCost(2.5)).toBe('$2.50')
+
+		expect(formatEstimatedDuration(0)).toBe('0s')
+		expect(formatEstimatedDuration(500)).toBe('<1s')
+		expect(formatEstimatedDuration(12_000)).toBe('~12s')
+		expect(formatEstimatedDuration(125_000)).toBe('~2m 5s')
+		expect(formatEstimatedDuration(120_000)).toBe('~2m')
+		expect(formatEstimatedDuration(3_720_000)).toBe('~1h 2m')
+		expect(formatEstimatedDuration(3_600_000)).toBe('~1h')
+
+		expect(filterAndSortPlanCases(plan.cases, '', 'order').map((c) => c.sampleId)).toEqual([
+			'c1',
+			'c2',
+			'c3',
+		])
+		expect(filterAndSortPlanCases(plan.cases, '', 'longest').map((c) => c.sampleId)).toEqual([
+			'c2',
+			'c3',
+			'c1',
+		])
+		expect(filterAndSortPlanCases(plan.cases, 'redline', 'order').length).toBe(1)
 	})
 })
