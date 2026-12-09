@@ -271,6 +271,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			playgroundSessions: evalDb.listPlaygroundSessions(40),
 			normalizerVersion: NORMALIZER_VERSION,
 			activeRun,
+			excludedRunIds: evalDb.listExcludedRunIds(),
 		}
 	}
 
@@ -1302,6 +1303,17 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const updated = evalDb.updateSampleAudit(runId, sampleId, tag, note)
 				if (!updated) return errorResponse('Sample score row not found', 404)
 				return jsonResponse({ runId, sampleId, auditTag: tag, auditNote: note })
+			}
+
+			const runExcludeMatch = /^\/api\/runs\/([^/]+)\/exclude$/.exec(pathname)
+			if (req.method === 'PUT' && runExcludeMatch?.[1]) {
+				const runId = decodeURIComponent(runExcludeMatch[1])
+				const run = evalDb.getRun(runId)
+				if (!run) return errorResponse('Run not found', 404)
+				const body = (await req.json()) as { excluded?: unknown }
+				const excluded = Boolean(body.excluded)
+				const excludedRunIds = evalDb.setRunExcluded(runId, excluded)
+				return jsonResponse({ runId, excluded, excludedRunIds })
 			}
 
 			if (req.method === 'POST' && pathname === '/api/compare') {

@@ -815,6 +815,7 @@ export interface OverviewResponse {
 	playgroundSessions: PlaygroundSessionRecord[]
 	normalizerVersion: string
 	activeRun: ActiveRunSnapshot | null
+	excludedRunIds: string[]
 }
 
 export type RunStreamSseEvent =

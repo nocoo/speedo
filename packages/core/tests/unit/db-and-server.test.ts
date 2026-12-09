@@ -743,6 +743,54 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(sseLog).toContain('event: sample_started')
 			expect(sseLog).toContain('event: sample_progress')
 			expect(sseLog).toContain('event: group_completed')
+
+			// Run exclusion toggle persistence & 404 handling
+			expect(
+				(
+					await call('/api/runs/nonexistent-run/exclude', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ excluded: true }),
+					})
+				).status,
+			).toBe(404)
+
+			const ovBefore = (await (await call('/api/overview')).json()) as {
+				runs: Array<{ run: { runId: string } }>
+				excludedRunIds: string[]
+			}
+			expect(ovBefore.excludedRunIds).toEqual([])
+			const targetRunId = ovBefore.runs[0]?.run.runId ?? ''
+			expect(targetRunId.length).toBeGreaterThan(0)
+
+			const exclRes = await call(`/api/runs/${targetRunId}/exclude`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ excluded: true }),
+			})
+			expect(exclRes.status).toBe(200)
+			const exclJson = (await exclRes.json()) as {
+				runId: string
+				excluded: boolean
+				excludedRunIds: string[]
+			}
+			expect(exclJson.excluded).toBe(true)
+			expect(exclJson.excludedRunIds).toContain(targetRunId)
+
+			const ovExcluded = (await (await call('/api/overview')).json()) as {
+				excludedRunIds: string[]
+			}
+			expect(ovExcluded.excludedRunIds).toContain(targetRunId)
+
+			const inclRes = await call(`/api/runs/${targetRunId}/exclude`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ excluded: false }),
+			})
+			expect(inclRes.status).toBe(200)
+			const inclJson = (await inclRes.json()) as { excluded: boolean; excludedRunIds: string[] }
+			expect(inclJson.excluded).toBe(false)
+			expect(inclJson.excludedRunIds).toEqual([])
 		} finally {
 			await router.waitForActiveJob()
 			router.close()

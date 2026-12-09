@@ -45,6 +45,7 @@ import {
 	RunBadge,
 	RunSelectOption,
 } from './MetricBadges.tsx'
+import { ModelChip } from './ModelChip.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
 
 const DETAIL_CASES_PAGE_SIZE = 30
@@ -359,7 +360,7 @@ export function RunDetailPanel({
 				/>
 				<StatCard
 					label="Model & Suite"
-					value={run.providerId}
+					status={<ModelChip providerId={run.providerId} size="md" />}
 					subtitle={`${run.datasetId} · ${formatRunTimestamp(run.startedAt, run.runId)}`}
 					trendContent={
 						<div className="flex items-center gap-1.5">

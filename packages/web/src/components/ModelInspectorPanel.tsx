@@ -30,6 +30,7 @@ import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import { type ModelCatalogEntry, defaultModeForProvider } from '../viewmodels/models.state.ts'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
+import { VendorLogo } from './VendorLogo.tsx'
 
 export function ModelInspectorPanel({
 	entry,
@@ -37,17 +38,20 @@ export function ModelInspectorPanel({
 	datasets,
 	probe,
 	probing,
+	layout = 'tabs',
 	onProbe,
 	onSaveIntegration,
 	onSyncRoso,
 	onLaunchWithModel,
 	onOpenRunDetail,
+	onOpenModelPage,
 }: {
 	entry: ModelCatalogEntry | null
 	settings: RedactedAppSettings | null
 	datasets: readonly DatasetCatalogEntry[]
 	probe?: ProviderProbeResult
 	probing: boolean
+	layout?: 'tabs' | 'split-integration-test'
 	onProbe: (providerId: string) => void
 	onSaveIntegration: (patch: {
 		azureMai?: Partial<{
@@ -68,6 +72,7 @@ export function ModelInspectorPanel({
 	onSyncRoso: () => Promise<void>
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
 	onOpenRunDetail: (runId: string) => void
+	onOpenModelPage?: (providerId: string) => void
 }) {
 	const [tab, setTab] = useState<'overview' | 'integration' | 'test'>('overview')
 	const [saving, setSaving] = useState(false)
@@ -232,11 +237,337 @@ export function ModelInspectorPanel({
 
 	const quickOutput = quickTestResult?.outputs[0] ?? null
 
+	const integrationBody = (
+		<div className="space-y-4">
+			<DescriptionList columns={2}>
+				<DescriptionList.Item term="Vendor">{integration.vendorName}</DescriptionList.Item>
+				<DescriptionList.Item term="Protocol">{integration.protocol}</DescriptionList.Item>
+				<DescriptionList.Item term="Auth Method">{integration.authMethod}</DescriptionList.Item>
+				<DescriptionList.Item term="Adapter Kind">
+					<Code className="text-basalt-xs">{provider.adapterKind}</Code>
+				</DescriptionList.Item>
+				<DescriptionList.Item term="Model Version">
+					<Code className="text-basalt-xs">{provider.modelVersion}</Code>
+				</DescriptionList.Item>
+				<DescriptionList.Item term="Endpoint">
+					<Code className="block max-w-full truncate text-basalt-xs">
+						{integration.endpointSummary}
+					</Code>
+				</DescriptionList.Item>
+			</DescriptionList>
+
+			<div className="space-y-3 border-t border-basalt-border/60 pt-3">
+				{integration.configGroup === 'azureMai' ? (
+					<>
+						<Field label="Azure AI Host">
+							<Input
+								value={azureHost}
+								onChange={(e) => setAzureHost(e.target.value)}
+								placeholder="*.services.ai.azure.com"
+							/>
+						</Field>
+						<Field
+							label={
+								<span className="inline-flex items-center gap-2">
+									<span>Azure Tenant ID</span>
+									{settings?.azureMai.hasTenantId ? (
+										<InfoBadge
+											tone="success"
+											variant="soft"
+											dot
+											tooltip="Azure Tenant GUID 已加密隔离保存在本地 data/app.sqlite (0600)，界面仅展示脱敏掩码"
+										>
+											Configured
+										</InfoBadge>
+									) : null}
+								</span>
+							}
+						>
+							<Input
+								value={azureTenantId}
+								onChange={(e) => setAzureTenantId(e.target.value)}
+								placeholder="Tenant GUID"
+							/>
+						</Field>
+						{provider.providerId === 'azure-mai-2.5' ? (
+							<Field label="MAI 2.5 Batch Model">
+								<Input value={azureFastModel} onChange={(e) => setAzureFastModel(e.target.value)} />
+							</Field>
+						) : provider.providerId === 'azure-mai-2' ? (
+							<Field label="MAI 2 Batch Model">
+								<Input value={azureMai2Model} onChange={(e) => setAzureMai2Model(e.target.value)} />
+							</Field>
+						) : (
+							<Field label="MAI Streaming Deployment">
+								<Input
+									value={azureStreamDeploy}
+									onChange={(e) => setAzureStreamDeploy(e.target.value)}
+								/>
+							</Field>
+						)}
+						<div className="flex flex-wrap items-center gap-2 pt-1">
+							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
+								<Save className="mr-1.5 size-3.5" />
+								{saving ? 'Saving...' : 'Save Config'}
+							</Button>
+							<Button type="button" size="sm" variant="outline" onClick={onSyncRoso}>
+								<RefreshCw className="mr-1.5 size-3.5" />
+								Sync Roso
+							</Button>
+						</div>
+					</>
+				) : integration.configGroup === 'gemini' ? (
+					<>
+						<Field label="Gemini Base URL">
+							<Input value={geminiUrl} onChange={(e) => setGeminiUrl(e.target.value)} />
+						</Field>
+						{provider.providerId === 'gemini-2.5-flash' ? (
+							<Field label="Gemini 2.5 Flash Model">
+								<Input
+									value={geminiFlashModel}
+									onChange={(e) => setGeminiFlashModel(e.target.value)}
+								/>
+							</Field>
+						) : (
+							<Field label="Gemini 3.8 Flash Model">
+								<Input
+									value={geminiLatestModel}
+									onChange={(e) => setGeminiLatestModel(e.target.value)}
+								/>
+							</Field>
+						)}
+						<Field
+							label={
+								<span className="inline-flex items-center gap-2">
+									<span>Gemini API Key</span>
+									<InfoBadge
+										tone={settings?.gemini.hasApiKey ? 'success' : 'neutral'}
+										variant="soft"
+										dot
+										tooltip={describeKeySourceTooltip(
+											settings?.gemini.keySource,
+											Boolean(settings?.gemini.hasApiKey),
+										)}
+									>
+										{settings?.gemini.hasApiKey
+											? `Source: ${settings.gemini.keySource}`
+											: 'Not set'}
+									</InfoBadge>
+								</span>
+							}
+						>
+							<Input
+								type="password"
+								value={geminiApiKey}
+								onChange={(e) => setGeminiApiKey(e.target.value)}
+								placeholder={
+									settings?.gemini.hasApiKey
+										? `Using ${settings.gemini.keySource} key (leave blank to keep)`
+										: 'AIza... (or auto from ~/.config/magpie/providers.json)'
+								}
+							/>
+						</Field>
+						<div className="pt-1">
+							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
+								<Save className="mr-1.5 size-3.5" />
+								{saving ? 'Saving...' : 'Save Config'}
+							</Button>
+						</div>
+					</>
+				) : integration.configGroup === 'localWhisper' ? (
+					<>
+						<Field label="Local Whisper HTTP Base URL">
+							<Input value={whisperUrl} onChange={(e) => setWhisperUrl(e.target.value)} />
+						</Field>
+						<Field label="Local Whisper Model">
+							<Input value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} />
+						</Field>
+						<div className="pt-1">
+							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
+								<Save className="mr-1.5 size-3.5" />
+								{saving ? 'Saving...' : 'Save Config'}
+							</Button>
+						</div>
+					</>
+				) : (
+					<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 text-basalt-sm text-basalt-muted-foreground">
+						This in-process adapter requires no external credentials or endpoint configuration.
+					</div>
+				)}
+			</div>
+		</div>
+	)
+
+	const testBody = (
+		<div className="space-y-4">
+			<div className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
+				<div className="flex items-center justify-between gap-2">
+					<div>
+						<div className="text-basalt-md font-semibold">Connectivity Probe</div>
+						<div className="text-basalt-xs text-basalt-muted-foreground">
+							Verify token acquisition, endpoint reachability, or WebSocket handshake.
+						</div>
+					</div>
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						disabled={probing}
+						onClick={() => onProbe(provider.providerId)}
+					>
+						<Activity className="mr-1.5 size-3.5" />
+						{probing ? 'Testing...' : 'Test Connection'}
+					</Button>
+				</div>
+				{probe ? (
+					<InfoBadge
+						tone={probe.ok ? 'success' : 'danger'}
+						variant="soft"
+						dot
+						className="tabular-nums"
+					>
+						{probe.ok ? `OK (${probe.latencyMs}ms) · ${probe.detail}` : probe.detail}
+					</InfoBadge>
+				) : null}
+			</div>
+
+			<div className="space-y-3 border-t border-basalt-border/60 pt-3">
+				<div className="text-basalt-md font-semibold">In-Place Audio Transcription Test</div>
+				<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+					<Field label="Suite">
+						<Select value={testSuiteId} onValueChange={setTestSuiteId}>
+							<SelectTrigger className="[&>span]:truncate">
+								<SelectValue placeholder="Suite" />
+							</SelectTrigger>
+							<SelectContent>
+								{datasets.map((d) => (
+									<SelectItem key={d.datasetId} value={d.datasetId}>
+										{d.datasetId} ({d.sampleCount})
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</Field>
+					<Field label="Case">
+						<Select value={testCaseId} onValueChange={setTestCaseId}>
+							<SelectTrigger className="[&>span]:truncate">
+								<SelectValue placeholder="Select case" />
+							</SelectTrigger>
+							<SelectContent>
+								{suiteCases.map((s) => (
+									<SelectItem key={s.sampleId} value={s.sampleId}>
+										{s.sampleId} · {s.groundTruth.language} (
+										{formatDurationCompact(s.audio.durationMs)})
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</Field>
+				</div>
+
+				{capabilities.supportsBatch && capabilities.supportsStreaming ? (
+					<Field label="Track">
+						<ToggleGroup
+							type="single"
+							value={testMode}
+							onValueChange={(v) => {
+								if (v === 'batch' || v === 'streaming') setTestMode(v)
+							}}
+						>
+							<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
+							<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
+						</ToggleGroup>
+					</Field>
+				) : null}
+
+				{capabilities.supportsContextualBiasing ? (
+					<Field label="Hotwords" required={false}>
+						<Input
+							value={testHotwords}
+							onChange={(e) => setTestHotwords(e.target.value)}
+							placeholder="Optional comma-separated terms"
+						/>
+					</Field>
+				) : null}
+
+				<Button
+					type="button"
+					className="w-full"
+					disabled={runningQuickTest || !testCaseId}
+					onClick={handleQuickTranscribe}
+				>
+					<Sparkles className="mr-1.5 size-4" />
+					{runningQuickTest ? 'Running Transcription...' : 'Run Quick Transcribe'}
+				</Button>
+
+				{quickTestResult && quickOutput ? (
+					<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<div className="flex flex-wrap items-center gap-1.5">
+								<InfoBadge
+									tone={quickOutput.callStatus === 'ok' ? 'success' : 'danger'}
+									variant="soft"
+									dot
+									tooltip={describeCallStatusTooltip(quickOutput.callStatus)}
+								>
+									{quickOutput.callStatus}
+								</InfoBadge>
+								<MerBadge rate={quickOutput.normErrorRate} prefix="Norm" />
+								<MetricPill value={`${Math.round(quickOutput.wallElapsedMs)}ms`} />
+								{quickOutput.ttftMs !== null ? (
+									<MetricPill
+										label="TTFT"
+										value={`${Math.round(quickOutput.ttftMs)}ms`}
+										tone="info"
+									/>
+								) : null}
+							</div>
+						</div>
+						{quickTestResult.refFormatted ? (
+							<div className="text-basalt-xs text-basalt-muted-foreground">
+								Ref: {quickTestResult.refFormatted}
+							</div>
+						) : null}
+						<div className="text-basalt-md font-medium">
+							{quickOutput.errorMessage
+								? `ERR: ${quickOutput.errorMessage}`
+								: quickOutput.text || '(empty)'}
+						</div>
+					</div>
+				) : null}
+			</div>
+		</div>
+	)
+
+	if (layout === 'split-integration-test') {
+		return (
+			<div className="grid grid-cols-1 items-start gap-basalt-layout lg:grid-cols-2">
+				<LayerCard>
+					<LayerCard.Header divided>
+						<LayerCard.Title>Endpoint & Credentials</LayerCard.Title>
+					</LayerCard.Header>
+					<LayerCard.Body>{integrationBody}</LayerCard.Body>
+				</LayerCard>
+				<LayerCard>
+					<LayerCard.Header divided>
+						<LayerCard.Title>Live Probe & Audio Test</LayerCard.Title>
+					</LayerCard.Header>
+					<LayerCard.Body>{testBody}</LayerCard.Body>
+				</LayerCard>
+			</div>
+		)
+	}
+
 	return (
 		<LayerCard>
 			<LayerCard.Header divided>
 				<div className="min-w-0 space-y-1">
 					<div className="flex flex-wrap items-center gap-1.5">
+						<VendorLogo
+							vendorId={integration.vendorId}
+							vendorName={integration.vendorName}
+							size={16}
+						/>
 						<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 							{integration.vendorName} · {integration.family}
 						</span>
@@ -261,15 +592,26 @@ export function ModelInspectorPanel({
 						</InfoBadge>
 					</div>
 				</div>
-				<Button
-					type="button"
-					size="sm"
-					onClick={() => onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))}
-					className="shrink-0"
-				>
-					<Play className="mr-1.5 size-3.5" />
-					Run Eval
-				</Button>
+				<div className="flex shrink-0 items-center gap-1.5">
+					{onOpenModelPage ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							onClick={() => onOpenModelPage(provider.providerId)}
+						>
+							Full Page
+						</Button>
+					) : null}
+					<Button
+						type="button"
+						size="sm"
+						onClick={() => onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))}
+					>
+						<Play className="mr-1.5 size-3.5" />
+						Run Eval
+					</Button>
+				</div>
 			</LayerCard.Header>
 
 			<LayerCard.Body className="space-y-4">
@@ -474,311 +816,12 @@ export function ModelInspectorPanel({
 						</div>
 					</TabsContent>
 
-					<TabsContent value="integration" className="space-y-4 pt-3">
-						<DescriptionList columns={2}>
-							<DescriptionList.Item term="Vendor">{integration.vendorName}</DescriptionList.Item>
-							<DescriptionList.Item term="Protocol">{integration.protocol}</DescriptionList.Item>
-							<DescriptionList.Item term="Auth Method">
-								{integration.authMethod}
-							</DescriptionList.Item>
-							<DescriptionList.Item term="Adapter Kind">
-								<Code className="text-basalt-xs">{provider.adapterKind}</Code>
-							</DescriptionList.Item>
-							<DescriptionList.Item term="Model Version">
-								<Code className="text-basalt-xs">{provider.modelVersion}</Code>
-							</DescriptionList.Item>
-							<DescriptionList.Item term="Endpoint">
-								<Code className="block max-w-full truncate text-basalt-xs">
-									{integration.endpointSummary}
-								</Code>
-							</DescriptionList.Item>
-						</DescriptionList>
-
-						<div className="space-y-3 border-t border-basalt-border/60 pt-3">
-							{integration.configGroup === 'azureMai' ? (
-								<>
-									<Field label="Azure AI Host">
-										<Input
-											value={azureHost}
-											onChange={(e) => setAzureHost(e.target.value)}
-											placeholder="*.services.ai.azure.com"
-										/>
-									</Field>
-									<Field
-										label={
-											<span className="inline-flex items-center gap-2">
-												<span>Azure Tenant ID</span>
-												{settings?.azureMai.hasTenantId ? (
-													<InfoBadge
-														tone="success"
-														variant="soft"
-														dot
-														tooltip="Azure Tenant GUID 已加密隔离保存在本地 data/app.sqlite (0600)，界面仅展示脱敏掩码"
-													>
-														Configured
-													</InfoBadge>
-												) : null}
-											</span>
-										}
-									>
-										<Input
-											value={azureTenantId}
-											onChange={(e) => setAzureTenantId(e.target.value)}
-											placeholder="Tenant GUID"
-										/>
-									</Field>
-									{provider.providerId === 'azure-mai-2.5' ? (
-										<Field label="MAI 2.5 Batch Model">
-											<Input
-												value={azureFastModel}
-												onChange={(e) => setAzureFastModel(e.target.value)}
-											/>
-										</Field>
-									) : provider.providerId === 'azure-mai-2' ? (
-										<Field label="MAI 2 Batch Model">
-											<Input
-												value={azureMai2Model}
-												onChange={(e) => setAzureMai2Model(e.target.value)}
-											/>
-										</Field>
-									) : (
-										<Field label="MAI Streaming Deployment">
-											<Input
-												value={azureStreamDeploy}
-												onChange={(e) => setAzureStreamDeploy(e.target.value)}
-											/>
-										</Field>
-									)}
-									<div className="flex flex-wrap items-center gap-2 pt-1">
-										<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-											<Save className="mr-1.5 size-3.5" />
-											{saving ? 'Saving...' : 'Save Config'}
-										</Button>
-										<Button type="button" size="sm" variant="outline" onClick={onSyncRoso}>
-											<RefreshCw className="mr-1.5 size-3.5" />
-											Sync Roso
-										</Button>
-									</div>
-								</>
-							) : integration.configGroup === 'gemini' ? (
-								<>
-									<Field label="Gemini Base URL">
-										<Input value={geminiUrl} onChange={(e) => setGeminiUrl(e.target.value)} />
-									</Field>
-									{provider.providerId === 'gemini-2.5-flash' ? (
-										<Field label="Gemini 2.5 Flash Model">
-											<Input
-												value={geminiFlashModel}
-												onChange={(e) => setGeminiFlashModel(e.target.value)}
-											/>
-										</Field>
-									) : (
-										<Field label="Gemini 3.8 Flash Model">
-											<Input
-												value={geminiLatestModel}
-												onChange={(e) => setGeminiLatestModel(e.target.value)}
-											/>
-										</Field>
-									)}
-									<Field
-										label={
-											<span className="inline-flex items-center gap-2">
-												<span>Gemini API Key</span>
-												<InfoBadge
-													tone={settings?.gemini.hasApiKey ? 'success' : 'neutral'}
-													variant="soft"
-													dot
-													tooltip={describeKeySourceTooltip(
-														settings?.gemini.keySource,
-														Boolean(settings?.gemini.hasApiKey),
-													)}
-												>
-													{settings?.gemini.hasApiKey
-														? `Source: ${settings.gemini.keySource}`
-														: 'Not set'}
-												</InfoBadge>
-											</span>
-										}
-									>
-										<Input
-											type="password"
-											value={geminiApiKey}
-											onChange={(e) => setGeminiApiKey(e.target.value)}
-											placeholder={
-												settings?.gemini.hasApiKey
-													? `Using ${settings.gemini.keySource} key (leave blank to keep)`
-													: 'AIza... (or auto from ~/.config/magpie/providers.json)'
-											}
-										/>
-									</Field>
-									<div className="pt-1">
-										<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-											<Save className="mr-1.5 size-3.5" />
-											{saving ? 'Saving...' : 'Save Config'}
-										</Button>
-									</div>
-								</>
-							) : integration.configGroup === 'localWhisper' ? (
-								<>
-									<Field label="Local Whisper HTTP Base URL">
-										<Input value={whisperUrl} onChange={(e) => setWhisperUrl(e.target.value)} />
-									</Field>
-									<Field label="Local Whisper Model">
-										<Input value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} />
-									</Field>
-									<div className="pt-1">
-										<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-											<Save className="mr-1.5 size-3.5" />
-											{saving ? 'Saving...' : 'Save Config'}
-										</Button>
-									</div>
-								</>
-							) : (
-								<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 text-basalt-sm text-basalt-muted-foreground">
-									This in-process adapter requires no external credentials or endpoint
-									configuration.
-								</div>
-							)}
-						</div>
+					<TabsContent value="integration" className="pt-3">
+						{integrationBody}
 					</TabsContent>
 
-					<TabsContent value="test" className="space-y-4 pt-3">
-						<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 space-y-2.5">
-							<div className="flex items-center justify-between gap-2">
-								<div>
-									<div className="text-basalt-md font-semibold">Connectivity Probe</div>
-									<div className="text-basalt-xs text-basalt-muted-foreground">
-										Verify token acquisition, endpoint reachability, or WebSocket handshake.
-									</div>
-								</div>
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									disabled={probing}
-									onClick={() => onProbe(provider.providerId)}
-								>
-									<Activity className="mr-1.5 size-3.5" />
-									{probing ? 'Testing...' : 'Test Connection'}
-								</Button>
-							</div>
-							{probe ? (
-								<InfoBadge
-									tone={probe.ok ? 'success' : 'danger'}
-									variant="soft"
-									dot
-									className="tabular-nums"
-								>
-									{probe.ok ? `OK (${probe.latencyMs}ms) · ${probe.detail}` : probe.detail}
-								</InfoBadge>
-							) : null}
-						</div>
-
-						<div className="space-y-3 border-t border-basalt-border/60 pt-3">
-							<div className="text-basalt-md font-semibold">In-Place Audio Transcription Test</div>
-							<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-								<Field label="Suite">
-									<Select value={testSuiteId} onValueChange={setTestSuiteId}>
-										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Suite" />
-										</SelectTrigger>
-										<SelectContent>
-											{datasets.map((d) => (
-												<SelectItem key={d.datasetId} value={d.datasetId}>
-													{d.datasetId} ({d.sampleCount})
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</Field>
-								<Field label="Case">
-									<Select value={testCaseId} onValueChange={setTestCaseId}>
-										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Select case" />
-										</SelectTrigger>
-										<SelectContent>
-											{suiteCases.map((s) => (
-												<SelectItem key={s.sampleId} value={s.sampleId}>
-													{s.sampleId} · {s.groundTruth.language} (
-													{formatDurationCompact(s.audio.durationMs)})
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</Field>
-							</div>
-
-							{capabilities.supportsBatch && capabilities.supportsStreaming ? (
-								<Field label="Track">
-									<ToggleGroup
-										type="single"
-										value={testMode}
-										onValueChange={(v) => {
-											if (v === 'batch' || v === 'streaming') setTestMode(v)
-										}}
-									>
-										<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
-										<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
-									</ToggleGroup>
-								</Field>
-							) : null}
-
-							{capabilities.supportsContextualBiasing ? (
-								<Field label="Hotwords" required={false}>
-									<Input
-										value={testHotwords}
-										onChange={(e) => setTestHotwords(e.target.value)}
-										placeholder="Optional comma-separated terms"
-									/>
-								</Field>
-							) : null}
-
-							<Button
-								type="button"
-								className="w-full"
-								disabled={runningQuickTest || !testCaseId}
-								onClick={handleQuickTranscribe}
-							>
-								<Sparkles className="mr-1.5 size-4" />
-								{runningQuickTest ? 'Running Transcription...' : 'Run Quick Transcribe'}
-							</Button>
-
-							{quickTestResult && quickOutput ? (
-								<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<div className="flex flex-wrap items-center gap-1.5">
-											<InfoBadge
-												tone={quickOutput.callStatus === 'ok' ? 'success' : 'danger'}
-												variant="soft"
-												dot
-												tooltip={describeCallStatusTooltip(quickOutput.callStatus)}
-											>
-												{quickOutput.callStatus}
-											</InfoBadge>
-											<MerBadge rate={quickOutput.normErrorRate} prefix="Norm" />
-											<MetricPill value={`${Math.round(quickOutput.wallElapsedMs)}ms`} />
-											{quickOutput.ttftMs !== null ? (
-												<MetricPill
-													label="TTFT"
-													value={`${Math.round(quickOutput.ttftMs)}ms`}
-													tone="info"
-												/>
-											) : null}
-										</div>
-									</div>
-									{quickTestResult.refFormatted ? (
-										<div className="text-basalt-xs text-basalt-muted-foreground">
-											Ref: {quickTestResult.refFormatted}
-										</div>
-									) : null}
-									<div className="text-basalt-md font-medium">
-										{quickOutput.errorMessage
-											? `ERR: ${quickOutput.errorMessage}`
-											: quickOutput.text || '(empty)'}
-									</div>
-								</div>
-							) : null}
-						</div>
+					<TabsContent value="test" className="pt-3">
+						{testBody}
 					</TabsContent>
 				</Tabs>
 			</LayerCard.Body>

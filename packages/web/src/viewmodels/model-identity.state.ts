@@ -1,0 +1,141 @@
+import type { DeploymentLocation, ProviderDescriptor } from '@speedo/shared'
+
+export interface CanonicalModelIdentity {
+	providerId: string
+	canonicalName: string
+	vendorId: string
+	vendorName: string
+	family: string
+	location: DeploymentLocation
+}
+
+const CANONICAL_FALLBACK_NAMES: Record<string, string> = {
+	'azure-mai-2.5': 'MAI-Transcribe-2.5',
+	'azure-mai-2': 'MAI-Transcribe-2',
+	'azure-mai-2-stream': 'MAI-Transcribe-2 Realtime',
+	'gemini-2.5-flash': 'Gemini 2.5 Flash',
+	'gemini-3.8-flash': 'Gemini 3.8 Flash',
+	'local-whisper-http': 'Whisper Large v3 Turbo',
+	mock: 'Speedo Mock ASR',
+}
+
+export function resolveCanonicalModelName(
+	providerId: string,
+	provider?: ProviderDescriptor,
+): string {
+	if (provider?.displayName) return provider.displayName
+	return CANONICAL_FALLBACK_NAMES[providerId] ?? providerId
+}
+
+export function inferVendorFromProviderId(providerId: string): {
+	vendorId: string
+	vendorName: string
+	family: string
+	location: DeploymentLocation
+} {
+	const id = providerId.toLowerCase()
+	if (id.startsWith('azure') || id.includes('mai-')) {
+		return {
+			vendorId: 'microsoft',
+			vendorName: 'Microsoft Azure',
+			family: 'MAI-Transcribe',
+			location: 'cloud',
+		}
+	}
+	if (id.startsWith('gemini') || id.includes('google')) {
+		return {
+			vendorId: 'google',
+			vendorName: 'Google DeepMind',
+			family: 'Gemini',
+			location: 'cloud',
+		}
+	}
+	if (id.startsWith('local') || id.includes('whisper')) {
+		return {
+			vendorId: 'local',
+			vendorName: 'Open Source / Local',
+			family: 'Whisper',
+			location: 'local',
+		}
+	}
+	if (id.includes('openai') || id.includes('gpt')) {
+		return {
+			vendorId: 'openai',
+			vendorName: 'OpenAI',
+			family: 'Audio',
+			location: 'cloud',
+		}
+	}
+	if (id.includes('deepgram') || id.includes('nova')) {
+		return {
+			vendorId: 'deepgram',
+			vendorName: 'Deepgram',
+			family: 'Nova',
+			location: 'cloud',
+		}
+	}
+	if (id.includes('assembly')) {
+		return {
+			vendorId: 'assemblyai',
+			vendorName: 'AssemblyAI',
+			family: 'Universal',
+			location: 'cloud',
+		}
+	}
+	if (id.includes('eleven')) {
+		return {
+			vendorId: 'elevenlabs',
+			vendorName: 'ElevenLabs',
+			family: 'Scribe',
+			location: 'cloud',
+		}
+	}
+	if (id.includes('qwen')) {
+		return {
+			vendorId: 'qwen',
+			vendorName: 'Qwen',
+			family: 'Qwen Audio',
+			location: 'cloud',
+		}
+	}
+	if (id === 'mock') {
+		return {
+			vendorId: 'speedo',
+			vendorName: 'Speedo Harness',
+			family: 'Deterministic Mock',
+			location: 'local',
+		}
+	}
+	return {
+		vendorId: 'custom',
+		vendorName: 'External Vendor',
+		family: 'ASR',
+		location: 'cloud',
+	}
+}
+
+export function resolveModelIdentity(
+	providerId: string,
+	providers?: readonly ProviderDescriptor[],
+): CanonicalModelIdentity {
+	const provider = providers?.find((p) => p.providerId === providerId)
+	if (provider) {
+		return {
+			providerId,
+			canonicalName: provider.displayName,
+			vendorId: provider.integration.vendorId,
+			vendorName: provider.integration.vendorName,
+			family: provider.integration.family,
+			location: provider.location,
+		}
+	}
+	const inferred = inferVendorFromProviderId(providerId)
+	return {
+		providerId,
+		canonicalName: resolveCanonicalModelName(providerId),
+		vendorId: inferred.vendorId,
+		vendorName: inferred.vendorName,
+		family: inferred.family,
+		location: inferred.location,
+	}
+}

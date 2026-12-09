@@ -18,6 +18,7 @@ import {
 	getRunSwatch,
 	hasHotwordsConfig,
 } from '../viewmodels/run-identity.state.ts'
+import { ModelLabel } from './ModelChip.tsx'
 
 export function InfoTooltip({
 	tooltip,
@@ -220,7 +221,7 @@ export function RunSelectOption({
 	return (
 		<span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
 			<RunIdPill runId={run.runId} showTooltip={false} />
-			<span className="truncate font-medium">{run.providerId}</span>
+			<ModelLabel providerId={run.providerId} size="sm" />
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
 				{run.mode === 'streaming' ? 'stream' : 'batch'}
 				{hasHw ? ' +HW' : ''}

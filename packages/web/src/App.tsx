@@ -4,14 +4,21 @@ import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
 import type { DatasetRunSelector, EvalMode, OverviewResponse } from '@speedo/shared'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppFrame } from './components/AppFrame.tsx'
-import { fetchOverview, subscribeRunEvents, triggerRescore } from './services/api-client.ts'
+import { ModelCatalogProvider } from './components/ModelCatalogContext.tsx'
+import {
+	fetchOverview,
+	setRunExcludedFromModelStats,
+	subscribeRunEvents,
+	triggerRescore,
+} from './services/api-client.ts'
 import {
 	initialLiveExecutionState,
 	markLaunchPending,
 	reduceLiveExecutionEvent,
 } from './viewmodels/live-runs.state.ts'
+import { buildModelCatalogEntries } from './viewmodels/models.state.ts'
 import {
 	type NavigationState,
 	type WorkspaceRoute,
@@ -38,6 +45,7 @@ export function App() {
 	const [loading, setLoading] = useState(true)
 	const [liveState, setLiveState] = useState(initialLiveExecutionState)
 	const [rescoring, setRescoring] = useState(false)
+	const [togglingRunId, setTogglingRunId] = useState<string | null>(null)
 	const [pendingSelector, setPendingSelector] = useState<DatasetRunSelector | null>(null)
 	const [pendingProviderSpec, setPendingProviderSpec] = useState<{
 		providerId: string
@@ -102,6 +110,49 @@ export function App() {
 		}
 	}
 
+	const modelEntries = useMemo(
+		() =>
+			overview
+				? buildModelCatalogEntries(overview.providers, overview.runs, overview.excludedRunIds)
+				: [],
+		[overview],
+	)
+
+	const handleToggleExcludeRun = useCallback(async (runId: string, excluded: boolean) => {
+		setTogglingRunId(runId)
+		try {
+			const res = await setRunExcludedFromModelStats(runId, excluded)
+			setOverview((prev) => (prev ? { ...prev, excludedRunIds: res.excludedRunIds } : prev))
+			toast.success(
+				excluded ? 'Run excluded from model average stats' : 'Run restored to model average stats',
+			)
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setTogglingRunId(null)
+		}
+	}, [])
+
+	const handleIncludeAllRuns = useCallback(async (runIds: readonly string[]) => {
+		if (runIds.length === 0) return
+		setTogglingRunId('__all__')
+		try {
+			let latestExcluded: string[] | null = null
+			for (const runId of runIds) {
+				const res = await setRunExcludedFromModelStats(runId, false)
+				latestExcluded = res.excludedRunIds
+			}
+			if (latestExcluded) {
+				setOverview((prev) => (prev ? { ...prev, excludedRunIds: latestExcluded } : prev))
+			}
+			toast.success(`Included ${runIds.length} runs in model average stats`)
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setTogglingRunId(null)
+		}
+	}, [])
+
 	const renderBody = () => {
 		if (loading || !overview) {
 			return (
@@ -146,11 +197,22 @@ export function App() {
 			case 'models':
 				return (
 					<ModelsView
-						providers={overview.providers}
-						runs={overview.runs}
+						entries={modelEntries}
+						excludedRunIds={overview.excludedRunIds}
 						datasets={overview.datasets}
+						initialModelId={nav.modelId}
+						togglingRunId={togglingRunId}
 						onSettingsChanged={() => {
 							void loadOverview()
+						}}
+						onSelectModelPage={(modelId) =>
+							navigate(modelId ? { view: 'models', modelId } : { view: 'models' })
+						}
+						onToggleExcludeRun={(runId, excluded) => {
+							void handleToggleExcludeRun(runId, excluded)
+						}}
+						onIncludeAllRuns={(runIds) => {
+							void handleIncludeAllRuns(runIds)
 						}}
 						onOpenRunDetail={(runId) => navigate({ view: 'replay', runId })}
 						onLaunchWithModel={(providerId, mode) => {
@@ -295,21 +357,27 @@ export function App() {
 			<AccentProvider defaultAccent="primary">
 				<TooltipProvider delayDuration={200}>
 					<Toaster />
-					<AppFrame
-						activeRoute={nav.view}
-						onNavigate={(view: WorkspaceRoute) => navigate({ view })}
-						collapsed={collapsed}
-						onCollapsedChange={setCollapsed}
-						liveState={liveState}
-						totalDatasets={overview?.datasets.length ?? 0}
-						totalModels={overview?.providers.length ?? 0}
-						totalRuns={overview?.runs.length ?? 0}
-						normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
-						rescoring={rescoring}
-						onRescoreAll={handleRescoreAll}
+					<ModelCatalogProvider
+						entries={modelEntries}
+						providers={overview?.providers ?? []}
+						onOpenModel={(modelId) => navigate({ view: 'models', modelId })}
 					>
-						{renderBody()}
-					</AppFrame>
+						<AppFrame
+							activeRoute={nav.view}
+							onNavigate={(view: WorkspaceRoute) => navigate({ view })}
+							collapsed={collapsed}
+							onCollapsedChange={setCollapsed}
+							liveState={liveState}
+							totalDatasets={overview?.datasets.length ?? 0}
+							totalModels={overview?.providers.length ?? 0}
+							totalRuns={overview?.runs.length ?? 0}
+							normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
+							rescoring={rescoring}
+							onRescoreAll={handleRescoreAll}
+						>
+							{renderBody()}
+						</AppFrame>
+					</ModelCatalogProvider>
 				</TooltipProvider>
 			</AccentProvider>
 		</ThemeProvider>

@@ -263,6 +263,11 @@ export class EvalDatabase {
 				note TEXT NOT NULL DEFAULT '',
 				updated_at TEXT NOT NULL
 			);
+
+			CREATE TABLE IF NOT EXISTS model_excluded_runs (
+				run_id TEXT PRIMARY KEY,
+				excluded_at TEXT NOT NULL
+			);
 		`)
 
 		const cols = this.db
@@ -895,6 +900,30 @@ export class EvalDatabase {
 			)
 			.run(datasetId, clean, updatedAt)
 		return { datasetId, note: clean, updatedAt }
+	}
+
+	listExcludedRunIds(): string[] {
+		return this.db
+			.query<{ run_id: string }, []>(
+				'SELECT run_id FROM model_excluded_runs ORDER BY excluded_at DESC',
+			)
+			.all()
+			.map((row) => row.run_id)
+	}
+
+	setRunExcluded(runId: string, excluded: boolean): string[] {
+		if (excluded) {
+			this.db
+				.query(
+					`INSERT INTO model_excluded_runs (run_id, excluded_at)
+					 VALUES (?, ?)
+					 ON CONFLICT(run_id) DO UPDATE SET excluded_at = excluded.excluded_at`,
+				)
+				.run(runId, new Date().toISOString())
+		} else {
+			this.db.query('DELETE FROM model_excluded_runs WHERE run_id = ?').run(runId)
+		}
+		return this.listExcludedRunIds()
 	}
 
 	close(): void {

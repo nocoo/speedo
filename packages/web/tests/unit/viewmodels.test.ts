@@ -72,9 +72,15 @@ import {
 	reduceLiveExecutionEvent,
 } from '../../src/viewmodels/live-runs.state.ts'
 import {
+	inferVendorFromProviderId,
+	resolveCanonicalModelName,
+	resolveModelIdentity,
+} from '../../src/viewmodels/model-identity.state.ts'
+import {
 	buildModelCatalogEntries,
 	buildVendorFacets,
 	computeModelCatalogStats,
+	computeRunQualityScore5,
 	defaultModeForProvider,
 	defaultModelCatalogFilter,
 	filterAndSortModels,
@@ -1847,5 +1853,106 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 
 		expect(defaultModeForProvider(pAzure)).toBe('batch')
 		expect(defaultModeForProvider(pStream)).toBe('streaming')
+
+		// Excluded runs recalculate averages & suiteBreakdown while keeping allRuns intact
+		r2.run.datasetId = 'suite-other'
+		if (r2.overall) r2.overall.fmtMer = 0.09
+		if (r1.overall) {
+			r1.overall.fmtMer = 0.05
+			r1.overall.stableLatencyP90Ms = 420
+		}
+		const r2Failed = runSummaryFixture('r2-failed', 0.5, 1)
+		r2Failed.run.status = 'failed'
+
+		const withExcl = buildModelCatalogEntries([pAzure], [r1, r2, r2Failed], [r2.run.runId])
+		const azureEntry = withExcl[0]
+		expect(azureEntry?.runCount).toBe(3)
+		expect(azureEntry?.includedRunCount).toBe(2)
+		expect(azureEntry?.excludedRunCount).toBe(1)
+		expect(azureEntry?.completedRunCount).toBe(1)
+		expect(azureEntry?.avgNormMerPct).toBe(4)
+		expect(azureEntry?.avgFmtMerPct).toBe(5)
+		expect(azureEntry?.avgStableP90Ms).toBe(420)
+		expect(azureEntry?.allRuns.length).toBe(3)
+		expect(azureEntry?.suiteBreakdown.length).toBe(1)
+		expect(azureEntry?.suiteBreakdown[0]?.suiteId).toBe(r1.run.datasetId)
+
+		const noOverallRun = runSummaryFixture('r-none', 0.05, 10)
+		noOverallRun.overall = null
+		expect(computeRunQualityScore5(noOverallRun)).toBeNull()
+		expect(computeRunQualityScore5(r1)).toBeGreaterThan(4)
+	})
+
+	test('model-identity resolves canonical names, vendor inference, and navigation modelId', () => {
+		expect(resolveCanonicalModelName('azure-mai-2.5')).toBe('MAI-Transcribe-2.5')
+		expect(resolveCanonicalModelName('azure-mai-2')).toBe('MAI-Transcribe-2')
+		expect(resolveCanonicalModelName('azure-mai-2-stream')).toBe('MAI-Transcribe-2 Realtime')
+		expect(resolveCanonicalModelName('gemini-2.5-flash')).toBe('Gemini 2.5 Flash')
+		expect(resolveCanonicalModelName('gemini-3.8-flash')).toBe('Gemini 3.8 Flash')
+		expect(resolveCanonicalModelName('local-whisper-http')).toBe('Whisper Large v3 Turbo')
+		expect(resolveCanonicalModelName('mock')).toBe('Speedo Mock ASR')
+		expect(resolveCanonicalModelName('unknown-x')).toBe('unknown-x')
+
+		const customProvider: ProviderDescriptor = {
+			providerId: 'azure-mai-2.5',
+			adapterKind: 'azure-mai-fast',
+			displayName: 'MAI-Transcribe-2.5',
+			modelName: 'mai-transcribe-2.5',
+			modelVersion: '2.5',
+			location: 'cloud',
+			description: 'MAI',
+			configured: true,
+			statusNote: 'Ready',
+			supportedLanguages: ['en'],
+			tags: [],
+			capabilities: {
+				supportsBatch: true,
+				supportsStreaming: false,
+				supportsContextualBiasing: false,
+				supportsPartials: false,
+				supportsWordTimestamps: false,
+				outputsFormattedText: true,
+			},
+			pricing: {
+				ratePerMinUsd: 0.006,
+				unitLabel: '$0.006/min',
+				billingModel: 'per_minute',
+				notes: '',
+			},
+			integration: {
+				vendorId: 'microsoft',
+				vendorName: 'Microsoft Azure',
+				family: 'MAI-Transcribe',
+				protocol: 'REST',
+				authMethod: 'Entra',
+				configGroup: 'azureMai',
+				endpointSummary: 'https://x',
+			},
+		}
+		expect(resolveCanonicalModelName('azure-mai-2.5', customProvider)).toBe('MAI-Transcribe-2.5')
+		expect(resolveModelIdentity('azure-mai-2.5', [customProvider]).vendorId).toBe('microsoft')
+
+		expect(inferVendorFromProviderId('azure-mai-2').vendorId).toBe('microsoft')
+		expect(inferVendorFromProviderId('gemini-2.5-flash').vendorId).toBe('google')
+		expect(inferVendorFromProviderId('local-whisper-http').vendorId).toBe('local')
+		expect(inferVendorFromProviderId('openai-gpt-4o').vendorId).toBe('openai')
+		expect(inferVendorFromProviderId('deepgram-nova-2').vendorId).toBe('deepgram')
+		expect(inferVendorFromProviderId('assemblyai-universal').vendorId).toBe('assemblyai')
+		expect(inferVendorFromProviderId('elevenlabs-scribe').vendorId).toBe('elevenlabs')
+		expect(inferVendorFromProviderId('qwen-audio').vendorId).toBe('qwen')
+		expect(inferVendorFromProviderId('mock').vendorId).toBe('speedo')
+		expect(inferVendorFromProviderId('acme-asr-v1').vendorId).toBe('custom')
+
+		const fallbackIdentity = resolveModelIdentity('deepgram-nova-2', [])
+		expect(fallbackIdentity.vendorId).toBe('deepgram')
+		expect(fallbackIdentity.canonicalName).toBe('deepgram-nova-2')
+
+		expect(parseNavigationSearch('?view=models&modelId=azure-mai-2.5')).toEqual({
+			view: 'models',
+			modelId: 'azure-mai-2.5',
+		})
+		expect(serializeNavigationSearch({ view: 'models', modelId: 'azure-mai-2.5' })).toBe(
+			'?view=models&modelId=azure-mai-2.5',
+		)
 	})
 })

@@ -47,6 +47,29 @@ interface ProviderRegistration {
 	) => Promise<ProviderProbeResult>
 }
 
+function formatCanonicalGeminiName(rawModel: string): string {
+	const cleaned = rawModel.trim()
+	if (!cleaned) return 'Gemini'
+	if (cleaned.toLowerCase() === 'gemini-2.5-flash') return 'Gemini 2.5 Flash'
+	if (cleaned.toLowerCase() === 'gemini-3.8-flash') return 'Gemini 3.8 Flash'
+	return cleaned
+		.split('-')
+		.map((part) => (/^\d/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+		.join(' ')
+}
+
+function formatCanonicalWhisperName(rawModel: string): string {
+	const cleaned = rawModel.trim()
+	if (!cleaned) return 'Whisper'
+	if (cleaned.toLowerCase() === 'whisper-large-v3-turbo') return 'Whisper Large v3 Turbo'
+	return cleaned
+		.split(/[-_]+/)
+		.map((part) =>
+			/^v?\d/i.test(part) ? part.toLowerCase() : part.charAt(0).toUpperCase() + part.slice(1),
+		)
+		.join(' ')
+}
+
 function makeAzureBatchRegistration(opts: {
 	providerId: string
 	defaultModel: string
@@ -65,7 +88,7 @@ function makeAzureBatchRegistration(opts: {
 			return {
 				providerId: opts.providerId,
 				adapterKind: 'azure-mai-fast',
-				displayName: `Azure AI Foundry (${model})`,
+				displayName: model,
 				modelName: model,
 				modelVersion: `${model}@2025-10-15`,
 				location: 'cloud',
@@ -158,7 +181,7 @@ function makeGeminiRegistration(opts: {
 			return {
 				providerId: opts.providerId,
 				adapterKind: 'gemini-stt',
-				displayName: `Google Gemini (${model})`,
+				displayName: formatCanonicalGeminiName(model),
 				modelName: model,
 				modelVersion: model,
 				location: 'cloud',
@@ -275,7 +298,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			return {
 				providerId: 'azure-mai-2-stream',
 				adapterKind: 'azure-mai-realtime-ws',
-				displayName: 'Azure MAI-Transcribe-2 (Streaming)',
+				displayName: 'MAI-Transcribe-2 Realtime',
 				modelName: 'MAI-Transcribe-2-Streaming',
 				modelVersion: settings.azureMai.streamingDeployment || 'mai-transcribe-2-streaming',
 				location: 'cloud',
@@ -415,7 +438,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		describe: (settings) => ({
 			providerId: 'local-whisper-http',
 			adapterKind: 'openai-whisper-http',
-			displayName: `Local Whisper (${settings.localWhisper.model})`,
+			displayName: formatCanonicalWhisperName(settings.localWhisper.model),
 			modelName: settings.localWhisper.model,
 			modelVersion: settings.localWhisper.model,
 			location: 'local',
@@ -492,7 +515,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		describe: () => ({
 			providerId: 'mock',
 			adapterKind: 'mock',
-			displayName: 'Deterministic Mock ASR (Test)',
+			displayName: 'Speedo Mock ASR',
 			modelName: 'deterministic-mock',
 			modelVersion: '1.0.0',
 			location: 'local',

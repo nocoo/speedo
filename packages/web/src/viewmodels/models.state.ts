@@ -7,19 +7,36 @@ export type ModelStatusFilter = 'all' | 'ready' | 'setup' | 'evaluated'
 
 export type ModelCatalogSort = 'vendor' | 'best-mer' | 'fastest' | 'cheapest' | 'most-runs'
 
+export interface ModelSuitePerfRow {
+	suiteId: string
+	runCount: number
+	avgNormMerPct: number | null
+	bestNormMerPct: number | null
+	avgScore5: number | null
+	medianRtfx: number | null
+	bestTtftP50Ms: number | null
+}
+
 export interface ModelCatalogEntry {
 	provider: ProviderDescriptor
 	runCount: number
+	includedRunCount: number
+	excludedRunCount: number
 	completedRunCount: number
 	bestNormMerPct: number | null
 	avgNormMerPct: number | null
 	bestFmtMerPct: number | null
+	avgFmtMerPct: number | null
+	avgScore5: number | null
 	medianRtfx: number | null
 	bestTtftP50Ms: number | null
+	avgStableP90Ms: number | null
 	redlinePassRatePct: number | null
 	latestRunId: string | null
 	latestRunAt: string | null
 	recentRuns: RunSummaryItem[]
+	allRuns: RunSummaryItem[]
+	suiteBreakdown: ModelSuitePerfRow[]
 }
 
 export interface ModelCatalogFilter {
@@ -73,10 +90,80 @@ function medianNumber(values: number[]): number | null {
 	return (left + right) / 2
 }
 
+export function computeRunQualityScore5(item: RunSummaryItem): number | null {
+	const norm = item.overall?.normMer
+	if (norm === null || norm === undefined || !Number.isFinite(norm)) return null
+	const redlinePenalty = evaluateRedlines(item, item.overall).passed ? 0 : 0.75
+	const base = Math.max(0, 5 * (1 - norm * 2.2) - redlinePenalty)
+	return Number(base.toFixed(2))
+}
+
+function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
+	const normMers = completed
+		.map((r) => r.overall?.normMer)
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+	const fmtMers = completed
+		.map((r) => r.overall?.fmtMer)
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+	const score5Vals = completed
+		.map((r) => computeRunQualityScore5(r))
+		.filter((v): v is number => v !== null)
+	const rtfxVals = completed
+		.map((r) => r.overall?.rtfxThroughput)
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v > 0)
+	const ttftVals = completed
+		.map((r) => r.overall?.ttftP50Ms)
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v >= 0)
+	const stableP90Vals = completed
+		.map((r) => r.overall?.stableLatencyP90Ms)
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v >= 0)
+
+	const redlinePassed = completed.filter((r) => evaluateRedlines(r, r.overall).passed).length
+
+	const bestNormMerPct =
+		normMers.length > 0 ? Number((Math.min(...normMers) * 100).toFixed(2)) : null
+	const avgNormMerPct =
+		normMers.length > 0
+			? Number(((normMers.reduce((a, b) => a + b, 0) / normMers.length) * 100).toFixed(2))
+			: null
+	const bestFmtMerPct = fmtMers.length > 0 ? Number((Math.min(...fmtMers) * 100).toFixed(2)) : null
+	const avgFmtMerPct =
+		fmtMers.length > 0
+			? Number(((fmtMers.reduce((a, b) => a + b, 0) / fmtMers.length) * 100).toFixed(2))
+			: null
+	const avgScore5 =
+		score5Vals.length > 0
+			? Number((score5Vals.reduce((a, b) => a + b, 0) / score5Vals.length).toFixed(2))
+			: null
+	const medianRtfxRaw = medianNumber(rtfxVals)
+	const medianRtfx = medianRtfxRaw !== null ? Number(medianRtfxRaw.toFixed(1)) : null
+	const bestTtftP50Ms = ttftVals.length > 0 ? Math.round(Math.min(...ttftVals)) : null
+	const avgStableP90Ms =
+		stableP90Vals.length > 0
+			? Math.round(stableP90Vals.reduce((a, b) => a + b, 0) / stableP90Vals.length)
+			: null
+	const redlinePassRatePct =
+		completed.length > 0 ? Math.round((redlinePassed / completed.length) * 100) : null
+
+	return {
+		bestNormMerPct,
+		avgNormMerPct,
+		bestFmtMerPct,
+		avgFmtMerPct,
+		avgScore5,
+		medianRtfx,
+		bestTtftP50Ms,
+		avgStableP90Ms,
+		redlinePassRatePct,
+	}
+}
+
 export function buildModelCatalogEntries(
 	providers: readonly ProviderDescriptor[],
 	runs: readonly RunSummaryItem[],
+	excludedRunIds: readonly string[] = [],
 ): ModelCatalogEntry[] {
+	const excludedSet = new Set(excludedRunIds)
 	const runsByProvider = new Map<string, RunSummaryItem[]>()
 	for (const item of runs) {
 		const list = runsByProvider.get(item.run.providerId) ?? []
@@ -88,48 +175,53 @@ export function buildModelCatalogEntries(
 		const providerRuns = [...(runsByProvider.get(provider.providerId) ?? [])].sort((a, b) =>
 			b.run.startedAt.localeCompare(a.run.startedAt),
 		)
-		const completed = providerRuns.filter((r) => r.run.status !== 'failed')
-		const normMers = completed
-			.map((r) => r.overall?.normMer)
-			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-		const fmtMers = completed
-			.map((r) => r.overall?.fmtMer)
-			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-		const rtfxVals = completed
-			.map((r) => r.overall?.rtfxThroughput)
-			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v > 0)
-		const ttftVals = completed
-			.map((r) => r.overall?.ttftP50Ms)
-			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v >= 0)
+		const includedRuns = providerRuns.filter((r) => !excludedSet.has(r.run.runId))
+		const excludedCount = providerRuns.length - includedRuns.length
+		const completedIncluded = includedRuns.filter((r) => r.run.status !== 'failed')
 
-		const redlinePassed = completed.filter((r) => evaluateRedlines(r, r.overall).passed).length
-		const bestNormMerPct =
-			normMers.length > 0 ? Number((Math.min(...normMers) * 100).toFixed(2)) : null
-		const avgNormMerPct =
-			normMers.length > 0
-				? Number(((normMers.reduce((a, b) => a + b, 0) / normMers.length) * 100).toFixed(2))
-				: null
-		const bestFmtMerPct =
-			fmtMers.length > 0 ? Number((Math.min(...fmtMers) * 100).toFixed(2)) : null
-		const medianRtfxRaw = medianNumber(rtfxVals)
-		const medianRtfx = medianRtfxRaw !== null ? Number(medianRtfxRaw.toFixed(1)) : null
-		const bestTtftP50Ms = ttftVals.length > 0 ? Math.round(Math.min(...ttftVals)) : null
-		const redlinePassRatePct =
-			completed.length > 0 ? Math.round((redlinePassed / completed.length) * 100) : null
+		const agg = aggregateRunsMetrics(completedIncluded)
+
+		const bySuite = new Map<string, RunSummaryItem[]>()
+		for (const item of completedIncluded) {
+			const list = bySuite.get(item.run.datasetId) ?? []
+			list.push(item)
+			bySuite.set(item.run.datasetId, list)
+		}
+		const suiteBreakdown: ModelSuitePerfRow[] = [...bySuite.entries()]
+			.map(([suiteId, suiteRuns]) => {
+				const sAgg = aggregateRunsMetrics(suiteRuns)
+				return {
+					suiteId,
+					runCount: suiteRuns.length,
+					avgNormMerPct: sAgg.avgNormMerPct,
+					bestNormMerPct: sAgg.bestNormMerPct,
+					avgScore5: sAgg.avgScore5,
+					medianRtfx: sAgg.medianRtfx,
+					bestTtftP50Ms: sAgg.bestTtftP50Ms,
+				}
+			})
+			.sort((a, b) => b.runCount - a.runCount || a.suiteId.localeCompare(b.suiteId))
 
 		return {
 			provider,
 			runCount: providerRuns.length,
-			completedRunCount: completed.length,
-			bestNormMerPct,
-			avgNormMerPct,
-			bestFmtMerPct,
-			medianRtfx,
-			bestTtftP50Ms,
-			redlinePassRatePct,
+			includedRunCount: includedRuns.length,
+			excludedRunCount: excludedCount,
+			completedRunCount: completedIncluded.length,
+			bestNormMerPct: agg.bestNormMerPct,
+			avgNormMerPct: agg.avgNormMerPct,
+			bestFmtMerPct: agg.bestFmtMerPct,
+			avgFmtMerPct: agg.avgFmtMerPct,
+			avgScore5: agg.avgScore5,
+			medianRtfx: agg.medianRtfx,
+			bestTtftP50Ms: agg.bestTtftP50Ms,
+			avgStableP90Ms: agg.avgStableP90Ms,
+			redlinePassRatePct: agg.redlinePassRatePct,
 			latestRunId: providerRuns[0]?.run.runId ?? null,
 			latestRunAt: providerRuns[0]?.run.startedAt ?? null,
-			recentRuns: providerRuns.slice(0, 5),
+			recentRuns: includedRuns.slice(0, 5),
+			allRuns: providerRuns,
+			suiteBreakdown,
 		}
 	})
 }
@@ -173,8 +265,8 @@ export function computeModelCatalogStats(entries: readonly ModelCatalogEntry[]):
 		if (provider.capabilities.supportsStreaming) streamingCount++
 		if (provider.location === 'local') localCount++
 		else cloudCount++
-		if (entry.runCount > 0) evaluatedCount++
-		totalRuns += entry.runCount
+		if (entry.includedRunCount > 0) evaluatedCount++
+		totalRuns += entry.includedRunCount
 		if (provider.pricing.ratePerMinUsd <= 0) {
 			freeCount++
 		} else {
@@ -219,7 +311,7 @@ export function filterAndSortModels(
 
 		if (filter.status === 'ready' && !provider.configured) return false
 		if (filter.status === 'setup' && provider.configured) return false
-		if (filter.status === 'evaluated' && entry.runCount === 0) return false
+		if (filter.status === 'evaluated' && entry.includedRunCount === 0) return false
 
 		if (!q) return true
 		const haystack = [
@@ -241,8 +333,8 @@ export function filterAndSortModels(
 	return [...filtered].sort((a, b) => {
 		switch (filter.sortBy) {
 			case 'best-mer': {
-				const av = a.bestNormMerPct ?? Number.POSITIVE_INFINITY
-				const bv = b.bestNormMerPct ?? Number.POSITIVE_INFINITY
+				const av = a.avgNormMerPct ?? Number.POSITIVE_INFINITY
+				const bv = b.avgNormMerPct ?? Number.POSITIVE_INFINITY
 				if (av !== bv) return av - bv
 				return a.provider.displayName.localeCompare(b.provider.displayName)
 			}
@@ -259,7 +351,9 @@ export function filterAndSortModels(
 				return a.provider.displayName.localeCompare(b.provider.displayName)
 			}
 			case 'most-runs':
-				if (a.runCount !== b.runCount) return b.runCount - a.runCount
+				if (a.includedRunCount !== b.includedRunCount) {
+					return b.includedRunCount - a.includedRunCount
+				}
 				return a.provider.displayName.localeCompare(b.provider.displayName)
 			default: {
 				const vendorCmp = a.provider.integration.vendorName.localeCompare(

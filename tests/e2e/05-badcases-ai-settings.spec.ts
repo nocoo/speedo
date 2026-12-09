@@ -63,6 +63,9 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await page.goto('/?view=models')
 		await expect(page.getByRole('heading', { name: 'Models', exact: true }).first()).toBeVisible()
 		await expect(page.getByText('Registered Models').first()).toBeVisible()
+		await expect(page.getByText('MAI-Transcribe-2.5', { exact: true }).first()).toBeVisible()
+		await expect(page.getByText('Speedo Mock ASR', { exact: true }).first()).toBeVisible()
+		expect(await page.locator('svg').count()).toBeGreaterThan(2)
 
 		await page.getByRole('button', { name: 'Test', exact: true }).first().click()
 		await expect(page.getByText(/OK \(/i).first()).toBeVisible()
@@ -77,6 +80,33 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await page.getByRole('tab', { name: 'Test', exact: true }).click()
 		await page.getByRole('button', { name: 'Run Quick Transcribe', exact: true }).click()
 		await expect(page.getByText(/Completed quick transcribe/i).first()).toBeVisible()
+
+		// Open Speedo Mock ASR detail page and persist run exclusion toggle
+		await page.getByRole('button', { name: 'Speedo Mock ASR', exact: true }).first().click()
+		await expect(page.getByRole('heading', { name: /Speedo Mock ASR/i }).first()).toBeVisible()
+		await expect(page.getByText('Runs History & Average Inclusion').first()).toBeVisible()
+
+		const firstSwitch = page.getByRole('switch').first()
+		await expect(firstSwitch).toBeVisible()
+		await firstSwitch.click()
+		await expect(page.getByText('Excluded (1)').first()).toBeVisible()
+		await expect(page.getByText(/Excluded$/).first()).toBeVisible()
+
+		await page.reload()
+		await expect(page.getByText('Excluded (1)').first()).toBeVisible()
+		await page.getByRole('button', { name: 'Include All', exact: true }).click()
+		await expect(page.getByText('Excluded (0)').first()).toBeVisible()
+
+		// Hover popup Model Card on Eval Runs page and click through to Model Detail
+		await page.goto('/?view=runs')
+		const mockChip = page.getByRole('button', { name: /Speedo Mock ASR/i }).first()
+		await expect(mockChip).toBeVisible()
+		await mockChip.hover()
+		const openModelBtn = page.getByRole('button', { name: /View Model Details/i }).first()
+		await expect(openModelBtn).toBeVisible()
+		await openModelBtn.click()
+		await expect(page).toHaveURL(/view=models&modelId=mock/)
+		await expect(page.getByRole('heading', { name: /Speedo Mock ASR/i }).first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

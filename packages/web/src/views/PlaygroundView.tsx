@@ -16,6 +16,7 @@ import type {
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
 import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
+import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
 import {
 	Select,
 	SelectContent,
@@ -355,8 +356,11 @@ export function PlaygroundView({
 													checked={checked}
 													onCheckedChange={(val) => toggleTarget(choice.spec, Boolean(val))}
 												/>
-												<label htmlFor={choice.key} className="cursor-pointer truncate font-medium">
-													{choice.label}
+												<label
+													htmlFor={choice.key}
+													className="cursor-pointer min-w-0 truncate font-medium"
+												>
+													<ModelLabel providerId={choice.spec.providerId} size="sm" />
 												</label>
 											</div>
 											<div className="flex shrink-0 items-center gap-1.5">
@@ -473,9 +477,7 @@ export function PlaygroundView({
 											className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
 										>
 											<div className="flex items-start justify-between gap-2">
-												<span className="min-w-0 text-basalt-md font-semibold leading-snug">
-													{out.displayName}
-												</span>
+												<ModelChip providerId={out.providerId} size="md" />
 												<InfoBadge
 													tone={out.callStatus === 'ok' ? 'success' : 'danger'}
 													variant="soft"

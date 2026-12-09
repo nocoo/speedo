@@ -29,6 +29,7 @@ import {
 	MetricPill,
 	RunBadge,
 } from '../components/MetricBadges.tsx'
+import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
 import { RunPlanReview } from '../components/RunPlanReview.tsx'
 import {
 	Select,
@@ -379,7 +380,7 @@ export function LiveRunsView({
 			accessor: (r) => (
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5">
-						<span className="text-basalt-md font-semibold">{r.run.providerId}</span>
+						<ModelChip providerId={r.run.providerId} size="md" />
 						<InfoBadge
 							tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
 							variant="soft"
@@ -634,9 +635,7 @@ export function LiveRunsView({
 									<div className="flex items-center justify-between gap-2">
 										<div className="flex min-w-0 items-center gap-1.5">
 											<CountPill count={`#${idx + 1}`} tooltip="队列中的串行执行顺序" />
-											<span className="truncate text-basalt-md font-semibold">
-												{spec.providerId}
-											</span>
+											<ModelChip providerId={spec.providerId} size="md" />
 											<InfoBadge
 												tone={spec.mode === 'streaming' ? 'info' : 'neutral'}
 												variant="soft"
@@ -685,7 +684,7 @@ export function LiveRunsView({
 									<SelectContent>
 										{modeProviders.map((p) => (
 											<SelectItem key={p.providerId} value={p.providerId}>
-												{p.providerId}
+												<ModelLabel providerId={p.providerId} size="sm" />
 											</SelectItem>
 										))}
 									</SelectContent>
@@ -747,12 +746,26 @@ export function LiveRunsView({
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-3">
 								<div className="flex flex-wrap items-center justify-between gap-2">
-									<div className="text-basalt-md font-medium">
-										{liveState.activeRunId
-											? `${liveState.activeGroupName ? `${liveState.activeGroupName} · ` : ''}${liveState.providerId} (${liveState.mode})`
-											: liveState.phase === 'failed'
-												? 'Failed'
-												: 'Completed'}
+									<div className="flex flex-wrap items-center gap-1.5 text-basalt-md font-medium">
+										{liveState.activeRunId ? (
+											<>
+												{liveState.activeGroupName ? (
+													<span>{liveState.activeGroupName} ·</span>
+												) : null}
+												{liveState.providerId ? (
+													<ModelChip providerId={liveState.providerId} size="md" />
+												) : null}
+												{liveState.mode ? (
+													<span className="text-basalt-sm text-basalt-muted-foreground">
+														({liveState.mode})
+													</span>
+												) : null}
+											</>
+										) : liveState.phase === 'failed' ? (
+											'Failed'
+										) : (
+											'Completed'
+										)}
 									</div>
 									{liveState.total > 0 ? (
 										<InfoBadge

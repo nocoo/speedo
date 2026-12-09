@@ -12,13 +12,12 @@ import { Activity, Play, RefreshCw } from '@nocoo/basalt/icons'
 import type {
 	DatasetCatalogEntry,
 	EvalMode,
-	ProviderDescriptor,
 	ProviderProbeResult,
 	RedactedAppSettings,
-	RunSummaryItem,
 } from '@speedo/shared'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
+import { ModelDetailView } from '../components/ModelDetailView.tsx'
 import { ModelInspectorPanel } from '../components/ModelInspectorPanel.tsx'
 import {
 	Select,
@@ -27,6 +26,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { VendorLogo } from '../components/VendorLogo.tsx'
 import {
 	fetchSettings,
 	probeProvider,
@@ -43,7 +43,6 @@ import {
 	type ModelCatalogFilter,
 	type ModelCatalogSort,
 	type ModelStatusFilter,
-	buildModelCatalogEntries,
 	buildVendorFacets,
 	computeModelCatalogStats,
 	defaultModeForProvider,
@@ -54,17 +53,27 @@ import {
 const CARDS_PER_PAGE = 12
 
 export function ModelsView({
-	providers,
-	runs,
+	entries,
+	excludedRunIds,
 	datasets,
+	initialModelId,
+	togglingRunId,
 	onSettingsChanged,
+	onSelectModelPage,
+	onToggleExcludeRun,
+	onIncludeAllRuns,
 	onOpenRunDetail,
 	onLaunchWithModel,
 }: {
-	providers: readonly ProviderDescriptor[]
-	runs: readonly RunSummaryItem[]
+	entries: readonly ModelCatalogEntry[]
+	excludedRunIds: readonly string[]
 	datasets: readonly DatasetCatalogEntry[]
+	initialModelId?: string
+	togglingRunId: string | null
 	onSettingsChanged: () => void
+	onSelectModelPage: (providerId: string | null) => void
+	onToggleExcludeRun: (runId: string, excluded: boolean) => void
+	onIncludeAllRuns: (runIds: readonly string[]) => void
 	onOpenRunDetail: (runId: string) => void
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
 }) {
@@ -72,7 +81,7 @@ export function ModelsView({
 	const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards')
 	const [page, setPage] = useState(1)
 	const [selectedProviderId, setSelectedProviderId] = useState<string>(
-		providers[0]?.providerId ?? '',
+		entries[0]?.provider.providerId ?? '',
 	)
 	const [settings, setSettings] = useState<RedactedAppSettings | null>(null)
 	const [probes, setProbes] = useState<Record<string, ProviderProbeResult>>({})
@@ -89,10 +98,17 @@ export function ModelsView({
 		loadSettings()
 	}, [loadSettings])
 
-	const entries = useMemo(() => buildModelCatalogEntries(providers, runs), [providers, runs])
 	const vendors = useMemo(() => buildVendorFacets(entries), [entries])
 	const stats = useMemo(() => computeModelCatalogStats(entries), [entries])
 	const filteredEntries = useMemo(() => filterAndSortModels(entries, filter), [entries, filter])
+
+	const detailEntry = useMemo(
+		() =>
+			initialModelId
+				? (entries.find((e) => e.provider.providerId === initialModelId) ?? null)
+				: null,
+		[entries, initialModelId],
+	)
 
 	const selectedEntry = useMemo(
 		() =>
@@ -191,23 +207,31 @@ export function ModelsView({
 			id: 'model',
 			header: 'Model · Vendor',
 			accessor: (e) => (
-				<div className="space-y-1">
-					<div className="flex flex-wrap items-center gap-1.5">
-						<Button
-							type="button"
-							size="sm"
-							variant="ghost"
-							className="h-auto p-0 font-semibold hover:bg-transparent"
-							onClick={() => setSelectedProviderId(e.provider.providerId)}
-						>
-							{e.provider.displayName}
-						</Button>
-					</div>
-					<div className="flex flex-wrap items-center gap-1.5">
-						<Code className="text-basalt-xs">{e.provider.providerId}</Code>
-						<span className="text-basalt-xs text-basalt-muted-foreground">
-							{e.provider.integration.vendorName}
-						</span>
+				<div className="flex items-start gap-2.5">
+					<VendorLogo
+						vendorId={e.provider.integration.vendorId}
+						vendorName={e.provider.integration.vendorName}
+						size={20}
+						className="mt-0.5"
+					/>
+					<div className="min-w-0 space-y-1">
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								className="h-auto p-0 font-semibold hover:bg-transparent hover:underline"
+								onClick={() => onSelectModelPage(e.provider.providerId)}
+							>
+								{e.provider.displayName}
+							</Button>
+						</div>
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Code className="text-basalt-xs">{e.provider.providerId}</Code>
+							<span className="text-basalt-xs text-basalt-muted-foreground">
+								{e.provider.integration.vendorName}
+							</span>
+						</div>
 					</div>
 				</div>
 			),
@@ -249,10 +273,17 @@ export function ModelsView({
 		},
 		{
 			id: 'mer',
-			header: 'Best MER',
+			header: 'Avg MER',
 			textAlign: 'end',
-			accessor: (e) => <MerBadge pct={e.bestNormMerPct} />,
-			sortValue: (e) => e.bestNormMerPct ?? 999,
+			accessor: (e) => (
+				<div className="flex flex-col items-end gap-0.5">
+					<MerBadge pct={e.avgNormMerPct} />
+					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+						{e.includedRunCount}/{e.runCount} runs
+					</span>
+				</div>
+			),
+			sortValue: (e) => e.avgNormMerPct ?? 999,
 		},
 		{
 			id: 'status',
@@ -282,6 +313,14 @@ export function ModelsView({
 					<Button
 						type="button"
 						size="sm"
+						variant="ghost"
+						onClick={() => setSelectedProviderId(e.provider.providerId)}
+					>
+						Inspect
+					</Button>
+					<Button
+						type="button"
+						size="sm"
 						variant="outline"
 						disabled={probingId === e.provider.providerId}
 						onClick={() => {
@@ -294,6 +333,30 @@ export function ModelsView({
 			),
 		},
 	]
+
+	if (detailEntry) {
+		return (
+			<ModelDetailView
+				entry={detailEntry}
+				excludedRunIds={excludedRunIds}
+				settings={settings}
+				datasets={datasets}
+				probe={probes[detailEntry.provider.providerId]}
+				probing={probingId === detailEntry.provider.providerId}
+				togglingRunId={togglingRunId}
+				onBack={() => onSelectModelPage(null)}
+				onProbe={(pid) => {
+					void handleProbe(pid)
+				}}
+				onToggleExcludeRun={onToggleExcludeRun}
+				onIncludeAllRuns={onIncludeAllRuns}
+				onSaveIntegration={handleSaveIntegration}
+				onSyncRoso={handleSyncRoso}
+				onLaunchWithModel={onLaunchWithModel}
+				onOpenRunDetail={onOpenRunDetail}
+			/>
+		)
+	}
 
 	return (
 		<div className="space-y-basalt-layout">
@@ -522,24 +585,32 @@ export function ModelsView({
 											}
 										>
 											<LayerCard.Header divided>
-												<div className="min-w-0 space-y-1">
-													<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-														<span className="truncate font-medium">
-															{provider.integration.vendorName}
-														</span>
-														<span>·</span>
-														<span>{provider.integration.family}</span>
-													</div>
-													<div className="flex items-center gap-2">
-														<Button
-															type="button"
-															size="sm"
-															variant="ghost"
-															className="h-auto p-0 text-left text-basalt-base font-semibold hover:bg-transparent"
-															onClick={() => setSelectedProviderId(provider.providerId)}
-														>
-															<span className="truncate">{provider.displayName}</span>
-														</Button>
+												<div className="flex min-w-0 items-start gap-2.5">
+													<VendorLogo
+														vendorId={provider.integration.vendorId}
+														vendorName={provider.integration.vendorName}
+														size={28}
+														className="mt-0.5"
+													/>
+													<div className="min-w-0 space-y-1">
+														<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+															<span className="truncate font-medium">
+																{provider.integration.vendorName}
+															</span>
+															<span>·</span>
+															<span>{provider.integration.family}</span>
+														</div>
+														<div className="flex items-center gap-2">
+															<Button
+																type="button"
+																size="sm"
+																variant="ghost"
+																className="h-auto p-0 text-left text-basalt-base font-semibold hover:bg-transparent hover:underline"
+																onClick={() => onSelectModelPage(provider.providerId)}
+															>
+																<span className="truncate">{provider.displayName}</span>
+															</Button>
+														</div>
 													</div>
 												</div>
 												<div className="flex shrink-0 items-center gap-1.5">
@@ -635,8 +706,8 @@ export function ModelsView({
 
 												<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs">
 													<div className="flex items-center gap-1.5">
-														<span className="text-basalt-muted-foreground">Best MER</span>
-														<MerBadge pct={entry.bestNormMerPct} />
+														<span className="text-basalt-muted-foreground">Avg MER</span>
+														<MerBadge pct={entry.avgNormMerPct} />
 													</div>
 													<div className="flex items-center gap-2 text-basalt-muted-foreground tabular-nums">
 														{entry.medianRtfx !== null ? (
@@ -644,7 +715,11 @@ export function ModelsView({
 														) : entry.bestTtftP50Ms !== null ? (
 															<span>TTFT {entry.bestTtftP50Ms}ms</span>
 														) : null}
-														<span>{entry.runCount} runs</span>
+														<span>
+															{entry.excludedRunCount > 0
+																? `${entry.includedRunCount}/${entry.runCount} runs`
+																: `${entry.runCount} runs`}
+														</span>
 													</div>
 												</div>
 											</LayerCard.Body>
@@ -670,6 +745,14 @@ export function ModelsView({
 														onClick={() => setSelectedProviderId(provider.providerId)}
 													>
 														Inspect
+													</Button>
+													<Button
+														type="button"
+														size="sm"
+														variant="ghost"
+														onClick={() => onSelectModelPage(provider.providerId)}
+													>
+														Details
 													</Button>
 												</div>
 												<Button
@@ -733,6 +816,7 @@ export function ModelsView({
 						onSyncRoso={handleSyncRoso}
 						onLaunchWithModel={onLaunchWithModel}
 						onOpenRunDetail={onOpenRunDetail}
+						onOpenModelPage={(pid) => onSelectModelPage(pid)}
 					/>
 				</div>
 			</div>

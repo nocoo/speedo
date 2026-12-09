@@ -99,6 +99,17 @@ export async function saveSampleAudit(
 	)
 }
 
+export async function setRunExcludedFromModelStats(
+	runId: string,
+	excluded: boolean,
+): Promise<{ runId: string; excluded: boolean; excludedRunIds: string[] }> {
+	return requestJson(`/api/runs/${encodeURIComponent(runId)}/exclude`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ excluded }),
+	})
+}
+
 export async function launchSingleRun(params: {
 	providerId: string
 	mode: EvalMode

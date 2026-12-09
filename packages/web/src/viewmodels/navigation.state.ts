@@ -13,6 +13,7 @@ export type WorkspaceRoute =
 export interface NavigationState {
 	view: WorkspaceRoute
 	datasetId?: string
+	modelId?: string
 	groupId?: string
 	runId?: string
 	compareRunId?: string
@@ -53,6 +54,7 @@ export function parseNavigationSearch(search: string): NavigationState {
 	return {
 		view,
 		...(params.get('datasetId') ? { datasetId: params.get('datasetId') ?? undefined } : {}),
+		...(params.get('modelId') ? { modelId: params.get('modelId') ?? undefined } : {}),
 		...(params.get('groupId') ? { groupId: params.get('groupId') ?? undefined } : {}),
 		...(params.get('runId') ? { runId: params.get('runId') ?? undefined } : {}),
 		...(params.get('compareRunId')
@@ -67,6 +69,7 @@ export function serializeNavigationSearch(nav: NavigationState): string {
 	const params = new URLSearchParams()
 	params.set('view', nav.view)
 	if (nav.datasetId) params.set('datasetId', nav.datasetId)
+	if (nav.modelId) params.set('modelId', nav.modelId)
 	if (nav.groupId) params.set('groupId', nav.groupId)
 	if (nav.runId) params.set('runId', nav.runId)
 	if (nav.compareRunId) params.set('compareRunId', nav.compareRunId)

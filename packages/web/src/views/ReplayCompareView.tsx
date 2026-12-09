@@ -72,6 +72,7 @@ import {
 	RunBadge,
 	RunSelectOption,
 } from '../components/MetricBadges.tsx'
+import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
 import { RunDetailPanel } from '../components/RunDetailPanel.tsx'
 import {
 	Select,
@@ -108,6 +109,7 @@ import {
 	filterSampleOutcomes,
 	pickDefaultComparablePair,
 } from '../viewmodels/leaderboard-compare.state.ts'
+import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
 import { computeStreamTimelineState } from '../viewmodels/replay-inspector.state.ts'
 import {
 	formatRunTimestamp,
@@ -280,7 +282,7 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				</span>
 			</div>
 			<div className="mb-1.5 text-basalt-sm font-medium text-basalt-popover-foreground">
-				{datum.providerId}{' '}
+				{resolveCanonicalModelName(datum.providerId)}{' '}
 				<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
 					· {datum.datasetId}
 				</span>
@@ -374,7 +376,7 @@ function BreakdownBarTooltip({
 				<span className="text-basalt-xs text-basalt-muted-foreground">{datum.timestamp}</span>
 			</div>
 			<div className="mb-1.5 text-basalt-xs text-basalt-muted-foreground">
-				{datum.providerId} · {datum.sampleCount} cases
+				{resolveCanonicalModelName(datum.providerId)} · {datum.sampleCount} cases
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
@@ -774,7 +776,7 @@ export function ReplayCompareView({
 						<RunBadge runId={row.runId} startedAt={row.startedAt} showTime />
 					</Button>
 					<div className="flex items-center gap-1.5">
-						<span className="text-basalt-md font-semibold">{row.providerId}</span>
+						<ModelChip providerId={row.providerId} size="md" />
 						{row.isParetoOptimal ? (
 							<InfoBadge tone="success" variant="soft" dot tooltip={describeParetoTooltip()}>
 								Pareto
@@ -1470,7 +1472,7 @@ export function ReplayCompareView({
 												className="inline-flex items-center gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-control px-2.5 py-1.5 text-left transition-colors hover:bg-basalt-hover"
 											>
 												<RunBadge runId={row.runId} startedAt={row.startedAt} showTime />
-												<span className="text-basalt-sm font-medium">{row.providerId}</span>
+												<ModelLabel providerId={row.providerId} size="sm" />
 												<MerBadge pct={row.merPct} />
 												{row.isParetoOptimal ? (
 													<InfoBadge
@@ -1741,14 +1743,18 @@ export function ReplayCompareView({
 															items={[
 																{
 																	key: 'baseline',
-																	label: baselineRunItem?.run.providerId ?? 'Baseline',
+																	label: baselineRunItem
+																		? resolveCanonicalModelName(baselineRunItem.run.providerId)
+																		: 'Baseline',
 																	color: chart.primary,
 																},
 																...(candidateRunItem
 																	? [
 																			{
 																				key: 'candidate',
-																				label: candidateRunItem.run.providerId,
+																				label: resolveCanonicalModelName(
+																					candidateRunItem.run.providerId,
+																				),
 																				color: chart.jade,
 																			},
 																		]
@@ -1770,7 +1776,11 @@ export function ReplayCompareView({
 																tick={{ fill: chartAxis, fontSize: 10 }}
 															/>
 															<Radar
-																name={baselineRunItem?.run.providerId ?? 'Baseline'}
+																name={
+																	baselineRunItem
+																		? resolveCanonicalModelName(baselineRunItem.run.providerId)
+																		: 'Baseline'
+																}
 																dataKey="baseline"
 																stroke={chart.primary}
 																fill={chart.primary}
@@ -1779,7 +1789,7 @@ export function ReplayCompareView({
 															/>
 															{candidateRunItem ? (
 																<Radar
-																	name={candidateRunItem.run.providerId}
+																	name={resolveCanonicalModelName(candidateRunItem.run.providerId)}
 																	dataKey="candidate"
 																	stroke={chart.jade}
 																	fill={chart.jade}
@@ -2012,8 +2022,9 @@ export function ReplayCompareView({
 											</p>
 										</div>
 										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
-											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-												Output ({inspectRunMeta.providerId})
+											<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+												<span>Output ·</span>
+												<ModelChip providerId={inspectRunMeta.providerId} size="sm" />
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
 												{metricTrack === 'formatted'

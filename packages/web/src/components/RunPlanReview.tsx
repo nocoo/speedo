@@ -17,6 +17,7 @@ import {
 	describeSliceTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
+import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
 import { formatShortRunId } from '../viewmodels/run-identity.state.ts'
 import {
 	type EvalExecutionPlan,
@@ -26,6 +27,7 @@ import {
 	formatEstimatedDuration,
 } from '../viewmodels/run-plan.state.ts'
 import { CountPill, InfoBadge, InfoTooltip, MetricPill } from './MetricBadges.tsx'
+import { ModelChip } from './ModelChip.tsx'
 
 export function RunPlanReview({
 	plan,
@@ -71,7 +73,7 @@ export function RunPlanReview({
 			accessor: (s) => (
 				<div className="space-y-1">
 					<div className="flex flex-wrap items-center gap-1.5">
-						<span className="text-basalt-md font-semibold">{s.providerId}</span>
+						<ModelChip providerId={s.providerId} size="md" />
 						<InfoBadge
 							tone={s.mode === 'streaming' ? 'info' : 'neutral'}
 							variant="soft"
@@ -167,7 +169,7 @@ export function RunPlanReview({
 				description={
 					plan.isGroup
 						? `${plan.groupName} · ${plan.suiteName} (${plan.matchedCount} cases · ${plan.specEstimates.length} models)`
-						: `${plan.suiteName} · ${plan.matchedCount} cases · ${plan.specEstimates[0]?.providerId ?? ''}`
+						: `${plan.suiteName} · ${plan.matchedCount} cases · ${plan.specEstimates[0] ? resolveCanonicalModelName(plan.specEstimates[0].providerId) : ''}`
 				}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">

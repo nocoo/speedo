@@ -27,6 +27,7 @@ import {
 	MetricPill,
 	RunBadge,
 } from '../components/MetricBadges.tsx'
+import { ModelChip } from '../components/ModelChip.tsx'
 import { fetchRunSamples } from '../services/api-client.ts'
 import {
 	describeCallStatusTooltip,
@@ -45,6 +46,7 @@ import {
 	filterLiveFeed,
 	formatElapsedCompact,
 } from '../viewmodels/live-runs.state.ts'
+import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
 
 export function RunProgressView({
 	liveState,
@@ -193,7 +195,9 @@ export function RunProgressView({
 	if (effectiveState.activeGroupName) subtitleParts.push(effectiveState.activeGroupName)
 	if (effectiveState.datasetId) subtitleParts.push(effectiveState.datasetId)
 	if (effectiveState.providerId && effectiveState.mode) {
-		subtitleParts.push(`${effectiveState.providerId} (${effectiveState.mode})`)
+		subtitleParts.push(
+			`${resolveCanonicalModelName(effectiveState.providerId)} (${effectiveState.mode})`,
+		)
 	}
 	if (effectiveState.groupSteps.length > 1) {
 		subtitleParts.push(
@@ -370,7 +374,7 @@ export function RunProgressView({
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
 						{effectiveState.providerId ? (
-							<span className="text-basalt-md font-semibold">{effectiveState.providerId}</span>
+							<ModelChip providerId={effectiveState.providerId} size="md" />
 						) : null}
 						{effectiveState.mode ? (
 							<InfoBadge
@@ -409,7 +413,7 @@ export function RunProgressView({
 									>
 										<div className="flex min-w-0 items-center gap-1.5">
 											<CountPill count={`#${step.stepIndex + 1}`} />
-											<span className="truncate text-basalt-md font-medium">{step.providerId}</span>
+											<ModelChip providerId={step.providerId} size="md" />
 											<InfoBadge
 												tone={step.mode === 'streaming' ? 'info' : 'neutral'}
 												variant="soft"
