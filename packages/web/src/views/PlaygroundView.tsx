@@ -4,13 +4,6 @@ import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@nocoo/basalt/components/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Mic, Play, Square } from '@nocoo/basalt/icons'
@@ -23,6 +16,13 @@ import type {
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
 import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import {
 	fetchDatasetDetail,
 	runPlaygroundAudio,

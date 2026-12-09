@@ -71,4 +71,40 @@ test.describe('Playground Live Execution & Audio Upload', () => {
 
 		expect(consoleErrors).toEqual([])
 	})
+
+	test('keeps Select options single-line and scrolls long 35-item dropdown lists', async ({
+		page,
+	}) => {
+		const consoleErrors: string[] = []
+		page.on('console', (msg) => {
+			if (msg.type() === 'error') consoleErrors.push(msg.text())
+		})
+
+		await page.goto('/?view=playground')
+		await page.getByRole('combobox').first().click()
+		await page.getByRole('option', { name: /e2e-paged-35 \(35\)/i }).click()
+
+		await page.getByRole('combobox').nth(1).click()
+		const viewport = page.locator('[data-radix-select-viewport]')
+		await expect(viewport).toBeVisible()
+
+		const metrics = await viewport.evaluate((el) => ({
+			clientHeight: el.clientHeight,
+			scrollHeight: el.scrollHeight,
+		}))
+		expect(metrics.clientHeight).toBeLessThanOrEqual(380)
+		expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight)
+
+		const firstOptionBox = await page.getByRole('option').first().boundingBox()
+		expect(firstOptionBox).not.toBeNull()
+		expect(firstOptionBox?.height ?? 999).toBeLessThanOrEqual(44)
+
+		const targetOption = page.getByRole('option', { name: /pg_35/i })
+		await targetOption.scrollIntoViewIfNeeded()
+		await expect(targetOption).toBeVisible()
+		await targetOption.click()
+		await expect(page.getByRole('combobox').nth(1)).toContainText('pg_35')
+
+		expect(consoleErrors).toEqual([])
+	})
 })

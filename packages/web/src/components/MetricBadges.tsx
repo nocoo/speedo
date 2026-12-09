@@ -218,7 +218,7 @@ export function RunSelectOption({
 	const timeLabel = formatRunTimestamp(run.startedAt, run.runId)
 	const hasHw = hasHotwordsConfig(run)
 	return (
-		<span className="inline-flex min-w-0 items-center gap-1.5">
+		<span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
 			<RunIdPill runId={run.runId} showTooltip={false} />
 			<span className="truncate font-medium">{run.providerId}</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">

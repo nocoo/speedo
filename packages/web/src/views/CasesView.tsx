@@ -4,13 +4,6 @@ import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@nocoo/basalt/components/select'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
@@ -31,6 +24,13 @@ import type {
 import { useEffect, useMemo, useState } from 'react'
 import { MfaWordChips } from '../components/DiffTokens.tsx'
 import { CountPill, InfoBadge, InfoTooltip, MetricPill } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import { fetchDatasetDetail } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
@@ -270,7 +270,7 @@ export function CasesView({
 								setPage(1)
 							}}
 						>
-							<SelectTrigger className="w-[220px] [&>span]:truncate">
+							<SelectTrigger className="w-[280px] sm:w-[300px]">
 								<SelectValue placeholder="Dataset" />
 							</SelectTrigger>
 							<SelectContent>
@@ -309,7 +309,7 @@ export function CasesView({
 								updateFilter((prev) => ({ ...prev, tier: v as DatasetTier | 'all' }))
 							}
 						>
-							<SelectTrigger className="w-[140px] [&>span]:truncate">
+							<SelectTrigger className="w-[152px]">
 								<SelectValue placeholder="Tier" />
 							</SelectTrigger>
 							<SelectContent>
@@ -325,7 +325,7 @@ export function CasesView({
 							value={filter.language}
 							onValueChange={(v) => updateFilter((prev) => ({ ...prev, language: v }))}
 						>
-							<SelectTrigger className="w-[130px] [&>span]:truncate">
+							<SelectTrigger className="w-[136px]">
 								<SelectValue placeholder="Lang" />
 							</SelectTrigger>
 							<SelectContent>
@@ -346,7 +346,7 @@ export function CasesView({
 								}))
 							}
 						>
-							<SelectTrigger className="w-[136px] [&>span]:truncate">
+							<SelectTrigger className="w-[148px]">
 								<SelectValue placeholder="Cases" />
 							</SelectTrigger>
 							<SelectContent>

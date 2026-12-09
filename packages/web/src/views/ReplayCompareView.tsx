@@ -19,13 +19,6 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { Field } from '@nocoo/basalt/components/field'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@nocoo/basalt/components/select'
 import { Slider } from '@nocoo/basalt/components/slider'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
@@ -79,6 +72,13 @@ import {
 	RunBadge,
 	RunSelectOption,
 } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import { compareRuns, fetchRunSamples, fetchSampleTrace } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
@@ -1051,7 +1051,7 @@ export function ReplayCompareView({
 								<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
 							</ToggleGroup>
 							<Select value={leaderboardDataset} onValueChange={setLeaderboardDataset}>
-								<SelectTrigger className="w-[190px] [&>span]:truncate">
+								<SelectTrigger className="w-[260px]">
 									<SelectValue placeholder="All datasets" />
 								</SelectTrigger>
 								<SelectContent>
@@ -1473,7 +1473,7 @@ export function ReplayCompareView({
 				</TabsContent>
 
 				<TabsContent value="compare" className="space-y-basalt-layout pt-3">
-					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_auto_1fr]">
+					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
 						<Field label="Baseline">
 							<Select value={baselineRunId} onValueChange={setBaselineRunId}>
 								<SelectTrigger className="[&>span]:truncate">
@@ -1780,20 +1780,22 @@ export function ReplayCompareView({
 
 				<TabsContent value="replay" className="space-y-basalt-layout pt-3">
 					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
-						<Field label="Run">
-							<Select value={inspectRunId} onValueChange={setInspectRunId}>
-								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Select Run" />
-								</SelectTrigger>
-								<SelectContent>
-									{runs.map((r) => (
-										<SelectItem key={r.run.runId} value={r.run.runId}>
-											<RunSelectOption run={r.run} />
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</Field>
+						<div className="min-w-0">
+							<Field label="Run">
+								<Select value={inspectRunId} onValueChange={setInspectRunId}>
+									<SelectTrigger>
+										<SelectValue placeholder="Select Run" />
+									</SelectTrigger>
+									<SelectContent>
+										{runs.map((r) => (
+											<SelectItem key={r.run.runId} value={r.run.runId}>
+												<RunSelectOption run={r.run} />
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
+						</div>
 						<div className="flex items-end gap-2">
 							<div className="min-w-0 flex-1">
 								<Field label="Sample">

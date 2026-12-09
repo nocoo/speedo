@@ -7,13 +7,6 @@ import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Progress } from '@nocoo/basalt/components/progress'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@nocoo/basalt/components/select'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
@@ -35,6 +28,13 @@ import {
 	MetricPill,
 	RunBadge,
 } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import {
 	groupExistingRuns,
 	launchEvalGroup,
@@ -364,7 +364,7 @@ export function LiveRunsView({
 						<LayerCard.Title>New Run</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
-						<div className="grid grid-cols-2 gap-3">
+						<div className="space-y-3">
 							<Field label="Dataset">
 								<Select
 									value={effectiveSelector.datasetId}

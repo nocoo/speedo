@@ -2,13 +2,6 @@ import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@nocoo/basalt/components/select'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
@@ -24,6 +17,13 @@ import {
 	RunSelectOption,
 	SimpleMarkdownView,
 } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import { triggerAiEvaluation } from '../services/api-client.ts'
 import {
 	describeRootCauseCategoryTooltip,
@@ -127,7 +127,7 @@ export function AiReportsView({
 						</ToggleGroup>
 
 						<Select value={targetId} onValueChange={setTargetId}>
-							<SelectTrigger className="min-w-[280px] flex-1 [&>span]:truncate">
+							<SelectTrigger className="min-w-[320px] flex-1">
 								<SelectValue placeholder="Select Run or Group" />
 							</SelectTrigger>
 							<SelectContent>

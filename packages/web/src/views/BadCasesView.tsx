@@ -6,13 +6,6 @@ import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Progress } from '@nocoo/basalt/components/progress'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@nocoo/basalt/components/select'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
@@ -34,6 +27,13 @@ import {
 	MerBadge,
 	RunSelectOption,
 } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import { fetchBadCases, saveSampleAudit } from '../services/api-client.ts'
 import {
 	AUDIT_TAG_OPTIONS,
@@ -332,7 +332,7 @@ export function BadCasesView({
 				title="Bad Cases"
 				actions={
 					<Select value={runId} onValueChange={setRunId}>
-						<SelectTrigger className="w-[340px] [&>span]:truncate">
+						<SelectTrigger className="w-[380px] max-w-full">
 							<SelectValue placeholder="Select Run" />
 						</SelectTrigger>
 						<SelectContent>
