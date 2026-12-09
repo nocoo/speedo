@@ -1,4 +1,4 @@
-import { AppHeader } from '@nocoo/basalt/components/app-header'
+import { AppHeader, ProjectLinks } from '@nocoo/basalt/components/app-header'
 import { AppMain, AppShell, AppSkipLink } from '@nocoo/basalt/components/app-shell'
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
@@ -195,6 +195,7 @@ export function AppFrame({
 									<RefreshCw className={`mr-1.5 size-3.5 ${rescoring ? 'animate-spin' : ''}`} />
 									Rescore All
 								</Button>
+								<ProjectLinks github="nocoo/speedo" hexly="speedo" name="Speedo" />
 								<ThemeToggle />
 							</div>
 						}

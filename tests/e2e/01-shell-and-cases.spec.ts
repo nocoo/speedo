@@ -13,6 +13,16 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await expect(page.getByRole('heading', { name: 'Cases', exact: true }).first()).toBeVisible()
 		await expect(page.getByText('mfa_01').first()).toBeVisible()
 
+		const githubLink = page.getByRole('link', { name: /GitHub repository/i })
+		await expect(githubLink).toBeVisible()
+		await expect(githubLink).toHaveAttribute('href', 'https://github.com/nocoo/speedo')
+		await expect(githubLink).toHaveAttribute('target', '_blank')
+
+		const hexlyLink = page.getByRole('link', { name: /Speedo on hexly\.ai/i })
+		await expect(hexlyLink).toBeVisible()
+		await expect(hexlyLink).toHaveAttribute('href', 'https://hexly.ai/projects/speedo')
+		await expect(hexlyLink).toHaveAttribute('target', '_blank')
+
 		const themeBtn = page.getByRole('button', {
 			name: /Switch to (dark|light) theme|Use system theme/i,
 		})
