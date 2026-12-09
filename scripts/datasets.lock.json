@@ -1,6 +1,6 @@
 {
 	"schemaVersion": "1.0.0",
-	"updatedAt": "2026-12-08T11:25:10.434900+00:00",
+	"updatedAt": "2026-12-09T06:19:50.840195+00:00",
 	"datasets": {
 		"acoustic-redline-80-v1.0": {
 			"datasetId": "acoustic-redline-80-v1.0",
@@ -76,6 +76,128 @@
 			},
 			"languages": {
 				"en": 120
+			}
+		},
+		"legacy-acs-teams-v1.0": {
+			"datasetId": "legacy-acs-teams-v1.0",
+			"name": "Legacy ACS & Teams Shiproom Meetings",
+			"version": "1.0.0",
+			"sampleCount": 1760,
+			"speechSampleCount": 1760,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 26048323,
+			"manifestSha256": "771b8557910018e727580d3accea475487f472e0c49e5353827e055875e5f00d",
+			"bundleSha256": "398ee6a90c1b0b9160433f87cbb52b1ad19f2102000f6165e74eaf07099d3bb8",
+			"bundleBytes": 686926552,
+			"slices": {
+				"acs_longturn_en": 101,
+				"acs_original_en": 1160,
+				"acs_segmented_en": 195,
+				"acs_segmented_zh": 217,
+				"acs_segmented_ja": 87
+			},
+			"languages": {
+				"en": 1456,
+				"zh": 203,
+				"zh-en": 14,
+				"ja": 87
+			}
+		},
+		"legacy-field-events-v1.0": {
+			"datasetId": "legacy-field-events-v1.0",
+			"name": "Legacy Field Cases, Bug Repros & Keynotes",
+			"version": "1.0.0",
+			"sampleCount": 644,
+			"speechSampleCount": 644,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 23870728,
+			"manifestSha256": "7775db809e9337ec81ec037e56968e87cfc76028ac4ae4e0162806249b7be128",
+			"bundleSha256": "a12b95370fcd398c59e31654067b89a8c7bedf86259886dcfcce5408e980021d",
+			"bundleBytes": 594514925,
+			"slices": {
+				"field_bilingual_terms": 94,
+				"field_user_real": 248,
+				"field_numeric_idioms": 68,
+				"pqmt_bug_repro": 95,
+				"field_internal_meetings": 70,
+				"field_german_enterprise": 28,
+				"events_keynotes": 41
+			},
+			"languages": {
+				"en": 402,
+				"zh": 10,
+				"es": 29,
+				"ja": 155,
+				"de": 28,
+				"zh-en": 20
+			}
+		},
+		"legacy-golden-meetings-v1.0": {
+			"datasetId": "legacy-golden-meetings-v1.0",
+			"name": "Legacy Golden Meetings (42 Sets / 6 Languages)",
+			"version": "1.0.0",
+			"sampleCount": 294,
+			"speechSampleCount": 294,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 18207023,
+			"manifestSha256": "a5df8ddef2e2f45124c0bb76f91343e65b80bddc14a498790fbaba6ae563232f",
+			"bundleSha256": "8ac7047a4570528cb5e958e977c3e9dd46803dc48fc9a91d5ad2463dc9f4adf6",
+			"bundleBytes": 474191175,
+			"slices": {
+				"golden_ja": 49,
+				"golden_en": 49,
+				"golden_de": 49,
+				"golden_zh_cn": 91,
+				"golden_es": 49,
+				"golden_zh_tw": 7
+			},
+			"languages": {
+				"ja": 49,
+				"en": 49,
+				"de": 49,
+				"zh-en": 87,
+				"zh": 4,
+				"es": 49,
+				"zh-tw": 7
+			}
+		},
+		"legacy-migration-multilingual-v1.0": {
+			"datasetId": "legacy-migration-multilingual-v1.0",
+			"name": "Legacy Migration Multilingual & Name Adaptation",
+			"version": "1.0.0",
+			"sampleCount": 557,
+			"speechSampleCount": 557,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 34309302,
+			"manifestSha256": "3b475582b2d5bff76fcfbd9b496b9f0577f97afa802dabc0cd6ae93ab20d3f93",
+			"bundleSha256": "d0117134c3e81d684e57dad645d104042447f38751b73acd7c1ce597bf525716",
+			"bundleBytes": 813482820,
+			"slices": {
+				"mig_eu_west": 224,
+				"mig_en": 87,
+				"mig_ja": 62,
+				"mig_ko": 72,
+				"mig_zh_cn": 19,
+				"mig_other": 25,
+				"mig_zh_tw": 33,
+				"mig_name_adaptation": 35
+			},
+			"languages": {
+				"de": 56,
+				"en": 122,
+				"es": 59,
+				"fr": 65,
+				"it": 22,
+				"ja": 62,
+				"ko": 72,
+				"pt": 22,
+				"zh": 19,
+				"zh-en": 25,
+				"zh-tw": 33
 			}
 		},
 		"smoke-v1.0": {
