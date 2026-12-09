@@ -1,4 +1,5 @@
 export type WorkspaceRoute =
+	| 'suites'
 	| 'cases'
 	| 'playground'
 	| 'runs'
@@ -18,6 +19,7 @@ export interface NavigationState {
 }
 
 const VALID_VIEWS = new Set<WorkspaceRoute>([
+	'suites',
 	'cases',
 	'playground',
 	'runs',
@@ -28,6 +30,7 @@ const VALID_VIEWS = new Set<WorkspaceRoute>([
 ])
 
 export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
+	suites: 'Case Suites',
 	cases: 'Cases',
 	playground: 'Playground',
 	runs: 'Eval Runs',

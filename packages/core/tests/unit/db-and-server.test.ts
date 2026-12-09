@@ -220,6 +220,10 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 		expect(evalDb.listGroups()).toEqual([])
 		expect(evalDb.listAiEvaluations()).toEqual([])
 		expect(evalDb.listPlaygroundSessions()).toEqual([])
+		expect(evalDb.listDatasetNotes()).toEqual({})
+		const savedNote = evalDb.upsertDatasetNote('smoke-v1.0', '  Golden bilingual sanity check  ')
+		expect(savedNote.note).toBe('Golden bilingual sanity check')
+		expect(evalDb.listDatasetNotes()['smoke-v1.0']?.note).toBe('Golden bilingual sanity check')
 		evalDb.close()
 	})
 })
@@ -241,6 +245,37 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect((await call('/api/datasets')).status).toBe(200)
 			expect((await call(`/api/datasets/${datasetId}`)).status).toBe(200)
 			expect((await call('/api/datasets/bad..id')).status).toBe(400)
+			expect(
+				(
+					await call('/api/datasets/bad..id/note', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ note: 'nope' }),
+					})
+				).status,
+			).toBe(400)
+			expect(
+				(
+					await call('/api/datasets/missing-suite/note', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ note: 'nope' }),
+					})
+				).status,
+			).toBe(404)
+			const putNoteRes = await call(`/api/datasets/${datasetId}/note`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ note: 'Team smoke annotation' }),
+			})
+			expect(putNoteRes.status).toBe(200)
+			expect((await putNoteRes.json()).note).toBe('Team smoke annotation')
+			const datasetsAfterNote = (await (await call('/api/datasets')).json()) as {
+				datasets: Array<{ datasetId: string; note?: string }>
+			}
+			expect(datasetsAfterNote.datasets.find((d) => d.datasetId === datasetId)?.note).toBe(
+				'Team smoke annotation',
+			)
 
 			const previewRes = await call('/api/datasets/preview-selector', {
 				method: 'POST',

@@ -24,6 +24,7 @@ import { LiveRunsView } from './views/LiveRunsView.tsx'
 import { PlaygroundView } from './views/PlaygroundView.tsx'
 import { ReplayCompareView } from './views/ReplayCompareView.tsx'
 import { SettingsView } from './views/SettingsView.tsx'
+import { SuitesView } from './views/SuitesView.tsx'
 
 export function App() {
 	const [nav, setNav] = useState<NavigationState>(() =>
@@ -104,6 +105,22 @@ export function App() {
 		}
 
 		switch (nav.view) {
+			case 'suites':
+				return (
+					<SuitesView
+						datasets={overview.datasets}
+						runs={overview.runs}
+						initialDatasetId={nav.datasetId}
+						onBrowseCases={(datasetId) => navigate({ view: 'cases', datasetId })}
+						onLaunchRun={(datasetId) => {
+							setPendingSelector({ datasetId, fixtureMode: 'include' })
+							navigate({ view: 'runs', datasetId })
+						}}
+						onNoteSaved={() => {
+							void loadOverview()
+						}}
+					/>
+				)
 			case 'cases':
 				return (
 					<CasesView

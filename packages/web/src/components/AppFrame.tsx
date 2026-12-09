@@ -22,6 +22,7 @@ import {
 	Database,
 	FileWarning,
 	FlaskConical,
+	Layers,
 	Play,
 	RefreshCw,
 	Settings,
@@ -42,6 +43,7 @@ const NAV_ITEMS: Array<{
 	group: 'evaluate' | 'analyze' | 'system'
 	icon: typeof Database
 }> = [
+	{ route: 'suites', label: 'Case Suites', group: 'evaluate', icon: Layers },
 	{ route: 'cases', label: 'Cases', group: 'evaluate', icon: Database },
 	{ route: 'playground', label: 'Playground', group: 'evaluate', icon: FlaskConical },
 	{ route: 'runs', label: 'Eval Runs', group: 'evaluate', icon: Play },

@@ -1,0 +1,828 @@
+import { Button } from '@nocoo/basalt/components/button'
+import {
+	ANIMATION_PROPS,
+	BAR_RADIUS,
+	ChartFrame,
+	ChartLegend,
+	ChartTooltip,
+	ChartTooltipDivider,
+	type ChartTooltipItem,
+	ChartTooltipRow,
+	GRID_PROPS,
+	cartesianAxisProps,
+	chart,
+	chartTooltipProps,
+} from '@nocoo/basalt/components/chart'
+import { Code } from '@nocoo/basalt/components/code'
+import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
+import { Field } from '@nocoo/basalt/components/field'
+import { Input } from '@nocoo/basalt/components/input'
+import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { PageHeader } from '@nocoo/basalt/components/page-header'
+import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
+import { TagBadge } from '@nocoo/basalt/components/tag-badge'
+import { Textarea } from '@nocoo/basalt/components/textarea'
+import { toast } from '@nocoo/basalt/components/toast'
+import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
+import { Database, Play, Save } from '@nocoo/basalt/icons'
+import type { DatasetCatalogEntry, RunSummaryItem } from '@speedo/shared'
+import { useEffect, useMemo, useState } from 'react'
+import {
+	Bar,
+	BarChart,
+	CartesianGrid,
+	Cell,
+	ResponsiveContainer,
+	Tooltip,
+	XAxis,
+	YAxis,
+} from 'recharts'
+import {
+	CountPill,
+	InfoBadge,
+	InfoTooltip,
+	MerBadge,
+	MetricPill,
+} from '../components/MetricBadges.tsx'
+import { saveDatasetNote } from '../services/api-client.ts'
+import {
+	describeLanguageTooltip,
+	describeMfaTooltip,
+	describeSliceTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
+import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
+import {
+	type CorpusLanguageDatum,
+	type SuiteRowSummary,
+	type SuiteSliceDatum,
+	type SuiteVolumeDatum,
+	buildCorpusLanguageChartData,
+	buildSelectedSuiteCharts,
+	buildSuiteOverviewStats,
+	buildSuiteRows,
+	buildSuiteVolumeChartData,
+	filterSuiteRows,
+	formatHoursCompact,
+} from '../viewmodels/suites.state.ts'
+
+type VolumeChartMetric = 'cases' | 'minutes' | 'tiers'
+type DistributionScope = 'corpus' | 'suite'
+
+interface CustomTooltipRenderArgs {
+	active?: boolean
+	payload?: readonly ChartTooltipItem[]
+}
+
+function extractTooltipDatum<T>(payload: readonly ChartTooltipItem[] | undefined): T | null {
+	const first = payload?.[0] as { payload?: T } | undefined
+	return first?.payload ?? null
+}
+
+function SuiteVolumeTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	if (!active) return null
+	const datum = extractTooltipDatum<SuiteVolumeDatum>(payload)
+	if (!datum) return null
+
+	return (
+		<ChartTooltip style={{ minWidth: '14.5rem', maxWidth: '18.5rem' }}>
+			<div className="mb-1 text-basalt-sm font-semibold text-basalt-popover-foreground">
+				{datum.name}
+			</div>
+			<div className="mb-1.5 font-mono text-basalt-xs text-basalt-muted-foreground">
+				{datum.datasetId}
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.primary} />
+				<ChartTooltipRow
+					label="Speech / Non-Speech"
+					value={`${datum.speech} / ${datum.nonSpeech}`}
+					hideIndicator
+				/>
+				<ChartTooltipRow
+					label="Duration"
+					value={datum.durationMinutes}
+					unit="m"
+					color={chart.teal}
+				/>
+				<ChartTooltipRow label="MFA Aligned" value={datum.mfa} color={chart.jade} />
+				<ChartTooltipRow
+					label="Tier 0 / 1 / 2"
+					value={`${datum.tier0} / ${datum.tier1} / ${datum.tier2}`}
+					hideIndicator
+				/>
+			</div>
+		</ChartTooltip>
+	)
+}
+
+function LanguageChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	if (!active) return null
+	const datum = extractTooltipDatum<CorpusLanguageDatum>(payload)
+	if (!datum) return null
+
+	return (
+		<ChartTooltip style={{ minWidth: '12rem' }}>
+			<div className="mb-1 text-basalt-sm font-semibold text-basalt-popover-foreground">
+				Language: {datum.language}
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.teal} />
+				<ChartTooltipRow label="Share" value={datum.sharePct} unit="%" color={chart.primary} />
+				{datum.suiteCount > 1 ? (
+					<ChartTooltipRow label="Suites" value={datum.suiteCount} hideIndicator />
+				) : null}
+			</div>
+		</ChartTooltip>
+	)
+}
+
+function SliceChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	if (!active) return null
+	const datum = extractTooltipDatum<SuiteSliceDatum>(payload)
+	if (!datum) return null
+
+	return (
+		<ChartTooltip style={{ minWidth: '13rem' }}>
+			<div className="mb-1 font-mono text-basalt-sm font-semibold text-basalt-popover-foreground">
+				{datum.name}
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.primary} />
+				<ChartTooltipRow label="Share" value={datum.sharePct} unit="%" color={chart.jade} />
+			</div>
+		</ChartTooltip>
+	)
+}
+
+export function SuitesView({
+	datasets,
+	runs,
+	initialDatasetId,
+	onBrowseCases,
+	onLaunchRun,
+	onNoteSaved,
+}: {
+	datasets: readonly DatasetCatalogEntry[]
+	runs: readonly RunSummaryItem[]
+	initialDatasetId?: string
+	onBrowseCases: (datasetId: string) => void
+	onLaunchRun: (datasetId: string) => void
+	onNoteSaved: () => void
+}) {
+	const suiteRows = useMemo(() => buildSuiteRows(datasets, runs), [datasets, runs])
+	const stats = useMemo(() => buildSuiteOverviewStats(suiteRows), [suiteRows])
+	const [query, setQuery] = useState('')
+	const filteredRows = useMemo(() => filterSuiteRows(suiteRows, query), [suiteRows, query])
+
+	const [selectedDatasetId, setSelectedDatasetId] = useState<string>(
+		initialDatasetId ?? suiteRows[0]?.datasetId ?? '',
+	)
+	const [volumeMetric, setVolumeMetric] = useState<VolumeChartMetric>('cases')
+	const [distScope, setDistScope] = useState<DistributionScope>('corpus')
+	const [noteDraft, setNoteDraft] = useState('')
+	const [savingNote, setSavingNote] = useState(false)
+
+	useEffect(() => {
+		if (initialDatasetId && suiteRows.some((r) => r.datasetId === initialDatasetId)) {
+			setSelectedDatasetId(initialDatasetId)
+		}
+	}, [initialDatasetId, suiteRows])
+
+	const selectedSuite = useMemo(
+		() =>
+			suiteRows.find((r) => r.datasetId === selectedDatasetId) ??
+			filteredRows[0] ??
+			suiteRows[0] ??
+			null,
+		[suiteRows, filteredRows, selectedDatasetId],
+	)
+
+	useEffect(() => {
+		setNoteDraft(selectedSuite?.note ?? '')
+	}, [selectedSuite])
+
+	const volumeData = useMemo(() => buildSuiteVolumeChartData(suiteRows), [suiteRows])
+	const corpusLangData = useMemo(() => buildCorpusLanguageChartData(suiteRows), [suiteRows])
+	const selectedCharts = useMemo(() => buildSelectedSuiteCharts(selectedSuite), [selectedSuite])
+
+	const handleSaveNote = async () => {
+		if (!selectedSuite) return
+		setSavingNote(true)
+		try {
+			await saveDatasetNote(selectedSuite.datasetId, noteDraft)
+			toast.success(`Saved note for ${selectedSuite.name}`)
+			onNoteSaved()
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setSavingNote(false)
+		}
+	}
+
+	const columns: Array<DataTableColumn<SuiteRowSummary>> = [
+		{
+			id: 'suite',
+			header: 'Suite',
+			sortValue: (row) => row.name,
+			accessor: (row) => {
+				const isSelected = selectedSuite?.datasetId === row.datasetId
+				return (
+					<div className="space-y-1">
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onClick={() => setSelectedDatasetId(row.datasetId)}
+								className={`h-auto px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
+							>
+								{row.name}
+							</Button>
+							{row.note?.trim() ? (
+								<InfoBadge tone="info" variant="soft" tooltip={row.note.trim()}>
+									Note
+								</InfoBadge>
+							) : null}
+						</div>
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Code className="text-basalt-xs">{row.datasetId}</Code>
+							<span className="text-basalt-xs text-basalt-muted-foreground">
+								{row.sliceCount} slices · {row.languageCount} langs
+							</span>
+						</div>
+					</div>
+				)
+			},
+		},
+		{
+			id: 'cases',
+			header: 'Cases',
+			textAlign: 'end',
+			sortValue: (row) => row.sampleCount,
+			accessor: (row) => (
+				<div className="flex flex-col items-end gap-0.5 tabular-nums">
+					<CountPill
+						count={row.sampleCount}
+						tone="info"
+						tooltip={`语音 ${row.speechSampleCount} 条 / 非语音红线 ${row.nonSpeechCount} 条`}
+					/>
+					{row.mfaWordAlignedSamples > 0 ? (
+						<span className="text-basalt-xs text-basalt-muted-foreground">
+							{row.mfaWordAlignedSamples} MFA
+						</span>
+					) : null}
+				</div>
+			),
+		},
+		{
+			id: 'duration',
+			header: 'Audio',
+			textAlign: 'end',
+			sortValue: (row) => row.totalDurationMs,
+			accessor: (row) => (
+				<div className="flex flex-col items-end gap-0.5 tabular-nums">
+					<span className="text-basalt-md font-medium">
+						{formatHoursCompact(row.totalDurationMs)}
+					</span>
+					<span className="text-basalt-xs text-basalt-muted-foreground">
+						avg {row.avgSampleSec}s
+					</span>
+				</div>
+			),
+		},
+		{
+			id: 'evals',
+			header: 'Eval History',
+			textAlign: 'end',
+			sortValue: (row) => row.bestNormMerPct ?? 999,
+			accessor: (row) =>
+				row.runCount > 0 ? (
+					<div className="flex flex-col items-end gap-1">
+						<MerBadge pct={row.bestNormMerPct} prefix="Best" />
+						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+							{row.runCount} runs
+						</span>
+					</div>
+				) : (
+					<InfoBadge
+						tone="neutral"
+						variant="outline"
+						tooltip="该测试集尚无评测记录，可在右侧点击 Run Eval 发起首测"
+					>
+						Untested
+					</InfoBadge>
+				),
+		},
+		{
+			id: 'actions',
+			header: 'Actions',
+			sortable: false,
+			accessor: (row) => (
+				<div className="flex items-center gap-1.5">
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						onClick={(e) => {
+							e.stopPropagation()
+							onBrowseCases(row.datasetId)
+						}}
+					>
+						Cases
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						onClick={(e) => {
+							e.stopPropagation()
+							onLaunchRun(row.datasetId)
+						}}
+					>
+						Run
+					</Button>
+				</div>
+			),
+		},
+	]
+
+	return (
+		<div className="space-y-basalt-layout-lg">
+			<PageHeader
+				title="Case Suites"
+				description="Local dataset inventory, multi-suite corpus analytics, slice taxonomy, and persistent suite annotations."
+				actions={
+					selectedSuite ? (
+						<div className="flex flex-wrap items-center gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								onClick={() => onBrowseCases(selectedSuite.datasetId)}
+							>
+								<Database className="mr-1.5 size-3.5" />
+								Browse Cases
+							</Button>
+							<Button type="button" size="sm" onClick={() => onLaunchRun(selectedSuite.datasetId)}>
+								<Play className="mr-1.5 size-3.5" />
+								Run Eval
+							</Button>
+						</div>
+					) : null
+				}
+			/>
+
+			<StatGrid columns={4}>
+				<StatCard
+					label="Case Suites"
+					value={stats.totalSuites}
+					subtitle={`${stats.evaluatedSuites} evaluated · ${stats.annotatedSuites} annotated`}
+					trendContent={
+						<CountPill
+							count={`${stats.evaluatedSuites}/${stats.totalSuites} tested`}
+							tone={stats.evaluatedSuites > 0 ? 'success' : 'neutral'}
+							tooltip="已至少运行过 1 次评测的 Case Suite 比例"
+						/>
+					}
+				/>
+				<StatCard
+					label="Total Cases"
+					value={stats.totalCases.toLocaleString()}
+					subtitle={`${stats.totalSpeech.toLocaleString()} speech · ${stats.totalNonSpeech} non-speech`}
+					trendContent={
+						<InfoBadge tone="info" variant="soft" tooltip={describeMfaTooltip(stats.totalMfa)}>
+							{stats.totalMfa} MFA aligned
+						</InfoBadge>
+					}
+				/>
+				<StatCard
+					label="Audio Corpus"
+					value={formatHoursCompact(stats.totalDurationMs)}
+					subtitle={`avg ${stats.avgSampleSec}s per clip`}
+					trendContent={
+						<MetricPill
+							value={`${Math.round(stats.totalDurationMs / 60_000)} min`}
+							tooltip="全部入库测试集语音样本累加总时长（分钟）"
+						/>
+					}
+				/>
+				<StatCard
+					label="Taxonomy Coverage"
+					value={`${stats.distinctLanguages} langs`}
+					subtitle={`${stats.totalSlices} diagnostic slices`}
+					trendContent={
+						<MetricPill
+							value={`${stats.totalSlices} slices`}
+							tone="info"
+							tooltip="全库所有 Case Suite 的细分业务切片（slice）总计"
+						/>
+					}
+				/>
+			</StatGrid>
+
+			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+				<LayerCard className="xl:col-span-7">
+					<LayerCard.Header divided>
+						<div className="flex items-center gap-2">
+							<LayerCard.Title>Suite Inventory Comparison</LayerCard.Title>
+							<CountPill
+								count={volumeData.length}
+								tooltip="点击柱条可直接选中对应 Case Suite 查看切片详情与备注"
+							/>
+						</div>
+						<ToggleGroup
+							type="single"
+							value={volumeMetric}
+							onValueChange={(v) => {
+								if (v) setVolumeMetric(v as VolumeChartMetric)
+							}}
+						>
+							<ToggleGroupItem value="cases">Cases</ToggleGroupItem>
+							<ToggleGroupItem value="minutes">Minutes</ToggleGroupItem>
+							<ToggleGroupItem value="tiers">Tiers</ToggleGroupItem>
+						</ToggleGroup>
+					</LayerCard.Header>
+					<LayerCard.Body>
+						<ChartFrame
+							ariaLabel="Suite volume and duration comparison chart"
+							size="lg"
+							legend={
+								<ChartLegend
+									shape="bar"
+									items={
+										volumeMetric === 'cases'
+											? [
+													{ key: 'speech', label: 'Speech Cases', color: chart.primary },
+													{ key: 'nonSpeech', label: 'Non-Speech Redline', color: chart.amber },
+												]
+											: volumeMetric === 'minutes'
+												? [{ key: 'durationMinutes', label: 'Audio Minutes', color: chart.teal }]
+												: [
+														{ key: 'tier0', label: 'Tier 0 Smoke', color: chart.jade },
+														{ key: 'tier1', label: 'Tier 1 Golden', color: chart.primary },
+														{ key: 'tier2', label: 'Tier 2 Stress', color: chart.purple },
+													]
+									}
+								/>
+							}
+						>
+							<ResponsiveContainer width="100%" height="100%">
+								<BarChart
+									data={volumeData}
+									margin={{ top: 16, right: 16, bottom: 28, left: 4 }}
+									onClick={(state) => {
+										const clicked = (
+											state as { activePayload?: Array<{ payload?: SuiteVolumeDatum }> } | null
+										)?.activePayload?.[0]?.payload
+										if (clicked?.datasetId) {
+											setSelectedDatasetId(clicked.datasetId)
+										}
+									}}
+								>
+									<CartesianGrid {...GRID_PROPS} />
+									<XAxis
+										dataKey="shortLabel"
+										interval={0}
+										angle={-18}
+										textAnchor="end"
+										height={54}
+										{...cartesianAxisProps()}
+									/>
+									<YAxis
+										tickFormatter={(v: number) => (volumeMetric === 'minutes' ? `${v}m` : `${v}`)}
+										{...cartesianAxisProps()}
+									/>
+									<Tooltip
+										{...chartTooltipProps({
+											cursor: 'bar',
+											customTooltip: (tipProps) => <SuiteVolumeTooltip {...tipProps} />,
+										})}
+									/>
+									{volumeMetric === 'cases' ? (
+										<>
+											<Bar
+												dataKey="speech"
+												name="Speech"
+												stackId="vol"
+												fill={chart.primary}
+												cursor="pointer"
+												{...ANIMATION_PROPS}
+											>
+												{volumeData.map((d) => (
+													<Cell
+														key={d.datasetId}
+														fill={chart.primary}
+														fillOpacity={
+															!selectedSuite || selectedSuite.datasetId === d.datasetId ? 1 : 0.45
+														}
+													/>
+												))}
+											</Bar>
+											<Bar
+												dataKey="nonSpeech"
+												name="Non-Speech"
+												stackId="vol"
+												fill={chart.amber}
+												radius={BAR_RADIUS.vertical}
+												cursor="pointer"
+												{...ANIMATION_PROPS}
+											/>
+										</>
+									) : volumeMetric === 'minutes' ? (
+										<Bar
+											dataKey="durationMinutes"
+											name="Audio Minutes"
+											fill={chart.teal}
+											radius={BAR_RADIUS.vertical}
+											cursor="pointer"
+											{...ANIMATION_PROPS}
+										>
+											{volumeData.map((d) => (
+												<Cell
+													key={d.datasetId}
+													fill={chart.teal}
+													fillOpacity={
+														!selectedSuite || selectedSuite.datasetId === d.datasetId ? 1 : 0.45
+													}
+												/>
+											))}
+										</Bar>
+									) : (
+										<>
+											<Bar
+												dataKey="tier0"
+												name="Tier 0"
+												stackId="tier"
+												fill={chart.jade}
+												{...ANIMATION_PROPS}
+											/>
+											<Bar
+												dataKey="tier1"
+												name="Tier 1"
+												stackId="tier"
+												fill={chart.primary}
+												{...ANIMATION_PROPS}
+											/>
+											<Bar
+												dataKey="tier2"
+												name="Tier 2"
+												stackId="tier"
+												fill={chart.purple}
+												radius={BAR_RADIUS.vertical}
+												{...ANIMATION_PROPS}
+											/>
+										</>
+									)}
+								</BarChart>
+							</ResponsiveContainer>
+						</ChartFrame>
+					</LayerCard.Body>
+				</LayerCard>
+
+				<LayerCard className="xl:col-span-5">
+					<LayerCard.Header divided>
+						<div className="flex items-center gap-2">
+							<LayerCard.Title>
+								{distScope === 'corpus' ? 'Corpus Languages' : 'Selected Suite Languages'}
+							</LayerCard.Title>
+							<CountPill
+								count={
+									distScope === 'corpus' ? corpusLangData.length : selectedCharts.languages.length
+								}
+								tooltip="全库或当前选中 Suite 的语种样本分布"
+							/>
+						</div>
+						<ToggleGroup
+							type="single"
+							value={distScope}
+							onValueChange={(v) => {
+								if (v) setDistScope(v as DistributionScope)
+							}}
+						>
+							<ToggleGroupItem value="corpus">All Suites</ToggleGroupItem>
+							<ToggleGroupItem value="suite">Selected</ToggleGroupItem>
+						</ToggleGroup>
+					</LayerCard.Header>
+					<LayerCard.Body>
+						<ChartFrame
+							ariaLabel="Language distribution bar chart"
+							size="lg"
+							legend={
+								<ChartLegend
+									shape="bar"
+									items={[{ key: 'cases', label: 'Sample Count by Language', color: chart.teal }]}
+								/>
+							}
+						>
+							<ResponsiveContainer width="100%" height="100%">
+								<BarChart
+									data={distScope === 'corpus' ? corpusLangData : selectedCharts.languages}
+									layout="vertical"
+									margin={{ top: 10, right: 20, bottom: 8, left: 8 }}
+								>
+									<CartesianGrid {...GRID_PROPS} />
+									<XAxis type="number" {...cartesianAxisProps()} />
+									<YAxis type="category" dataKey="language" width={58} {...cartesianAxisProps()} />
+									<Tooltip
+										{...chartTooltipProps({
+											cursor: 'bar',
+											customTooltip: (tipProps) => <LanguageChartTooltip {...tipProps} />,
+										})}
+									/>
+									<Bar
+										dataKey="cases"
+										name="Cases"
+										fill={chart.teal}
+										radius={BAR_RADIUS.horizontal}
+										{...ANIMATION_PROPS}
+									/>
+								</BarChart>
+							</ResponsiveContainer>
+						</ChartFrame>
+					</LayerCard.Body>
+				</LayerCard>
+			</div>
+
+			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+				<LayerCard className="xl:col-span-7">
+					<LayerCard.Header divided>
+						<div className="flex items-center gap-2">
+							<LayerCard.Title>Suites Directory</LayerCard.Title>
+							<CountPill count={filteredRows.length} tooltip="当前筛选命中的 Case Suite 数量" />
+						</div>
+						<div className="w-60">
+							<Input
+								value={query}
+								onChange={(e) => setQuery(e.target.value)}
+								placeholder="Filter name, slice, lang, note..."
+							/>
+						</div>
+					</LayerCard.Header>
+					<DataTable
+						edge="attached"
+						data={filteredRows}
+						columns={columns}
+						density="compact"
+						getRowId={(r) => r.datasetId}
+						aria-label="Case suites inventory table"
+					/>
+				</LayerCard>
+
+				<div className="space-y-basalt-layout xl:col-span-5">
+					{selectedSuite ? (
+						<>
+							<LayerCard>
+								<LayerCard.Header divided>
+									<div className="min-w-0 space-y-1">
+										<LayerCard.Title className="truncate">{selectedSuite.name}</LayerCard.Title>
+										<div className="flex flex-wrap items-center gap-1.5">
+											<Code className="text-basalt-xs">{selectedSuite.datasetId}</Code>
+											<MetricPill value={`v${selectedSuite.version}`} tooltip="数据集清单版本号" />
+											<MetricPill
+												value={`${selectedSuite.sampleCount} cases`}
+												tone="info"
+												tooltip={`语音 ${selectedSuite.speechSampleCount} 条 / 非语音红线 ${selectedSuite.nonSpeechCount} 条`}
+											/>
+											<MetricPill
+												value={formatHoursCompact(selectedSuite.totalDurationMs)}
+												tooltip="当前 Suite 音频总时长"
+											/>
+										</div>
+									</div>
+								</LayerCard.Header>
+								<LayerCard.Body className="space-y-4">
+									{selectedSuite.description ? (
+										<p className="text-basalt-md leading-basalt-relaxed text-basalt-muted-foreground">
+											{selectedSuite.description}
+										</p>
+									) : null}
+
+									<div className="flex flex-wrap gap-1.5">
+										{Object.entries(selectedSuite.languages).map(([lang, cnt]) => (
+											<InfoBadge
+												key={lang}
+												tone={lang === 'none' ? 'warning' : 'neutral'}
+												variant="soft"
+												tooltip={describeLanguageTooltip(lang, lang === 'none')}
+											>
+												{lang}: {cnt}
+											</InfoBadge>
+										))}
+									</div>
+
+									<div className="flex flex-wrap gap-1.5">
+										{Object.entries(selectedSuite.slices).map(([sliceName, cnt]) => (
+											<InfoTooltip key={sliceName} tooltip={describeSliceTooltip(sliceName)}>
+												<TagBadge name={`${sliceName} (${cnt})`} size="sm" />
+											</InfoTooltip>
+										))}
+									</div>
+
+									<div className="space-y-2 border-t border-basalt-border/60 pt-3">
+										<Field
+											label={
+												<span className="inline-flex items-center gap-2">
+													<span>Suite Note</span>
+													{selectedSuite.noteUpdatedAt ? (
+														<span className="text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums">
+															Saved {formatRunTimestamp(selectedSuite.noteUpdatedAt)}
+														</span>
+													) : null}
+												</span>
+											}
+											required={false}
+										>
+											<Textarea
+												rows={3}
+												value={noteDraft}
+												onChange={(e) => setNoteDraft(e.target.value)}
+												placeholder="记录这套 Case Suite 的适用场景、标注特点、已知真值噪音或评测关注点..."
+											/>
+										</Field>
+										<div className="flex items-center justify-end gap-2">
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												disabled={savingNote || !noteDraft}
+												onClick={() => setNoteDraft('')}
+											>
+												Clear
+											</Button>
+											<Button
+												type="button"
+												size="sm"
+												disabled={savingNote}
+												onClick={handleSaveNote}
+											>
+												<Save className="mr-1.5 size-3.5" />
+												{savingNote ? 'Saving...' : 'Save Note'}
+											</Button>
+										</div>
+									</div>
+								</LayerCard.Body>
+							</LayerCard>
+
+							<LayerCard>
+								<LayerCard.Header divided>
+									<div className="flex items-center gap-2">
+										<LayerCard.Title>Slice Breakdown</LayerCard.Title>
+										<CountPill
+											count={selectedCharts.slices.length}
+											tooltip="当前选中 Case Suite 内部各业务切片的样本分布"
+										/>
+									</div>
+								</LayerCard.Header>
+								<LayerCard.Body>
+									<ChartFrame
+										ariaLabel="Selected suite slice distribution chart"
+										size="md"
+										legend={
+											<ChartLegend
+												shape="bar"
+												items={[{ key: 'cases', label: 'Cases per Slice', color: chart.primary }]}
+											/>
+										}
+									>
+										<ResponsiveContainer width="100%" height="100%">
+											<BarChart
+												data={selectedCharts.slices}
+												layout="vertical"
+												margin={{ top: 8, right: 20, bottom: 8, left: 10 }}
+											>
+												<CartesianGrid {...GRID_PROPS} />
+												<XAxis type="number" {...cartesianAxisProps()} />
+												<YAxis
+													type="category"
+													dataKey="name"
+													width={136}
+													{...cartesianAxisProps()}
+												/>
+												<Tooltip
+													{...chartTooltipProps({
+														cursor: 'bar',
+														customTooltip: (tipProps) => <SliceChartTooltip {...tipProps} />,
+													})}
+												/>
+												<Bar
+													dataKey="cases"
+													name="Cases"
+													fill={chart.primary}
+													radius={BAR_RADIUS.horizontal}
+													{...ANIMATION_PROPS}
+												/>
+											</BarChart>
+										</ResponsiveContainer>
+									</ChartFrame>
+								</LayerCard.Body>
+							</LayerCard>
+						</>
+					) : null}
+				</div>
+			</div>
+		</div>
+	)
+}

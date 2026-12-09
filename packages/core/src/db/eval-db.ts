@@ -257,6 +257,12 @@ export class EvalDatabase {
 				created_at TEXT NOT NULL
 			);
 			CREATE INDEX IF NOT EXISTS idx_playground_created ON playground_sessions(created_at DESC);
+
+			CREATE TABLE IF NOT EXISTS dataset_notes (
+				dataset_id TEXT PRIMARY KEY,
+				note TEXT NOT NULL DEFAULT '',
+				updated_at TEXT NOT NULL
+			);
 		`)
 
 		const cols = this.db
@@ -860,6 +866,35 @@ export class EvalDatabase {
 			auditTag: (r.audit_tag as AuditTag | null) ?? null,
 			auditNote: (r.audit_note as string | null) ?? null,
 		}))
+	}
+
+	listDatasetNotes(): Record<string, { note: string; updatedAt: string }> {
+		const rows = this.db
+			.query<{ dataset_id: string; note: string; updated_at: string }, []>(
+				'SELECT dataset_id, note, updated_at FROM dataset_notes',
+			)
+			.all()
+		const out: Record<string, { note: string; updatedAt: string }> = {}
+		for (const row of rows) {
+			out[row.dataset_id] = { note: row.note, updatedAt: row.updated_at }
+		}
+		return out
+	}
+
+	upsertDatasetNote(
+		datasetId: string,
+		note: string,
+	): { datasetId: string; note: string; updatedAt: string } {
+		const clean = note.trim().slice(0, 4000)
+		const updatedAt = new Date().toISOString()
+		this.db
+			.query(
+				`INSERT INTO dataset_notes (dataset_id, note, updated_at)
+				 VALUES (?, ?, ?)
+				 ON CONFLICT(dataset_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at`,
+			)
+			.run(datasetId, clean, updatedAt)
+		return { datasetId, note: clean, updatedAt }
 	}
 
 	close(): void {

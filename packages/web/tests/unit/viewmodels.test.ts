@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type {
+	DatasetCatalogEntry,
 	EvalRunRecord,
 	ManifestSample,
 	ProviderDescriptor,
@@ -82,6 +83,15 @@ import {
 	hasHotwordsConfig,
 	hashRunSwatchIndex,
 } from '../../src/viewmodels/run-identity.state.ts'
+import {
+	buildCorpusLanguageChartData,
+	buildSelectedSuiteCharts,
+	buildSuiteOverviewStats,
+	buildSuiteRows,
+	buildSuiteVolumeChartData,
+	filterSuiteRows,
+	formatHoursCompact,
+} from '../../src/viewmodels/suites.state.ts'
 import {
 	computeClipByteRange,
 	encodeFloat32ChunksTo16kMonoWav,
@@ -745,5 +755,151 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(describeStreamWordStateTooltip('current', 'hi', 100, 200)).toContain('正在发声')
 		expect(describeStreamWordStateTooltip('spoken', 'hi', 100, 200)).toContain('完成发声')
 		expect(describeStreamWordStateTooltip('upcoming', 'hi', 100, 200)).toContain('尚未发声')
+	})
+
+	test('aggregates Case Suites rows, stats, charts, filters, and navigation route', () => {
+		expect(parseNavigationSearch('?view=suites').view).toBe('suites')
+		expect(WORKSPACE_LABELS.suites).toBe('Case Suites')
+		expect(formatHoursCompact(0)).toBe('0s')
+		expect(formatHoursCompact(45_000)).toBe('45.0s')
+		expect(formatHoursCompact(1_800_000)).toBe('30.0m')
+		expect(formatHoursCompact(7_200_000)).toBe('2.0h')
+
+		const datasets: DatasetCatalogEntry[] = [
+			{
+				datasetId: 'smoke-v1.0',
+				name: 'Tier-0 Fast Smoke',
+				description: 'Quick bilingual smoke benchmark',
+				version: '1.0.0',
+				relativeDir: 'smoke-v1.0',
+				manifestSha256: 'abc',
+				sampleCount: 16,
+				speechSampleCount: 11,
+				nonSpeechCount: 5,
+				mfaWordAlignedSamples: 3,
+				totalDurationMs: 330_000,
+				tiers: { tier0_smoke: 16 },
+				slices: { en_mfa_latency: 3, redline_and_longform: 5, zhen_codeswitch: 8 },
+				languages: { en: 8, zh: 3, none: 5 },
+				createdAt: '2026-12-08T00:00:00Z',
+				note: 'Needs code-switching watch',
+			},
+			{
+				datasetId: 'empty-v1.0',
+				name: 'Empty Placeholder',
+				version: '1.0.0',
+				relativeDir: 'empty-v1.0',
+				manifestSha256: 'def',
+				sampleCount: 0,
+				speechSampleCount: 0,
+				nonSpeechCount: 0,
+				mfaWordAlignedSamples: 0,
+				totalDurationMs: 0,
+				tiers: {},
+				slices: {},
+				languages: {},
+				createdAt: '2026-12-08T00:00:00Z',
+			},
+		]
+		const runs: RunSummaryItem[] = [
+			{
+				run: {
+					runId: 'run_1',
+					datasetId: 'smoke-v1.0',
+					providerId: 'azure-mai-2.5',
+					mode: 'batch',
+					selector: { datasetId: 'smoke-v1.0' },
+					selectedSampleCount: 16,
+					selectedSamplesSha256: 'abc',
+					status: 'completed',
+					configFingerprint: 'fp',
+					invokeConfig: {},
+					normalizerVersion: 'v1',
+					envSnapshot: {},
+					batchWallMs: 5000,
+					traceDir: '/tmp',
+					startedAt: '2026-12-09T01:00:00Z',
+					completedAt: '2026-12-09T01:01:00Z',
+					scoredAt: '2026-12-09T01:01:00Z',
+				},
+				overall: {
+					runId: 'run_1',
+					sliceKey: 'ALL',
+					sampleCount: 16,
+					speechSampleCount: 11,
+					failureRate: 0,
+					emptyRate: 0,
+					normMer: 0.068,
+					fmtMer: 0.118,
+					subRate: 0.04,
+					delRate: 0.02,
+					insRate: 0.008,
+					entityFnr: 0.1,
+					tail3ExactMatchRate: 1,
+					falseEmissionRate: 0,
+					loopingRate: 0,
+					rtfxThroughput: 51,
+					rtfxSampleP50: 18,
+					rtfxSampleP95: 40,
+					rtfxEngine: 55,
+					ttftP50Ms: null,
+					ttftP90Ms: null,
+					ttftP95Ms: null,
+					ttftP99Ms: null,
+					wfcP50Ms: null,
+					wfcP90Ms: null,
+					wfcP95Ms: null,
+					stableLatencyP50Ms: null,
+					stableLatencyP90Ms: null,
+					stableLatencyP95Ms: null,
+					stableLatencyP99Ms: null,
+					endpointP50Ms: null,
+					endpointP95Ms: null,
+					prematureCutoffRate: null,
+					neFormattedMean: null,
+					neNormalizedMean: null,
+				},
+				slices: [],
+			},
+		]
+
+		const rows = buildSuiteRows(datasets, runs)
+		expect(rows.length).toBe(2)
+		expect(rows[0]?.datasetId).toBe('smoke-v1.0')
+		expect(rows[0]?.bestNormMerPct).toBe(6.8)
+		expect(rows[0]?.runCount).toBe(1)
+		expect(rows[1]?.mfaPct).toBe(0)
+
+		expect(filterSuiteRows(rows, '').length).toBe(2)
+		expect(filterSuiteRows(rows, 'smoke').length).toBe(1)
+		expect(filterSuiteRows(rows, 'bilingual').length).toBe(1)
+		expect(filterSuiteRows(rows, 'watch').length).toBe(1)
+		expect(filterSuiteRows(rows, 'en_mfa_latency').length).toBe(1)
+		expect(filterSuiteRows(rows, 'zh').length).toBe(1)
+		expect(filterSuiteRows(rows, 'placeholder').length).toBe(1)
+		expect(filterSuiteRows(rows, 'not-found')).toEqual([])
+
+		const overviewStats = buildSuiteOverviewStats(rows)
+		expect(overviewStats.totalSuites).toBe(2)
+		expect(overviewStats.evaluatedSuites).toBe(1)
+		expect(overviewStats.annotatedSuites).toBe(1)
+		expect(overviewStats.distinctLanguages).toBe(2)
+		expect(overviewStats.totalCases).toBe(16)
+		expect(buildSuiteOverviewStats([]).avgSampleSec).toBe(0)
+
+		const vol = buildSuiteVolumeChartData(rows)
+		expect(vol[0]?.shortLabel).toBe('smoke')
+		expect(vol[0]?.tier0).toBe(16)
+
+		const corpusLangs = buildCorpusLanguageChartData(rows)
+		expect(corpusLangs[0]?.language).toBe('en')
+		expect(corpusLangs[0]?.sharePct).toBe(50)
+		expect(buildCorpusLanguageChartData([])).toEqual([])
+
+		expect(buildSelectedSuiteCharts(null)).toEqual({ slices: [], languages: [] })
+		const selectedCharts = buildSelectedSuiteCharts(rows[0] ?? null)
+		expect(selectedCharts.slices[0]?.name).toBe('zhen_codeswitch')
+		expect(selectedCharts.languages[0]?.language).toBe('en')
+		expect(buildSelectedSuiteCharts(rows[1] ?? null).slices).toEqual([])
 	})
 })

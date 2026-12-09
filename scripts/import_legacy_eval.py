@@ -154,7 +154,7 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
         if seg_lang == "zh-tw":
             phenomena.append("zh_traditional")
         return (
-            "legacy-golden-meetings-v1.0",
+            "golden-meetings-v1.0",
             "tier1_golden",
             lang_slice,
             slugify_token(topic, 28),
@@ -170,7 +170,7 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
                 "ja": "acs_segmented_ja",
             }.get(seg_lang, "acs_segmented_other")
             return (
-                "legacy-acs-teams-v1.0",
+                "acs-teams-meetings-v1.0",
                 "tier1_golden",
                 sl,
                 slugify_token(topic, 28),
@@ -178,14 +178,14 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
             )
         if source == "ACS_Original":
             return (
-                "legacy-acs-teams-v1.0",
+                "acs-teams-meetings-v1.0",
                 "tier1_golden",
                 "acs_original_en",
                 slugify_token(topic, 28),
                 ["real_meeting", "teams_shiproom"],
             )
         return (
-            "legacy-acs-teams-v1.0",
+            "acs-teams-meetings-v1.0",
             "tier2_stress",
             "acs_longturn_en",
             slugify_token(topic, 28),
@@ -213,17 +213,17 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
             if seg_lang == "zh-tw":
                 phenomena.append("zh_traditional")
         return (
-            "legacy-migration-multilingual-v1.0",
+            "multilingual-migration-v1.0",
             "tier1_golden",
             sl,
             slugify_token(topic, 28),
             phenomena,
         )
 
-    # Remaining real/event/field/bug-repro suites -> legacy-field-events-v1.0
+    # Remaining real/event/field/bug-repro suites -> field-keynotes-repro-v1.0
     if source in EVENT_SOURCES:
         return (
-            "legacy-field-events-v1.0",
+            "field-keynotes-repro-v1.0",
             "tier2_stress",
             "events_keynotes",
             slugify_token(source, 28),
@@ -231,7 +231,7 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
         )
     if source == "PQMT":
         return (
-            "legacy-field-events-v1.0",
+            "field-keynotes-repro-v1.0",
             "tier2_stress",
             "pqmt_bug_repro",
             slugify_token(topic, 28),
@@ -239,7 +239,7 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
         )
     if source == "User":
         return (
-            "legacy-field-events-v1.0",
+            "field-keynotes-repro-v1.0",
             "tier1_golden",
             "field_user_real",
             slugify_token(topic, 28),
@@ -247,7 +247,7 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
         )
     if source in {"sunny", "Sunny"}:
         return (
-            "legacy-field-events-v1.0",
+            "field-keynotes-repro-v1.0",
             "tier2_stress",
             "field_numeric_idioms",
             slugify_token(topic, 28),
@@ -255,7 +255,7 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
         )
     if source == "Internal":
         return (
-            "legacy-field-events-v1.0",
+            "field-keynotes-repro-v1.0",
             "tier2_stress",
             "field_internal_meetings",
             slugify_token(topic, 28),
@@ -263,14 +263,14 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
         )
     if source == "German":
         return (
-            "legacy-field-events-v1.0",
+            "field-keynotes-repro-v1.0",
             "tier1_golden",
             "field_german_enterprise",
             slugify_token(topic, 28),
             ["real_enterprise_audio"],
         )
     return (
-        "legacy-field-events-v1.0",
+        "field-keynotes-repro-v1.0",
         "tier1_golden",
         "field_bilingual_terms",
         slugify_token(f"{source}_{topic}", 28),
@@ -279,21 +279,21 @@ def classify_suite_and_slice(ds: dict[str, Any], seg_lang: str) -> tuple[str, st
 
 
 SUITE_META: dict[str, tuple[str, str]] = {
-    "legacy-golden-meetings-v1.0": (
-        "Legacy Golden Meetings (42 Sets / 6 Languages)",
-        "Imported real corporate meetings & Taiwan Mandarin recordings from legacy Golden datasets.",
+    "golden-meetings-v1.0": (
+        "Golden Meetings (42 Sets / 6 Languages)",
+        "Real corporate meetings & Taiwan Mandarin recordings across 42 sets and 6 languages.",
     ),
-    "legacy-acs-teams-v1.0": (
-        "Legacy ACS & Teams Shiproom Meetings",
-        "Imported real Teams/ACS segmented, original, and long-turn meeting recordings.",
+    "acs-teams-meetings-v1.0": (
+        "ACS & Teams Shiproom Meetings",
+        "Real Teams/ACS segmented, original, and long-turn meeting recordings across EN/ZH/JA.",
     ),
-    "legacy-migration-multilingual-v1.0": (
-        "Legacy Migration Multilingual & Name Adaptation",
-        "Imported 10-language MigrationV1 & NameAdaptation benchmarks with historical AzureSTT/MAI WER baselines.",
+    "multilingual-migration-v1.0": (
+        "Multilingual Migration & Name Adaptation",
+        "10-language MigrationV1 & NameAdaptation benchmarks covering EU, CJK, and bilingual entities.",
     ),
-    "legacy-field-events-v1.0": (
-        "Legacy Field Cases, Bug Repros & Keynotes",
-        "Imported Microsoft Keynotes/Town Halls, PQMT bug repros, real user clips, idioms, and professional terms.",
+    "field-keynotes-repro-v1.0": (
+        "Field Cases, Bug Repros & Keynotes",
+        "Microsoft Keynotes/Town Halls, PQMT bug repros, real user clips, idioms, and professional terms.",
     ),
 }
 

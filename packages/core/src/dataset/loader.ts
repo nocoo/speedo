@@ -43,6 +43,7 @@ export function loadDatasetCatalog(datasetsRoot: string): DatasetCatalog {
 			entries.push({
 				datasetId: card.datasetId,
 				name: card.name,
+				...(card.description ? { description: card.description } : {}),
 				version: card.version,
 				relativeDir: entry.name,
 				manifestSha256: card.manifestSha256,

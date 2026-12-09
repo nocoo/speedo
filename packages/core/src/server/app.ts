@@ -222,9 +222,38 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		}
 	}
 
+	const loadEnrichedCatalog = () => {
+		const catalog = loadDatasetCatalog(datasetsRoot)
+		const notes = evalDb.listDatasetNotes()
+		return {
+			...catalog,
+			datasets: catalog.datasets.map((entry) => {
+				let description = entry.description
+				if (!description) {
+					const cardPath = join(datasetsRoot, entry.relativeDir, 'dataset.json')
+					if (existsSync(cardPath)) {
+						try {
+							const card = JSON.parse(readFileSync(cardPath, 'utf8')) as { description?: string }
+							description = card.description
+						} catch {
+							description = undefined
+						}
+					}
+				}
+				const noteRec = notes[entry.datasetId]
+				return {
+					...entry,
+					...(description ? { description } : {}),
+					note: noteRec?.note ?? '',
+					noteUpdatedAt: noteRec?.updatedAt ?? null,
+				}
+			}),
+		}
+	}
+
 	const buildOverview = (): OverviewResponse => {
 		const settings = settingsStore.get()
-		const catalog = loadDatasetCatalog(datasetsRoot)
+		const catalog = loadEnrichedCatalog()
 		const providers = listProviderDescriptors(settings, mockEnabled)
 		const runs = evalDb.listRuns()
 		const slicesByRun = evalDb.listSliceAggregatesForAllRuns()
@@ -391,7 +420,20 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			}
 
 			if (req.method === 'GET' && pathname === '/api/datasets') {
-				return jsonResponse(loadDatasetCatalog(datasetsRoot))
+				return jsonResponse(loadEnrichedCatalog())
+			}
+
+			const datasetNoteMatch = /^\/api\/datasets\/([^/]+)\/note$/.exec(pathname)
+			if (req.method === 'PUT' && datasetNoteMatch?.[1]) {
+				const datasetId = decodeURIComponent(datasetNoteMatch[1])
+				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
+				const exists = loadDatasetCatalog(datasetsRoot).datasets.some(
+					(d) => d.datasetId === datasetId,
+				)
+				if (!exists) return errorResponse(`Dataset '${datasetId}' not found`, 404)
+				const body = (await req.json()) as { note?: unknown }
+				const saved = evalDb.upsertDatasetNote(datasetId, String(body.note ?? ''))
+				return jsonResponse(saved)
 			}
 
 			const datasetMatch = /^\/api\/datasets\/([^/]+)$/.exec(pathname)

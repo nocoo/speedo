@@ -35,6 +35,17 @@ export async function fetchDatasetDetail(datasetId: string): Promise<DatasetDeta
 	return requestJson<DatasetDetailResponse>(`/api/datasets/${encodeURIComponent(datasetId)}`)
 }
 
+export async function saveDatasetNote(
+	datasetId: string,
+	note: string,
+): Promise<{ datasetId: string; note: string; updatedAt: string }> {
+	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/note`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ note }),
+	})
+}
+
 export async function previewDatasetSelector(selector: DatasetRunSelector): Promise<{
 	matchedCount: number
 	speechCount: number

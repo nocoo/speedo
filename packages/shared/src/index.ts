@@ -71,6 +71,7 @@ export interface DatasetCard {
 export interface DatasetCatalogEntry {
 	datasetId: string
 	name: string
+	description?: string
 	version: string
 	relativeDir: string
 	manifestSha256: string
@@ -83,6 +84,8 @@ export interface DatasetCatalogEntry {
 	slices: Record<string, number>
 	languages: Record<string, number>
 	createdAt: string
+	note?: string
+	noteUpdatedAt?: string | null
 }
 
 export interface DatasetCatalog {
