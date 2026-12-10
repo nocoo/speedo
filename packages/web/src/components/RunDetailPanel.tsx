@@ -3,14 +3,13 @@ import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Field } from '@nocoo/basalt/components/field'
-import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles } from '@nocoo/basalt/icons'
 import type { EvaluatedSampleDetail, RunSummaryItem } from '@speedo/shared'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
 import {
 	formatCallStatusLabel,
@@ -34,6 +33,7 @@ import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
 import { formatElapsedCompact } from '../viewmodels/live-runs.state.ts'
+import { LIST_PAGE_SIZE_OPTIONS, computePageBounds } from '../viewmodels/pagination.state.ts'
 import {
 	type RunCaseFilter,
 	type RunCaseSort,
@@ -46,6 +46,7 @@ import {
 	summarizeRunSelector,
 } from '../viewmodels/run-detail.state.ts'
 import { formatRunTimestamp, hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import { ListPager } from './ListPager.tsx'
 import {
 	CountPill,
 	InfoBadge,
@@ -56,6 +57,7 @@ import {
 	RunSelectOption,
 } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
+import { SearchInput } from './SearchInput.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
 import { SuiteChip } from './SuiteChip.tsx'
 
@@ -87,6 +89,8 @@ export function RunDetailPanel({
 	const [sortBy, setSortBy] = useState<RunCaseSort>('order')
 	const [query, setQuery] = useState('')
 	const [page, setPage] = useState(1)
+	const [pageSize, setPageSize] = useState(DETAIL_CASES_PAGE_SIZE)
+	const executedCasesCardRef = useRef<HTMLDivElement>(null)
 
 	const run = selectedRun?.run ?? null
 	const overall = selectedRun?.overall ?? null
@@ -124,12 +128,16 @@ export function RunDetailPanel({
 		[runSamples, caseFilter, sliceFilter, query, sortBy],
 	)
 
-	const totalPages = Math.max(1, Math.ceil(filteredCases.length / DETAIL_CASES_PAGE_SIZE))
-	const safePage = Math.min(page, totalPages)
-	const pagedCases = useMemo(() => {
-		const start = (safePage - 1) * DETAIL_CASES_PAGE_SIZE
-		return filteredCases.slice(start, start + DETAIL_CASES_PAGE_SIZE)
-	}, [filteredCases, safePage])
+	const pageBounds = useMemo(
+		() => computePageBounds(page, filteredCases.length, pageSize),
+		[page, filteredCases.length, pageSize],
+	)
+	const safePage = pageBounds.safePage
+	const totalPages = pageBounds.totalPages
+	const pagedCases = useMemo(
+		() => filteredCases.slice(pageBounds.startIndex, pageBounds.endIndex),
+		[filteredCases, pageBounds.startIndex, pageBounds.endIndex],
+	)
 
 	if (!selectedRun || !run || !stats || !envFacts || !redline) {
 		return (
@@ -525,205 +533,217 @@ export function RunDetailPanel({
 				</LayerCard>
 			) : null}
 
-			<LayerCard>
-				<LayerCard.Header divided>
-					<div className="flex flex-wrap items-center gap-2">
-						<LayerCard.Title>Executed Cases</LayerCard.Title>
-						<CountPill
-							count={`${filteredCases.length}/${runSamples.length}`}
-							tooltip="本次 Run 逐条执行并评分的完整 Case 明细，点击 Replay 可听音并查看对齐轨迹"
-						/>
-					</div>
-					<div className="flex flex-wrap items-center gap-2">
-						<ToggleGroup
-							type="single"
-							value={caseFilter}
-							onValueChange={(v) => {
-								if (v) {
-									setCaseFilter(v as RunCaseFilter)
+			<div ref={executedCasesCardRef}>
+				<LayerCard>
+					<LayerCard.Header divided>
+						<div className="flex flex-wrap items-center gap-2">
+							<LayerCard.Title>Executed Cases</LayerCard.Title>
+							<CountPill
+								count={`${filteredCases.length}/${runSamples.length}`}
+								tooltip="本次 Run 逐条执行并评分的完整 Case 明细，点击 Replay 可听音并查看对齐轨迹"
+							/>
+						</div>
+						<div className="flex flex-wrap items-center gap-2">
+							<ToggleGroup
+								type="single"
+								value={caseFilter}
+								onValueChange={(v) => {
+									if (v) {
+										setCaseFilter(v as RunCaseFilter)
+										setPage(1)
+									}
+								}}
+							>
+								<ToggleGroupItem value="all">All</ToggleGroupItem>
+								<ToggleGroupItem value="ok">OK</ToggleGroupItem>
+								<ToggleGroupItem value="issues">Issues</ToggleGroupItem>
+								<ToggleGroupItem value="high-mer">MER ≥ 15%</ToggleGroupItem>
+								<ToggleGroupItem value="audited">Audited</ToggleGroupItem>
+							</ToggleGroup>
+							<Select
+								value={sliceFilter}
+								onValueChange={(v) => {
+									setSliceFilter(v)
 									setPage(1)
-								}
-							}}
-						>
-							<ToggleGroupItem value="all">All</ToggleGroupItem>
-							<ToggleGroupItem value="ok">OK</ToggleGroupItem>
-							<ToggleGroupItem value="issues">Issues</ToggleGroupItem>
-							<ToggleGroupItem value="high-mer">MER ≥ 15%</ToggleGroupItem>
-							<ToggleGroupItem value="audited">Audited</ToggleGroupItem>
-						</ToggleGroup>
-						<Select
-							value={sliceFilter}
-							onValueChange={(v) => {
-								setSliceFilter(v)
-								setPage(1)
-							}}
-						>
-							<SelectTrigger className="w-[180px]">
-								<SelectValue placeholder="All slices" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All slices</SelectItem>
-								{availableSlices.map((sl) => (
-									<SelectItem key={sl} value={sl}>
-										{sl}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<ToggleGroup
-							type="single"
-							value={sortBy}
-							onValueChange={(v) => {
-								if (v) {
-									setSortBy(v as RunCaseSort)
+								}}
+							>
+								<SelectTrigger className="w-[180px]">
+									<SelectValue placeholder="All slices" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All slices</SelectItem>
+									{availableSlices.map((sl) => (
+										<SelectItem key={sl} value={sl}>
+											{sl}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							<ToggleGroup
+								type="single"
+								value={sortBy}
+								onValueChange={(v) => {
+									if (v) {
+										setSortBy(v as RunCaseSort)
+										setPage(1)
+									}
+								}}
+							>
+								<ToggleGroupItem value="order">Order</ToggleGroupItem>
+								<ToggleGroupItem value="worst-mer">Worst MER</ToggleGroupItem>
+								<ToggleGroupItem value="slowest">Slowest</ToggleGroupItem>
+							</ToggleGroup>
+							<SearchInput
+								value={query}
+								onValueChange={(next) => {
+									setQuery(next)
 									setPage(1)
-								}
-							}}
-						>
-							<ToggleGroupItem value="order">Order</ToggleGroupItem>
-							<ToggleGroupItem value="worst-mer">Worst MER</ToggleGroupItem>
-							<ToggleGroupItem value="slowest">Slowest</ToggleGroupItem>
-						</ToggleGroup>
-						<Input
-							value={query}
-							onChange={(e) => {
-								setQuery(e.target.value)
-								setPage(1)
-							}}
-							placeholder="Filter case ID, slice, text..."
-							className="w-52"
-						/>
-					</div>
-				</LayerCard.Header>
-				<LayerCard.Body className="space-y-2.5">
-					{loadingSamples ? (
-						<LayerCard.Loading label="Loading executed cases..." />
-					) : pagedCases.length === 0 ? (
-						<LayerCard.Empty
-							title="No matching cases"
-							description="Adjust status, slice, or search filters."
-						/>
-					) : (
-						<>
-							{pagedCases.map(({ sample, score }) => (
-								<div
-									key={sample.sampleId}
-									className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
-								>
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<div className="flex flex-wrap items-center gap-1.5">
-											<Code className="text-basalt-sm">{sample.sampleId}</Code>
-											<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice)}>
-												<TagBadge name={sample.tags.slice} size="sm" />
-											</InfoTooltip>
-											<InfoBadge
-												tone={sample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
-												variant="outline"
-												tooltip={describeLanguageTooltip(
-													sample.groundTruth.language,
-													sample.groundTruth.isNonSpeechFixture,
-												)}
-											>
-												{formatLanguageBadgeLabel(
-													sample.groundTruth.language,
-													sample.groundTruth.isNonSpeechFixture,
-												)}
-											</InfoBadge>
-											{score.auditTag ? (
+								}}
+								placeholder="Filter case ID, slice, text..."
+								className="w-56"
+							/>
+						</div>
+					</LayerCard.Header>
+					{!loadingSamples &&
+					filteredCases.length > 0 &&
+					(totalPages > 1 || filteredCases.length > LIST_PAGE_SIZE_OPTIONS[0]) ? (
+						<div className="border-b border-basalt-border/60 bg-basalt-muted/15 px-basalt-card py-2">
+							<ListPager
+								page={safePage}
+								totalItems={filteredCases.length}
+								pageSize={pageSize}
+								onPageChange={setPage}
+								pageSizeOptions={LIST_PAGE_SIZE_OPTIONS}
+								onPageSizeChange={(nextSize) => {
+									setPageSize(nextSize)
+									setPage(1)
+								}}
+								ariaLabel="Executed cases pagination top"
+							/>
+						</div>
+					) : null}
+					<LayerCard.Body className="space-y-2.5">
+						{loadingSamples ? (
+							<LayerCard.Loading label="Loading executed cases..." />
+						) : pagedCases.length === 0 ? (
+							<LayerCard.Empty
+								title="No matching cases"
+								description="Adjust status, slice, or search filters."
+							/>
+						) : (
+							<>
+								{pagedCases.map(({ sample, score }) => (
+									<div
+										key={sample.sampleId}
+										className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+									>
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<div className="flex flex-wrap items-center gap-1.5">
+												<Code className="text-basalt-sm">{sample.sampleId}</Code>
+												<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice)}>
+													<TagBadge name={sample.tags.slice} size="sm" />
+												</InfoTooltip>
 												<InfoBadge
-													tone="info"
-													variant="soft"
-													tooltip={describeAuditTagTooltip(score.auditTag)}
+													tone={sample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
+													variant="outline"
+													tooltip={describeLanguageTooltip(
+														sample.groundTruth.language,
+														sample.groundTruth.isNonSpeechFixture,
+													)}
 												>
-													{formatAuditTagLabel(score.auditTag)}
+													{formatLanguageBadgeLabel(
+														sample.groundTruth.language,
+														sample.groundTruth.isNonSpeechFixture,
+													)}
 												</InfoBadge>
-											) : null}
-										</div>
-										<div className="flex flex-wrap items-center gap-1.5">
-											<InfoBadge
-												tone={getCallStatusTone(score.callStatus)}
-												variant="soft"
-												dot
-												tooltip={describeCallStatusTooltip(score.callStatus)}
-											>
-												{formatCallStatusLabel(score.callStatus)}
-											</InfoBadge>
-											<MerBadge rate={score.normErrorRate} prefix="Norm" />
-											<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />
-											<MetricPill
-												value={
-													score.wallElapsedMs !== null
-														? `${Math.round(score.wallElapsedMs)}ms`
-														: '—'
-												}
-												tooltip="单条 Case 端到端请求耗时"
-											/>
-											{score.ttftMs !== null ? (
+												{score.auditTag ? (
+													<InfoBadge
+														tone="info"
+														variant="soft"
+														tooltip={describeAuditTagTooltip(score.auditTag)}
+													>
+														{formatAuditTagLabel(score.auditTag)}
+													</InfoBadge>
+												) : null}
+											</div>
+											<div className="flex flex-wrap items-center gap-1.5">
+												<InfoBadge
+													tone={getCallStatusTone(score.callStatus)}
+													variant="soft"
+													dot
+													tooltip={describeCallStatusTooltip(score.callStatus)}
+												>
+													{formatCallStatusLabel(score.callStatus)}
+												</InfoBadge>
+												<MerBadge rate={score.normErrorRate} prefix="Norm" />
+												<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />
 												<MetricPill
-													label="TTFT"
-													value={`${Math.round(score.ttftMs)}ms`}
-													tone="info"
+													value={
+														score.wallElapsedMs !== null
+															? `${Math.round(score.wallElapsedMs)}ms`
+															: '—'
+													}
+													tooltip="单条 Case 端到端请求耗时"
 												/>
-											) : null}
-											{score.neNormalized !== null ? (
-												<MetricPill
-													label="NE"
-													value={formatNormalizedErasurePct(score.neNormalized)}
-													tone={score.neNormalized > 0.5 ? 'warning' : 'neutral'}
-												/>
-											) : null}
-											<Button
-												type="button"
-												size="sm"
-												variant="outline"
-												onClick={() => onReplayCase(sample.sampleId)}
-											>
-												<Activity className="mr-1 size-3.5" />
-												Replay
-											</Button>
+												{score.ttftMs !== null ? (
+													<MetricPill
+														label="TTFT"
+														value={`${Math.round(score.ttftMs)}ms`}
+														tone="info"
+													/>
+												) : null}
+												{score.neNormalized !== null ? (
+													<MetricPill
+														label="NE"
+														value={formatNormalizedErasurePct(score.neNormalized)}
+														tone={score.neNormalized > 0.5 ? 'warning' : 'neutral'}
+													/>
+												) : null}
+												<Button
+													type="button"
+													size="sm"
+													variant="outline"
+													onClick={() => onReplayCase(sample.sampleId)}
+												>
+													<Activity className="mr-1 size-3.5" />
+													Replay
+												</Button>
+											</div>
+										</div>
+										<div className="text-basalt-sm text-basalt-muted-foreground">
+											Ref: {sample.groundTruth.refFormatted || '(Non-Speech)'}
+										</div>
+										<div className="text-basalt-base">
+											Hyp:{' '}
+											{score.errorMessage
+												? `ERR: ${score.errorMessage}`
+												: score.hypRaw || '(empty)'}
 										</div>
 									</div>
-									<div className="text-basalt-sm text-basalt-muted-foreground">
-										Ref: {sample.groundTruth.refFormatted || '(Non-Speech)'}
-									</div>
-									<div className="text-basalt-base">
-										Hyp:{' '}
-										{score.errorMessage ? `ERR: ${score.errorMessage}` : score.hypRaw || '(empty)'}
-									</div>
-								</div>
-							))}
+								))}
 
-							{totalPages > 1 ? (
-								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-3">
-									<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-										Page {safePage} / {totalPages} ({filteredCases.length} cases)
-									</span>
-									<div className="flex items-center gap-2">
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											disabled={safePage <= 1}
-											onClick={() => setPage((p) => Math.max(1, p - 1))}
-										>
-											Previous
-										</Button>
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											disabled={safePage >= totalPages}
-											onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-										>
-											Next
-										</Button>
+								{totalPages > 1 ? (
+									<div className="border-t border-basalt-border/60 pt-3">
+										<ListPager
+											page={safePage}
+											totalItems={filteredCases.length}
+											pageSize={pageSize}
+											onPageChange={(next) => {
+												setPage(next)
+												executedCasesCardRef.current?.scrollIntoView({
+													behavior: 'smooth',
+													block: 'nearest',
+												})
+											}}
+											ariaLabel="Executed cases pagination bottom"
+										/>
 									</div>
-								</div>
-							) : null}
-						</>
-					)}
-				</LayerCard.Body>
-			</LayerCard>
+								) : null}
+							</>
+						)}
+					</LayerCard.Body>
+				</LayerCard>
+			</div>
 		</div>
 	)
 }

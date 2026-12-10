@@ -16,7 +16,6 @@ import {
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { Field } from '@nocoo/basalt/components/field'
-import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
@@ -45,6 +44,7 @@ import {
 	RunBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { saveDatasetNote } from '../services/api-client.ts'
@@ -314,9 +314,9 @@ export function SuitesView({
 										setSelectedDatasetId(row.datasetId)
 										syncSuiteUrl(row.datasetId, historyMode)
 									}}
-									className={`h-auto px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
+									className={`h-auto max-w-[260px] px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
 								>
-									{row.name}
+									<span className="truncate">{row.name}</span>
 								</Button>
 								{isSelected ? (
 									<InfoBadge tone="info" variant="soft">
@@ -1020,9 +1020,9 @@ export function SuitesView({
 						<CountPill count={filteredRows.length} tooltip="当前筛选命中的 Suite 数量" />
 					</div>
 					<div className="w-72 max-w-full">
-						<Input
+						<SearchInput
 							value={query}
-							onChange={(e) => setQuery(e.target.value)}
+							onValueChange={setQuery}
 							placeholder="Filter name, model, slice, lang, note..."
 						/>
 					</div>

@@ -131,6 +131,13 @@ import {
 	serializeNavigationUrl,
 } from '../../src/viewmodels/navigation.state.ts'
 import {
+	LIST_PAGE_SIZE_OPTIONS,
+	computePageBounds,
+	formatPageRangeLabel,
+	pageForItemIndex,
+	resolveNextKeyboardIndex,
+} from '../../src/viewmodels/pagination.state.ts'
+import {
 	buildInteractiveDiffTokens,
 	computeStreamTimelineState,
 } from '../../src/viewmodels/replay-inspector.state.ts'
@@ -2984,5 +2991,68 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(buildDefaultGroupNameFromRuns([r1, r3])).toBe(
 			'Multi-Suite (2 suites) · Speedo Mock ASR vs Qwen3-ASR 1.7B',
 		)
+	})
+
+	test('computes pagination bounds, ranges, page lookups, and keyboard case navigation', () => {
+		expect(LIST_PAGE_SIZE_OPTIONS).toEqual([30, 50, 100])
+
+		const empty = computePageBounds(3, 0, 30)
+		expect(empty).toEqual({
+			safePage: 1,
+			totalPages: 1,
+			startIndex: 0,
+			endIndex: 0,
+			startItem: 0,
+			endItem: 0,
+			totalItems: 0,
+			pageSize: 30,
+		})
+		expect(formatPageRangeLabel(empty)).toBe('0 of 0')
+
+		const p1 = computePageBounds(1, 35, 30)
+		expect(p1).toEqual({
+			safePage: 1,
+			totalPages: 2,
+			startIndex: 0,
+			endIndex: 30,
+			startItem: 1,
+			endItem: 30,
+			totalItems: 35,
+			pageSize: 30,
+		})
+		expect(formatPageRangeLabel(p1)).toBe('1–30 of 35')
+
+		const clamped = computePageBounds(99, 35, 30)
+		expect(clamped.safePage).toBe(2)
+		expect(formatPageRangeLabel(clamped)).toBe('31–35 of 35')
+
+		expect(computePageBounds(Number.NaN, -5, Number.NaN)).toEqual({
+			safePage: 1,
+			totalPages: 1,
+			startIndex: 0,
+			endIndex: 0,
+			startItem: 0,
+			endItem: 0,
+			totalItems: 0,
+			pageSize: 1,
+		})
+		expect(computePageBounds(1, Number.POSITIVE_INFINITY, 10).totalItems).toBe(0)
+
+		expect(pageForItemIndex(0, 30)).toBe(1)
+		expect(pageForItemIndex(29, 30)).toBe(1)
+		expect(pageForItemIndex(30, 30)).toBe(2)
+		expect(pageForItemIndex(-3, Number.NaN)).toBe(1)
+		expect(pageForItemIndex(Number.NaN, 30)).toBe(1)
+
+		expect(resolveNextKeyboardIndex(0, 0, 'ArrowDown')).toBeNull()
+		expect(resolveNextKeyboardIndex(-1, 5, 'ArrowDown')).toBe(0)
+		expect(resolveNextKeyboardIndex(-1, 5, 'ArrowUp')).toBe(0)
+		expect(resolveNextKeyboardIndex(1, 5, 'ArrowDown')).toBe(2)
+		expect(resolveNextKeyboardIndex(1, 5, 'j')).toBe(2)
+		expect(resolveNextKeyboardIndex(4, 5, 'ArrowDown')).toBe(4)
+		expect(resolveNextKeyboardIndex(2, 5, 'ArrowUp')).toBe(1)
+		expect(resolveNextKeyboardIndex(2, 5, 'k')).toBe(1)
+		expect(resolveNextKeyboardIndex(0, 5, 'ArrowUp')).toBe(0)
+		expect(resolveNextKeyboardIndex(1, 5, 'Enter')).toBeNull()
 	})
 })

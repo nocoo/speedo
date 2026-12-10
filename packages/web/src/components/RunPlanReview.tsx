@@ -1,7 +1,6 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
-import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
@@ -32,6 +31,7 @@ import {
 } from '../viewmodels/run-plan.state.ts'
 import { CountPill, InfoBadge, InfoTooltip, MetricPill } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
+import { SearchInput } from './SearchInput.tsx'
 import { SuiteChip } from './SuiteChip.tsx'
 import { WorkspacePageHeader } from './WorkspacePageHeader.tsx'
 
@@ -403,11 +403,11 @@ export function RunPlanReview({
 								<ToggleGroupItem value="order">Order</ToggleGroupItem>
 								<ToggleGroupItem value="longest">Longest</ToggleGroupItem>
 							</ToggleGroup>
-							<Input
+							<SearchInput
 								value={caseQuery}
-								onChange={(e) => setCaseQuery(e.target.value)}
+								onValueChange={setCaseQuery}
 								placeholder="Filter case ID, slice, lang..."
-								className="w-52"
+								className="w-56"
 							/>
 						</div>
 					</LayerCard.Header>

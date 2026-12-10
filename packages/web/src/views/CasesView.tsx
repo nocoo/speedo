@@ -1,7 +1,6 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
-import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
@@ -20,9 +19,11 @@ import type {
 	DatasetTier,
 	ManifestSample,
 } from '@speedo/shared'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MfaWordChips } from '../components/DiffTokens.tsx'
+import { ListPager } from '../components/ListPager.tsx'
 import { CountPill, InfoBadge, InfoTooltip, MetricPill } from '../components/MetricBadges.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
 	SelectContent,
@@ -56,8 +57,12 @@ import {
 	formatDurationCompact,
 } from '../viewmodels/cases.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
-
-const PAGE_SIZE = CASES_DEFAULT_PAGE_SIZE
+import {
+	LIST_PAGE_SIZE_OPTIONS,
+	computePageBounds,
+	pageForItemIndex,
+	resolveNextKeyboardIndex,
+} from '../viewmodels/pagination.state.ts'
 
 export function CasesView({
 	datasets,
@@ -90,6 +95,11 @@ export function CasesView({
 	const [playingSampleId, setPlayingSampleId] = useState<string | null>(null)
 	const [playingState, setPlayingState] = useState<string | null>(null)
 	const [page, setPage] = useState(1)
+	const [pageSize, setPageSize] = useState<number>(CASES_DEFAULT_PAGE_SIZE)
+	const pageSizeRef = useRef(pageSize)
+	pageSizeRef.current = pageSize
+	const casesCardRef = useRef<HTMLDivElement>(null)
+	const searchInputRef = useRef<HTMLInputElement>(null)
 
 	useEffect(() => {
 		if (initialDatasetId && initialDatasetId !== filter.datasetId) {
@@ -127,7 +137,7 @@ export function CasesView({
 				})
 				if (preferred) {
 					const idx = detail.samples.findIndex((s) => s.sampleId === preferred)
-					if (idx >= 0) setPage(Math.floor(idx / PAGE_SIZE) + 1)
+					if (idx >= 0) setPage(pageForItemIndex(idx, pageSizeRef.current))
 				}
 			})
 			.catch((err) => {
@@ -164,12 +174,16 @@ export function CasesView({
 
 	const filteredSamples = useMemo(() => filterDatasetCases(samples, filter), [samples, filter])
 
-	const totalPages = Math.max(1, Math.ceil(filteredSamples.length / PAGE_SIZE))
-	const safePage = Math.min(page, totalPages)
-	const pagedSamples = useMemo(() => {
-		const start = (safePage - 1) * PAGE_SIZE
-		return filteredSamples.slice(start, start + PAGE_SIZE)
-	}, [filteredSamples, safePage])
+	const pageBounds = useMemo(
+		() => computePageBounds(page, filteredSamples.length, pageSize),
+		[page, filteredSamples.length, pageSize],
+	)
+	const safePage = pageBounds.safePage
+	const totalPages = pageBounds.totalPages
+	const pagedSamples = useMemo(
+		() => filteredSamples.slice(pageBounds.startIndex, pageBounds.endIndex),
+		[filteredSamples, pageBounds.startIndex, pageBounds.endIndex],
+	)
 
 	const selectedIndex = useMemo(() => {
 		if (!selectedSampleId) return filteredSamples.length > 0 ? 0 : -1
@@ -202,40 +216,102 @@ export function CasesView({
 		setPage(1)
 	}
 
-	const selectSampleAt = (idx: number) => {
-		const next = filteredSamples[idx]
-		if (!next) return
-		setSelectedSampleId(next.sampleId)
-		setPage(Math.floor(idx / PAGE_SIZE) + 1)
-		onSyncUrl({ view: 'cases', datasetId: filter.datasetId, sampleId: next.sampleId })
-	}
+	const handlePageChange = useCallback((nextPage: number, scrollToCardTop = false) => {
+		setPage(nextPage)
+		if (scrollToCardTop) {
+			casesCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+		}
+	}, [])
 
-	const handleStopAudio = () => {
+	const selectSampleAt = useCallback(
+		(idx: number) => {
+			const next = filteredSamples[idx]
+			if (!next) return
+			setSelectedSampleId(next.sampleId)
+			setPage(pageForItemIndex(idx, pageSize))
+			onSyncUrl({ view: 'cases', datasetId: filter.datasetId, sampleId: next.sampleId })
+		},
+		[filter.datasetId, filteredSamples, onSyncUrl, pageSize],
+	)
+
+	const handleStopAudio = useCallback(() => {
 		stopAudioPlayback()
 		setPlayingSampleId(null)
 		setPlayingState(null)
-	}
+	}, [])
 
-	const handlePlaySample = async (sample: ManifestSample) => {
-		setSelectedSampleId(sample.sampleId)
-		if (playingSampleId === sample.sampleId && playingState === 'Full') {
-			handleStopAudio()
-			return
-		}
-		try {
-			const url = `/api/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(sample.sampleId)}`
-			setPlayingSampleId(sample.sampleId)
-			setPlayingState('Full')
-			await playFullAudioUrl(url, () => {
+	const handlePlaySample = useCallback(
+		async (sample: ManifestSample) => {
+			setSelectedSampleId(sample.sampleId)
+			if (playingSampleId === sample.sampleId && playingState === 'Full') {
+				handleStopAudio()
+				return
+			}
+			try {
+				const url = `/api/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(sample.sampleId)}`
+				setPlayingSampleId(sample.sampleId)
+				setPlayingState('Full')
+				await playFullAudioUrl(url, () => {
+					setPlayingSampleId(null)
+					setPlayingState(null)
+				})
+			} catch (err) {
 				setPlayingSampleId(null)
 				setPlayingState(null)
-			})
-		} catch (err) {
-			setPlayingSampleId(null)
-			setPlayingState(null)
-			toast.danger(err instanceof Error ? err.message : String(err))
-		}
+				toast.danger(err instanceof Error ? err.message : String(err))
+			}
+		},
+		[filter.datasetId, handleStopAudio, playingSampleId, playingState],
+	)
+
+	const keyboardStateRef = useRef({
+		selectedIndex,
+		selectedSample,
+		totalFiltered: filteredSamples.length,
+		selectSampleAt,
+		handlePlaySample,
+	})
+	keyboardStateRef.current = {
+		selectedIndex,
+		selectedSample,
+		totalFiltered: filteredSamples.length,
+		selectSampleAt,
+		handlePlaySample,
 	}
+
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.metaKey || e.ctrlKey || e.altKey) return
+			const target = e.target as HTMLElement | null
+			if (
+				target &&
+				(target.tagName === 'INPUT' ||
+					target.tagName === 'TEXTAREA' ||
+					target.tagName === 'SELECT' ||
+					target.isContentEditable)
+			) {
+				return
+			}
+			const curr = keyboardStateRef.current
+			if (e.key === '/') {
+				e.preventDefault()
+				searchInputRef.current?.focus()
+				return
+			}
+			if (e.key === ' ' && curr.selectedSample) {
+				e.preventDefault()
+				void curr.handlePlaySample(curr.selectedSample)
+				return
+			}
+			const nextIdx = resolveNextKeyboardIndex(curr.selectedIndex, curr.totalFiltered, e.key)
+			if (nextIdx !== null && nextIdx !== curr.selectedIndex) {
+				e.preventDefault()
+				curr.selectSampleAt(nextIdx)
+			}
+		}
+		window.addEventListener('keydown', onKeyDown)
+		return () => window.removeEventListener('keydown', onKeyDown)
+	}, [])
 
 	const handlePlayWord = async (startMs: number, endMs: number, label: string) => {
 		if (!selectedSample) return
@@ -317,10 +393,11 @@ export function CasesView({
 			<LayerCard>
 				<LayerCard.Body className="space-y-3">
 					<div className="flex flex-wrap items-center gap-2">
-						<Input
+						<SearchInput
+							ref={searchInputRef}
 							value={filter.search}
-							onChange={(e) => updateFilter((prev) => ({ ...prev, search: e.target.value }))}
-							placeholder="Search ID, transcript, entity..."
+							onValueChange={(next) => updateFilter((prev) => ({ ...prev, search: next }))}
+							placeholder="Search ID, transcript, entity... (press /)"
 							className="min-w-[220px] flex-1"
 						/>
 						<Select
@@ -487,7 +564,10 @@ export function CasesView({
 				</LayerCard.Body>
 			</LayerCard>
 
-			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
+			<div
+				ref={casesCardRef}
+				className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12"
+			>
 				<LayerCard className="xl:col-span-7">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
@@ -500,6 +580,24 @@ export function CasesView({
 							</span>
 						) : null}
 					</LayerCard.Header>
+					{!loading &&
+					filteredSamples.length > 0 &&
+					(totalPages > 1 || filteredSamples.length > LIST_PAGE_SIZE_OPTIONS[0]) ? (
+						<div className="border-b border-basalt-border/60 bg-basalt-muted/15 px-basalt-card py-2">
+							<ListPager
+								page={safePage}
+								totalItems={filteredSamples.length}
+								pageSize={pageSize}
+								onPageChange={(next) => handlePageChange(next, false)}
+								pageSizeOptions={LIST_PAGE_SIZE_OPTIONS}
+								onPageSizeChange={(nextSize) => {
+									setPageSize(nextSize)
+									setPage(1)
+								}}
+								ariaLabel="Cases pagination top"
+							/>
+						</div>
+					) : null}
 					{loading ? (
 						<LayerCard.Loading label="Loading suite cases..." />
 					) : pagedSamples.length === 0 ? (
@@ -590,31 +688,15 @@ export function CasesView({
 						</div>
 					)}
 					{totalPages > 1 ? (
-						<LayerCard.Footer className="justify-between">
-							<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-								{(safePage - 1) * PAGE_SIZE + 1}–
-								{Math.min(safePage * PAGE_SIZE, filteredSamples.length)} of {filteredSamples.length}
-							</span>
-							<div className="flex items-center gap-1.5">
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									disabled={safePage <= 1}
-									onClick={() => setPage((p) => Math.max(1, p - 1))}
-								>
-									Prev
-								</Button>
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									disabled={safePage >= totalPages}
-									onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-								>
-									Next
-								</Button>
-							</div>
+						<LayerCard.Footer>
+							<ListPager
+								page={safePage}
+								totalItems={filteredSamples.length}
+								pageSize={pageSize}
+								onPageChange={(next) => handlePageChange(next, true)}
+								ariaLabel="Cases pagination bottom"
+								className="w-full"
+							/>
 						</LayerCard.Footer>
 					) : null}
 				</LayerCard>
@@ -704,6 +786,9 @@ export function CasesView({
 											>
 												<ChevronLeft className="size-4" />
 											</Button>
+											<span className="px-1 text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
+												{selectedIndex + 1} / {filteredSamples.length}
+											</span>
 											<Button
 												type="button"
 												size="icon-sm"
@@ -801,6 +886,9 @@ export function CasesView({
 											{selectedSample.tags.speakerId}
 										</DescriptionList.Item>
 									</DescriptionList>
+								</div>
+								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-2.5 text-[11px] text-basalt-muted-foreground">
+									<span>Shortcuts: ↑ ↓ / J K switch case · Space play · / search</span>
 								</div>
 							</LayerCard.Body>
 						) : (

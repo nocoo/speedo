@@ -697,8 +697,8 @@ export function LeaderboardView({
 						showTime
 						onClick={() => onOpenRunDetail(row.runId)}
 					/>
-					<div className="flex items-center gap-1.5">
-						<ModelChip providerId={row.providerId} size="md" />
+					<div className="flex items-center gap-1">
+						<ModelChip providerId={row.providerId} size="sm" className="max-w-[145px]" />
 						{row.isParetoOptimal ? (
 							<InfoBadge tone="success" variant="soft" dot tooltip={describeParetoTooltip()}>
 								Pareto
@@ -713,8 +713,8 @@ export function LeaderboardView({
 			id: 'dataset',
 			header: 'Suite',
 			accessor: (row) => (
-				<div className="flex items-center gap-1.5">
-					<SuiteChip datasetId={row.datasetId} size="sm" className="max-w-[220px]" />
+				<div className="flex items-center gap-1">
+					<SuiteChip datasetId={row.datasetId} size="sm" className="max-w-[140px]" />
 					<CountPill count={row.sampleCount} tooltip="本次 Run 参与评测的 Case 总数" />
 				</div>
 			),
@@ -834,7 +834,7 @@ export function LeaderboardView({
 			header: 'Actions',
 			sortable: false,
 			accessor: (row) => (
-				<div className="flex items-center gap-1.5">
+				<div className="flex items-center gap-1 whitespace-nowrap">
 					<Button
 						type="button"
 						size="sm"

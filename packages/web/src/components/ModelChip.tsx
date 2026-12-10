@@ -113,13 +113,15 @@ export function ModelChip({
 			].filter((x): x is string => x !== null)
 		: []
 
+	const widthConstraint = className.includes('max-w-') ? '' : 'max-w-full'
+
 	return (
 		<HoverCard openDelay={180} closeDelay={120}>
 			<HoverCardTrigger asChild>
 				<button
 					type="button"
 					onClick={() => onOpenModel(providerId)}
-					className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${className}`}
+					className={`inline-flex min-w-0 ${widthConstraint} items-center gap-1.5 rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${className}`}
 				>
 					<ModelLabel providerId={providerId} size={size} showVendor={showVendor} />
 				</button>

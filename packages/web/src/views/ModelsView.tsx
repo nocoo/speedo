@@ -1,7 +1,6 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
-import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import {
 	Sheet,
@@ -21,10 +20,12 @@ import type {
 	ProviderProbeResult,
 	RedactedAppSettings,
 } from '@speedo/shared'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ListPager } from '../components/ListPager.tsx'
 import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
 import { ModelDetailView } from '../components/ModelDetailView.tsx'
 import { ModelInspectorPanel } from '../components/ModelInspectorPanel.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
 	SelectContent,
@@ -61,6 +62,7 @@ import {
 	filterAndSortModels,
 } from '../viewmodels/models.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
+import { computePageBounds } from '../viewmodels/pagination.state.ts'
 
 const CARDS_PER_PAGE = 12
 
@@ -98,6 +100,7 @@ export function ModelsView({
 	const [filter, setFilter] = useState<ModelCatalogFilter>(() => defaultModelCatalogFilter())
 	const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards')
 	const [page, setPage] = useState(1)
+	const cardsGridRef = useRef<HTMLDivElement>(null)
 	const [inspectedProviderId, setInspectedProviderId] = useState<string | null>(null)
 	const [settings, setSettings] = useState<RedactedAppSettings | null>(null)
 	const [probes, setProbes] = useState<Record<string, ProviderProbeResult>>({})
@@ -134,12 +137,16 @@ export function ModelsView({
 		[entries, inspectedProviderId],
 	)
 
-	const totalPages = Math.max(1, Math.ceil(filteredEntries.length / CARDS_PER_PAGE))
-	const safePage = Math.min(page, totalPages)
-	const pagedCards = useMemo(() => {
-		const start = (safePage - 1) * CARDS_PER_PAGE
-		return filteredEntries.slice(start, start + CARDS_PER_PAGE)
-	}, [filteredEntries, safePage])
+	const cardBounds = useMemo(
+		() => computePageBounds(page, filteredEntries.length, CARDS_PER_PAGE),
+		[page, filteredEntries.length],
+	)
+	const safePage = cardBounds.safePage
+	const totalPages = cardBounds.totalPages
+	const pagedCards = useMemo(
+		() => filteredEntries.slice(cardBounds.startIndex, cardBounds.endIndex),
+		[filteredEntries, cardBounds.startIndex, cardBounds.endIndex],
+	)
 
 	const hasActiveFilter =
 		filter.query.trim().length > 0 ||
@@ -444,10 +451,10 @@ export function ModelsView({
 			<LayerCard>
 				<LayerCard.Body className="space-y-3">
 					<div className="flex flex-wrap items-center gap-2.5">
-						<Input
+						<SearchInput
 							value={filter.query}
-							onChange={(e) => {
-								setFilter((prev) => ({ ...prev, query: e.target.value }))
+							onValueChange={(next) => {
+								setFilter((prev) => ({ ...prev, query: next }))
 								setPage(1)
 							}}
 							placeholder="Search model, vendor, family, tag, language..."
@@ -586,6 +593,20 @@ export function ModelsView({
 					</LayerCard>
 				) : (
 					<>
+						{totalPages > 1 ? (
+							<div
+								ref={cardsGridRef}
+								className="rounded-basalt-md border border-basalt-border/60 bg-basalt-card/60 px-4 py-2"
+							>
+								<ListPager
+									page={safePage}
+									totalItems={filteredEntries.length}
+									pageSize={CARDS_PER_PAGE}
+									onPageChange={setPage}
+									ariaLabel="Models pagination top"
+								/>
+							</div>
+						) : null}
 						<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
 							{pagedCards.map((entry) => {
 								const { provider } = entry
@@ -778,30 +799,17 @@ export function ModelsView({
 						</div>
 
 						{totalPages > 1 ? (
-							<div className="flex items-center justify-between border-t border-basalt-border/60 pt-3">
-								<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-									Page {safePage} / {totalPages} ({filteredEntries.length} models)
-								</span>
-								<div className="flex items-center gap-2">
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										disabled={safePage <= 1}
-										onClick={() => setPage((p) => Math.max(1, p - 1))}
-									>
-										Previous
-									</Button>
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										disabled={safePage >= totalPages}
-										onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-									>
-										Next
-									</Button>
-								</div>
+							<div className="border-t border-basalt-border/60 pt-3">
+								<ListPager
+									page={safePage}
+									totalItems={filteredEntries.length}
+									pageSize={CARDS_PER_PAGE}
+									onPageChange={(next) => {
+										setPage(next)
+										cardsGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+									}}
+									ariaLabel="Models pagination bottom"
+								/>
 							</div>
 						) : null}
 					</>

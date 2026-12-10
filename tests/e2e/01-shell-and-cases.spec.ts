@@ -171,11 +171,26 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 
 		await page.getByRole('combobox').first().click()
 		await page.getByRole('option', { name: /e2e-paged-35 \(35\)/i }).click()
-		await expect(page.getByText('1–30 of 35')).toBeVisible()
-		await expect(page.getByText('Page 1 / 2')).toBeVisible()
-		await page.getByRole('button', { name: 'Next', exact: true }).click()
-		await expect(page.getByText('31–35 of 35')).toBeVisible()
+
+		const topPager = page.getByRole('navigation', { name: 'Cases pagination top' })
+		const bottomPager = page.getByRole('navigation', { name: 'Cases pagination bottom' })
+		await expect(topPager).toBeVisible()
+		await expect(bottomPager).toBeVisible()
+		await expect(page.getByText('1–30 of 35').first()).toBeVisible()
+		await expect(page.getByText(/Page 1 \/ 2/).first()).toBeVisible()
+
+		await topPager.getByRole('button', { name: 'Next page', exact: true }).click()
+		await expect(page.getByText('31–35 of 35').first()).toBeVisible()
 		await expect(page.getByText('pg_35').first()).toBeVisible()
+
+		await bottomPager.getByRole('button', { name: 'Previous page', exact: true }).click()
+		await expect(page.getByText('1–30 of 35').first()).toBeVisible()
+
+		const searchBox = page.getByPlaceholder(/Search ID, transcript, entity/i)
+		await searchBox.fill('pg_35')
+		await expect(page.getByText('pg_35').first()).toBeVisible()
+		await page.getByRole('button', { name: 'Clear search', exact: true }).click()
+		await expect(page.getByText('1–30 of 35').first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

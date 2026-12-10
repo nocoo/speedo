@@ -413,7 +413,7 @@ export function LiveRunsView({
 			accessor: (r) => (
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5">
-						<ModelChip providerId={r.run.providerId} size="md" />
+						<ModelChip providerId={r.run.providerId} size="md" className="max-w-[165px]" />
 						<InfoBadge
 							tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
 							variant="soft"
@@ -428,7 +428,7 @@ export function LiveRunsView({
 						) : null}
 					</div>
 					<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-						<SuiteChip datasetId={r.run.datasetId} size="sm" className="max-w-[220px]" />
+						<SuiteChip datasetId={r.run.datasetId} size="sm" className="max-w-[165px]" />
 						<span className="shrink-0 tabular-nums">· {r.run.selectedSampleCount} cases</span>
 					</div>
 				</div>
@@ -455,7 +455,7 @@ export function LiveRunsView({
 			header: 'Actions',
 			sortable: false,
 			accessor: (r) => (
-				<div className="flex items-center gap-1.5">
+				<div className="flex items-center gap-1 whitespace-nowrap">
 					<Button
 						type="button"
 						size="sm"
