@@ -89,6 +89,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			'Models',
 			'Playground',
 			'Eval Runs',
+			'Leaderboard',
 			'Replay & Compare',
 			'Bad Cases',
 			'AI Reports',

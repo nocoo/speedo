@@ -25,6 +25,7 @@ import {
 	Play,
 	Settings,
 	Sparkles,
+	Trophy,
 } from '@nocoo/basalt/icons'
 import { type ReactNode, useEffect, useRef } from 'react'
 import type { WorkspaceBreadcrumbItem, WorkspaceRoute } from '../viewmodels/navigation.state.ts'
@@ -42,6 +43,7 @@ const NAV_ITEMS: Array<{
 	{ route: 'models', label: 'Models', group: 'evaluate', icon: Cpu },
 	{ route: 'playground', label: 'Playground', group: 'evaluate', icon: FlaskConical },
 	{ route: 'runs', label: 'Eval Runs', group: 'evaluate', icon: Play },
+	{ route: 'leaderboard', label: 'Leaderboard', group: 'analyze', icon: Trophy },
 	{ route: 'replay', label: 'Replay & Compare', group: 'analyze', icon: Activity },
 	{ route: 'bad-cases', label: 'Bad Cases', group: 'analyze', icon: FileWarning },
 	{ route: 'ai-reports', label: 'AI Reports', group: 'analyze', icon: Sparkles },
@@ -156,7 +158,7 @@ export function AppFrame({
 						{renderNavGroup('analyze', 'Diagnostics')}
 						{renderNavGroup('system', 'System')}
 					</SidebarNav>
-					<SidebarFooter className="px-2 pt-basalt-space-sm pb-basalt-space-lg">
+					<SidebarFooter className="px-2 pt-1 pb-2.5">
 						<SidebarTelemetryPanel
 							telemetry={telemetry}
 							normalizerVersion={normalizerVersion}

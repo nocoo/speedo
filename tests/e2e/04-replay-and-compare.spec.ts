@@ -11,19 +11,32 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/replay')
-		await expect(page.getByRole('tab', { name: 'Leaderboard' })).toBeVisible()
-		await expect(page.getByText('Batch Frontier & Multi-Dimensional Error Anatomy')).toBeVisible()
+		await page.goto('/leaderboard')
+		await expect(
+			page.getByRole('heading', { name: 'Leaderboard', exact: true }).first(),
+		).toBeVisible()
+		await expect(page.getByText('Batch Frontier').first()).toBeVisible()
+		await expect(page.getByText('Multi-Dimensional Error Anatomy').first()).toBeVisible()
 
 		await page.getByRole('radio', { name: 'Quality', exact: true }).click()
 		await expect(page.getByText('Norm MER %').first()).toBeVisible()
 		await page.getByRole('radio', { name: 'Error Split', exact: true }).click()
 		await expect(page.getByText('Fmt Gap %').first()).toBeVisible()
 
-		const paretoCircles = page.locator('[aria-label="Pareto Frontier scatter chart"] svg circle')
-		const circleCount = await paretoCircles.count()
-		expect(circleCount).toBeGreaterThan(0)
-		await paretoCircles.last().hover({ force: true })
+		await page.getByRole('radio', { name: 'Best / Model', exact: true }).click()
+		await page.getByRole('button', { name: 'Reset', exact: true }).click()
+		await page.getByRole('radio', { name: 'All Runs', exact: true }).click()
+
+		const frontierChart = page.locator('[aria-label="Pareto Frontier scatter chart"] svg')
+		const paretoNodes = frontierChart.locator('[data-frontier-node]')
+		expect(await paretoNodes.count()).toBeGreaterThan(0)
+		expect(
+			await frontierChart
+				.locator('text')
+				.filter({ hasText: /^#[0-9a-zA-Z]+$/ })
+				.count(),
+		).toBe(0)
+		await paretoNodes.last().hover({ force: true })
 		const tooltipCard = page.locator('[data-slot="chart-tooltip"]')
 		await expect(tooltipCard).toBeVisible()
 		const bg = await tooltipCard.evaluate((el) => getComputedStyle(el).backgroundColor)
@@ -31,7 +44,8 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 		expect(bg).not.toBe('transparent')
 
 		await page.getByRole('radio', { name: 'Streaming', exact: true }).click()
-		await expect(page.getByText('Streaming Frontier & Latency Profile')).toBeVisible()
+		await expect(page.getByText('Streaming Frontier').first()).toBeVisible()
+		await expect(page.getByText('Streaming Latency Profile').first()).toBeVisible()
 		await page.getByRole('radio', { name: 'Latency', exact: true }).click()
 		await expect(page.getByText('Stable P90').first()).toBeVisible()
 

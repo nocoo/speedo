@@ -5,6 +5,7 @@ export type WorkspaceRoute =
 	| 'playground'
 	| 'runs'
 	| 'run-progress'
+	| 'leaderboard'
 	| 'replay'
 	| 'bad-cases'
 	| 'ai-reports'
@@ -28,6 +29,7 @@ const VALID_VIEWS = new Set<WorkspaceRoute>([
 	'playground',
 	'runs',
 	'run-progress',
+	'leaderboard',
 	'replay',
 	'bad-cases',
 	'ai-reports',
@@ -53,6 +55,7 @@ export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
 	playground: 'Playground',
 	runs: 'Eval Runs',
 	'run-progress': 'Run Progress',
+	leaderboard: 'Leaderboard',
 	replay: 'Replay & Compare',
 	'bad-cases': 'Bad Cases',
 	'ai-reports': 'AI Reports',
@@ -66,6 +69,7 @@ export const WORKSPACE_GROUPS: Record<WorkspaceRoute, WorkspaceGroupLabel> = {
 	playground: 'Workbench',
 	runs: 'Workbench',
 	'run-progress': 'Workbench',
+	leaderboard: 'Diagnostics',
 	replay: 'Diagnostics',
 	'bad-cases': 'Diagnostics',
 	'ai-reports': 'Diagnostics',
@@ -136,7 +140,7 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 		.split('/')
 		.filter(Boolean)
 	const seg0 = segments[0] as WorkspaceRoute | undefined
-	const view: WorkspaceRoute = seg0 && VALID_VIEWS.has(seg0) ? seg0 : 'replay'
+	const view: WorkspaceRoute = seg0 && VALID_VIEWS.has(seg0) ? seg0 : 'leaderboard'
 	const seg1 = safeDecodeSegment(segments[1])
 
 	const params = new URLSearchParams(rawSearch)

@@ -31,6 +31,7 @@ import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.st
 import { AiReportsView } from './views/AiReportsView.tsx'
 import { BadCasesView } from './views/BadCasesView.tsx'
 import { CasesView } from './views/CasesView.tsx'
+import { LeaderboardView } from './views/LeaderboardView.tsx'
 import { LiveRunsView } from './views/LiveRunsView.tsx'
 import { ModelsView } from './views/ModelsView.tsx'
 import { PlaygroundView } from './views/PlaygroundView.tsx'
@@ -394,6 +395,16 @@ export function App() {
 						}}
 					/>
 				)
+			case 'leaderboard':
+				return (
+					<LeaderboardView
+						runs={overview.runs}
+						providers={overview.providers}
+						excludedRunIds={overview.excludedRunIds}
+						onOpenRunDetail={(runId) => navigate({ view: 'replay', runId })}
+						onOpenReplay={(runId) => navigate({ view: 'replay', runId, sampleId: '__first__' })}
+					/>
+				)
 			case 'replay':
 				return (
 					<ReplayCompareView
@@ -401,6 +412,7 @@ export function App() {
 						initialRunId={nav.runId}
 						initialCompareRunId={nav.compareRunId}
 						initialSampleId={nav.sampleId}
+						onOpenLeaderboard={() => navigate({ view: 'leaderboard' })}
 						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId })}
 						onOpenAiEval={(scope, targetId) => {
 							setPendingAiScope(scope)

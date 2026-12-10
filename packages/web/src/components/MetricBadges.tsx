@@ -14,7 +14,6 @@ import {
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
 	formatRunTimestamp,
-	formatShortRunId,
 	getRunSwatch,
 	hasHotwordsConfig,
 } from '../viewmodels/run-identity.state.ts'
@@ -162,32 +161,24 @@ export function CountPill({
 
 function RunIdPill({ runId, showTooltip = true }: { runId: string; showTooltip?: boolean }) {
 	const swatch = getRunSwatch(runId)
-	const shortId = formatShortRunId(runId)
 
-	const pill = (
+	const ring = (
 		<span
 			title={showTooltip ? undefined : runId}
+			aria-label={`Run ${runId}`}
 			data-run-swatch={swatch.id}
-			className="inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-basalt-full border px-2 font-mono text-basalt-xs font-medium tabular-nums"
+			className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border-2"
 			style={{
-				backgroundColor: `color-mix(in oklch, ${swatch.cssColor} 16%, hsl(var(--basalt-surface-current, var(--basalt-card))))`,
-				borderColor: `color-mix(in oklch, ${swatch.cssColor} 42%, hsl(var(--basalt-border)))`,
-				color: `color-mix(in oklch, ${swatch.cssColor} 58%, hsl(var(--basalt-foreground)))`,
+				borderColor: swatch.cssColor,
+				backgroundColor: `color-mix(in oklch, ${swatch.cssColor} 22%, hsl(var(--basalt-card)))`,
 			}}
-		>
-			<span
-				aria-hidden="true"
-				className="size-2 shrink-0 rounded-full"
-				style={{ backgroundColor: swatch.cssColor }}
-			/>
-			<span>{shortId}</span>
-		</span>
+		/>
 	)
 
-	if (!showTooltip) return pill
+	if (!showTooltip) return ring
 	return (
-		<InfoTooltip tooltip={`Run ID：${runId}（同色圆点徽章在全局统一标识同一次评测运行）`}>
-			{pill}
+		<InfoTooltip tooltip={`Run：${runId}（圆环边框色在全局统一标识同一次评测运行）`}>
+			{ring}
 		</InfoTooltip>
 	)
 }
@@ -201,14 +192,15 @@ export function RunBadge({
 	startedAt?: string | null
 	showTime?: boolean
 }) {
-	const formattedTime = showTime ? formatRunTimestamp(startedAt ?? '', runId) : null
+	const parsedTime = formatRunTimestamp(startedAt ?? '', runId)
+	const displayText = parsedTime !== '—' ? parsedTime : showTime ? runId : null
 
 	return (
 		<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
 			<RunIdPill runId={runId} />
-			{formattedTime ? (
-				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-					{formattedTime}
+			{displayText ? (
+				<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
+					{displayText}
 				</span>
 			) : null}
 		</span>

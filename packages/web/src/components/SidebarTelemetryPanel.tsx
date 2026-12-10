@@ -140,7 +140,7 @@ export function SidebarTelemetryPanel({
 					isRunning ? 'border-transparent' : 'border-basalt-border/80'
 				}`}
 			>
-				<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1.5">
+				<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1">
 					<div className="flex items-center gap-1.5">
 						<span className={`size-2 shrink-0 rounded-full ${statusDotClass(telemetry)}`} />
 						<span className="font-mono text-[10px] font-semibold tracking-wider text-basalt-foreground uppercase">
@@ -172,7 +172,7 @@ export function SidebarTelemetryPanel({
 					)}
 				</div>
 
-				<div className="border-b border-basalt-border/60 px-2.5 py-1.5">
+				<div className="border-b border-basalt-border/60 px-2.5 py-1">
 					{telemetry.status === 'running' ? (
 						<button
 							type="button"
@@ -206,7 +206,7 @@ export function SidebarTelemetryPanel({
 							<div
 								role="img"
 								aria-label="Recent run quality spectrum"
-								className="relative flex h-5 items-end gap-1 border-b border-basalt-border/50 pb-0.5"
+								className="relative flex h-4 items-end gap-1 border-b border-basalt-border/50 pb-0.5"
 							>
 								{SPECTRUM_PLACEHOLDERS.slice(0, emptySlots).map((slotKey) => (
 									<div key={slotKey} className="flex h-full flex-1 items-end" aria-hidden="true">
@@ -248,7 +248,7 @@ export function SidebarTelemetryPanel({
 					<button
 						type="button"
 						onClick={() => onNavigate('suites')}
-						className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Suites
@@ -266,7 +266,7 @@ export function SidebarTelemetryPanel({
 					<button
 						type="button"
 						onClick={() => onNavigate('cases')}
-						className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Cases
@@ -284,7 +284,7 @@ export function SidebarTelemetryPanel({
 					<button
 						type="button"
 						onClick={() => onNavigate('models')}
-						className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Models
@@ -302,7 +302,7 @@ export function SidebarTelemetryPanel({
 					<button
 						type="button"
 						onClick={() => onNavigate('runs')}
-						className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Runs

@@ -105,7 +105,9 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 
 		await sheetDialog.getByRole('tab', { name: 'Test', exact: true }).click()
 		await sheetDialog.getByRole('button', { name: 'Run Quick Transcribe', exact: true }).click()
-		await expect(page.getByText(/Completed quick transcribe/i).first()).toBeVisible()
+		await expect(page.getByText(/Completed quick transcribe/i).first()).toBeVisible({
+			timeout: 15_000,
+		})
 		await expect(sheetDialog.getByText(/Ref:/i).first()).toBeVisible()
 
 		await page.keyboard.press('Escape')

@@ -4,9 +4,18 @@ import type {
 	SampleDiffOutcome,
 	SliceAggregateRecord,
 } from '@speedo/shared'
+import { resolveModelIdentity } from './model-identity.state.ts'
 import { buildScorecardRadarData, computeRunScorecard } from './model-scorecard.state.ts'
 
 export type MetricTrack = 'normalized' | 'formatted'
+export type LeaderboardScope = 'all' | 'best_per_model' | 'latest_per_model'
+export type LeaderboardXMetric = 'decode_cost' | 'hourly_price' | 'stable_p90' | 'ttft_p50'
+
+export interface LeaderboardFilterSummary {
+	datasets: string[]
+	providers: Array<{ providerId: string; count: number }>
+	totalInTrack: number
+}
 
 export interface RedlineCheckResult {
 	passed: boolean
@@ -16,6 +25,7 @@ export interface RedlineCheckResult {
 export interface LeaderboardRow {
 	runId: string
 	providerId: string
+	vendorId: string
 	displayName: string
 	mode: EvalMode
 	datasetId: string
@@ -34,6 +44,7 @@ export interface LeaderboardRow {
 	falseEmissionPct: number | null
 	rtfxThroughput: number | null
 	decodeCostMsPerSec: number | null
+	hourlyPriceUsd: number | null
 	ttftP50Ms: number | null
 	ttftP90Ms: number | null
 	wfcP50Ms: number | null
@@ -81,37 +92,91 @@ export function evaluateRedlines(
 	}
 }
 
+export function summarizeLeaderboardFilterOptions(
+	runs: readonly RunSummaryItem[],
+	mode: EvalMode,
+): LeaderboardFilterSummary {
+	const datasets = new Set<string>()
+	const providerCounts = new Map<string, number>()
+	let totalInTrack = 0
+	for (const item of runs) {
+		if (item.run.mode !== mode) continue
+		totalInTrack += 1
+		datasets.add(item.run.datasetId)
+		providerCounts.set(item.run.providerId, (providerCounts.get(item.run.providerId) ?? 0) + 1)
+	}
+	return {
+		datasets: [...datasets].sort(),
+		providers: [...providerCounts.entries()]
+			.map(([providerId, count]) => ({ providerId, count }))
+			.sort((a, b) => b.count - a.count || a.providerId.localeCompare(b.providerId)),
+		totalInTrack,
+	}
+}
+
 export function buildLeaderboardRows(params: {
 	runs: readonly RunSummaryItem[]
 	mode: EvalMode
 	track: MetricTrack
 	datasetId?: string
 	sliceKey?: string
+	providerIds?: readonly string[]
+	scope?: LeaderboardScope
+	minSamples?: number
+	redlineOnly?: boolean
+	excludedRunIds?: readonly string[]
+	hideExcluded?: boolean
+	xMetric?: LeaderboardXMetric
+	providerPricingMap?: Readonly<Record<string, number>>
 }): LeaderboardRow[] {
 	const targetSlice = params.sliceKey && params.sliceKey !== 'ALL' ? params.sliceKey : 'ALL'
+	const selectedProviders =
+		params.providerIds && params.providerIds.length > 0 ? new Set(params.providerIds) : null
+	const excludedSet =
+		params.hideExcluded && params.excludedRunIds && params.excludedRunIds.length > 0
+			? new Set(params.excludedRunIds)
+			: null
+	const minSamples = params.minSamples ?? 0
+	const xMetric: LeaderboardXMetric =
+		params.xMetric ?? (params.mode === 'batch' ? 'decode_cost' : 'stable_p90')
+
 	const filtered = params.runs.filter((item) => {
 		if (item.run.mode !== params.mode) return false
 		if (params.datasetId && params.datasetId !== 'all' && item.run.datasetId !== params.datasetId) {
 			return false
 		}
+		if (selectedProviders && !selectedProviders.has(item.run.providerId)) {
+			return false
+		}
+		if (excludedSet?.has(item.run.runId)) {
+			return false
+		}
 		return true
 	})
 
-	const rows: LeaderboardRow[] = filtered.map((item) => {
+	let rows: LeaderboardRow[] = filtered.map((item) => {
 		const sliceAgg = item.slices.find((s) => s.sliceKey === targetSlice) ?? item.overall
 		const overall = item.overall
 		const merVal =
 			params.track === 'formatted' ? (sliceAgg?.fmtMer ?? null) : (sliceAgg?.normMer ?? null)
 		const rtfx = sliceAgg?.rtfxThroughput ?? overall?.rtfxThroughput ?? null
 		const decodeCostMsPerSec = rtfx && rtfx > 0 ? Number((1000 / rtfx).toFixed(1)) : null
-		const latencyX =
-			params.mode === 'batch'
-				? decodeCostMsPerSec
-				: (sliceAgg?.stableLatencyP90Ms ??
-					sliceAgg?.ttftP90Ms ??
-					overall?.stableLatencyP90Ms ??
-					overall?.ttftP90Ms ??
-					null)
+		const hourlyPriceUsd =
+			params.providerPricingMap?.[item.run.providerId] ??
+			item.provider?.pricing.ratePerHourUsd ??
+			null
+		const ttftP50Ms = sliceAgg?.ttftP50Ms ?? overall?.ttftP50Ms ?? null
+		const stableLatencyP90Ms = sliceAgg?.stableLatencyP90Ms ?? overall?.stableLatencyP90Ms ?? null
+
+		let latencyX: number | null = null
+		if (params.mode === 'batch') {
+			latencyX = xMetric === 'hourly_price' ? hourlyPriceUsd : decodeCostMsPerSec
+		} else {
+			latencyX =
+				xMetric === 'ttft_p50'
+					? ttftP50Ms
+					: (stableLatencyP90Ms ?? sliceAgg?.ttftP90Ms ?? overall?.ttftP90Ms ?? null)
+		}
 
 		const normMerPct =
 			sliceAgg?.normMer !== null && sliceAgg?.normMer !== undefined
@@ -126,11 +191,16 @@ export function buildLeaderboardRows(params: {
 
 		const merPct = merVal !== null ? Number((merVal * 100).toFixed(2)) : null
 		const overallScore5 = computeRunScorecard(item).overallScore5
+		const identity = resolveModelIdentity(
+			item.run.providerId,
+			item.provider ? [item.provider] : undefined,
+		)
 
 		return {
 			runId: item.run.runId,
 			providerId: item.run.providerId,
-			displayName: item.provider?.displayName ?? item.run.providerId,
+			vendorId: identity.vendorId,
+			displayName: item.provider?.displayName ?? identity.canonicalName,
 			mode: item.run.mode,
 			datasetId: item.run.datasetId,
 			groupId: item.run.groupId ?? null,
@@ -151,12 +221,13 @@ export function buildLeaderboardRows(params: {
 			falseEmissionPct: pctOrNull(overall?.falseEmissionRate),
 			rtfxThroughput: rtfx !== null ? Number(rtfx.toFixed(2)) : null,
 			decodeCostMsPerSec,
-			ttftP50Ms: sliceAgg?.ttftP50Ms ?? overall?.ttftP50Ms ?? null,
+			hourlyPriceUsd,
+			ttftP50Ms,
 			ttftP90Ms: sliceAgg?.ttftP90Ms ?? overall?.ttftP90Ms ?? null,
 			wfcP50Ms: sliceAgg?.wfcP50Ms ?? overall?.wfcP50Ms ?? null,
 			wfcP90Ms: sliceAgg?.wfcP90Ms ?? overall?.wfcP90Ms ?? null,
 			stableLatencyP50Ms: sliceAgg?.stableLatencyP50Ms ?? overall?.stableLatencyP50Ms ?? null,
-			stableLatencyP90Ms: sliceAgg?.stableLatencyP90Ms ?? overall?.stableLatencyP90Ms ?? null,
+			stableLatencyP90Ms,
 			endpointP50Ms: sliceAgg?.endpointP50Ms ?? overall?.endpointP50Ms ?? null,
 			neMean: sliceAgg?.neNormalizedMean ?? overall?.neNormalizedMean ?? null,
 			prematureCutoffPct:
@@ -170,7 +241,40 @@ export function buildLeaderboardRows(params: {
 		}
 	})
 
-	// Mark Pareto-optimal runs (no other run achieves <= X AND <= MER with at least one strict improvement)
+	if (minSamples > 0) {
+		rows = rows.filter((r) => r.sampleCount >= minSamples)
+	}
+	if (params.redlineOnly) {
+		rows = rows.filter((r) => r.redline.passed)
+	}
+
+	if (params.scope === 'best_per_model') {
+		const bestByModel = new Map<string, LeaderboardRow>()
+		for (const row of rows) {
+			const cur = bestByModel.get(row.providerId)
+			if (!cur) {
+				bestByModel.set(row.providerId, row)
+				continue
+			}
+			const rowMer = row.merPct ?? Number.POSITIVE_INFINITY
+			const curMer = cur.merPct ?? Number.POSITIVE_INFINITY
+			if (rowMer < curMer || (rowMer === curMer && row.startedAt > cur.startedAt)) {
+				bestByModel.set(row.providerId, row)
+			}
+		}
+		rows = [...bestByModel.values()]
+	} else if (params.scope === 'latest_per_model') {
+		const latestByModel = new Map<string, LeaderboardRow>()
+		for (const row of rows) {
+			const cur = latestByModel.get(row.providerId)
+			if (!cur || row.startedAt > cur.startedAt) {
+				latestByModel.set(row.providerId, row)
+			}
+		}
+		rows = [...latestByModel.values()]
+	}
+
+	// Mark Pareto-optimal runs across the active filtered set
 	for (const candidate of rows) {
 		if (candidate.merPct === null || candidate.paretoX === null) continue
 		const dominated = rows.some(

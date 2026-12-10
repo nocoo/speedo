@@ -66,6 +66,7 @@ import {
 	evaluateRedlines,
 	filterSampleOutcomes,
 	pickDefaultComparablePair,
+	summarizeLeaderboardFilterOptions,
 } from '../../src/viewmodels/leaderboard-compare.state.ts'
 import {
 	type LiveExecutionState,
@@ -265,8 +266,9 @@ describe('Navigation & Cases ViewModels', () => {
 		expect(encoded).toBe('/replay?runId=r1&sampleId=s1')
 		const parsed = parseNavigationLocation(encoded)
 		expect(parsed).toEqual({ view: 'replay', runId: 'r1', sampleId: 's1' })
-		expect(parseNavigationLocation('/').view).toBe('replay')
-		expect(parseNavigationLocation('/invalid').view).toBe('replay')
+		expect(parseNavigationLocation('/').view).toBe('leaderboard')
+		expect(parseNavigationLocation('/invalid').view).toBe('leaderboard')
+		expect(parseNavigationLocation('/leaderboard').view).toBe('leaderboard')
 		expect(parseNavigationLocation('/cases/smoke-v1.0', '?sampleId=s1')).toEqual({
 			view: 'cases',
 			datasetId: 'smoke-v1.0',
@@ -309,6 +311,7 @@ describe('Navigation & Cases ViewModels', () => {
 			playground: 'Workbench',
 			runs: 'Workbench',
 			'run-progress': 'Workbench',
+			leaderboard: 'Diagnostics',
 			replay: 'Diagnostics',
 			'bad-cases': 'Diagnostics',
 			'ai-reports': 'Diagnostics',
@@ -571,6 +574,96 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 				'win',
 			).length,
 		).toBe(1)
+
+		// Leaderboard filters, scopes, X-metrics & summaries
+		const qwenOldBase = runSummaryFixture('2026-12-08T01:00:00Z', 0.08, 40)
+		const rQwenOld = {
+			...qwenOldBase,
+			run: {
+				...qwenOldBase.run,
+				runId: 'run_qwen_old',
+				providerId: 'qwen3-asr',
+				datasetId: 'baseline-100',
+			},
+			overall: qwenOldBase.overall ? { ...qwenOldBase.overall, sampleCount: 100 } : null,
+			slices: [],
+		}
+		const qwenNewBase = runSummaryFixture('2026-12-08T04:00:00Z', 0.05, 50)
+		const rQwenNew = {
+			...qwenNewBase,
+			run: {
+				...qwenNewBase.run,
+				runId: 'run_qwen_new',
+				providerId: 'qwen3-asr',
+				datasetId: 'baseline-100',
+			},
+			overall: qwenNewBase.overall ? { ...qwenNewBase.overall, sampleCount: 100 } : null,
+			slices: [],
+		}
+		const streamBase = runSummaryFixture('2026-12-08T05:00:00Z', 0.06, 50)
+		const rStream = {
+			...streamBase,
+			run: {
+				...streamBase.run,
+				runId: 'run_stream_1',
+				providerId: 'azure-mai-2-stream',
+				mode: 'streaming' as const,
+			},
+			overall: streamBase.overall
+				? {
+						...streamBase.overall,
+						ttftP50Ms: 240,
+						stableLatencyP90Ms: 680,
+					}
+				: null,
+			slices: [],
+		}
+		const summary = summarizeLeaderboardFilterOptions(
+			[rSlowDirty, rFastClean, rQwenOld, rQwenNew, rStream],
+			'batch',
+		)
+		expect(summary.totalInTrack).toBe(4)
+		expect(summary.datasets).toEqual(['baseline-100', 'smoke-v1.0'])
+		expect(summary.providers.map((p) => p.providerId)).toEqual(['azure-mai-2.5', 'qwen3-asr'])
+
+		const bestOnly = buildLeaderboardRows({
+			runs: [rSlowDirty, rFastClean, rQwenOld, rQwenNew],
+			mode: 'batch',
+			track: 'normalized',
+			scope: 'best_per_model',
+			minSamples: 50,
+			redlineOnly: true,
+			excludedRunIds: [rFastClean.run.runId],
+			hideExcluded: true,
+			xMetric: 'hourly_price',
+			providerPricingMap: { 'qwen3-asr': 0 },
+		})
+		expect(bestOnly.map((r) => r.runId)).toEqual(['run_qwen_new'])
+		expect(bestOnly[0]?.paretoX).toBe(0)
+		expect(bestOnly[0]?.vendorId).toBe('qwen')
+
+		const latestPerModel = buildLeaderboardRows({
+			runs: [rSlowDirty, rFastClean, rQwenOld, rQwenNew],
+			mode: 'batch',
+			track: 'normalized',
+			providerIds: ['qwen3-asr'],
+			scope: 'latest_per_model',
+		})
+		expect(latestPerModel.map((r) => r.runId)).toEqual(['run_qwen_new'])
+
+		const streamTtft = buildLeaderboardRows({
+			runs: [rStream],
+			mode: 'streaming',
+			track: 'normalized',
+			xMetric: 'ttft_p50',
+		})
+		expect(streamTtft[0]?.paretoX).toBe(240)
+		const streamDefault = buildLeaderboardRows({
+			runs: [rStream],
+			mode: 'streaming',
+			track: 'normalized',
+		})
+		expect(streamDefault[0]?.paretoX).toBe(680)
 	})
 
 	test('computes ±1.5s token clip windows and scrubs streaming timeline partials', () => {
