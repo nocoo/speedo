@@ -1,0 +1,110 @@
+import { existsSync, statSync } from 'node:fs'
+import type { RunStreamSseEvent } from '@speedo/shared'
+import type { LoadedDatasetBundle } from '../dataset/loader.ts'
+import type { AppSettingsStore } from '../db/app-settings.ts'
+import type { EvalDatabase } from '../db/eval-db.ts'
+
+export interface SpeedoRouteContext {
+	evalDb: EvalDatabase
+	settingsStore: AppSettingsStore
+	datasetsRoot: string
+	runsRoot: string
+	playgroundRoot: string
+	evaluationsRoot: string
+	mockEnabled: boolean
+	getBundle: (datasetId: string) => LoadedDatasetBundle
+	broadcast: (event: RunStreamSseEvent) => void
+}
+
+export function isSafeSegment(value: string): boolean {
+	return /^[A-Za-z0-9._-]+$/.test(value) && !value.includes('..')
+}
+
+export function jsonResponse(data: unknown, status = 200): Response {
+	return new Response(JSON.stringify(data), {
+		status,
+		headers: {
+			'Content-Type': 'application/json; charset=utf-8',
+			'Cache-Control': 'no-store',
+		},
+	})
+}
+
+export function errorResponse(message: string, status = 400): Response {
+	return jsonResponse({ error: message }, status)
+}
+
+export function serveWavWithRange(req: Request, audioPath: string): Response {
+	if (!existsSync(audioPath)) {
+		return errorResponse('Audio file not found', 404)
+	}
+	const stats = statSync(audioPath)
+	const total = stats.size
+	const rangeHeader = req.headers.get('range')
+
+	const baseHeaders: Record<string, string> = {
+		'Content-Type': 'audio/wav',
+		'Accept-Ranges': 'bytes',
+		'Cache-Control': 'public, max-age=3600',
+	}
+
+	if (!rangeHeader) {
+		return new Response(req.method === 'HEAD' ? null : Bun.file(audioPath), {
+			status: 200,
+			headers: {
+				...baseHeaders,
+				'Content-Length': String(total),
+			},
+		})
+	}
+
+	const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim())
+	if (!match) {
+		return new Response(null, {
+			status: 416,
+			headers: { 'Content-Range': `bytes */${total}` },
+		})
+	}
+
+	const rawStart = match[1] ?? ''
+	const rawEnd = match[2] ?? ''
+	let start = 0
+	let end = total - 1
+
+	if (rawStart === '' && rawEnd !== '') {
+		const suffixLen = Number.parseInt(rawEnd, 10)
+		if (!Number.isFinite(suffixLen) || suffixLen <= 0) {
+			return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } })
+		}
+		start = Math.max(0, total - suffixLen)
+		end = total - 1
+	} else if (rawStart !== '') {
+		start = Number.parseInt(rawStart, 10)
+		end = rawEnd !== '' ? Number.parseInt(rawEnd, 10) : total - 1
+	} else {
+		return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } })
+	}
+
+	if (
+		!Number.isFinite(start) ||
+		!Number.isFinite(end) ||
+		start < 0 ||
+		end >= total ||
+		start > end
+	) {
+		return new Response(null, {
+			status: 416,
+			headers: { 'Content-Range': `bytes */${total}` },
+		})
+	}
+
+	const chunkLength = end - start + 1
+	return new Response(req.method === 'HEAD' ? null : Bun.file(audioPath).slice(start, end + 1), {
+		status: 206,
+		headers: {
+			...baseHeaders,
+			'Content-Range': `bytes ${start}-${end}/${total}`,
+			'Content-Length': String(chunkLength),
+		},
+	})
+}

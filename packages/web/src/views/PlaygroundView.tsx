@@ -28,13 +28,9 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
-import {
-	fetchDatasetDetail,
-	runPlaygroundAudio,
-	runPlaygroundCase,
-} from '../services/api-client.ts'
 import { playFullAudioUrl, stopAudioPlayback } from '../services/audio-clip-player.ts'
 import { type MicRecordingHandle, startMicWavRecording } from '../services/mic-recorder.ts'
+import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
 	formatEvalModeLabel,
@@ -103,27 +99,20 @@ export function PlaygroundView({
 		if (initialDatasetId) setDatasetId(initialDatasetId)
 	}, [initialDatasetId])
 
+	const { detail: datasetDetail } = useDatasetDetail(datasetId, (err) => toast.danger(err.message))
+	const { runCase, runAudio } = usePlaygroundActions()
+
 	useEffect(() => {
-		let cancelled = false
-		fetchDatasetDetail(datasetId)
-			.then((detail) => {
-				if (cancelled) return
-				setSamples(detail.samples)
-				setSampleId((prev) => {
-					if (initialSampleId && detail.samples.some((s) => s.sampleId === initialSampleId)) {
-						return initialSampleId
-					}
-					if (prev && detail.samples.some((s) => s.sampleId === prev)) return prev
-					return detail.samples[0]?.sampleId ?? ''
-				})
-			})
-			.catch((err) => {
-				if (!cancelled) toast.danger(err instanceof Error ? err.message : String(err))
-			})
-		return () => {
-			cancelled = true
-		}
-	}, [datasetId, initialSampleId])
+		if (!datasetDetail) return
+		setSamples(datasetDetail.samples)
+		setSampleId((prev) => {
+			if (initialSampleId && datasetDetail.samples.some((s) => s.sampleId === initialSampleId)) {
+				return initialSampleId
+			}
+			if (prev && datasetDetail.samples.some((s) => s.sampleId === prev)) return prev
+			return datasetDetail.samples[0]?.sampleId ?? ''
+		})
+	}, [datasetDetail, initialSampleId])
 
 	useEffect(() => {
 		if (!activeSession && sessions[0]) {
@@ -204,7 +193,7 @@ export function PlaygroundView({
 		try {
 			let res: { session: PlaygroundSessionRecord }
 			if (inputTab === 'dataset_sample') {
-				res = await runPlaygroundCase({
+				res = await runCase({
 					datasetId,
 					sampleId,
 					targets: selectedTargets,
@@ -216,7 +205,7 @@ export function PlaygroundView({
 					setRunning(false)
 					return
 				}
-				res = await runPlaygroundAudio({
+				res = await runAudio({
 					sourceKind: 'upload_wav',
 					audioBlob: uploadedFile,
 					title: uploadedFile.name,
@@ -229,7 +218,7 @@ export function PlaygroundView({
 					setRunning(false)
 					return
 				}
-				res = await runPlaygroundAudio({
+				res = await runAudio({
 					sourceKind: 'mic_recording',
 					audioBlob: micWavBlob,
 					title: `Mic Recording (${new Date().toLocaleTimeString()})`,

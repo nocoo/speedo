@@ -36,12 +36,12 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
-import { fetchDatasetDetail } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
+import { useDatasetDetail } from '../services/use-speedo-hooks.ts'
 import { formatLanguageBadgeLabel } from '../viewmodels/badge-format.state.ts'
 import {
 	describeLanguageTooltip,
@@ -90,7 +90,6 @@ export function CasesView({
 		subslices: string[]
 		languages: string[]
 	}>({ tiers: [], slices: [], subslices: [], languages: [] })
-	const [loading, setLoading] = useState(false)
 	const [selectedSampleId, setSelectedSampleId] = useState<string | null>(initialSampleId ?? null)
 	const [playingSampleId, setPlayingSampleId] = useState<string | null>(null)
 	const [playingState, setPlayingState] = useState<string | null>(null)
@@ -114,42 +113,32 @@ export function CasesView({
 		}
 	}, [initialSampleId])
 
+	const { detail: datasetDetail, loading } = useDatasetDetail(filter.datasetId, (err) =>
+		toast.danger(err.message),
+	)
+
 	useEffect(() => {
-		let cancelled = false
-		setLoading(true)
-		fetchDatasetDetail(filter.datasetId)
-			.then((detail) => {
-				if (cancelled) return
-				setSamples(detail.samples)
-				setFacets({
-					tiers: detail.facets.tiers,
-					slices: detail.facets.slices,
-					subslices: detail.facets.subslices,
-					languages: detail.facets.languages,
-				})
-				const preferred =
-					initialSampleId && detail.samples.some((s) => s.sampleId === initialSampleId)
-						? initialSampleId
-						: (detail.samples[0]?.sampleId ?? null)
-				setSelectedSampleId((prev) => {
-					if (prev && detail.samples.some((s) => s.sampleId === prev)) return prev
-					return preferred
-				})
-				if (preferred) {
-					const idx = detail.samples.findIndex((s) => s.sampleId === preferred)
-					if (idx >= 0) setPage(pageForItemIndex(idx, pageSizeRef.current))
-				}
-			})
-			.catch((err) => {
-				if (!cancelled) toast.danger(err instanceof Error ? err.message : String(err))
-			})
-			.finally(() => {
-				if (!cancelled) setLoading(false)
-			})
-		return () => {
-			cancelled = true
+		if (!datasetDetail) return
+		setSamples(datasetDetail.samples)
+		setFacets({
+			tiers: datasetDetail.facets.tiers,
+			slices: datasetDetail.facets.slices,
+			subslices: datasetDetail.facets.subslices,
+			languages: datasetDetail.facets.languages,
+		})
+		const preferred =
+			initialSampleId && datasetDetail.samples.some((s) => s.sampleId === initialSampleId)
+				? initialSampleId
+				: (datasetDetail.samples[0]?.sampleId ?? null)
+		setSelectedSampleId((prev) => {
+			if (prev && datasetDetail.samples.some((s) => s.sampleId === prev)) return prev
+			return preferred
+		})
+		if (preferred) {
+			const idx = datasetDetail.samples.findIndex((s) => s.sampleId === preferred)
+			if (idx >= 0) setPage(pageForItemIndex(idx, pageSizeRef.current))
 		}
-	}, [filter.datasetId, initialSampleId])
+	}, [datasetDetail, initialSampleId])
 
 	useEffect(() => () => stopAudioPlayback(), [])
 

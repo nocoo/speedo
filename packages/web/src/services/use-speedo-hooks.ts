@@ -1,0 +1,392 @@
+import type {
+	AiEvaluationRecord,
+	AiEvaluationScope,
+	AuditTag,
+	BadCaseAnalysisReport,
+	CompareRunsResponse,
+	DatasetDetailResponse,
+	DatasetRunSelector,
+	EvalGroupRecord,
+	EvalInvokeConfig,
+	EvalMode,
+	EvaluatedSampleDetail,
+	PlaygroundSessionRecord,
+	PlaygroundTargetSpec,
+	ProviderProbeResult,
+	RedactedAppSettings,
+	SampleTracePayload,
+	SelectorPreviewResponse,
+} from '@speedo/shared'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+	type SettingsUpdatePatch,
+	compareRuns,
+	fetchBadCases,
+	fetchDatasetDetail,
+	fetchRunSamples,
+	fetchSampleTrace,
+	fetchSettings,
+	groupExistingRuns,
+	launchEvalGroup,
+	launchSingleRun,
+	previewDatasetSelector,
+	probeProvider,
+	runPlaygroundAudio,
+	runPlaygroundCase,
+	saveDatasetNote,
+	saveSampleAudit,
+	syncFromRosoSettings,
+	triggerAiEvaluation,
+	updateSettings,
+} from './api-client.ts'
+
+export type { SettingsUpdatePatch }
+
+function useLatestRef<T>(value: T) {
+	const ref = useRef(value)
+	ref.current = value
+	return ref
+}
+
+export function useDatasetDetail(
+	datasetId: string | null | undefined,
+	onError?: (err: Error) => void,
+): { detail: DatasetDetailResponse | null; loading: boolean } {
+	const [detail, setDetail] = useState<DatasetDetailResponse | null>(null)
+	const [loading, setLoading] = useState(false)
+	const onErrorRef = useLatestRef(onError)
+
+	useEffect(() => {
+		if (!datasetId) {
+			setDetail(null)
+			setLoading(false)
+			return
+		}
+		let cancelled = false
+		setLoading(true)
+		fetchDatasetDetail(datasetId)
+			.then((res) => {
+				if (!cancelled) setDetail(res)
+			})
+			.catch((err) => {
+				if (!cancelled && onErrorRef.current) {
+					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
+				}
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [datasetId, onErrorRef])
+
+	return { detail, loading }
+}
+
+export function useDatasetSelectorPreview(
+	selector: DatasetRunSelector,
+): SelectorPreviewResponse | null {
+	const [preview, setPreview] = useState<SelectorPreviewResponse | null>(null)
+
+	useEffect(() => {
+		let cancelled = false
+		previewDatasetSelector(selector)
+			.then((res) => {
+				if (!cancelled) setPreview(res)
+			})
+			.catch(() => {
+				if (!cancelled) setPreview(null)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [selector])
+
+	return preview
+}
+
+export function useRunSamples(
+	runId: string | null | undefined,
+	onError?: (err: Error) => void,
+): { samples: EvaluatedSampleDetail[]; loading: boolean; loadedRunId: string | null } {
+	const [state, setState] = useState<{
+		runId: string | null
+		samples: EvaluatedSampleDetail[]
+	}>({ runId: null, samples: [] })
+	const [loading, setLoading] = useState(false)
+	const onErrorRef = useLatestRef(onError)
+
+	useEffect(() => {
+		if (!runId) {
+			setState({ runId: null, samples: [] })
+			setLoading(false)
+			return
+		}
+		let cancelled = false
+		setLoading(true)
+		fetchRunSamples(runId)
+			.then((res) => {
+				if (!cancelled) setState({ runId, samples: res.samples })
+			})
+			.catch((err) => {
+				if (!cancelled && onErrorRef.current) {
+					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
+				}
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [runId, onErrorRef])
+
+	return { samples: state.samples, loading, loadedRunId: state.runId }
+}
+
+export function useSampleTrace(
+	runId: string | null | undefined,
+	sampleId: string | null | undefined,
+): SampleTracePayload | null {
+	const [payload, setPayload] = useState<SampleTracePayload | null>(null)
+
+	useEffect(() => {
+		if (!runId || !sampleId) {
+			setPayload(null)
+			return
+		}
+		let cancelled = false
+		fetchSampleTrace(runId, sampleId)
+			.then((res) => {
+				if (!cancelled) setPayload(res)
+			})
+			.catch(() => {
+				if (!cancelled) setPayload(null)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [runId, sampleId])
+
+	return payload
+}
+
+export function useRunComparison(
+	params: {
+		baselineRunId: string
+		candidateRunId: string
+		metric: 'norm' | 'fmt'
+	},
+	onError?: (err: Error) => void,
+): CompareRunsResponse | null {
+	const [result, setResult] = useState<CompareRunsResponse | null>(null)
+	const { baselineRunId, candidateRunId, metric } = params
+	const onErrorRef = useLatestRef(onError)
+
+	useEffect(() => {
+		if (!baselineRunId || !candidateRunId || baselineRunId === candidateRunId) {
+			setResult(null)
+			return
+		}
+		let cancelled = false
+		compareRuns({ baselineRunId, candidateRunId, metric })
+			.then((res) => {
+				if (!cancelled) setResult(res)
+			})
+			.catch((err) => {
+				if (!cancelled && onErrorRef.current) {
+					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
+				}
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [baselineRunId, candidateRunId, metric, onErrorRef])
+
+	return result
+}
+
+export function useBadCases(
+	runId: string,
+	onError?: (err: Error) => void,
+): {
+	report: BadCaseAnalysisReport | null
+	reload: () => void
+	saveAudit: (
+		sampleId: string,
+		auditTag: AuditTag | null,
+		auditNote: string | null,
+	) => Promise<void>
+} {
+	const [report, setReport] = useState<BadCaseAnalysisReport | null>(null)
+	const onErrorRef = useLatestRef(onError)
+
+	const reload = useCallback(() => {
+		if (!runId) {
+			setReport(null)
+			return
+		}
+		fetchBadCases(runId)
+			.then((res) => setReport(res))
+			.catch((err) => {
+				if (onErrorRef.current) {
+					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
+				}
+			})
+	}, [runId, onErrorRef])
+
+	useEffect(() => {
+		if (!runId) {
+			setReport(null)
+			return
+		}
+		let cancelled = false
+		fetchBadCases(runId)
+			.then((res) => {
+				if (!cancelled) setReport(res)
+			})
+			.catch((err) => {
+				if (!cancelled && onErrorRef.current) {
+					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
+				}
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [runId, onErrorRef])
+
+	const saveAudit = useCallback(
+		async (sampleId: string, auditTag: AuditTag | null, auditNote: string | null) => {
+			await saveSampleAudit(runId, sampleId, auditTag, auditNote)
+			reload()
+		},
+		[runId, reload],
+	)
+
+	return { report, reload, saveAudit }
+}
+
+export function useSettingsController(onError?: (err: Error) => void): {
+	settings: RedactedAppSettings | null
+	reload: () => Promise<RedactedAppSettings | null>
+	save: (patch: SettingsUpdatePatch) => Promise<RedactedAppSettings>
+	syncRoso: () => Promise<{ synced: boolean; settings: RedactedAppSettings }>
+	probe: (providerId: string) => Promise<ProviderProbeResult>
+} {
+	const [settings, setSettings] = useState<RedactedAppSettings | null>(null)
+	const onErrorRef = useLatestRef(onError)
+
+	const reload = useCallback(async () => {
+		try {
+			const res = await fetchSettings()
+			setSettings(res.settings)
+			return res.settings
+		} catch (err) {
+			if (onErrorRef.current) {
+				onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
+			}
+			return null
+		}
+	}, [onErrorRef])
+
+	useEffect(() => {
+		let cancelled = false
+		fetchSettings()
+			.then((res) => {
+				if (!cancelled) setSettings(res.settings)
+			})
+			.catch((err) => {
+				if (!cancelled && onErrorRef.current) {
+					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
+				}
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [onErrorRef])
+
+	const save = useCallback(async (patch: SettingsUpdatePatch) => {
+		const res = await updateSettings(patch)
+		setSettings(res.settings)
+		return res.settings
+	}, [])
+
+	const syncRoso = useCallback(async () => {
+		const res = await syncFromRosoSettings()
+		setSettings(res.settings)
+		return res
+	}, [])
+
+	const probe = useCallback(async (providerId: string) => {
+		return probeProvider(providerId)
+	}, [])
+
+	return { settings, reload, save, syncRoso, probe }
+}
+
+export function useRunLauncher(): {
+	startSingleRun: (params: {
+		providerId: string
+		mode: EvalMode
+		selector: DatasetRunSelector
+		invokeConfig?: EvalInvokeConfig
+	}) => Promise<{ accepted: boolean; matchedCount: number }>
+	startEvalGroup: (params: {
+		name: string
+		description?: string
+		selector: DatasetRunSelector
+		specs: Array<{ providerId: string; mode: EvalMode; invokeConfig?: EvalInvokeConfig }>
+	}) => Promise<{ accepted: boolean; group: EvalGroupRecord; matchedCount: number }>
+	createGroupFromRuns: (params: {
+		name: string
+		runIds: string[]
+		baselineRunId?: string
+	}) => Promise<{ group: EvalGroupRecord }>
+} {
+	return {
+		startSingleRun: launchSingleRun,
+		startEvalGroup: launchEvalGroup,
+		createGroupFromRuns: groupExistingRuns,
+	}
+}
+
+export function usePlaygroundActions(): {
+	runCase: (params: {
+		datasetId: string
+		sampleId: string
+		targets: PlaygroundTargetSpec[]
+		hotwords: string[]
+		title?: string
+	}) => Promise<{ session: PlaygroundSessionRecord }>
+	runAudio: (params: {
+		sourceKind: 'upload_wav' | 'mic_recording'
+		audioBlob: Blob
+		title: string
+		targets: PlaygroundTargetSpec[]
+		hotwords: string[]
+	}) => Promise<{ session: PlaygroundSessionRecord }>
+} {
+	return {
+		runCase: runPlaygroundCase,
+		runAudio: runPlaygroundAudio,
+	}
+}
+
+export function useDatasetNoteMutation(): {
+	saveNote: (
+		datasetId: string,
+		note: string,
+	) => Promise<{ datasetId: string; note: string; updatedAt: string }>
+} {
+	return { saveNote: saveDatasetNote }
+}
+
+export function useAiEvaluationActions(): {
+	runEvaluation: (params: {
+		scope: Extract<AiEvaluationScope, 'run' | 'group'>
+		targetId: string
+	}) => Promise<{ evaluation: AiEvaluationRecord }>
+} {
+	return { runEvaluation: triggerAiEvaluation }
+}

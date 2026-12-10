@@ -27,7 +27,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
-import { triggerAiEvaluation } from '../services/api-client.ts'
+import { useAiEvaluationActions } from '../services/use-speedo-hooks.ts'
 import {
 	formatEvalScopeLabel,
 	formatRootCauseCategoryLabel,
@@ -113,6 +113,8 @@ export function AiReportsView({
 		}
 	}, [evaluations, selectedEvalId])
 
+	const { runEvaluation } = useAiEvaluationActions()
+
 	const handleEvaluate = async () => {
 		if (!targetId) {
 			toast.danger('Select a Run or Group first')
@@ -120,7 +122,7 @@ export function AiReportsView({
 		}
 		setEvaluating(true)
 		try {
-			const res = await triggerAiEvaluation({ scope, targetId })
+			const res = await runEvaluation({ scope, targetId })
 			onEvaluationSaved(res.evaluation)
 			setSelectedEvalId(res.evaluation.evalId)
 			toast.success('Magpie group/workflow evaluation saved')

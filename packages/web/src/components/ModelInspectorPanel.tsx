@@ -18,7 +18,7 @@ import type {
 	RedactedAppSettings,
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
-import { fetchDatasetDetail, runPlaygroundCase } from '../services/api-client.ts'
+import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
 	formatKeySourceLabel,
@@ -165,27 +165,21 @@ export function ModelInspectorPanel({
 		setLocalEngineModel(configuredEngine?.model ?? entry.provider.modelName)
 	}, [entry, settings])
 
+	const { detail: testSuiteDetail } = useDatasetDetail(testSuiteId)
+	const { runCase } = usePlaygroundActions()
+
 	useEffect(() => {
-		if (!testSuiteId) return
-		let cancelled = false
-		fetchDatasetDetail(testSuiteId)
-			.then((detail) => {
-				if (cancelled) return
-				setSuiteCases(detail.samples)
-				const firstSpeech =
-					detail.samples.find((s) => !s.groundTruth.isNonSpeechFixture) ?? detail.samples[0]
-				setTestCaseId(firstSpeech?.sampleId ?? '')
-			})
-			.catch(() => {
-				if (!cancelled) {
-					setSuiteCases([])
-					setTestCaseId('')
-				}
-			})
-		return () => {
-			cancelled = true
+		if (!testSuiteDetail) {
+			setSuiteCases([])
+			setTestCaseId('')
+			return
 		}
-	}, [testSuiteId])
+		setSuiteCases(testSuiteDetail.samples)
+		const firstSpeech =
+			testSuiteDetail.samples.find((s) => !s.groundTruth.isNonSpeechFixture) ??
+			testSuiteDetail.samples[0]
+		setTestCaseId(firstSpeech?.sampleId ?? '')
+	}, [testSuiteDetail])
 
 	if (!entry) {
 		return (
@@ -253,7 +247,7 @@ export function ModelInspectorPanel({
 				.split(',')
 				.map((x) => x.trim())
 				.filter(Boolean)
-			const res = await runPlaygroundCase({
+			const res = await runCase({
 				datasetId: testSuiteId,
 				sampleId: testCaseId,
 				targets: [{ providerId: provider.providerId, mode: testMode }],

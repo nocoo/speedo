@@ -1,0 +1,408 @@
+import { describe, expect, test } from 'bun:test'
+import type {
+	DatasetCatalogEntry,
+	EvalRunRecord,
+	ManifestSample,
+	OverviewResponse,
+	ProviderDescriptor,
+	RunSummaryItem,
+	SliceAggregateRecord,
+	StreamTraceRecord,
+} from '@speedo/shared'
+import {
+	computeEditMixSegments,
+	formatAuditTagLabel,
+} from '../../src/viewmodels/bad-cases.state.ts'
+import {
+	formatCallStatusLabel,
+	formatEvalModeLabel,
+	formatEvalScopeLabel,
+	formatKeySourceLabel,
+	formatLanguageBadgeLabel,
+	formatLocationLabel,
+	formatModelTagLabel,
+	formatRootCauseCategoryLabel,
+	formatRunStatusLabel,
+	formatSeverityLabel,
+	formatSourceKindLabel,
+	formatStreamEventLabel,
+	formatVerdictLabel,
+	getCallStatusTone,
+	getRunStatusTone,
+} from '../../src/viewmodels/badge-format.state.ts'
+import {
+	describeAuditTagTooltip,
+	describeCallStatusTooltip,
+	describeCerModeTooltip,
+	describeComparabilityTooltip,
+	describeDisclosureTooltip,
+	describeEditOpTooltip,
+	describeHotwordsTooltip,
+	describeKeySourceTooltip,
+	describeLanguageTooltip,
+	describeLocationTooltip,
+	describeLoopLagTooltip,
+	describeMerTooltip,
+	describeMetricLabelTooltip,
+	describeMfaTooltip,
+	describeModeTooltip,
+	describeNormalizerTooltip,
+	describeParetoTooltip,
+	describeProviderCapabilityTooltip,
+	describeRedlineGuardTooltip,
+	describeRedlineReasonTooltip,
+	describeRootCauseCategoryTooltip,
+	describeRtfxTooltip,
+	describeScore5Tooltip,
+	describeSeverityTooltip,
+	describeSliceTooltip,
+	describeSourceKindTooltip,
+	describeStreamEventTypeTooltip,
+	describeStreamWordStateTooltip,
+	describeUnexpectedBehaviorTooltip,
+	describeVerdictTooltip,
+	describeWinTieLossTooltip,
+} from '../../src/viewmodels/badge-tooltips.state.ts'
+import {
+	CASES_DEFAULT_PAGE_SIZE,
+	buildDatasetHierarchy,
+	casesFilterToRunSelector,
+	defaultCasesFilter,
+	filterDatasetCases,
+	formatDurationCompact,
+} from '../../src/viewmodels/cases.state.ts'
+import {
+	formatLatencyMs,
+	formatNormalizedErasurePct,
+	formatPctValue,
+	formatRatePct,
+} from '../../src/viewmodels/format-metrics.state.ts'
+import {
+	buildAsrRadarData,
+	buildLeaderboardRows,
+	evaluateRedlines,
+	filterSampleOutcomes,
+	pickDefaultComparablePair,
+	summarizeLeaderboardFilterOptions,
+} from '../../src/viewmodels/leaderboard-compare.state.ts'
+import {
+	type LiveExecutionState,
+	buildDefaultEvalGroupName,
+	buildDefaultGroupNameFromRuns,
+	buildFeedFromEvaluatedSamples,
+	classifyLoopLagHealth,
+	computeLiveProgressMetrics,
+	filterLiveFeed,
+	filterProvidersForMode,
+	formatElapsedCompact,
+	initialLiveExecutionState,
+	markLaunchPending,
+	reduceLiveExecutionEvent,
+} from '../../src/viewmodels/live-runs.state.ts'
+import {
+	inferVendorFromProviderId,
+	resolveCanonicalModelName,
+	resolveModelIdentity,
+} from '../../src/viewmodels/model-identity.state.ts'
+import {
+	ASR_SCORE_DIMENSIONS,
+	buildScorecardRadarData,
+	computeModelScorecard,
+	computeRunScorecard,
+} from '../../src/viewmodels/model-scorecard.state.ts'
+import {
+	buildModelCatalogEntries,
+	buildVendorFacets,
+	computeModelCatalogStats,
+	computeRunQualityScore5,
+	defaultModeForProvider,
+	defaultModelCatalogFilter,
+	filterAndSortModels,
+} from '../../src/viewmodels/models.state.ts'
+import {
+	WORKSPACE_GROUPS,
+	WORKSPACE_LABELS,
+	buildWorkspaceHeaderTrail,
+	describeReturnTargetLabel,
+	parseHistoryState,
+	parseNavigationLocation,
+	resolveBackNavigation,
+	resolveReplayTab,
+	serializeNavigationUrl,
+} from '../../src/viewmodels/navigation.state.ts'
+import {
+	LIST_PAGE_SIZE_OPTIONS,
+	computePageBounds,
+	formatPageRangeLabel,
+	pageForItemIndex,
+	resolveNextKeyboardIndex,
+} from '../../src/viewmodels/pagination.state.ts'
+import {
+	buildInteractiveDiffTokens,
+	computeStreamTimelineState,
+} from '../../src/viewmodels/replay-inspector.state.ts'
+import {
+	buildRunSliceBreakdown,
+	computeRunExecutionStats,
+	extractRunEnvFacts,
+	filterAndSortRunCases,
+	pickBestComparePeer,
+	summarizeRunSelector,
+} from '../../src/viewmodels/run-detail.state.ts'
+import {
+	RUN_SWATCHES,
+	formatRunTimestamp,
+	formatShortRunId,
+	getRunSwatch,
+	hasHotwordsConfig,
+	hashRunSwatchIndex,
+} from '../../src/viewmodels/run-identity.state.ts'
+import {
+	buildEvalExecutionPlan,
+	estimateSpecWallMs,
+	filterAndSortPlanCases,
+	formatEstimatedCost,
+	formatEstimatedDuration,
+	resolveProviderPricing,
+} from '../../src/viewmodels/run-plan.state.ts'
+import { buildSidebarTelemetrySnapshot } from '../../src/viewmodels/sidebar-telemetry.state.ts'
+import {
+	formatShortSuiteName,
+	resolveSuiteIdentity,
+} from '../../src/viewmodels/suite-identity.state.ts'
+import {
+	buildCorpusLanguageChartData,
+	buildSelectedSuiteCharts,
+	buildSuiteModelPerformance,
+	buildSuiteOverviewStats,
+	buildSuiteRows,
+	buildSuiteRunHistory,
+	buildSuiteVolumeChartData,
+	filterSuiteRows,
+	formatHoursCompact,
+} from '../../src/viewmodels/suites.state.ts'
+import {
+	computeClipByteRange,
+	encodeFloat32ChunksTo16kMonoWav,
+	wrapPcm16SliceAsWav,
+} from '../../src/viewmodels/wav-encoder.state.ts'
+
+import { runSummaryFixture, sampleFixture } from './_fixtures.ts'
+
+describe('Leaderboard, Compare, Replay & BadCases ViewModels', () => {
+	test('solves Pareto optimality, redline guardrails, and picks comparable pair', () => {
+		const rFastClean = runSummaryFixture('2026-12-08T01:00:00Z', 0.04, 50)
+		const rSlowDirty = runSummaryFixture('2026-12-08T02:00:00Z', 0.09, 20, 0.2)
+		const rows = buildLeaderboardRows({
+			runs: [rSlowDirty, rFastClean],
+			mode: 'batch',
+			track: 'normalized',
+		})
+		expect(rows[0]?.runId).toBe(rFastClean.run.runId)
+		expect(rows[0]?.isParetoOptimal).toBe(true)
+		expect(rows[0]?.overallScore5).toBe(4.8)
+		expect(rows[0]?.subRatePct).toBe(4)
+		expect(rows[0]?.fmtGapPct).toBe(2)
+		expect(rows[0]?.tail3ExactPct).toBe(100)
+		expect(rows[1]?.redline.passed).toBe(false)
+
+		const radarPair = buildAsrRadarData(rFastClean, rSlowDirty)
+		expect(radarPair.length).toBe(8)
+		expect(radarPair[0]?.baseline).toBe(4.5)
+		expect(radarPair[0]?.candidate).toBe(3.88)
+		const radarSingle = buildAsrRadarData({
+			...rFastClean,
+			overall: rFastClean.overall
+				? {
+						...rFastClean.overall,
+						entityFnr: null,
+						tail3ExactMatchRate: null,
+						falseEmissionRate: null,
+					}
+				: null,
+		})
+		expect(radarSingle.length).toBe(7)
+		expect(radarSingle[3]?.candidate).toBeUndefined()
+		expect(radarSingle[3]?.baseline).toBe(5)
+		const radarFalseEm = buildAsrRadarData({
+			...rFastClean,
+			overall: rFastClean.overall
+				? { ...rFastClean.overall, entityFnr: null, falseEmissionRate: 0.2 }
+				: null,
+		})
+		expect(radarFalseEm.find((d) => d.dimension === 'Hallucination')?.baseline).toBe(3)
+
+		const pair = pickDefaultComparablePair([rFastClean, rSlowDirty])
+		expect(pair?.baselineRunId).toBe(rFastClean.run.runId)
+		expect(
+			filterSampleOutcomes(
+				[
+					{
+						sampleId: 'a',
+						slice: 's',
+						language: 'en',
+						baselineErr: 0.2,
+						candidateErr: 0.1,
+						deltaErr: -0.1,
+						verdict: 'win',
+					},
+					{
+						sampleId: 'b',
+						slice: 's',
+						language: 'en',
+						baselineErr: 0.1,
+						candidateErr: 0.2,
+						deltaErr: 0.1,
+						verdict: 'loss',
+					},
+				],
+				'win',
+			).length,
+		).toBe(1)
+
+		// Leaderboard filters, scopes, X-metrics & summaries
+		const qwenOldBase = runSummaryFixture('2026-12-08T01:00:00Z', 0.08, 40)
+		const rQwenOld = {
+			...qwenOldBase,
+			run: {
+				...qwenOldBase.run,
+				runId: 'run_qwen_old',
+				providerId: 'qwen3-asr',
+				datasetId: 'baseline-100',
+			},
+			overall: qwenOldBase.overall ? { ...qwenOldBase.overall, sampleCount: 100 } : null,
+			slices: [],
+		}
+		const qwenNewBase = runSummaryFixture('2026-12-08T04:00:00Z', 0.05, 50)
+		const rQwenNew = {
+			...qwenNewBase,
+			run: {
+				...qwenNewBase.run,
+				runId: 'run_qwen_new',
+				providerId: 'qwen3-asr',
+				datasetId: 'baseline-100',
+			},
+			overall: qwenNewBase.overall ? { ...qwenNewBase.overall, sampleCount: 100 } : null,
+			slices: [],
+		}
+		const streamBase = runSummaryFixture('2026-12-08T05:00:00Z', 0.06, 50)
+		const rStream = {
+			...streamBase,
+			run: {
+				...streamBase.run,
+				runId: 'run_stream_1',
+				providerId: 'azure-mai-2-stream',
+				mode: 'streaming' as const,
+			},
+			overall: streamBase.overall
+				? {
+						...streamBase.overall,
+						ttftP50Ms: 240,
+						stableLatencyP90Ms: 680,
+					}
+				: null,
+			slices: [],
+		}
+		const summary = summarizeLeaderboardFilterOptions(
+			[rSlowDirty, rFastClean, rQwenOld, rQwenNew, rStream],
+			'batch',
+		)
+		expect(summary.totalInTrack).toBe(4)
+		expect(summary.datasets).toEqual(['baseline-100', 'smoke-v1.0'])
+		expect(summary.providers.map((p) => p.providerId)).toEqual(['azure-mai-2.5', 'qwen3-asr'])
+
+		const bestOnly = buildLeaderboardRows({
+			runs: [rSlowDirty, rFastClean, rQwenOld, rQwenNew],
+			mode: 'batch',
+			track: 'normalized',
+			scope: 'best_per_model',
+			minSamples: 50,
+			redlineOnly: true,
+			excludedRunIds: [rFastClean.run.runId],
+			hideExcluded: true,
+			xMetric: 'hourly_price',
+			providerPricingMap: { 'qwen3-asr': 0 },
+		})
+		expect(bestOnly.map((r) => r.runId)).toEqual(['run_qwen_new'])
+		expect(bestOnly[0]?.paretoX).toBe(0)
+		expect(bestOnly[0]?.vendorId).toBe('qwen')
+
+		const latestPerModel = buildLeaderboardRows({
+			runs: [rSlowDirty, rFastClean, rQwenOld, rQwenNew],
+			mode: 'batch',
+			track: 'normalized',
+			providerIds: ['qwen3-asr'],
+			scope: 'latest_per_model',
+		})
+		expect(latestPerModel.map((r) => r.runId)).toEqual(['run_qwen_new'])
+
+		const streamTtft = buildLeaderboardRows({
+			runs: [rStream],
+			mode: 'streaming',
+			track: 'normalized',
+			xMetric: 'ttft_p50',
+		})
+		expect(streamTtft[0]?.paretoX).toBe(240)
+		const streamDefault = buildLeaderboardRows({
+			runs: [rStream],
+			mode: 'streaming',
+			track: 'normalized',
+		})
+		expect(streamDefault[0]?.paretoX).toBe(680)
+	})
+
+	test('computes ±1.5s token clip windows and scrubs streaming timeline partials', () => {
+		const sample = sampleFixture()
+		const tokens = buildInteractiveDiffTokens(
+			[{ op: 'sub', ref: 'speedo', hyp: 'spido', startMs: 900, endMs: 1800 }],
+			sample,
+			1500,
+		)
+		expect(tokens[0]?.clipStartMs).toBe(0)
+		expect(tokens[0]?.clipEndMs).toBe(3300)
+
+		const records: StreamTraceRecord[] = [
+			{
+				kind: 'chunk_sent',
+				seq: 0,
+				audioEndMs: 500,
+				dueOffsetMs: 500,
+				sentOffsetMs: 502,
+				lagMs: 2,
+				isTailSilence: false,
+			},
+			{
+				kind: 'event_recv',
+				seq: 1,
+				recvOffsetMs: 600,
+				eventType: 'partial',
+				isFinal: false,
+				cumulativeText: 'hello spee',
+				rawPayload: {},
+			},
+			{
+				kind: 'event_recv',
+				seq: 2,
+				recvOffsetMs: 1200,
+				eventType: 'partial',
+				isFinal: false,
+				cumulativeText: 'hello spido',
+				rawPayload: {},
+			},
+			{
+				kind: 'event_recv',
+				seq: 3,
+				recvOffsetMs: 2000,
+				eventType: 'final',
+				isFinal: true,
+				cumulativeText: 'hello speedo',
+				rawPayload: {},
+			},
+		]
+		const mid = computeStreamTimelineState(records, sample.wordAlignments, 1300)
+		expect(mid.currentText).toBe('hello spido')
+		expect(mid.partialRevisions).toBe(2)
+		expect(mid.erasedCharsCount).toBe(2)
+		expect(mid.activeWords[1]?.current).toBe(true)
+	})
+})

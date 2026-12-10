@@ -30,7 +30,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
-import { fetchRunSamples } from '../services/api-client.ts'
+import { useRunSamples } from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
 	formatEvalModeLabel,
@@ -80,14 +80,16 @@ export function RunProgressView({
 	const [nowMs, setNowMs] = useState(() => Date.now())
 	const [feedFilter, setFeedFilter] = useState<LiveFeedFilter>('all')
 	const [searchQuery, setSearchQuery] = useState('')
-	const [hydratedSamples, setHydratedSamples] = useState<{
-		runId: string
-		details: EvaluatedSampleDetail[]
-	} | null>(null)
-	const [hydrating, setHydrating] = useState(false)
 
 	const matchesLiveRun =
 		!initialRunId || liveState.activeRunId === initialRunId || liveState.lastRunId === initialRunId
+
+	const hydrateTargetRunId = initialRunId && !matchesLiveRun ? initialRunId : null
+	const {
+		samples: hydratedDetails,
+		loading: hydrating,
+		loadedRunId: hydratedRunId,
+	} = useRunSamples(hydrateTargetRunId)
 
 	const effectiveState = useMemo((): LiveExecutionState => {
 		if (matchesLiveRun && (liveState.phase !== 'idle' || liveState.feed.length > 0)) {
@@ -97,11 +99,11 @@ export function RunProgressView({
 		const summary = runs.find((r) => r.run.runId === initialRunId)
 		if (!summary) return liveState
 		const feed =
-			hydratedSamples?.runId === initialRunId
+			hydratedRunId === initialRunId
 				? buildFeedFromEvaluatedSamples(
 						summary.run.runId,
 						summary.run.groupId ?? null,
-						hydratedSamples.details,
+						hydratedDetails,
 					)
 				: []
 		return {
@@ -135,7 +137,7 @@ export function RunProgressView({
 			currentStepIndex: 0,
 			feed,
 		}
-	}, [hydratedSamples, initialRunId, liveState, matchesLiveRun, runs])
+	}, [hydratedDetails, hydratedRunId, initialRunId, liveState, matchesLiveRun, runs])
 
 	const isLiveRunning = effectiveState.phase === 'running' || effectiveState.phase === 'starting'
 
@@ -147,26 +149,6 @@ export function RunProgressView({
 		}, 1000)
 		return () => clearInterval(timer)
 	}, [isLiveRunning])
-
-	useEffect(() => {
-		if (!initialRunId || matchesLiveRun) return
-		if (hydratedSamples?.runId === initialRunId) return
-		let cancelled = false
-		setHydrating(true)
-		fetchRunSamples(initialRunId)
-			.then((res) => {
-				if (!cancelled) setHydratedSamples({ runId: initialRunId, details: res.samples })
-			})
-			.catch(() => {
-				if (!cancelled) setHydratedSamples(null)
-			})
-			.finally(() => {
-				if (!cancelled) setHydrating(false)
-			})
-		return () => {
-			cancelled = true
-		}
-	}, [hydratedSamples?.runId, initialRunId, matchesLiveRun])
 
 	const metrics = useMemo(
 		() => computeLiveProgressMetrics(effectiveState, nowMs),

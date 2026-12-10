@@ -7,15 +7,10 @@ import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Cpu, RefreshCw, Save } from '@nocoo/basalt/icons'
 import type { ProviderDescriptor, ProviderProbeResult } from '@speedo/shared'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CountPill, InfoBadge } from '../components/MetricBadges.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
-import {
-	fetchSettings,
-	probeProvider,
-	syncFromRosoSettings,
-	updateSettings,
-} from '../services/api-client.ts'
+import { useSettingsController } from '../services/use-speedo-hooks.ts'
 import { describeNormalizerTooltip } from '../viewmodels/badge-tooltips.state.ts'
 
 export function SettingsView({
@@ -39,23 +34,20 @@ export function SettingsView({
 	const [probingMagpie, setProbingMagpie] = useState(false)
 	const [saving, setSaving] = useState(false)
 
-	const loadSettings = useCallback(() => {
-		fetchSettings()
-			.then((res) => {
-				setMagpieUrl(res.settings.magpie.baseUrl)
-				setMagpieModel(res.settings.magpie.model)
-			})
-			.catch((err) => toast.danger(err instanceof Error ? err.message : String(err)))
-	}, [])
+	const { settings, save, syncRoso, probe } = useSettingsController((err) =>
+		toast.danger(err.message),
+	)
 
 	useEffect(() => {
-		loadSettings()
-	}, [loadSettings])
+		if (!settings) return
+		setMagpieUrl(settings.magpie.baseUrl)
+		setMagpieModel(settings.magpie.model)
+	}, [settings])
 
 	const handleProbeMagpie = async () => {
 		setProbingMagpie(true)
 		try {
-			const res = await probeProvider('magpie-judge')
+			const res = await probe('magpie-judge')
 			setMagpieProbe(res)
 			if (res.ok) toast.success(`Magpie: ${res.detail}`)
 			else toast.danger(`Magpie: ${res.detail}`)
@@ -69,7 +61,7 @@ export function SettingsView({
 	const handleSave = async () => {
 		setSaving(true)
 		try {
-			await updateSettings({
+			await save({
 				magpie: { baseUrl: magpieUrl, model: magpieModel },
 			})
 			onSettingsChanged()
@@ -83,7 +75,7 @@ export function SettingsView({
 
 	const handleSyncRoso = async () => {
 		try {
-			const res = await syncFromRosoSettings()
+			const res = await syncRoso()
 			setMagpieUrl(res.settings.magpie.baseUrl)
 			setMagpieModel(res.settings.magpie.model)
 			onSettingsChanged()

@@ -612,10 +612,16 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 					sourceKind: 'dataset_sample',
 					datasetId,
 					sampleId: 'u1',
-					targets: [{ providerId: 'mock', mode: 'batch' }],
+					targets: [
+						{ providerId: 'mock', mode: 'batch' },
+						{ providerId: 'mock', mode: 'streaming' },
+					],
 				}),
 			})
 			expect(playDatasetRes.status).toBe(201)
+			const playDatasetJson = await playDatasetRes.json()
+			expect(playDatasetJson.session.outputs).toHaveLength(2)
+			expect(playDatasetJson.session.outputs[1].streamRecords.length).toBeGreaterThan(0)
 
 			const fd = new FormData()
 			fd.set('sourceKind', 'upload_wav')
@@ -649,6 +655,37 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(
 				mismatchJson.session.outputs.every((o: { callStatus: string }) => o.callStatus === 'error'),
 			).toBe(true)
+
+			const errRouter = createSpeedoRouter({
+				dataDir: dir,
+				staticDir,
+				mockProviders: false,
+			})
+			try {
+				const errRes = await errRouter.fetch(
+					new Request('http://speedo.local/api/playground/run', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							sourceKind: 'dataset_sample',
+							datasetId,
+							sampleId: 'u1',
+							targets: [
+								{ providerId: 'azure-mai-2.5', mode: 'batch' },
+								{ providerId: 'azure-mai-2-stream', mode: 'streaming' },
+							],
+						}),
+					}),
+				)
+				expect(errRes.status).toBe(201)
+				const errJson = await errRes.json()
+				expect(errJson.session.outputs).toHaveLength(2)
+				expect(
+					errJson.session.outputs.every((o: { callStatus: string }) => o.callStatus === 'error'),
+				).toBe(true)
+			} finally {
+				errRouter.close()
+			}
 
 			const sseAbort = new AbortController()
 			const sseRes = await call('/api/runs/events', { signal: sseAbort.signal })

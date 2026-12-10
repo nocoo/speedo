@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type {
 	ActiveRunSnapshot,
 	ActiveSampleProgress,
-	AiEvaluationRecord,
 	AuditTag,
 	BatchTraceFile,
 	DatasetDetailResponse,
@@ -16,11 +15,7 @@ import type {
 	EvaluatedSampleDetail,
 	GroupStepProgress,
 	LiveSampleFeedItem,
-	ManifestSample,
 	OverviewResponse,
-	PlaygroundSessionRecord,
-	PlaygroundTargetResult,
-	PlaygroundTargetSpec,
 	RunStreamSseEvent,
 	RunSummaryItem,
 	SampleTracePayload,
@@ -33,30 +28,28 @@ import {
 	probeProviderConnection,
 	resolveProviderAdapter,
 } from '../adapters/registry.ts'
-import { normalizeAnyPcmWavTo16kMono, parseRiffPcm16MonoWav } from '../audio/wav.ts'
 import {
 	type LoadedDatasetBundle,
 	loadDatasetBundle,
 	loadDatasetCatalog,
 	selectDatasetSamples,
-	sha256Hex,
 } from '../dataset/loader.ts'
 import { AppSettingsStore } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { LoopLagProbe } from '../harness/loop-lag-probe.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
-import {
-	type MagpieEvidenceInput,
-	type StreamTraceSummary,
-	buildEvaluatedTitle,
-	invokeMagpieJudge,
-	summarizeStreamTraceRecords,
-} from '../judge/magpie-judge.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
-import { scoreAdhocSampleText } from '../scoring/engine.ts'
-import { NORMALIZER_VERSION, normalizeSpoken, tokenizeMerUnits } from '../scoring/normalizer.ts'
-import { computeNormalizedErasure } from '../scoring/stream-analyzer.ts'
+import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
+import {
+	type SpeedoRouteContext,
+	errorResponse,
+	isSafeSegment,
+	jsonResponse,
+	serveWavWithRange,
+} from './http-helpers.ts'
+import { handleAiEvaluationsRoute } from './routes/ai-evaluations.ts'
+import { handlePlaygroundRoute } from './routes/playground.ts'
 
 export interface SpeedoServerOptions {
 	port?: number
@@ -81,99 +74,6 @@ export interface SpeedoRouterHandle {
 	waitForActiveJob: () => Promise<void>
 	evalDb: EvalDatabase
 	settingsStore: AppSettingsStore
-}
-
-function isSafeSegment(value: string): boolean {
-	return /^[A-Za-z0-9._-]+$/.test(value) && !value.includes('..')
-}
-
-function jsonResponse(data: unknown, status = 200): Response {
-	return new Response(JSON.stringify(data), {
-		status,
-		headers: {
-			'Content-Type': 'application/json; charset=utf-8',
-			'Cache-Control': 'no-store',
-		},
-	})
-}
-
-function errorResponse(message: string, status = 400): Response {
-	return jsonResponse({ error: message }, status)
-}
-
-function serveWavWithRange(req: Request, audioPath: string): Response {
-	if (!existsSync(audioPath)) {
-		return errorResponse('Audio file not found', 404)
-	}
-	const stats = statSync(audioPath)
-	const total = stats.size
-	const rangeHeader = req.headers.get('range')
-
-	const baseHeaders: Record<string, string> = {
-		'Content-Type': 'audio/wav',
-		'Accept-Ranges': 'bytes',
-		'Cache-Control': 'public, max-age=3600',
-	}
-
-	if (!rangeHeader) {
-		return new Response(req.method === 'HEAD' ? null : Bun.file(audioPath), {
-			status: 200,
-			headers: {
-				...baseHeaders,
-				'Content-Length': String(total),
-			},
-		})
-	}
-
-	const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim())
-	if (!match) {
-		return new Response(null, {
-			status: 416,
-			headers: { 'Content-Range': `bytes */${total}` },
-		})
-	}
-
-	const rawStart = match[1] ?? ''
-	const rawEnd = match[2] ?? ''
-	let start = 0
-	let end = total - 1
-
-	if (rawStart === '' && rawEnd !== '') {
-		const suffixLen = Number.parseInt(rawEnd, 10)
-		if (!Number.isFinite(suffixLen) || suffixLen <= 0) {
-			return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } })
-		}
-		start = Math.max(0, total - suffixLen)
-		end = total - 1
-	} else if (rawStart !== '') {
-		start = Number.parseInt(rawStart, 10)
-		end = rawEnd !== '' ? Number.parseInt(rawEnd, 10) : total - 1
-	} else {
-		return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } })
-	}
-
-	if (
-		!Number.isFinite(start) ||
-		!Number.isFinite(end) ||
-		start < 0 ||
-		end >= total ||
-		start > end
-	) {
-		return new Response(null, {
-			status: 416,
-			headers: { 'Content-Range': `bytes */${total}` },
-		})
-	}
-
-	const chunkLength = end - start + 1
-	return new Response(req.method === 'HEAD' ? null : Bun.file(audioPath).slice(start, end + 1), {
-		status: 206,
-		headers: {
-			...baseHeaders,
-			'Content-Range': `bytes ${start}-${end}/${total}`,
-			'Content-Length': String(chunkLength),
-		},
-	})
 }
 
 export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHandle {
@@ -274,6 +174,18 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			activeRun,
 			excludedRunIds: evalDb.listExcludedRunIds(),
 		}
+	}
+
+	const routeCtx: SpeedoRouteContext = {
+		evalDb,
+		settingsStore,
+		datasetsRoot,
+		runsRoot,
+		playgroundRoot,
+		evaluationsRoot,
+		mockEnabled,
+		getBundle,
+		broadcast,
 	}
 
 	const runQueuedSpecs = (params: {
@@ -659,379 +571,8 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				}
 			}
 
-			if (req.method === 'GET' && pathname === '/api/playground') {
-				return jsonResponse({ sessions: evalDb.listPlaygroundSessions(50) })
-			}
-
-			if (req.method === 'POST' && pathname === '/api/playground/run') {
-				let sourceKind: PlaygroundSessionRecord['sourceKind'] = 'dataset_sample'
-				let datasetId: string | null = null
-				let sampleId: string | null = null
-				let title = 'Live Playground Session'
-				let targets: PlaygroundTargetSpec[] = []
-				let hotwords: string[] = []
-				let uploadedWav: Uint8Array | null = null
-
-				const ctype = req.headers.get('content-type') ?? ''
-				if (ctype.includes('multipart/form-data')) {
-					const form = await req.formData()
-					sourceKind = String(
-						form.get('sourceKind') ?? 'upload_wav',
-					) as PlaygroundSessionRecord['sourceKind']
-					datasetId = form.get('datasetId') ? String(form.get('datasetId')) : null
-					sampleId = form.get('sampleId') ? String(form.get('sampleId')) : null
-					title = String(form.get('title') ?? '').trim() || 'Live Playground Session'
-					targets = JSON.parse(String(form.get('targets') ?? '[]')) as PlaygroundTargetSpec[]
-					const hwRaw = String(form.get('hotwords') ?? '').trim()
-					hotwords = hwRaw
-						? hwRaw
-								.split(',')
-								.map((h) => h.trim())
-								.filter(Boolean)
-						: []
-					const audioFile = form.get('audio')
-					if (audioFile instanceof Blob) {
-						uploadedWav = new Uint8Array(await audioFile.arrayBuffer())
-					}
-				} else {
-					const body = (await req.json()) as {
-						sourceKind?: PlaygroundSessionRecord['sourceKind']
-						datasetId?: string
-						sampleId?: string
-						title?: string
-						targets: PlaygroundTargetSpec[]
-						hotwords?: string[]
-					}
-					sourceKind = body.sourceKind ?? 'dataset_sample'
-					datasetId = body.datasetId ?? null
-					sampleId = body.sampleId ?? null
-					title = body.title?.trim() || 'Live Playground Session'
-					targets = body.targets ?? []
-					hotwords = body.hotwords ?? []
-				}
-
-				if (targets.length === 0) {
-					return errorResponse('Select at least one provider target', 400)
-				}
-
-				const sessionId = `play_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}_${randomBytes(3).toString('hex')}`
-				const sessionDir = join(playgroundRoot, sessionId)
-				mkdirSync(sessionDir, { recursive: true })
-
-				let wavBytes: Uint8Array
-				let parsedWav: ReturnType<typeof parseRiffPcm16MonoWav>
-				let referenceSample: ManifestSample | null = null
-
-				if (sourceKind === 'dataset_sample' && datasetId && sampleId) {
-					const bundle = getBundle(datasetId)
-					const found = bundle.samples.find((s) => s.sampleId === sampleId)
-					if (!found) return errorResponse('Dataset sample not found', 404)
-					referenceSample = found
-					const rawAudio = new Uint8Array(
-						readFileSync(join(bundle.datasetDir, found.audio.relativePath)),
-					)
-					wavBytes = rawAudio
-					parsedWav = parseRiffPcm16MonoWav(rawAudio)
-					if (title === 'Live Playground Session') {
-						title = `${found.sampleId} (${found.groundTruth.language})`
-					}
-				} else if (uploadedWav) {
-					const normalized = normalizeAnyPcmWavTo16kMono(uploadedWav)
-					wavBytes = normalized.wavBuffer
-					parsedWav = normalized.parsed
-				} else {
-					return errorResponse('Missing audio input or dataset sample', 400)
-				}
-
-				const audioFilePath = join(sessionDir, 'audio.wav')
-				writeFileSync(audioFilePath, wavBytes)
-
-				const settings = settingsStore.get()
-				const outputs: PlaygroundTargetResult[] = []
-
-				for (const target of targets) {
-					const adapter = resolveProviderAdapter(target.providerId, settings, { mockEnabled })
-					const invokeConfig: EvalInvokeConfig = {
-						chunkMs: 100,
-						...(hotwords.length > 0 ? { hotwords } : {}),
-					}
-
-					if (target.mode === 'batch') {
-						if (!adapter.capabilities.supportsBatch || !adapter.transcribeBatch) {
-							outputs.push({
-								providerId: adapter.providerId,
-								displayName: adapter.displayName,
-								mode: 'batch',
-								callStatus: 'error',
-								wallElapsedMs: 0,
-								ttftMs: null,
-								neCount: null,
-								text: '',
-								hypNormalized: '',
-								normErrorRate: null,
-								fmtErrorRate: null,
-								normAlignment: [],
-								fmtAlignment: [],
-								streamRecords: [],
-								errorMessage: `Provider '${adapter.providerId}' does not support batch mode`,
-							})
-							continue
-						}
-						const t0 = performance.now()
-						try {
-							const out = await adapter.transcribeBatch(
-								wavBytes,
-								{
-									sampleId: referenceSample?.sampleId ?? sessionId,
-									durationMs: parsedWav.durationMs,
-									sampleRate: parsedWav.sampleRate,
-								},
-								invokeConfig,
-								AbortSignal.timeout(90_000),
-							)
-							const elapsed = Number((performance.now() - t0).toFixed(1))
-							const score = referenceSample
-								? scoreAdhocSampleText({
-										runId: sessionId,
-										sample: referenceSample,
-										rawText: out.text,
-										wallElapsedMs: elapsed,
-										engineDecodeMs: out.engineReportedDecodeMs,
-									})
-								: null
-							outputs.push({
-								providerId: adapter.providerId,
-								displayName: adapter.displayName,
-								mode: 'batch',
-								callStatus: out.text.trim() ? 'ok' : 'empty',
-								wallElapsedMs: elapsed,
-								ttftMs: null,
-								neCount: null,
-								text: out.text,
-								hypNormalized: score?.hypNormalized ?? out.text,
-								normErrorRate: score?.normErrorRate ?? null,
-								fmtErrorRate: score?.fmtErrorRate ?? null,
-								normAlignment: score?.normAlignment ?? [],
-								fmtAlignment: score?.fmtAlignment ?? [],
-								streamRecords: [],
-							})
-						} catch (err) {
-							outputs.push({
-								providerId: adapter.providerId,
-								displayName: adapter.displayName,
-								mode: 'batch',
-								callStatus: 'error',
-								wallElapsedMs: Number((performance.now() - t0).toFixed(1)),
-								ttftMs: null,
-								neCount: null,
-								text: '',
-								hypNormalized: '',
-								normErrorRate: null,
-								fmtErrorRate: null,
-								normAlignment: [],
-								fmtAlignment: [],
-								streamRecords: [],
-								errorMessage: err instanceof Error ? err.message : String(err),
-							})
-						}
-					} else {
-						if (!adapter.capabilities.supportsStreaming || !adapter.openStreamSession) {
-							outputs.push({
-								providerId: adapter.providerId,
-								displayName: adapter.displayName,
-								mode: 'streaming',
-								callStatus: 'error',
-								wallElapsedMs: 0,
-								ttftMs: null,
-								neCount: null,
-								text: '',
-								hypNormalized: '',
-								normErrorRate: null,
-								fmtErrorRate: null,
-								normAlignment: [],
-								fmtAlignment: [],
-								streamRecords: [],
-								errorMessage: `Provider '${adapter.providerId}' does not support streaming mode`,
-							})
-							continue
-						}
-						const tStart = performance.now()
-						const streamRecords: StreamTraceRecord[] = []
-						try {
-							const chunkMs = 100
-							const session = await adapter.openStreamSession(
-								{
-									sampleId: referenceSample?.sampleId ?? sessionId,
-									durationMs: parsedWav.durationMs,
-									sampleRate: parsedWav.sampleRate,
-								},
-								invokeConfig,
-								AbortSignal.timeout(90_000),
-							)
-							const t0 = performance.now()
-							streamRecords.push({
-								kind: 'session_open',
-								sampleId: referenceSample?.sampleId ?? sessionId,
-								t0MonoMs: Number(t0.toFixed(3)),
-								sampleRate: parsedWav.sampleRate,
-								chunkMs,
-							})
-							let recvSeq = 0
-							let latestText = ''
-							let firstPartialOffset: number | null = null
-							const recvDone = (async () => {
-								for await (const ev of session.events()) {
-									recvSeq++
-									const offset = Number((ev.receivedAtMonoMs - t0).toFixed(3))
-									if (firstPartialOffset === null && ev.cumulativeText.trim()) {
-										firstPartialOffset = offset
-									}
-									latestText = ev.cumulativeText
-									streamRecords.push({
-										kind: 'event_recv',
-										seq: recvSeq,
-										recvOffsetMs: offset,
-										eventType: ev.type,
-										isFinal: ev.isFinal,
-										...(ev.segmentId ? { segmentId: ev.segmentId } : {}),
-										cumulativeText: ev.cumulativeText,
-										...(ev.words ? { words: ev.words } : {}),
-										rawPayload: ev.rawPayload,
-									})
-								}
-							})()
-
-							const bytesPerChunk = Math.floor((parsedWav.sampleRate * 2 * chunkMs) / 1000)
-							const chunks: Array<{ bytes: Uint8Array; audioEndMs: number; isTail: boolean }> = []
-							for (let off = 0; off < parsedWav.pcmBytes.byteLength; off += bytesPerChunk) {
-								const slice = parsedWav.pcmBytes.subarray(
-									off,
-									Math.min(parsedWav.pcmBytes.byteLength, off + bytesPerChunk),
-								)
-								chunks.push({
-									bytes: slice,
-									audioEndMs: Number(
-										(((off + slice.byteLength) / (parsedWav.sampleRate * 2)) * 1000).toFixed(1),
-									),
-									isTail: false,
-								})
-							}
-							const lastEnd = chunks[chunks.length - 1]?.audioEndMs ?? 0
-							for (let k = 1; k <= 6; k++) {
-								chunks.push({
-									bytes: new Uint8Array(bytesPerChunk),
-									audioEndMs: lastEnd + k * chunkMs,
-									isTail: true,
-								})
-							}
-							for (let seq = 0; seq < chunks.length; seq++) {
-								const ch = chunks[seq]
-								if (!ch) continue
-								const dueMono = t0 + ch.audioEndMs
-								const wait = dueMono - performance.now()
-								if (wait > 0.5) await Bun.sleep(wait)
-								await session.sendAudioChunk(ch.bytes, seq)
-								const sentOffsetMs = Number((performance.now() - t0).toFixed(3))
-								streamRecords.push({
-									kind: 'chunk_sent',
-									seq,
-									audioEndMs: ch.audioEndMs,
-									dueOffsetMs: ch.audioEndMs,
-									sentOffsetMs,
-									lagMs: Math.max(0, Number((sentOffsetMs - ch.audioEndMs).toFixed(3))),
-									isTailSilence: ch.isTail,
-								})
-							}
-							await session.finishAudio()
-							streamRecords.push({
-								kind: 'eos_sent',
-								sentOffsetMs: Number((performance.now() - t0).toFixed(3)),
-							})
-							await recvDone
-							streamRecords.push({
-								kind: 'session_close',
-								callStatus: latestText.trim() ? 'ok' : 'empty',
-								totalSentChunks: chunks.length,
-								lateChunks: 0,
-							})
-
-							const score = referenceSample
-								? scoreAdhocSampleText({
-										runId: sessionId,
-										sample: referenceSample,
-										rawText: latestText,
-										wallElapsedMs: Number((performance.now() - tStart).toFixed(1)),
-										streamRecords,
-										supportsPartials: adapter.capabilities.supportsPartials,
-									})
-								: null
-
-							const rawNe =
-								score?.neNormalized ??
-								computeNormalizedErasure(
-									streamRecords
-										.filter(
-											(r): r is Extract<StreamTraceRecord, { kind: 'event_recv' }> =>
-												r.kind === 'event_recv' && r.cumulativeText.trim().length > 0,
-										)
-										.map((r) => tokenizeMerUnits(normalizeSpoken(r.cumulativeText, 'en'), false)),
-								)
-
-							outputs.push({
-								providerId: adapter.providerId,
-								displayName: adapter.displayName,
-								mode: 'streaming',
-								callStatus: latestText.trim() ? 'ok' : 'empty',
-								wallElapsedMs: Number((performance.now() - tStart).toFixed(1)),
-								ttftMs: score?.ttftMs ?? firstPartialOffset,
-								neCount: rawNe !== null && Number.isFinite(rawNe) ? Number(rawNe.toFixed(4)) : null,
-								text: latestText,
-								hypNormalized: score?.hypNormalized ?? latestText,
-								normErrorRate: score?.normErrorRate ?? null,
-								fmtErrorRate: score?.fmtErrorRate ?? null,
-								normAlignment: score?.normAlignment ?? [],
-								fmtAlignment: score?.fmtAlignment ?? [],
-								streamRecords,
-							})
-						} catch (err) {
-							outputs.push({
-								providerId: adapter.providerId,
-								displayName: adapter.displayName,
-								mode: 'streaming',
-								callStatus: 'error',
-								wallElapsedMs: Number((performance.now() - tStart).toFixed(1)),
-								ttftMs: null,
-								neCount: null,
-								text: '',
-								hypNormalized: '',
-								normErrorRate: null,
-								fmtErrorRate: null,
-								normAlignment: [],
-								fmtAlignment: [],
-								streamRecords,
-								errorMessage: err instanceof Error ? err.message : String(err),
-							})
-						}
-					}
-				}
-
-				const sessionRecord: PlaygroundSessionRecord = {
-					sessionId,
-					title,
-					sourceKind,
-					datasetId,
-					sampleId,
-					durationMs: parsedWav.durationMs,
-					sampleRate: parsedWav.sampleRate,
-					refFormatted: referenceSample?.groundTruth.refFormatted ?? null,
-					refSpoken: referenceSample?.groundTruth.refSpoken ?? null,
-					hotwords,
-					outputs,
-					createdAt: new Date().toISOString(),
-				}
-				evalDb.insertPlaygroundSession(sessionRecord, audioFilePath)
-				return jsonResponse({ session: sessionRecord }, 201)
-			}
+			const playgroundResponse = await handlePlaygroundRoute(req, pathname, routeCtx)
+			if (playgroundResponse) return playgroundResponse
 
 			if (req.method === 'GET' && pathname === '/api/runs/events') {
 				let cleanup: (() => void) | null = null
@@ -1352,216 +893,8 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse(response)
 			}
 
-			if (req.method === 'GET' && pathname === '/api/ai-evaluations') {
-				return jsonResponse({ evaluations: evalDb.listAiEvaluations() })
-			}
-
-			const aiEvalMatch = /^\/api\/ai-evaluations\/([^/]+)$/.exec(pathname)
-			if (req.method === 'GET' && aiEvalMatch?.[1]) {
-				const evalId = decodeURIComponent(aiEvalMatch[1])
-				const item = evalDb.getAiEvaluation(evalId)
-				if (!item) return errorResponse('AI evaluation not found', 404)
-				return jsonResponse({ evaluation: item })
-			}
-
-			if (req.method === 'POST' && pathname === '/api/ai-evaluations') {
-				const body = (await req.json()) as { scope: 'run' | 'group'; targetId: string }
-				const settings = settingsStore.get()
-				let evidence: MagpieEvidenceInput
-
-				if (body.scope === 'run') {
-					const run = evalDb.getRun(body.targetId)
-					if (!run) return errorResponse('Run not found', 404)
-					const bundle = getBundle(run.datasetId)
-					const { samples } = selectDatasetSamples(bundle, run.selector)
-					const byId = new Map(samples.map((s) => [s.sampleId, s]))
-					const scores = evalDb.getSampleScores(run.runId)
-					evidence = {
-						scope: 'run',
-						run,
-						slices: evalDb.getSliceAggregates(run.runId),
-						badCases: analyzeBadCases(run.runId, samples, scores),
-						samples: scores
-							.map((score) => {
-								const sample = byId.get(score.sampleId)
-								if (!sample) return null
-								let streamSummary: StreamTraceSummary | undefined
-								if (run.mode === 'streaming') {
-									const tracePath = join(run.traceDir, `${sample.sampleId}.stream.jsonl`)
-									if (existsSync(tracePath)) {
-										try {
-											const records = readFileSync(tracePath, 'utf8')
-												.split('\n')
-												.map((ln) => ln.trim())
-												.filter(Boolean)
-												.map((ln) => JSON.parse(ln) as StreamTraceRecord)
-											streamSummary = summarizeStreamTraceRecords(records)
-										} catch {
-											streamSummary = undefined
-										}
-									}
-								}
-								return streamSummary ? { sample, score, streamSummary } : { sample, score }
-							})
-							.filter((x): x is NonNullable<typeof x> => x !== null),
-					}
-				} else if (body.scope === 'group') {
-					const group = evalDb.getGroup(body.targetId)
-					if (!group) return errorResponse('Group not found', 404)
-					const bundle = getBundle(group.datasetId)
-					const { samples } = selectDatasetSamples(bundle, group.selector)
-					const sampleById = new Map(samples.map((s) => [s.sampleId, s]))
-					const memberRuns = group.runIds
-						.map((rid) => evalDb.getRun(rid))
-						.filter((r): r is EvalRunRecord => r !== null)
-					if (memberRuns.length === 0) return errorResponse('Group contains no runs', 400)
-
-					const baselineRun =
-						memberRuns.find((r) => r.runId === group.baselineRunId) ?? memberRuns[0]
-					const runEntries = memberRuns.map((run) => {
-						const slices = evalDb.getSliceAggregates(run.runId)
-						const scores = evalDb.getSampleScores(run.runId)
-						return {
-							run,
-							overall: slices.find((s) => s.sliceKey === 'ALL') ?? null,
-							slices,
-							badCases: analyzeBadCases(run.runId, samples, scores),
-							scores,
-						}
-					})
-
-					const comparisons = []
-					if (baselineRun) {
-						const baseEntry = runEntries.find((e) => e.run.runId === baselineRun.runId)
-						for (const candEntry of runEntries) {
-							if (candEntry.run.runId === baselineRun.runId || !baseEntry) continue
-							const cmp = buildCompareRunsResponse({
-								baseline: baselineRun,
-								candidate: candEntry.run,
-								baselineScores: baseEntry.scores,
-								candidateScores: candEntry.scores,
-								samples: bundle.samples,
-								metric: 'norm',
-							})
-							if (cmp.overall) comparisons.push(cmp.overall)
-						}
-					}
-
-					const flipCases = samples
-						.filter((s) => !s.groundTruth.isNonSpeechFixture)
-						.map((sample) => {
-							const outcomes = runEntries.map((entry) => {
-								const sc = entry.scores.find((x) => x.sampleId === sample.sampleId)
-								return {
-									runId: entry.run.runId,
-									providerId: entry.run.providerId,
-									mode: entry.run.mode,
-									hypRaw: sc?.hypRaw ?? null,
-									normErrorRate: sc?.normErrorRate ?? null,
-								}
-							})
-							const errs = outcomes.map((o) => o.normErrorRate ?? 0)
-							const spread = Math.max(...errs) - Math.min(...errs)
-							return {
-								sampleId: sample.sampleId,
-								slice: sample.tags.slice,
-								language: sample.groundTruth.language,
-								refFormatted: sample.groundTruth.refFormatted,
-								outcomes,
-								spread,
-							}
-						})
-						.filter((item) => item.spread > 0.01 && sampleById.has(item.sampleId))
-						.sort((a, b) => b.spread - a.spread)
-						.slice(0, 12)
-						.map(({ spread: _ignored, ...rest }) => rest)
-
-					evidence = {
-						scope: 'group',
-						group,
-						runs: runEntries.map(({ scores: _ignored, ...rest }) => rest),
-						comparisons,
-						flipCases,
-					}
-				} else {
-					return errorResponse("scope must be 'run' or 'group'", 400)
-				}
-
-				const evalId = `aieval_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}_${randomBytes(3).toString('hex')}`
-				const evidencePath = join(evaluationsRoot, `${evalId}.json`)
-				const title = buildEvaluatedTitle(evidence)
-				const judgeModel = settings.magpie.model || 'group/workflow'
-				const initialRecord: AiEvaluationRecord = {
-					evalId,
-					scope: body.scope,
-					targetId: body.targetId,
-					title,
-					judgeModel,
-					status: 'running',
-					verdictLevel: null,
-					headline: null,
-					structured: null,
-					markdownReport: null,
-					errorMessage: null,
-					elapsedMs: null,
-					createdAt: new Date().toISOString(),
-				}
-				evalDb.insertAiEvaluation(initialRecord, evidencePath)
-
-				const t0 = performance.now()
-				try {
-					const out = await invokeMagpieJudge({
-						baseUrl: settings.magpie.baseUrl,
-						model: judgeModel,
-						apiKey: settings.magpie.apiKey,
-						input: evidence,
-						mockMode: mockEnabled,
-						onDelta(delta) {
-							broadcast({
-								type: 'ai_eval_delta',
-								evalId,
-								scope: body.scope,
-								targetId: body.targetId,
-								delta,
-							})
-						},
-					})
-					const elapsedMs = Number((performance.now() - t0).toFixed(1))
-					evalDb.completeAiEvaluation({
-						evalId,
-						status: 'completed',
-						verdictLevel: out.structured.verdictLevel,
-						headline: out.structured.headline,
-						structured: out.structured,
-						markdownReport: out.markdownReport,
-						errorMessage: null,
-						elapsedMs,
-					})
-					const finalEval = evalDb.getAiEvaluation(evalId) ?? initialRecord
-					writeFileSync(
-						evidencePath,
-						`${JSON.stringify({ evaluation: finalEval, evidenceHash: sha256Hex(out.promptPayload), promptPayload: JSON.parse(out.promptPayload) }, null, 2)}\n`,
-					)
-					broadcast({ type: 'ai_eval_completed', evaluation: finalEval })
-					return jsonResponse({ evaluation: finalEval }, 201)
-				} catch (err) {
-					const msg = err instanceof Error ? err.message : String(err)
-					const elapsedMs = Number((performance.now() - t0).toFixed(1))
-					evalDb.completeAiEvaluation({
-						evalId,
-						status: 'failed',
-						verdictLevel: null,
-						headline: null,
-						structured: null,
-						markdownReport: null,
-						errorMessage: msg,
-						elapsedMs,
-					})
-					const failedEval = evalDb.getAiEvaluation(evalId) ?? initialRecord
-					broadcast({ type: 'ai_eval_completed', evaluation: failedEval })
-					return errorResponse(msg, 502)
-				}
-			}
+			const aiResponse = await handleAiEvaluationsRoute(req, pathname, routeCtx)
+			if (aiResponse) return aiResponse
 
 			if (req.method === 'GET' && pathname === '/api/settings') {
 				return jsonResponse({ settings: settingsStore.getRedacted() })

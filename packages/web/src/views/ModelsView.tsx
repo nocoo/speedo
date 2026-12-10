@@ -38,12 +38,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
-import {
-	fetchSettings,
-	probeProvider,
-	syncFromRosoSettings,
-	updateSettings,
-} from '../services/api-client.ts'
+import { type SettingsUpdatePatch, useSettingsController } from '../services/use-speedo-hooks.ts'
 import { formatLocationLabel, formatModelTagLabel } from '../viewmodels/badge-format.state.ts'
 import {
 	describeLocationTooltip,
@@ -102,20 +97,15 @@ export function ModelsView({
 	const [page, setPage] = useState(1)
 	const cardsGridRef = useRef<HTMLDivElement>(null)
 	const [inspectedProviderId, setInspectedProviderId] = useState<string | null>(null)
-	const [settings, setSettings] = useState<RedactedAppSettings | null>(null)
+	const {
+		settings,
+		save: saveSettings,
+		syncRoso,
+		probe,
+	} = useSettingsController((err) => toast.danger(err.message))
 	const [probes, setProbes] = useState<Record<string, ProviderProbeResult>>({})
 	const [probingId, setProbingId] = useState<string | null>(null)
 	const [probingAll, setProbingAll] = useState(false)
-
-	const loadSettings = useCallback(() => {
-		fetchSettings()
-			.then((res) => setSettings(res.settings))
-			.catch((err) => toast.danger(err instanceof Error ? err.message : String(err)))
-	}, [])
-
-	useEffect(() => {
-		loadSettings()
-	}, [loadSettings])
 
 	const vendors = useMemo(() => buildVendorFacets(entries), [entries])
 	const stats = useMemo(() => computeModelCatalogStats(entries), [entries])
@@ -157,7 +147,7 @@ export function ModelsView({
 	const handleProbe = async (providerId: string) => {
 		setProbingId(providerId)
 		try {
-			const res = await probeProvider(providerId)
+			const res = await probe(providerId)
 			setProbes((prev) => ({ ...prev, [providerId]: res }))
 			if (res.ok) toast.success(`${providerId}: ${res.detail}`)
 			else toast.danger(`${providerId}: ${res.detail}`)
@@ -181,7 +171,7 @@ export function ModelsView({
 				const pid = entry.provider.providerId
 				setProbingId(pid)
 				try {
-					const res = await probeProvider(pid)
+					const res = await probe(pid)
 					setProbes((prev) => ({ ...prev, [pid]: res }))
 					if (res.ok) okCount++
 				} catch {
@@ -195,12 +185,9 @@ export function ModelsView({
 		}
 	}
 
-	const handleSaveIntegration = async (
-		patch: Parameters<typeof updateSettings>[0],
-	): Promise<void> => {
+	const handleSaveIntegration = async (patch: SettingsUpdatePatch): Promise<void> => {
 		try {
-			const res = await updateSettings(patch)
-			setSettings(res.settings)
+			await saveSettings(patch)
 			onSettingsChanged()
 			toast.success('Model integration config saved')
 		} catch (err) {
@@ -210,8 +197,7 @@ export function ModelsView({
 
 	const handleSyncRoso = async (): Promise<void> => {
 		try {
-			const res = await syncFromRosoSettings()
-			setSettings(res.settings)
+			const res = await syncRoso()
 			onSettingsChanged()
 			toast.success(
 				res.synced

@@ -47,7 +47,7 @@ import { ModelChip } from '../components/ModelChip.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
-import { saveDatasetNote } from '../services/api-client.ts'
+import { useDatasetNoteMutation } from '../services/use-speedo-hooks.ts'
 import {
 	formatEvalModeLabel,
 	formatLanguageBadgeLabel,
@@ -280,11 +280,12 @@ export function SuitesView({
 		[runs, selectedSuite],
 	)
 
+	const { saveNote } = useDatasetNoteMutation()
 	const handleSaveNote = async () => {
 		if (!selectedSuite) return
 		setSavingNote(true)
 		try {
-			await saveDatasetNote(selectedSuite.datasetId, noteDraft)
+			await saveNote(selectedSuite.datasetId, noteDraft)
 			toast.success(`Saved note for ${selectedSuite.name}`)
 			onNoteSaved()
 		} catch (err) {

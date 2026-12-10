@@ -81,12 +81,12 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
-import { compareRuns, fetchRunSamples, fetchSampleTrace } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
+import { useRunComparison, useRunSamples, useSampleTrace } from '../services/use-speedo-hooks.ts'
 import {
 	formatLanguageBadgeLabel,
 	formatStreamEventLabel,
@@ -222,16 +222,12 @@ export function ReplayCompareView({
 	const [candidateRunId, setCandidateRunId] = useState<string>(
 		initialCompareRunId ?? defaultPair?.candidateRunId ?? runs[1]?.run.runId ?? '',
 	)
-	const [compareResult, setCompareResult] = useState<CompareRunsResponse | null>(null)
 	const [verdictFilter, setVerdictFilter] = useState<'all' | 'win' | 'loss' | 'tie'>('all')
 
 	const [inspectRunId, setInspectRunId] = useState<string>(initialRunId ?? runs[0]?.run.runId ?? '')
-	const [runSamples, setRunSamples] = useState<EvaluatedSampleDetail[]>([])
-	const [loadingSamples, setLoadingSamples] = useState(false)
 	const [inspectSampleId, setInspectSampleId] = useState<string>(
 		initialSampleId && initialSampleId !== '__first__' ? initialSampleId : '',
 	)
-	const [tracePayload, setTracePayload] = useState<SampleTracePayload | null>(null)
 	const [cursorMs, setCursorMs] = useState<number>(0)
 	const [scrubberPlaying, setScrubberPlaying] = useState(false)
 	const [playbackRate, setPlaybackRate] = useState<'1' | '2'>('1')
@@ -293,75 +289,37 @@ export function ReplayCompareView({
 		if (!inspectRunId && runs[0]) setInspectRunId(runs[0].run.runId)
 	}, [defaultPair, baselineRunId, candidateRunId, inspectRunId, runs])
 
-	useEffect(() => {
-		if (!baselineRunId || !candidateRunId || baselineRunId === candidateRunId) {
-			setCompareResult(null)
-			return
-		}
-		let cancelled = false
-		compareRuns({
+	const compareResult = useRunComparison(
+		{
 			baselineRunId,
 			candidateRunId,
 			metric: metricTrack === 'formatted' ? 'fmt' : 'norm',
+		},
+		(err) => toast.danger(err.message),
+	)
+
+	const { samples: runSamples, loading: loadingSamples } = useRunSamples(inspectRunId, (err) =>
+		toast.danger(err.message),
+	)
+
+	useEffect(() => {
+		if (runSamples.length === 0) return
+		setInspectSampleId((prev) => {
+			if (initialSampleId && runSamples.some((s) => s.sample.sampleId === initialSampleId)) {
+				return initialSampleId
+			}
+			if (prev && runSamples.some((s) => s.sample.sampleId === prev)) return prev
+			return runSamples[0]?.sample.sampleId ?? ''
 		})
-			.then((res) => {
-				if (!cancelled) setCompareResult(res)
-			})
-			.catch((err) => {
-				if (!cancelled) toast.danger(err instanceof Error ? err.message : String(err))
-			})
-		return () => {
-			cancelled = true
-		}
-	}, [baselineRunId, candidateRunId, metricTrack])
+	}, [runSamples, initialSampleId])
+
+	const tracePayload = useSampleTrace(inspectRunId, inspectSampleId)
 
 	useEffect(() => {
-		if (!inspectRunId) return
-		let cancelled = false
-		setLoadingSamples(true)
-		fetchRunSamples(inspectRunId)
-			.then((res) => {
-				if (cancelled) return
-				setRunSamples(res.samples)
-				setInspectSampleId((prev) => {
-					if (initialSampleId && res.samples.some((s) => s.sample.sampleId === initialSampleId)) {
-						return initialSampleId
-					}
-					if (prev && res.samples.some((s) => s.sample.sampleId === prev)) return prev
-					return res.samples[0]?.sample.sampleId ?? ''
-				})
-			})
-			.catch((err) => {
-				if (!cancelled) toast.danger(err instanceof Error ? err.message : String(err))
-			})
-			.finally(() => {
-				if (!cancelled) setLoadingSamples(false)
-			})
-		return () => {
-			cancelled = true
-		}
-	}, [inspectRunId, initialSampleId])
-
-	useEffect(() => {
-		if (!inspectRunId || !inspectSampleId) {
-			setTracePayload(null)
-			return
-		}
-		let cancelled = false
-		fetchSampleTrace(inspectRunId, inspectSampleId)
-			.then((payload) => {
-				if (cancelled) return
-				setTracePayload(payload)
-				setScrubberPlaying(false)
-				setCursorMs(0)
-			})
-			.catch(() => {
-				if (!cancelled) setTracePayload(null)
-			})
-		return () => {
-			cancelled = true
-		}
-	}, [inspectRunId, inspectSampleId])
+		if (!tracePayload) return
+		setScrubberPlaying(false)
+		setCursorMs(0)
+	}, [tracePayload])
 
 	useEffect(() => () => stopAudioPlayback(), [])
 

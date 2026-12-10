@@ -227,7 +227,7 @@ export async function fetchSettings(): Promise<{ settings: RedactedAppSettings }
 	return requestJson('/api/settings')
 }
 
-export async function updateSettings(patch: {
+export type SettingsUpdatePatch = {
 	azureMai?: Partial<{
 		host: string
 		tenantId: string
@@ -249,7 +249,11 @@ export async function updateSettings(patch: {
 		autoAnalyzeGroup: boolean
 		maxConcurrency: number
 	}>
-}): Promise<{ settings: RedactedAppSettings }> {
+}
+
+export async function updateSettings(
+	patch: SettingsUpdatePatch,
+): Promise<{ settings: RedactedAppSettings }> {
 	return requestJson('/api/settings', {
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json' },
@@ -283,6 +287,7 @@ export function subscribeRunEvents(onEvent: (ev: RunStreamSseEvent) => void): ()
 		'group_completed',
 		'run_failed',
 		'rescore_completed',
+		'ai_eval_started',
 		'ai_eval_delta',
 		'ai_eval_completed',
 	]

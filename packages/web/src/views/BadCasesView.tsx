@@ -11,14 +11,13 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import type {
 	AuditTag,
-	BadCaseAnalysisReport,
 	BadCaseConfusionPair,
 	BadCaseEntityMiss,
 	BadCaseFormatDivergence,
 	BadCaseRedlineBreach,
 	RunSummaryItem,
 } from '@speedo/shared'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
 	CountPill,
 	InfoBadge,
@@ -37,7 +36,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
-import { fetchBadCases, saveSampleAudit } from '../services/api-client.ts'
+import { useBadCases } from '../services/use-speedo-hooks.ts'
 import {
 	AUDIT_TAG_OPTIONS,
 	type BadCaseBucketTab,
@@ -68,7 +67,6 @@ export function BadCasesView({
 	onReplaySample: (runId: string, sampleId: string) => void
 }) {
 	const [runId, setRunId] = useState(initialRunId ?? runs[0]?.run.runId ?? '')
-	const [report, setReport] = useState<BadCaseAnalysisReport | null>(null)
 	const [bucketTab, setBucketTab] = useState<BadCaseBucketTab>('redlines')
 	const [auditSampleId, setAuditSampleId] = useState<string>('')
 	const [auditTag, setAuditTag] = useState<AuditTag>('confirmed_model_bug')
@@ -83,25 +81,18 @@ export function BadCasesView({
 		if (!runId && runs[0]) setRunId(runs[0].run.runId)
 	}, [runs, runId])
 
-	const loadReport = useCallback((targetRunId: string) => {
-		if (!targetRunId) return
-		fetchBadCases(targetRunId)
-			.then((res) => {
-				setReport(res)
-				const firstCandidate =
-					res.redlineBreaches[0]?.sampleId ??
-					res.formatDivergences[0]?.sampleId ??
-					res.entityMisses[0]?.sampleIds[0] ??
-					res.topConfusions[0]?.sampleIds[0] ??
-					''
-				setAuditSampleId((prev) => prev || firstCandidate)
-			})
-			.catch((err) => toast.danger(err instanceof Error ? err.message : String(err)))
-	}, [])
+	const { report, saveAudit } = useBadCases(runId, (err) => toast.danger(err.message))
 
 	useEffect(() => {
-		loadReport(runId)
-	}, [runId, loadReport])
+		if (!report) return
+		const firstCandidate =
+			report.redlineBreaches[0]?.sampleId ??
+			report.formatDivergences[0]?.sampleId ??
+			report.entityMisses[0]?.sampleIds[0] ??
+			report.topConfusions[0]?.sampleIds[0] ??
+			''
+		setAuditSampleId((prev) => prev || firstCandidate)
+	}, [report])
 
 	const handleSaveAudit = async () => {
 		if (!runId || !auditSampleId) {
@@ -110,9 +101,8 @@ export function BadCasesView({
 		}
 		setSaving(true)
 		try {
-			await saveSampleAudit(runId, auditSampleId, auditTag, auditNote.trim() || null)
+			await saveAudit(auditSampleId, auditTag, auditNote.trim() || null)
 			toast.success(`Saved audit tag on ${auditSampleId} (preserved across rescores)`)
-			loadReport(runId)
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {

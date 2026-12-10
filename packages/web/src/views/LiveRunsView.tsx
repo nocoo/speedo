@@ -38,12 +38,7 @@ import {
 } from '../components/Select.tsx'
 import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
-import {
-	groupExistingRuns,
-	launchEvalGroup,
-	launchSingleRun,
-	previewDatasetSelector,
-} from '../services/api-client.ts'
+import { useDatasetSelectorPreview, useRunLauncher } from '../services/use-speedo-hooks.ts'
 import {
 	formatEvalModeLabel,
 	formatRunStatusLabel,
@@ -154,7 +149,6 @@ export function LiveRunsView({
 	})
 	const [addMode, setAddMode] = useState<EvalMode>('batch')
 	const [addProviderId, setAddProviderId] = useState<string>(providers[0]?.providerId ?? 'mock')
-	const [preview, setPreview] = useState<SelectorPreviewResponse | null>(null)
 	const [internalStage, setInternalStage] = useState<'configure' | 'plan'>('configure')
 	const stage = controlledStage ?? internalStage
 	const setStage = (next: 'configure' | 'plan') => {
@@ -203,19 +197,8 @@ export function LiveRunsView({
 		[selector, selectedSlices, maxSamplesInput],
 	)
 
-	useEffect(() => {
-		let cancelled = false
-		previewDatasetSelector(effectiveSelector)
-			.then((res) => {
-				if (!cancelled) setPreview(res)
-			})
-			.catch(() => {
-				if (!cancelled) setPreview(null)
-			})
-		return () => {
-			cancelled = true
-		}
-	}, [effectiveSelector])
+	const preview = useDatasetSelectorPreview(effectiveSelector)
+	const { startSingleRun, startEvalGroup, createGroupFromRuns } = useRunLauncher()
 
 	const activeDataset = datasets.find((d) => d.datasetId === effectiveSelector.datasetId)
 	const autoGroupName = useMemo(
@@ -292,7 +275,7 @@ export function LiveRunsView({
 					.split(',')
 					.map((x) => x.trim())
 					.filter(Boolean)
-				const res = await launchSingleRun({
+				const res = await startSingleRun({
 					providerId: s.providerId,
 					mode: s.mode,
 					selector: effectiveSelector,
@@ -309,7 +292,7 @@ export function LiveRunsView({
 					previousGroupId,
 				})
 			} else {
-				const res = await launchEvalGroup({
+				const res = await startEvalGroup({
 					name: groupName.trim() || autoGroupName,
 					selector: effectiveSelector,
 					specs: specs.map((s) => {
@@ -359,7 +342,7 @@ export function LiveRunsView({
 			return
 		}
 		try {
-			const res = await groupExistingRuns({
+			const res = await createGroupFromRuns({
 				name: groupName.trim() || selectedRunsAutoGroupName,
 				runIds: selectedRunIds,
 			})
