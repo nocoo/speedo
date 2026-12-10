@@ -1,0 +1,103 @@
+export function buildSpeedoCliSkillPrompt(): string {
+	return `# Speedo CLI — Agent Skill & Control Plane Reference
+
+You can inspect all data and control every capability of this local Speedo ASR evaluation workbench directly via CLI — **no SQLite schema knowledge required**.
+
+- **Entrypoint**: \`bun run speedo -- <command> [args] [options]\`
+- **Machine-readable output**: Pass \`--json\` to any read/write command for clean JSON on stdout.
+- **Data isolation**: Override \`SPEEDO_DATA_DIR=/path/to/dir\` (default: \`./data\`). Set \`SPEEDO_MOCK_PROVIDERS=1\` for deterministic offline testing.
+- **Web UI**: \`https://speedo.dev.hexly.ai\` (local dev daemon on \`:37069\`).
+
+---
+
+## 1. Discovery & System Status
+\`\`\`bash
+bun run speedo -- status --json                  # Suites, providers, runs, groups, AI evals, normalizer version
+bun run speedo -- datasets --json                # All Suites (sample counts, slices, langs, MFA, notes, run counts)
+bun run speedo -- models --json                  # All ASR models (capabilities, pricing/hr, configured status)
+bun run speedo -- models --mode streaming --json # Filter models by track (batch | streaming)
+bun run speedo -- probe --all --json             # Live connectivity/auth probe for all models
+bun run speedo -- probe gemini-transcribe-1 --json
+\`\`\`
+
+## 2. Suites & Cases Inspection (with Cross-Model History)
+\`\`\`bash
+# Filter cases in a Suite
+bun run speedo -- cases baseline-100-v1.0 --slice zhen_codeswitch --limit 20 --json
+
+# Inspect one exact case + its cross-model history across ALL historical runs
+bun run speedo -- cases baseline-100-v1.0 --sample en_libri_clean_001 --json
+
+# Read or update a Suite's persistent user note
+bun run speedo -- suite-note baseline-100-v1.0 --set "Primary EN/ZH/multi benchmark" --json
+bun run speedo -- suite-note baseline-100-v1.0 --clear --json
+\`\`\`
+
+## 3. Running Evaluations & Controlling Runs
+\`\`\`bash
+# Preview matched samples without calling any provider
+bun run speedo -- run --dataset baseline-100-v1.0 --slice entity_and_itn --dry-run
+
+# Execute a Batch evaluation
+bun run speedo -- run --provider gemini-transcribe-1 --dataset baseline-100-v1.0 --mode batch --concurrency 4 --json
+
+# Execute a Streaming evaluation (server_vad | client_rms, concurrency 1..8)
+bun run speedo -- run --provider gemini-transcribe-live-1 --dataset smoke-v1.0 --mode streaming --vad-mode server_vad --concurrency 2 --json
+
+# List & filter runs (includes normMer, fmtMer, entityFnr, falseEmissionRate, rtfx, latencies, extMetrics, excluded)
+bun run speedo -- runs --dataset baseline-100-v1.0 --mode batch --json
+bun run speedo -- runs --provider azure-mai-2.5 --limit 10 --json
+
+# Inspect full run details, slice aggregates, specialist extMetrics, and worst N cases
+bun run speedo -- show <runId> --worst 15 --json
+
+# Zero-cost offline rescore from immutable traces (no API calls)
+bun run speedo -- rescore --run-id <runId> --json
+bun run speedo -- rescore --all --json
+
+# Exclude or re-include a run from scorecard/leaderboard averages
+bun run speedo -- exclude <runId> --json
+bun run speedo -- exclude <runId> --undo --json
+\`\`\`
+
+## 4. Multi-Model Comparison, Bad Cases & Auditing
+\`\`\`bash
+# Multi-model matrix on a Suite (overall + per-slice Norm MER + specialist extMetrics)
+bun run speedo -- compare --dataset baseline-100-v1.0 --mode batch --json
+
+# Paired 2-run statistical comparison (Bootstrap 95% CI, p-value, slice deltas, regressions/improvements)
+bun run speedo -- compare <baselineRunId> <candidateRunId> --json
+
+# Automated Bad-Case bucket analysis (redlines, format divergence, entity misses, confusions)
+bun run speedo -- bad-cases <runId> --limit 15 --json
+
+# Tag a sample for human/agent audit (preserved across rescore!)
+# Valid tags: dirty_ground_truth | norm_missing_rule | confirmed_model_bug
+bun run speedo -- audit <runId> <sampleId> --tag dirty_ground_truth --note "GT misses spoken filler" --json
+\`\`\`
+
+## 5. Eval Groups, Settings & AI Evaluations
+\`\`\`bash
+# Eval groups
+bun run speedo -- groups --json
+bun run speedo -- groups create --name "Gemini vs MAI" --runs <runId1>,<runId2> --json
+
+# AI diagnostic reports (scopes: run | group | model | suite | case)
+bun run speedo -- ai list --scope run --json
+bun run speedo -- ai show <evalId> --json
+
+# Settings (redacted read or dotted-path update)
+bun run speedo -- settings --json
+bun run speedo -- settings --set aiAutomation.autoAnalyzeRun=true --set aiAutomation.maxConcurrency=2 --json
+bun run speedo -- sync-roso
+\`\`\`
+
+## 6. Recommended Agent Workflows
+1. **Benchmark a new model against existing runs**:
+   \`datasets --json\` -> \`runs --dataset <id> --json\` -> \`run --provider <p> --dataset <id> --json\` -> \`compare --dataset <id> --json\`.
+2. **Root-cause why Model A loses to Model B**:
+   \`compare <runA> <runB> --json\` -> \`bad-cases <runA> --json\` -> \`cases <datasetId> --sample <worstSampleId> --json\` -> \`audit <runA> <sampleId> --tag ...\`.
+3. **Audit a Suite for dirty ground truth**:
+   \`compare --dataset <id> --json\` -> \`cases <id> --sample <id> --json\` (if every model agrees against GT, tag \`dirty_ground_truth\`).
+`
+}
