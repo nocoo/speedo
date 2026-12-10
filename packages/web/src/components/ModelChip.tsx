@@ -30,6 +30,13 @@ function getVendorAccentStyle(vendorId: string): string {
 	}
 }
 
+function getScoreToneClass(score5: number | null | undefined): string {
+	if (score5 === null || score5 === undefined) return 'text-basalt-muted-foreground'
+	if (score5 >= 4.2) return 'text-emerald-600 dark:text-emerald-400'
+	if (score5 >= 3.2) return 'text-amber-600 dark:text-amber-400'
+	return 'text-rose-600 dark:text-rose-400'
+}
+
 function getMerToneClass(pct: number | null | undefined): string {
 	if (pct === null || pct === undefined) return 'text-basalt-muted-foreground'
 	if (pct <= 5) return 'text-emerald-600 dark:text-emerald-400'
@@ -79,6 +86,7 @@ export function ModelChip({
 	const provider = entry?.provider
 	const identity = resolveModelIdentity(providerId, providers)
 
+	const avgScore5 = entry?.avgScore5 ?? null
 	const avgMerPct = entry?.avgNormMerPct ?? null
 	const speedValue =
 		entry?.medianRtfx != null
@@ -164,6 +172,14 @@ export function ModelChip({
 					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
 						<div className="px-2.5 py-2 text-center">
 							<div
+								className={`text-basalt-sm font-semibold tabular-nums ${getScoreToneClass(avgScore5)}`}
+							>
+								{avgScore5 !== null ? `${avgScore5.toFixed(2)}/5` : '—'}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Score</div>
+						</div>
+						<div className="px-2.5 py-2 text-center">
+							<div
 								className={`text-basalt-sm font-semibold tabular-nums ${getMerToneClass(avgMerPct)}`}
 							>
 								{avgMerPct !== null ? `${avgMerPct.toFixed(2)}%` : '—'}
@@ -175,14 +191,6 @@ export function ModelChip({
 								{speedValue}
 							</div>
 							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">{speedLabel}</div>
-						</div>
-						<div className="px-2.5 py-2 text-center">
-							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
-								{runsValue}
-							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">
-								{entry ? 'Eval Runs' : 'Historical'}
-							</div>
 						</div>
 					</div>
 
@@ -207,7 +215,7 @@ export function ModelChip({
 
 				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
 					<span className="text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
-						{provider ? provider.pricing.unitLabel : 'Historical model'}
+						{provider ? `${provider.pricing.unitLabel} · ${runsValue} runs` : 'Historical model'}
 					</span>
 					<Button
 						type="button"

@@ -129,7 +129,7 @@ export function describeParetoTooltip(): string {
 }
 
 export function describeScore5Tooltip(score5: number): string {
-	return `综合质量分 (${score5.toFixed(2)} / 5.0)：基于归一化错误率、句错误率及红线扣分加权换算的 5 分制体检分，越高越好。`
+	return `8 维加权综合分 (${score5.toFixed(2)} / 5.0)：基于 Word Accuracy (24%)、Format & ITN (14%)、Completeness (12%)、Tail Integrity (10%)、Entity Recall (12%)、Anti-Hallucination (10%)、System Stability (10%)、Speed & Latency (8%) 实测指标按已观测权重折算，越高越好。`
 }
 
 export function describeRtfxTooltip(rtfx: number): string {

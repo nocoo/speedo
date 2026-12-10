@@ -97,6 +97,9 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		// Open Speedo Mock ASR detail page and persist run exclusion toggle
 		await page.getByRole('button', { name: 'Speedo Mock ASR', exact: true }).first().click()
 		await expect(page.getByRole('heading', { name: /Speedo Mock ASR/i }).first()).toBeVisible()
+		await expect(page.getByText('8-Axis Performance Radar (0–5)').first()).toBeVisible()
+		await expect(page.getByText('8-Dimension Performance Metrics').first()).toBeVisible()
+		await expect(page.getByText('Unexpected Behavior Analysis').first()).toBeVisible()
 		await expect(page.getByText('Runs History & Average Inclusion').first()).toBeVisible()
 
 		const firstSwitch = page.getByRole('switch').first()

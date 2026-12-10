@@ -1,5 +1,10 @@
 import type { EvalMode, ProviderDescriptor, RunSummaryItem } from '@speedo/shared'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
+import {
+	type ModelScorecard,
+	computeModelScorecard,
+	computeRunScorecard,
+} from './model-scorecard.state.ts'
 
 export type ModelCapabilityFilter = 'all' | 'batch' | 'streaming' | 'hotwords' | 'local' | 'cloud'
 
@@ -32,6 +37,7 @@ export interface ModelCatalogEntry {
 	bestTtftP50Ms: number | null
 	avgStableP90Ms: number | null
 	redlinePassRatePct: number | null
+	scorecard: ModelScorecard
 	latestRunId: string | null
 	latestRunAt: string | null
 	recentRuns: RunSummaryItem[]
@@ -91,11 +97,7 @@ function medianNumber(values: number[]): number | null {
 }
 
 export function computeRunQualityScore5(item: RunSummaryItem): number | null {
-	const norm = item.overall?.normMer
-	if (norm === null || norm === undefined || !Number.isFinite(norm)) return null
-	const redlinePenalty = evaluateRedlines(item, item.overall).passed ? 0 : 0.75
-	const base = Math.max(0, 5 * (1 - norm * 2.2) - redlinePenalty)
-	return Number(base.toFixed(2))
+	return computeRunScorecard(item).overallScore5
 }
 
 function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
@@ -180,6 +182,7 @@ export function buildModelCatalogEntries(
 		const completedIncluded = includedRuns.filter((r) => r.run.status !== 'failed')
 
 		const agg = aggregateRunsMetrics(completedIncluded)
+		const scorecard = computeModelScorecard(completedIncluded)
 
 		const bySuite = new Map<string, RunSummaryItem[]>()
 		for (const item of completedIncluded) {
@@ -212,11 +215,12 @@ export function buildModelCatalogEntries(
 			avgNormMerPct: agg.avgNormMerPct,
 			bestFmtMerPct: agg.bestFmtMerPct,
 			avgFmtMerPct: agg.avgFmtMerPct,
-			avgScore5: agg.avgScore5,
+			avgScore5: scorecard.overallScore5,
 			medianRtfx: agg.medianRtfx,
 			bestTtftP50Ms: agg.bestTtftP50Ms,
 			avgStableP90Ms: agg.avgStableP90Ms,
 			redlinePassRatePct: agg.redlinePassRatePct,
+			scorecard,
 			latestRunId: providerRuns[0]?.run.runId ?? null,
 			latestRunAt: providerRuns[0]?.run.startedAt ?? null,
 			recentRuns: includedRuns.slice(0, 5),

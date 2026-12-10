@@ -341,6 +341,7 @@ export function ModelsView({
 		return (
 			<ModelDetailView
 				entry={detailEntry}
+				allEntries={entries}
 				excludedRunIds={excludedRunIds}
 				settings={settings}
 				datasets={datasets}

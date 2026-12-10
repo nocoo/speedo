@@ -38,10 +38,12 @@ import {
 import { hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { ModelInspectorPanel } from './ModelInspectorPanel.tsx'
+import { ModelScorecardSection } from './ModelScorecardSection.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
 
 export function ModelDetailView({
 	entry,
+	allEntries,
 	excludedRunIds,
 	settings,
 	datasets,
@@ -58,6 +60,7 @@ export function ModelDetailView({
 	onOpenRunDetail,
 }: {
 	entry: ModelCatalogEntry
+	allEntries?: readonly ModelCatalogEntry[]
 	excludedRunIds: readonly string[]
 	settings: RedactedAppSettings | null
 	datasets: readonly DatasetCatalogEntry[]
@@ -466,6 +469,8 @@ export function ModelDetailView({
 				</TabsList>
 
 				<TabsContent value="performance" className="space-y-basalt-layout pt-3">
+					<ModelScorecardSection entry={entry} compareEntries={allEntries ?? []} />
+
 					{entry.suiteBreakdown.length > 0 ? (
 						<LayerCard>
 							<LayerCard.Header divided>

@@ -1732,7 +1732,7 @@ export function ReplayCompareView({
 									{radarData.length > 0 ? (
 										<LayerCard>
 											<LayerCard.Header divided>
-												<LayerCard.Title>5-Axis ASR Capability Radar (0–5)</LayerCard.Title>
+												<LayerCard.Title>8-Axis ASR Capability Radar (0–5)</LayerCard.Title>
 											</LayerCard.Header>
 											<LayerCard.Body>
 												<ChartFrame

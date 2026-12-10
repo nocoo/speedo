@@ -77,6 +77,12 @@ import {
 	resolveModelIdentity,
 } from '../../src/viewmodels/model-identity.state.ts'
 import {
+	ASR_SCORE_DIMENSIONS,
+	buildScorecardRadarData,
+	computeModelScorecard,
+	computeRunScorecard,
+} from '../../src/viewmodels/model-scorecard.state.ts'
+import {
 	buildModelCatalogEntries,
 	buildVendorFacets,
 	computeModelCatalogStats,
@@ -394,9 +400,9 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 		expect(rows[1]?.redline.passed).toBe(false)
 
 		const radarPair = buildAsrRadarData(rFastClean, rSlowDirty)
-		expect(radarPair.length).toBe(5)
-		expect(radarPair[0]?.baseline).toBe(4.8)
-		expect(radarPair[0]?.candidate).toBe(4.55)
+		expect(radarPair.length).toBe(8)
+		expect(radarPair[0]?.baseline).toBe(4.5)
+		expect(radarPair[0]?.candidate).toBe(3.88)
 		const radarSingle = buildAsrRadarData({
 			...rFastClean,
 			overall: rFastClean.overall
@@ -408,15 +414,16 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 					}
 				: null,
 		})
+		expect(radarSingle.length).toBe(7)
 		expect(radarSingle[3]?.candidate).toBeUndefined()
-		expect(radarSingle[4]?.baseline).toBe(5)
+		expect(radarSingle[3]?.baseline).toBe(5)
 		const radarFalseEm = buildAsrRadarData({
 			...rFastClean,
 			overall: rFastClean.overall
 				? { ...rFastClean.overall, entityFnr: null, falseEmissionRate: 0.2 }
 				: null,
 		})
-		expect(radarFalseEm[4]?.baseline).toBe(4)
+		expect(radarFalseEm.find((d) => d.dimension === 'Hallucination')?.baseline).toBe(3)
 
 		const pair = pickDefaultComparablePair([rFastClean, rSlowDirty])
 		expect(pair?.baselineRunId).toBe(rFastClean.run.runId)
@@ -1948,5 +1955,62 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(serializeNavigationSearch({ view: 'models', modelId: 'azure-mai-2.5' })).toBe(
 			'?view=models&modelId=azure-mai-2.5',
 		)
+	})
+
+	test('model-scorecard computes 8-dim weights, streaming latency, unexpected behaviors, and radar comparison', () => {
+		const weightTotal = ASR_SCORE_DIMENSIONS.reduce((sum, d) => sum + d.weight, 0)
+		expect(Number(weightTotal.toFixed(2))).toBe(1)
+
+		const emptyCard = computeModelScorecard([])
+		expect(emptyCard.overallScore5).toBeNull()
+		expect(emptyCard.dimensions.length).toBe(8)
+		expect(emptyCard.unexpectedBehaviors.length).toBe(5)
+		expect(buildScorecardRadarData(emptyCard)).toEqual([])
+
+		const batchRun = runSummaryFixture('r_batch', 0.04, 25)
+		const batchCard = computeRunScorecard(batchRun)
+		expect(batchCard.overallScore5).toBe(4.8)
+		expect(batchCard.totalAffectedPct).toBe(0)
+		expect(batchCard.evaluatedRunCount).toBe(1)
+
+		const streamRun = runSummaryFixture('r_stream', 0.1, 1.0, 0.05)
+		streamRun.run.mode = 'streaming'
+		if (streamRun.overall) {
+			streamRun.overall.failureRate = 0.02
+			streamRun.overall.emptyRate = 0.01
+			streamRun.overall.loopingRate = 0.01
+			streamRun.overall.prematureCutoffRate = 0.04
+			streamRun.overall.tail3ExactMatchRate = null
+			streamRun.overall.ttftP50Ms = 380
+			streamRun.overall.stableLatencyP90Ms = 650
+		}
+		const streamCard = computeRunScorecard(streamRun)
+		expect(streamCard.overallScore5).toBeLessThan(4.5)
+		expect(streamCard.totalAffectedPct).toBe(13)
+		const speedDim = streamCard.dimensions.find((d) => d.id === 'speed')
+		expect(speedDim?.rawLabel).toContain('TTFT 380ms')
+		expect(speedDim?.rawLabel).toContain('P90 650ms')
+
+		const aggCard = computeModelScorecard([batchRun, streamRun])
+		expect(aggCard.evaluatedRunCount).toBe(2)
+		expect(aggCard.overallScore5).toBeGreaterThan(3)
+
+		const noMetricsRun = runSummaryFixture('r_nom', 0.05, 0)
+		if (noMetricsRun.overall) {
+			noMetricsRun.overall.normMer = null
+			noMetricsRun.overall.fmtMer = null
+			noMetricsRun.overall.delRate = null
+			noMetricsRun.overall.prematureCutoffRate = null
+			noMetricsRun.overall.tail3ExactMatchRate = null
+			noMetricsRun.overall.entityFnr = null
+			noMetricsRun.overall.rtfxThroughput = null
+		}
+		const partialCard = computeRunScorecard(noMetricsRun)
+		expect(partialCard.dimensions.find((d) => d.id === 'accuracy')?.score5).toBeNull()
+		expect(partialCard.dimensions.find((d) => d.id === 'speed')?.score5).toBeNull()
+
+		const radar = buildScorecardRadarData(batchCard, streamCard)
+		expect(radar.length).toBe(8)
+		expect(radar[0]?.compare).toBeDefined()
 	})
 })
