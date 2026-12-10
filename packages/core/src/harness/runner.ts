@@ -101,6 +101,9 @@ export async function executeEvaluationRun(
 	const invokeConfig: EvalInvokeConfig = {
 		concurrency: mode === 'batch' ? (options.invokeConfig?.concurrency ?? 2) : 1,
 		chunkMs: mode === 'streaming' ? (options.invokeConfig?.chunkMs ?? 100) : undefined,
+		...(mode === 'streaming' && options.invokeConfig?.vadMode
+			? { vadMode: options.invokeConfig.vadMode }
+			: {}),
 		timeoutMs: options.invokeConfig?.timeoutMs ?? 90_000,
 		...(options.invokeConfig?.language ? { language: options.invokeConfig.language } : {}),
 		...(options.invokeConfig?.hotwords ? { hotwords: options.invokeConfig.hotwords } : {}),

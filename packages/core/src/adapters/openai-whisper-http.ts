@@ -74,7 +74,6 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 			form.append('prompt', config.hotwords.join(', '))
 		}
 
-		const t0 = performance.now()
 		const res = await this.fetchFn(`${this.baseUrl}/audio/transcriptions`, {
 			method: 'POST',
 			body: form,
@@ -88,7 +87,7 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 		const engineReportedDecodeMs =
 			Number.isFinite(headerDecodeMs) && headerDecodeMs > 0
 				? Number(headerDecodeMs.toFixed(2))
-				: Number((performance.now() - t0).toFixed(2))
+				: undefined
 		const payload = (await res.json()) as OpenAiTranscriptionVerboseJson
 		const words: ReportedWordTiming[] | undefined = Array.isArray(payload.words)
 			? payload.words
@@ -108,7 +107,7 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 		return {
 			text: (payload.text ?? '').trim(),
 			...(words && words.length > 0 ? { words } : {}),
-			engineReportedDecodeMs,
+			...(engineReportedDecodeMs !== undefined ? { engineReportedDecodeMs } : {}),
 			rawPayload: payload,
 		}
 	}

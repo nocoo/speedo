@@ -84,6 +84,14 @@ export function evaluateRedlines(
 		if (overall.prematureCutoffRate !== null && overall.prematureCutoffRate > 0.02) {
 			reasons.push(`Cutoff ${(overall.prematureCutoffRate * 100).toFixed(1)}% > 2%`)
 		}
+		if (runSummary.run.mode === 'streaming') {
+			if (overall.neNormalizedMean !== null && overall.neNormalizedMean > 0.25) {
+				reasons.push(`Flicker NE ${(overall.neNormalizedMean * 100).toFixed(1)}% > 25%`)
+			}
+			if (overall.endpointP95Ms !== null && overall.endpointP95Ms > 1800) {
+				reasons.push(`Endpoint P95 ${Math.round(overall.endpointP95Ms)}ms > 1800ms`)
+			}
+		}
 	}
 
 	return {

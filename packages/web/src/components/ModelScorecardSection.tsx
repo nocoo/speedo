@@ -9,6 +9,8 @@ import {
 	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
+import type { EvalMode } from '@speedo/shared'
 import { useId, useMemo, useState } from 'react'
 import {
 	PolarAngleAxis,
@@ -151,14 +153,31 @@ export function ModelScorecardSection({
 }) {
 	const uid = useId()
 	const [compareProviderId, setCompareProviderId] = useState<string>('none')
+	const dual = entry.dualTrackScorecard
+	const hasBothTracks = Boolean(dual.batch && dual.streaming)
+	const [trackOverride, setTrackOverride] = useState<{
+		providerId: string
+		track: EvalMode
+	} | null>(null)
+	const selectedTrack: EvalMode =
+		trackOverride && trackOverride.providerId === entry.provider.providerId
+			? trackOverride.track
+			: dual.primaryTrack
+	const setSelectedTrack = (track: EvalMode) =>
+		setTrackOverride({ providerId: entry.provider.providerId, track })
+
+	const scorecard = (selectedTrack === 'streaming' ? dual.streaming : dual.batch) ?? entry.scorecard
 
 	const peerOptions = useMemo(
 		() =>
 			compareEntries.filter(
 				(e) =>
-					e.provider.providerId !== entry.provider.providerId && e.scorecard.overallScore5 !== null,
+					e.provider.providerId !== entry.provider.providerId &&
+					((selectedTrack === 'streaming'
+						? e.dualTrackScorecard.streaming?.overallScore5
+						: e.dualTrackScorecard.batch?.overallScore5) ?? e.scorecard.overallScore5) !== null,
 			),
-		[compareEntries, entry.provider.providerId],
+		[compareEntries, entry.provider.providerId, selectedTrack],
 	)
 
 	const compareEntry = useMemo(
@@ -169,12 +188,20 @@ export function ModelScorecardSection({
 		[peerOptions, compareProviderId],
 	)
 
+	const compareScorecard = useMemo(() => {
+		if (!compareEntry) return null
+		return (
+			(selectedTrack === 'streaming'
+				? compareEntry.dualTrackScorecard.streaming
+				: compareEntry.dualTrackScorecard.batch) ?? compareEntry.scorecard
+		)
+	}, [compareEntry, selectedTrack])
+
 	const radarData = useMemo(
-		() => buildScorecardRadarData(entry.scorecard, compareEntry?.scorecard ?? null),
-		[entry.scorecard, compareEntry],
+		() => buildScorecardRadarData(scorecard, compareScorecard),
+		[scorecard, compareScorecard],
 	)
 
-	const { scorecard } = entry
 	const overallScore5 = scorecard.overallScore5
 
 	const { strongestDim, focusDim } = useMemo(() => {
@@ -399,9 +426,47 @@ export function ModelScorecardSection({
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>8-Dimension Performance Metrics</LayerCard.Title>
+						<InfoBadge
+							tone={scorecard.track === 'streaming' ? 'info' : 'neutral'}
+							variant="soft"
+							tooltip={
+								scorecard.track === 'streaming'
+									? 'Streaming 权重体系：Real-Time Latency (20%) + Stream Stability 含语义闪烁 NE (11%)，与 Batch 严格分轨评定'
+									: 'Batch 权重体系：Word Accuracy (24%) + Format & ITN (14%) + RTFx Throughput (8%)'
+							}
+						>
+							{scorecard.track === 'streaming' ? 'Streaming Profile' : 'Batch Profile'}
+						</InfoBadge>
+						{hasBothTracks ? (
+							<ToggleGroup
+								type="single"
+								value={selectedTrack}
+								onValueChange={(v) => {
+									if (v === 'batch' || v === 'streaming') setSelectedTrack(v)
+								}}
+							>
+								<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
+								<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
+							</ToggleGroup>
+						) : null}
+						{dual.streamingGap ? (
+							<InfoBadge
+								tone={dual.streamingGap.normMerDeltaPct <= 1.5 ? 'success' : 'warning'}
+								variant="outline"
+								className="tabular-nums"
+								tooltip={
+									dual.streamingGap.matchedDatasetIds.length > 0
+										? `同 Suite (${dual.streamingGap.matchedDatasetIds.join(', ')}) 下 Streaming 相对 Batch 的 Norm MER 退化差值`
+										: 'Streaming 相对 Batch 的全局 Norm MER 退化差值'
+								}
+							>
+								Stream Gap {dual.streamingGap.normMerDeltaPct >= 0 ? '+' : ''}
+								{dual.streamingGap.normMerDeltaPct.toFixed(2)}% MER
+							</InfoBadge>
+						) : null}
 						<CountPill
-							count={`${entry.includedRunCount} included runs`}
-							tooltip="按下方勾选计入（Include）的所有非失败 Run 指标均值计算 0–5 分"
+							count={`${scorecard.evaluatedRunCount} ${scorecard.track} runs`}
+							tooltip="按当前轨道计入（Include）的非失败 Run 指标均值计算 0–5 分"
 						/>
 					</div>
 					<InfoBadge
@@ -420,6 +485,31 @@ export function ModelScorecardSection({
 					</InfoBadge>
 				</LayerCard.Header>
 				<LayerCard.Body className="flex flex-1 flex-col justify-between gap-4">
+					{scorecard.mfaDisclosure || scorecard.neBreakdown ? (
+						<div className="flex flex-wrap items-center gap-2">
+							{scorecard.mfaDisclosure ? (
+								<InfoBadge
+									tone="warning"
+									variant="soft"
+									dot
+									tooltip="该 Streaming Run 所测数据集未提供词级 MFA 强制对齐，因此 Stable Latency 标注为 N/A，不虚高计分"
+								>
+									{scorecard.mfaDisclosure}
+								</InfoBadge>
+							) : null}
+							{scorecard.neBreakdown ? (
+								<InfoBadge
+									tone={scorecard.neBreakdown.semanticPct <= 10 ? 'success' : 'warning'}
+									variant="outline"
+									className="tabular-nums"
+									tooltip="拆分真正破坏词义的语义回退 (Semantic NE) 与仅由标点/ITN 改写带来的格式抖动 (Format Churn)"
+								>
+									Semantic NE {scorecard.neBreakdown.semanticPct.toFixed(1)}% · Format Churn +
+									{scorecard.neBreakdown.formatChurnPct.toFixed(1)}%
+								</InfoBadge>
+							) : null}
+						</div>
+					) : null}
 					<div className="grid grid-cols-2 auto-rows-fr gap-2.5 sm:grid-cols-4">
 						{scorecard.dimensions.map((dim) => (
 							<InfoTooltip

@@ -31,12 +31,35 @@ export interface UnexpectedBehaviorItem {
 	measured: boolean
 }
 
+export interface NeFlickerBreakdown {
+	semanticPct: number
+	formatChurnPct: number
+	formattedPct: number
+}
+
 export interface ModelScorecard {
+	track: EvalMode
 	overallScore5: number | null
 	dimensions: AsrDimensionScore[]
 	unexpectedBehaviors: UnexpectedBehaviorItem[]
 	totalAffectedPct: number
 	evaluatedRunCount: number
+	mfaDisclosure: string | null
+	neBreakdown: NeFlickerBreakdown | null
+}
+
+export interface StreamingDegradationGap {
+	normMerDeltaPct: number
+	score5Delta: number | null
+	matchedDatasetIds: string[]
+}
+
+export interface DualTrackModelScorecard {
+	primaryTrack: EvalMode
+	primary: ModelScorecard
+	batch: ModelScorecard | null
+	streaming: ModelScorecard | null
+	streamingGap: StreamingDegradationGap | null
 }
 
 export interface ScorecardRadarPoint {
@@ -52,7 +75,7 @@ export interface ScorecardRadarPoint {
 	fullMark: number
 }
 
-export const ASR_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = [
+export const ASR_BATCH_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = [
 	{
 		id: 'accuracy',
 		label: 'Word Accuracy',
@@ -104,12 +127,79 @@ export const ASR_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = [
 	},
 	{
 		id: 'speed',
-		label: 'Speed & Latency',
+		label: 'Throughput (RTFx)',
 		shortLabel: 'Speed',
 		weight: 0.08,
-		formulaSummary: 'Batch: log-scaled RTFx (25x -> 5.0); Streaming: TTFT P50 + Stable P90',
+		formulaSummary: 'Batch throughput: log-scaled RTFx (25x -> 5.0)',
 	},
 ]
+
+export const ASR_STREAMING_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = [
+	{
+		id: 'accuracy',
+		label: 'Word Accuracy',
+		shortLabel: 'Accuracy',
+		weight: 0.21,
+		formulaSummary: '5 * (1 - Norm MER * 2.5); final streaming transcript accuracy',
+	},
+	{
+		id: 'format_itn',
+		label: 'Format & ITN',
+		shortLabel: 'Format & ITN',
+		weight: 0.1,
+		formulaSummary: '5 * (1 - Fmt MER * 2.0); casing, punctuation & ITN fidelity',
+	},
+	{
+		id: 'completeness',
+		label: 'Completeness',
+		shortLabel: 'Completeness',
+		weight: 0.1,
+		formulaSummary: '5 * (1 - (Del Rate * 3.0 + Premature Cutoff * 2.5))',
+	},
+	{
+		id: 'tail_integrity',
+		label: 'Tail & Cutoff',
+		shortLabel: 'Tail',
+		weight: 0.1,
+		formulaSummary: '5 * Tail-3 Exact Match Rate (fallback: 5 * (1 - Premature Cutoff * 2.5))',
+	},
+	{
+		id: 'entity',
+		label: 'Entity Recall',
+		shortLabel: 'Entity',
+		weight: 0.1,
+		formulaSummary: '5 * (1 - Entity FNR * 1.5); named-entity preservation in live stream',
+	},
+	{
+		id: 'hallucination',
+		label: 'Anti-Hallucination',
+		shortLabel: 'Hallucination',
+		weight: 0.08,
+		formulaSummary: '5 * (1 - (False Emission * 2.0 + Looping * 3.0 + excess Ins Rate * 3.0))',
+	},
+	{
+		id: 'stability',
+		label: 'Stream Stability',
+		shortLabel: 'Stability',
+		weight: 0.11,
+		formulaSummary:
+			'Blends API/empty reliability (55%) + Low Semantic Flicker NE (45%; 0% -> 5.0, >=50% -> 0)',
+	},
+	{
+		id: 'speed',
+		label: 'Real-Time Latency',
+		shortLabel: 'Latency',
+		weight: 0.2,
+		formulaSummary:
+			'Streaming UX latency: TTFT P50 (25%) + MFA Stable P90 (45%) + Endpoint EoT P95/P50 (30%)',
+	},
+]
+
+export const ASR_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = ASR_BATCH_SCORE_DIMENSIONS
+
+export function getScoreDimensionsForMode(mode: EvalMode): readonly AsrScoreDimensionSpec[] {
+	return mode === 'streaming' ? ASR_STREAMING_SCORE_DIMENSIONS : ASR_BATCH_SCORE_DIMENSIONS
+}
 
 function clamp05(value: number): number {
 	return Number(Math.max(0, Math.min(5, value)).toFixed(2))
@@ -128,42 +218,109 @@ function meanDefined(values: ReadonlyArray<number | null | undefined>): number |
 	return valid.reduce((a, b) => a + b, 0) / valid.length
 }
 
+function computeNeBreakdown(agg: SliceAggregateRecord | null): NeFlickerBreakdown | null {
+	if (!agg) return null
+	const sem = agg.neNormalizedMean
+	const fmt = agg.neFormattedMean
+	if (sem === null || sem === undefined || !Number.isFinite(sem)) return null
+	const fmtVal = fmt !== null && fmt !== undefined && Number.isFinite(fmt) ? fmt : sem
+	const semanticPct = Number((Math.max(0, sem) * 100).toFixed(2))
+	const formattedPct = Number((Math.max(0, fmtVal) * 100).toFixed(2))
+	const formatChurnPct = Number(Math.max(0, formattedPct - semanticPct).toFixed(2))
+	return { semanticPct, formatChurnPct, formattedPct }
+}
+
 function scoreSpeedDimension(
 	agg: SliceAggregateRecord,
 	mode: EvalMode,
-): { score5: number | null; rawLabel: string } {
+): { score5: number | null; rawLabel: string; mfaDisclosure: string | null } {
 	const isStreaming =
 		mode === 'streaming' ||
 		(agg.ttftP50Ms !== null && agg.ttftP50Ms !== undefined) ||
-		(agg.stableLatencyP90Ms !== null && agg.stableLatencyP90Ms !== undefined)
+		(agg.stableLatencyP90Ms !== null && agg.stableLatencyP90Ms !== undefined) ||
+		(agg.endpointP95Ms !== null && agg.endpointP95Ms !== undefined)
 
 	if (isStreaming) {
-		const parts: number[] = []
+		const weightedParts: Array<{ score: number; weight: number }> = []
 		const labels: string[] = []
 		if (agg.ttftP50Ms !== null && agg.ttftP50Ms !== undefined && Number.isFinite(agg.ttftP50Ms)) {
-			parts.push(clamp05(5 - Math.max(0, agg.ttftP50Ms - 200) / 360))
+			weightedParts.push({
+				score: clamp05(5 - Math.max(0, agg.ttftP50Ms - 200) / 360),
+				weight: 0.25,
+			})
 			labels.push(`TTFT ${Math.round(agg.ttftP50Ms)}ms`)
 		}
-		if (
+		const hasStableP90 =
 			agg.stableLatencyP90Ms !== null &&
 			agg.stableLatencyP90Ms !== undefined &&
 			Number.isFinite(agg.stableLatencyP90Ms)
-		) {
-			parts.push(clamp05(5 - Math.max(0, agg.stableLatencyP90Ms - 400) / 500))
+		if (hasStableP90 && agg.stableLatencyP90Ms !== null) {
+			weightedParts.push({
+				score: clamp05(5 - Math.max(0, agg.stableLatencyP90Ms - 400) / 500),
+				weight: 0.45,
+			})
 			labels.push(`P90 ${Math.round(agg.stableLatencyP90Ms)}ms`)
 		}
-		if (parts.length > 0) {
-			const avg = parts.reduce((a, b) => a + b, 0) / parts.length
-			return { score5: clamp05(avg), rawLabel: labels.join(' · ') }
+		const endpointMs =
+			agg.endpointP95Ms !== null &&
+			agg.endpointP95Ms !== undefined &&
+			Number.isFinite(agg.endpointP95Ms)
+				? agg.endpointP95Ms
+				: agg.endpointP50Ms !== null &&
+						agg.endpointP50Ms !== undefined &&
+						Number.isFinite(agg.endpointP50Ms)
+					? agg.endpointP50Ms
+					: null
+		if (endpointMs !== null) {
+			weightedParts.push({
+				score: clamp05(5 - Math.max(0, endpointMs - 450) / 400),
+				weight: 0.3,
+			})
+			labels.push(`EoT ${Math.round(endpointMs)}ms`)
 		}
+		const mfaDisclosure =
+			mode === 'streaming' && !hasStableP90
+				? 'Stable Latency N/A · Requires MFA word alignments'
+				: null
+		if (weightedParts.length > 0) {
+			const wSum = weightedParts.reduce((s, p) => s + p.weight, 0)
+			const score = weightedParts.reduce((s, p) => s + p.score * p.weight, 0) / wSum
+			if (mfaDisclosure) labels.push('Stable N/A (No MFA)')
+			return { score5: clamp05(score), rawLabel: labels.join(' · '), mfaDisclosure }
+		}
+		return { score5: null, rawLabel: mfaDisclosure ?? 'N/A', mfaDisclosure }
 	}
 
 	if (agg.rtfxThroughput !== null && agg.rtfxThroughput !== undefined && agg.rtfxThroughput > 0) {
 		const score5 = clamp05(5 * Math.min(1, Math.log10(1 + agg.rtfxThroughput) / Math.log10(26)))
-		return { score5, rawLabel: `${agg.rtfxThroughput.toFixed(1)}x RTFx` }
+		return { score5, rawLabel: `${agg.rtfxThroughput.toFixed(1)}x RTFx`, mfaDisclosure: null }
 	}
 
-	return { score5: null, rawLabel: 'N/A' }
+	return { score5: null, rawLabel: 'N/A', mfaDisclosure: null }
+}
+
+function scoreStabilityDimension(
+	agg: SliceAggregateRecord,
+	mode: EvalMode,
+): { score5: number; rawLabel: string } {
+	const reliabilityScore = clamp05(5 * (1 - (agg.failureRate * 4.0 + agg.emptyRate * 2.5)))
+	if (
+		mode === 'streaming' &&
+		agg.neNormalizedMean !== null &&
+		agg.neNormalizedMean !== undefined &&
+		Number.isFinite(agg.neNormalizedMean)
+	) {
+		const flickerScore = clamp05(5 * (1 - agg.neNormalizedMean * 2.0))
+		const blended = clamp05(reliabilityScore * 0.55 + flickerScore * 0.45)
+		return {
+			score5: blended,
+			rawLabel: `Fail ${pctLabel(agg.failureRate)} · NE ${pctLabel(agg.neNormalizedMean, 1)}`,
+		}
+	}
+	return {
+		score5: reliabilityScore,
+		rawLabel: `Fail ${pctLabel(agg.failureRate)} · Empty ${pctLabel(agg.emptyRate)}`,
+	}
 }
 
 function scoreFromAggregate(
@@ -171,10 +328,12 @@ function scoreFromAggregate(
 	mode: EvalMode,
 	evaluatedRunCount: number,
 ): ModelScorecard {
+	const dimSpecs = getScoreDimensionsForMode(mode)
 	if (!agg) {
 		return {
+			track: mode,
 			overallScore5: null,
-			dimensions: ASR_SCORE_DIMENSIONS.map((spec) => ({
+			dimensions: dimSpecs.map((spec) => ({
 				...spec,
 				score5: null,
 				rawLabel: 'N/A',
@@ -182,10 +341,13 @@ function scoreFromAggregate(
 			unexpectedBehaviors: buildUnexpectedBehaviors(null),
 			totalAffectedPct: 0,
 			evaluatedRunCount,
+			mfaDisclosure: null,
+			neBreakdown: null,
 		}
 	}
 
 	const speed = scoreSpeedDimension(agg, mode)
+	const stability = scoreStabilityDimension(agg, mode)
 
 	const computed: Record<AsrScoreDimensionId, { score5: number | null; rawLabel: string }> = {
 		accuracy:
@@ -240,14 +402,11 @@ function scoreFromAggregate(
 			),
 			rawLabel: `Ins ${pctLabel(agg.insRate ?? 0)}`,
 		},
-		stability: {
-			score5: clamp05(5 * (1 - (agg.failureRate * 4.0 + agg.emptyRate * 2.5))),
-			rawLabel: `Fail ${pctLabel(agg.failureRate)} · Empty ${pctLabel(agg.emptyRate)}`,
-		},
-		speed,
+		stability,
+		speed: { score5: speed.score5, rawLabel: speed.rawLabel },
 	}
 
-	const dimensions: AsrDimensionScore[] = ASR_SCORE_DIMENSIONS.map((spec) => ({
+	const dimensions: AsrDimensionScore[] = dimSpecs.map((spec) => ({
 		...spec,
 		score5: computed[spec.id].score5,
 		rawLabel: computed[spec.id].rawLabel,
@@ -273,11 +432,14 @@ function scoreFromAggregate(
 	)
 
 	return {
+		track: mode,
 		overallScore5,
 		dimensions,
 		unexpectedBehaviors,
 		totalAffectedPct,
 		evaluatedRunCount,
+		mfaDisclosure: speed.mfaDisclosure,
+		neBreakdown: mode === 'streaming' ? computeNeBreakdown(agg) : null,
 	}
 }
 
@@ -326,23 +488,8 @@ function buildUnexpectedBehaviors(agg: SliceAggregateRecord | null): UnexpectedB
 	]
 }
 
-export function computeRunScorecard(item: RunSummaryItem): ModelScorecard {
-	return scoreFromAggregate(item.overall, item.run.mode, item.overall ? 1 : 0)
-}
-
-export function computeModelScorecard(runs: readonly RunSummaryItem[]): ModelScorecard {
-	const scoredRuns = runs.filter(
-		(r): r is RunSummaryItem & { overall: SliceAggregateRecord } => r.overall !== null,
-	)
-	if (scoredRuns.length === 0) {
-		return scoreFromAggregate(null, 'batch', 0)
-	}
-	if (scoredRuns.length === 1 && scoredRuns[0]) {
-		return computeRunScorecard(scoredRuns[0])
-	}
-
-	const overalls = scoredRuns.map((r) => r.overall)
-	const aggregated: SliceAggregateRecord = {
+function aggregateOveralls(overalls: readonly SliceAggregateRecord[]): SliceAggregateRecord {
+	return {
 		runId: 'aggregate',
 		sliceKey: 'ALL',
 		sampleCount: overalls.reduce((sum, o) => sum + o.sampleCount, 0),
@@ -379,12 +526,102 @@ export function computeModelScorecard(runs: readonly RunSummaryItem[]): ModelSco
 		neFormattedMean: meanDefined(overalls.map((o) => o.neFormattedMean)),
 		neNormalizedMean: meanDefined(overalls.map((o) => o.neNormalizedMean)),
 	}
+}
 
-	const primaryMode: EvalMode = scoredRuns.some((r) => r.run.mode === 'streaming')
-		? 'streaming'
-		: 'batch'
+export function computeRunScorecard(item: RunSummaryItem): ModelScorecard {
+	return scoreFromAggregate(item.overall, item.run.mode, item.overall ? 1 : 0)
+}
+
+export function computeModelScorecard(
+	runs: readonly RunSummaryItem[],
+	modeFilter?: EvalMode,
+): ModelScorecard {
+	const scoped = modeFilter ? runs.filter((r) => r.run.mode === modeFilter) : runs
+	const scoredRuns = scoped.filter(
+		(r): r is RunSummaryItem & { overall: SliceAggregateRecord } => r.overall !== null,
+	)
+	const fallbackMode: EvalMode = modeFilter ?? 'batch'
+	if (scoredRuns.length === 0) {
+		return scoreFromAggregate(null, fallbackMode, 0)
+	}
+	if (scoredRuns.length === 1 && scoredRuns[0]) {
+		return computeRunScorecard(scoredRuns[0])
+	}
+
+	const aggregated = aggregateOveralls(scoredRuns.map((r) => r.overall))
+	const primaryMode: EvalMode =
+		modeFilter ?? (scoredRuns.some((r) => r.run.mode === 'streaming') ? 'streaming' : 'batch')
 
 	return scoreFromAggregate(aggregated, primaryMode, scoredRuns.length)
+}
+
+export function computeDualTrackModelScorecard(
+	runs: readonly RunSummaryItem[],
+): DualTrackModelScorecard {
+	const batchRuns = runs.filter((r) => r.run.mode === 'batch' && r.overall !== null)
+	const streamingRuns = runs.filter((r) => r.run.mode === 'streaming' && r.overall !== null)
+
+	const batch = batchRuns.length > 0 ? computeModelScorecard(batchRuns, 'batch') : null
+	const streaming =
+		streamingRuns.length > 0 ? computeModelScorecard(streamingRuns, 'streaming') : null
+
+	const primaryTrack: EvalMode =
+		batch && streaming
+			? batchRuns.length >= streamingRuns.length
+				? 'batch'
+				: 'streaming'
+			: streaming
+				? 'streaming'
+				: 'batch'
+	const primary =
+		(primaryTrack === 'streaming' ? streaming : batch) ?? scoreFromAggregate(null, primaryTrack, 0)
+
+	let streamingGap: StreamingDegradationGap | null = null
+	if (batch && streaming) {
+		const batchByDs = new Map<string, number[]>()
+		for (const r of batchRuns) {
+			if (r.overall?.normMer === null || r.overall?.normMer === undefined) continue
+			const arr = batchByDs.get(r.run.datasetId) ?? []
+			arr.push(r.overall.normMer)
+			batchByDs.set(r.run.datasetId, arr)
+		}
+		const streamByDs = new Map<string, number[]>()
+		for (const r of streamingRuns) {
+			if (r.overall?.normMer === null || r.overall?.normMer === undefined) continue
+			const arr = streamByDs.get(r.run.datasetId) ?? []
+			arr.push(r.overall.normMer)
+			streamByDs.set(r.run.datasetId, arr)
+		}
+		const matchedDatasetIds = [...batchByDs.keys()].filter((ds) => streamByDs.has(ds)).sort()
+		let normMerDeltaPct: number | null = null
+		if (matchedDatasetIds.length > 0) {
+			const deltas: number[] = []
+			for (const ds of matchedDatasetIds) {
+				const bMean = meanDefined(batchByDs.get(ds) ?? [])
+				const sMean = meanDefined(streamByDs.get(ds) ?? [])
+				if (bMean !== null && sMean !== null) deltas.push((sMean - bMean) * 100)
+			}
+			normMerDeltaPct = meanDefined(deltas)
+		} else {
+			const bMean = meanDefined(batchRuns.map((r) => r.overall?.normMer))
+			const sMean = meanDefined(streamingRuns.map((r) => r.overall?.normMer))
+			if (bMean !== null && sMean !== null) normMerDeltaPct = (sMean - bMean) * 100
+		}
+
+		if (normMerDeltaPct !== null) {
+			const score5Delta =
+				batch.overallScore5 !== null && streaming.overallScore5 !== null
+					? Number((streaming.overallScore5 - batch.overallScore5).toFixed(2))
+					: null
+			streamingGap = {
+				normMerDeltaPct: Number(normMerDeltaPct.toFixed(2)),
+				score5Delta,
+				matchedDatasetIds,
+			}
+		}
+	}
+
+	return { primaryTrack, primary, batch, streaming, streamingGap }
 }
 
 export function buildScorecardRadarData(

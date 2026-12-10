@@ -105,10 +105,14 @@ import {
 	resolveModelIdentity,
 } from '../../src/viewmodels/model-identity.state.ts'
 import {
+	ASR_BATCH_SCORE_DIMENSIONS,
 	ASR_SCORE_DIMENSIONS,
+	ASR_STREAMING_SCORE_DIMENSIONS,
 	buildScorecardRadarData,
+	computeDualTrackModelScorecard,
 	computeModelScorecard,
 	computeRunScorecard,
+	getScoreDimensionsForMode,
 } from '../../src/viewmodels/model-scorecard.state.ts'
 import {
 	buildModelCatalogEntries,
@@ -480,5 +484,79 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		const radar = buildScorecardRadarData(batchCard, streamCard)
 		expect(radar.length).toBe(8)
 		expect(radar[0]?.compare).toBeDefined()
+	})
+
+	test('dual-track scorecard applies distinct Batch vs Streaming weights, incorporates NE flicker & Endpoint latency, discloses missing MFA, and computes Streaming Gap', () => {
+		const batchWt = ASR_BATCH_SCORE_DIMENSIONS.reduce((s, d) => s + d.weight, 0)
+		const streamWt = ASR_STREAMING_SCORE_DIMENSIONS.reduce((s, d) => s + d.weight, 0)
+		expect(Number(batchWt.toFixed(2))).toBe(1)
+		expect(Number(streamWt.toFixed(2))).toBe(1)
+
+		const batchSpeedWt = getScoreDimensionsForMode('batch').find((d) => d.id === 'speed')?.weight
+		const streamSpeedWt = getScoreDimensionsForMode('streaming').find(
+			(d) => d.id === 'speed',
+		)?.weight
+		expect(streamSpeedWt).toBeGreaterThan(batchSpeedWt ?? 0)
+
+		// High semantic flicker (neNormalizedMean) and slow endpoint must penalize Streaming scorecard
+		const smoothStream = runSummaryFixture('r_smooth', 0.06, 1.0)
+		smoothStream.run.mode = 'streaming'
+		if (smoothStream.overall) {
+			smoothStream.overall.ttftP50Ms = 180
+			smoothStream.overall.stableLatencyP90Ms = 420
+			smoothStream.overall.endpointP50Ms = 350
+			smoothStream.overall.endpointP95Ms = 520
+			smoothStream.overall.neNormalizedMean = 0.02
+			smoothStream.overall.neFormattedMean = 0.08
+		}
+		const flickeryStream = runSummaryFixture('r_flicker', 0.06, 1.0)
+		flickeryStream.run.mode = 'streaming'
+		if (flickeryStream.overall) {
+			flickeryStream.overall.ttftP50Ms = 180
+			flickeryStream.overall.stableLatencyP90Ms = 420
+			flickeryStream.overall.endpointP50Ms = 1400
+			flickeryStream.overall.endpointP95Ms = 2200
+			flickeryStream.overall.neNormalizedMean = 0.4
+			flickeryStream.overall.neFormattedMean = 0.46
+		}
+		const smoothCard = computeRunScorecard(smoothStream)
+		const flickeryCard = computeRunScorecard(flickeryStream)
+		expect(smoothCard.track).toBe('streaming')
+		expect(smoothCard.overallScore5 ?? 0).toBeGreaterThan(flickeryCard.overallScore5 ?? 5)
+		expect(smoothCard.neBreakdown?.semanticPct).toBeCloseTo(2, 1)
+		expect(smoothCard.neBreakdown?.formatChurnPct).toBeCloseTo(6, 1)
+		expect(smoothCard.mfaDisclosure).toBeNull()
+
+		// Missing MFA word alignments must be explicitly disclosed on Streaming
+		const noMfaStream = runSummaryFixture('r_nomfa', 0.06, 1.0)
+		noMfaStream.run.mode = 'streaming'
+		if (noMfaStream.overall) {
+			noMfaStream.overall.ttftP50Ms = 240
+			noMfaStream.overall.stableLatencyP90Ms = null
+			noMfaStream.overall.endpointP95Ms = 600
+		}
+		const noMfaCard = computeRunScorecard(noMfaStream)
+		expect(noMfaCard.mfaDisclosure).toContain('MFA')
+
+		// Dual-track model scorecard separates Batch & Streaming without blending and computes Streaming Degradation Gap
+		const batchBase = runSummaryFixture('r_b1', 0.04, 24)
+		batchBase.run.datasetId = 'baseline-100'
+		const streamMatched = runSummaryFixture('r_s1', 0.075, 1.0)
+		streamMatched.run.mode = 'streaming'
+		streamMatched.run.datasetId = 'baseline-100'
+		if (streamMatched.overall) {
+			streamMatched.overall.ttftP50Ms = 250
+			streamMatched.overall.stableLatencyP90Ms = 550
+			streamMatched.overall.endpointP95Ms = 700
+			streamMatched.overall.neNormalizedMean = 0.05
+		}
+
+		const dual = computeDualTrackModelScorecard([batchBase, streamMatched])
+		expect(dual.batch?.track).toBe('batch')
+		expect(dual.streaming?.track).toBe('streaming')
+		expect(dual.batch?.evaluatedRunCount).toBe(1)
+		expect(dual.streaming?.evaluatedRunCount).toBe(1)
+		expect(dual.streamingGap?.matchedDatasetIds).toEqual(['baseline-100'])
+		expect(dual.streamingGap?.normMerDeltaPct).toBeCloseTo(3.5, 1)
 	})
 })

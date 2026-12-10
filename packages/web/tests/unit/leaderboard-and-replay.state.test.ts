@@ -206,6 +206,18 @@ describe('Leaderboard, Compare, Replay & BadCases ViewModels', () => {
 		expect(rows[0]?.tail3ExactPct).toBe(100)
 		expect(rows[1]?.redline.passed).toBe(false)
 
+		// Streaming-specific redlines: severe semantic flicker (NE > 25%) and slow endpoint (P95 > 1800ms)
+		const rStreamRed = runSummaryFixture('2026-12-08T03:00:00Z', 0.05, 1.0)
+		rStreamRed.run.mode = 'streaming'
+		if (rStreamRed.overall) {
+			rStreamRed.overall.neNormalizedMean = 0.32
+			rStreamRed.overall.endpointP95Ms = 2100
+		}
+		const streamRedline = evaluateRedlines(rStreamRed, rStreamRed.overall)
+		expect(streamRedline.passed).toBe(false)
+		expect(streamRedline.reasons.some((r) => /NE|Flicker/i.test(r))).toBe(true)
+		expect(streamRedline.reasons.some((r) => /Endpoint/i.test(r))).toBe(true)
+
 		const radarPair = buildAsrRadarData(rFastClean, rSlowDirty)
 		expect(radarPair.length).toBe(8)
 		expect(radarPair[0]?.baseline).toBe(4.5)

@@ -179,7 +179,9 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 			}
 		}
 
-		const segmenter = new PcmSilenceSegmenter()
+		const vadMode = config.vadMode ?? 'client_rms'
+		const segmenter = vadMode === 'client_rms' ? new PcmSilenceSegmenter() : null
+		let sawServerEndpoint = false
 		interface ItemStreamState {
 			deltas: string[]
 			intermediate: string
@@ -285,6 +287,15 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 				if (config.language && config.language !== 'multi') {
 					transcription.language = config.language
 				}
+				const turnDetection =
+					vadMode === 'server_vad'
+						? {
+								type: 'server_vad',
+								threshold: 0.5,
+								prefix_padding_ms: 300,
+								silence_duration_ms: 500,
+							}
+						: null
 				ws.send(
 					JSON.stringify({
 						type: 'session.update',
@@ -295,7 +306,7 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 								input: {
 									format: { type: 'audio/pcm', rate: sampleMeta.sampleRate },
 									transcription,
-									turn_detection: null,
+									turn_detection: turnDetection,
 									noise_reduction: null,
 								},
 							},
@@ -389,6 +400,16 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 						})
 					}
 					if (finishing) onServerDrainActivity?.('activity')
+				} else if (type === 'input_audio_buffer.speech_stopped') {
+					sawServerEndpoint = true
+					pushEvent({
+						type: 'endpoint',
+						cumulativeText: buildCumulative(),
+						isFinal: false,
+						receivedAtMonoMs: nowMono,
+						rawPayload: msg,
+					})
+					if (finishing) onServerDrainActivity?.('activity')
 				} else if (type.endsWith('input_audio_transcription.completed')) {
 					const hasExplicitItemId = typeof msg.item_id === 'string' && msg.item_id.trim().length > 0
 					const key = resolveItemKey(msg)
@@ -436,14 +457,19 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 					'base64',
 				)
 				ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: b64 }))
-				if (segmenter.push(pcmChunk, sampleMeta.sampleRate)) {
+				if (segmenter?.push(pcmChunk, sampleMeta.sampleRate)) {
 					ws.send(JSON.stringify({ type: 'input_audio_buffer.commit' }))
 				}
 			},
 			async finishAudio(): Promise<void> {
 				finishing = true
-				if (ws.readyState === 1) {
+				const shouldSendFinalCommit =
+					ws.readyState === 1 &&
+					(vadMode === 'client_rms' || hasPendingSpeech() || !sawServerEndpoint)
+				if (shouldSendFinalCommit) {
 					ws.send(JSON.stringify({ type: 'input_audio_buffer.commit' }))
+				}
+				if (ws.readyState === 1 && (shouldSendFinalCommit || hasPendingSpeech())) {
 					// Drain post-EOS transcription.completed responses cleanly before closing the socket,
 					// rather than disconnecting after an arbitrary fixed sleep that truncates trailing finals.
 					await new Promise<void>((resolveDrain) => {
@@ -467,13 +493,15 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 						}
 					})
 				}
-				pushEvent({
-					type: 'endpoint',
-					cumulativeText: buildCumulative(),
-					isFinal: true,
-					receivedAtMonoMs: performance.now(),
-					rawPayload: { endpoint: 'eos_drain_complete' },
-				})
+				if (!sawServerEndpoint || hasPendingSpeech()) {
+					pushEvent({
+						type: 'endpoint',
+						cumulativeText: buildCumulative(),
+						isFinal: true,
+						receivedAtMonoMs: performance.now(),
+						rawPayload: { endpoint: 'eos_drain_complete' },
+					})
+				}
 				signal.removeEventListener('abort', abortListener)
 				try {
 					ws.close(1000, 'done')

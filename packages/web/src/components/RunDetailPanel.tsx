@@ -390,6 +390,19 @@ export function RunDetailPanel({
 							>
 								{formatEvalModeLabel(run.mode)}
 							</InfoBadge>
+							{run.mode === 'streaming' ? (
+								<InfoBadge
+									tone={run.invokeConfig.vadMode === 'server_vad' ? 'success' : 'neutral'}
+									variant="outline"
+									tooltip={
+										run.invokeConfig.vadMode === 'server_vad'
+											? '使用服务端原生 Server VAD 判停并测量真实 Endpoint (EoT) 延迟'
+											: '使用客户端 850ms RMS 静音门限触发音频提交（Client RMS）'
+									}
+								>
+									{run.invokeConfig.vadMode === 'server_vad' ? 'Server VAD' : 'Client RMS'}
+								</InfoBadge>
+							) : null}
 							{hasHotwordsConfig(run) ? (
 								<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
 									+HW ({hotwords.length})

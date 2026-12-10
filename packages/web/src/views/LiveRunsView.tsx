@@ -17,7 +17,7 @@ import type {
 	GroupStepProgress,
 	ProviderDescriptor,
 	RunSummaryItem,
-	SelectorPreviewResponse,
+	StreamingVadMode,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -71,6 +71,7 @@ interface QueuedSpecItem {
 	providerId: string
 	mode: EvalMode
 	hotwordsText: string
+	vadMode: StreamingVadMode
 }
 
 export function LiveRunsView({
@@ -138,6 +139,7 @@ export function LiveRunsView({
 					providerId: initialProviderSpec.providerId,
 					mode: initialProviderSpec.mode,
 					hotwordsText: '',
+					vadMode: 'server_vad',
 				},
 			]
 		}
@@ -145,7 +147,9 @@ export function LiveRunsView({
 			providers.find((p) => p.providerId === 'mock')?.providerId ??
 			providers[0]?.providerId ??
 			'azure-mai-2.5'
-		return [{ id: 'spec-1', providerId: defProv, mode: 'batch', hotwordsText: '' }]
+		return [
+			{ id: 'spec-1', providerId: defProv, mode: 'batch', hotwordsText: '', vadMode: 'server_vad' },
+		]
 	})
 	const [addMode, setAddMode] = useState<EvalMode>('batch')
 	const [addProviderId, setAddProviderId] = useState<string>(providers[0]?.providerId ?? 'mock')
@@ -174,6 +178,7 @@ export function LiveRunsView({
 					providerId: initialProviderSpec.providerId,
 					mode: initialProviderSpec.mode,
 					hotwordsText: '',
+					vadMode: 'server_vad',
 				},
 			])
 		}
@@ -246,6 +251,7 @@ export function LiveRunsView({
 					providerId: p.providerId,
 					mode: 'batch' as EvalMode,
 					hotwordsText: '',
+					vadMode: 'server_vad' as StreamingVadMode,
 				}))
 			return additions.length > 0 ? [...prev, ...additions] : prev
 		})
@@ -255,7 +261,13 @@ export function LiveRunsView({
 		if (!addProviderId) return
 		setSpecs((prev) => [
 			...prev,
-			{ id: `spec-${Date.now()}`, providerId: addProviderId, mode: addMode, hotwordsText: '' },
+			{
+				id: `spec-${Date.now()}`,
+				providerId: addProviderId,
+				mode: addMode,
+				hotwordsText: '',
+				vadMode: 'server_vad',
+			},
 		])
 	}
 
@@ -275,11 +287,15 @@ export function LiveRunsView({
 					.split(',')
 					.map((x) => x.trim())
 					.filter(Boolean)
+				const invokeConfig = {
+					...(hw.length > 0 ? { hotwords: hw } : {}),
+					...(s.mode === 'streaming' ? { vadMode: s.vadMode } : {}),
+				}
 				const res = await startSingleRun({
 					providerId: s.providerId,
 					mode: s.mode,
 					selector: effectiveSelector,
-					invokeConfig: hw.length > 0 ? { hotwords: hw } : undefined,
+					invokeConfig: Object.keys(invokeConfig).length > 0 ? invokeConfig : undefined,
 				})
 				toast.success(`Launched single run (${res.matchedCount} cases)`)
 				setInternalStage('configure')
@@ -300,10 +316,14 @@ export function LiveRunsView({
 							.split(',')
 							.map((x) => x.trim())
 							.filter(Boolean)
+						const cfg = {
+							...(hw.length > 0 ? { hotwords: hw } : {}),
+							...(s.mode === 'streaming' ? { vadMode: s.vadMode } : {}),
+						}
 						return {
 							providerId: s.providerId,
 							mode: s.mode,
-							...(hw.length > 0 ? { invokeConfig: { hotwords: hw } } : {}),
+							...(Object.keys(cfg).length > 0 ? { invokeConfig: cfg } : {}),
 						}
 					}),
 				})
@@ -689,6 +709,29 @@ export function LiveRunsView({
 											<Trash2 className="size-3.5" />
 										</Button>
 									</div>
+									{spec.mode === 'streaming' ? (
+										<Select
+											value={spec.vadMode}
+											onValueChange={(v) =>
+												setSpecs((prev) =>
+													prev.map((x) =>
+														x.id === spec.id ? { ...x, vadMode: v as StreamingVadMode } : x,
+													),
+												)
+											}
+										>
+											<SelectTrigger
+												className="h-8 text-basalt-xs [&>span]:truncate"
+												aria-label={`VAD mode for ${spec.providerId}`}
+											>
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="server_vad">VAD: Server VAD (Native EoT)</SelectItem>
+												<SelectItem value="client_rms">VAD: Client RMS (850ms silence)</SelectItem>
+											</SelectContent>
+										</Select>
+									) : null}
 									<Input
 										value={spec.hotwordsText}
 										onChange={(e) =>

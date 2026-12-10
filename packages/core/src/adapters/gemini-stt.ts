@@ -112,7 +112,6 @@ export class GeminiSttAdapter implements AsrModelAdapter {
 		const prompt = buildGeminiSttPrompt(config)
 		const endpoint = `${this.baseUrl}/models/${encodeURIComponent(this.modelName)}:generateContent`
 
-		const t0 = performance.now()
 		const res = await this.fetchFn(endpoint, {
 			method: 'POST',
 			headers: {
@@ -140,7 +139,6 @@ export class GeminiSttAdapter implements AsrModelAdapter {
 			}),
 			signal,
 		})
-		const wallMs = Math.round((performance.now() - t0) * 100) / 100
 
 		if (!res.ok) {
 			const errText = await res.text()
@@ -156,7 +154,6 @@ export class GeminiSttAdapter implements AsrModelAdapter {
 
 		return {
 			text,
-			engineReportedDecodeMs: wallMs,
 			rawPayload: {
 				keySource: this.keySource,
 				modelVersion: payload.modelVersion || this.modelVersion,

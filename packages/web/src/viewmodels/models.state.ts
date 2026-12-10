@@ -1,8 +1,9 @@
 import type { EvalMode, ProviderDescriptor, RunSummaryItem } from '@speedo/shared'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import {
+	type DualTrackModelScorecard,
 	type ModelScorecard,
-	computeModelScorecard,
+	computeDualTrackModelScorecard,
 	computeRunScorecard,
 } from './model-scorecard.state.ts'
 
@@ -38,6 +39,7 @@ export interface ModelCatalogEntry {
 	avgStableP90Ms: number | null
 	redlinePassRatePct: number | null
 	scorecard: ModelScorecard
+	dualTrackScorecard: DualTrackModelScorecard
 	latestRunId: string | null
 	latestRunAt: string | null
 	recentRuns: RunSummaryItem[]
@@ -182,7 +184,8 @@ export function buildModelCatalogEntries(
 		const completedIncluded = includedRuns.filter((r) => r.run.status !== 'failed')
 
 		const agg = aggregateRunsMetrics(completedIncluded)
-		const scorecard = computeModelScorecard(completedIncluded)
+		const dualTrackScorecard = computeDualTrackModelScorecard(completedIncluded)
+		const scorecard = dualTrackScorecard.primary
 
 		const bySuite = new Map<string, RunSummaryItem[]>()
 		for (const item of completedIncluded) {
@@ -221,6 +224,7 @@ export function buildModelCatalogEntries(
 			avgStableP90Ms: agg.avgStableP90Ms,
 			redlinePassRatePct: agg.redlinePassRatePct,
 			scorecard,
+			dualTrackScorecard,
 			latestRunId: providerRuns[0]?.run.runId ?? null,
 			latestRunAt: providerRuns[0]?.run.startedAt ?? null,
 			recentRuns: includedRuns.slice(0, 5),
