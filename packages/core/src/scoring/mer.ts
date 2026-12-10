@@ -9,6 +9,120 @@ export interface EditAlignmentResult {
 	steps: AlignmentStep[]
 }
 
+const FULL_DP_CELL_LIMIT = 250_000
+
+function alignMerUnitsBanded(
+	refUnits: readonly string[],
+	hypUnits: readonly string[],
+	refWordTimings?: readonly WordAlignment[],
+): EditAlignmentResult {
+	const n = refUnits.length
+	const m = hypUnits.length
+	const INF = 0x3fffffff
+	const halfWidth = Math.min(Math.max(n, m), Math.max(128, Math.abs(n - m) + 128))
+	const bandCols = halfWidth * 2 + 1
+	const dp = new Int32Array((n + 1) * bandCols)
+	dp.fill(INF)
+
+	const cellIdx = (r: number, c: number): number => {
+		const delta = c - r + halfWidth
+		if (delta < 0 || delta >= bandCols) return -1
+		return r * bandCols + delta
+	}
+
+	const getDp = (r: number, c: number): number => {
+		const idx = cellIdx(r, c)
+		return idx >= 0 ? (dp[idx] ?? INF) : INF
+	}
+
+	for (let c = Math.max(0, n - halfWidth); c <= Math.min(m, n + halfWidth); c++) {
+		const idx = cellIdx(n, c)
+		if (idx >= 0) dp[idx] = m - c
+	}
+	for (let r = n - 1; r >= 0; r--) {
+		const cMin = Math.max(0, r - halfWidth)
+		const cMax = Math.min(m, r + halfWidth)
+		for (let c = cMax; c >= cMin; c--) {
+			const idx = cellIdx(r, c)
+			if (idx < 0) continue
+			if (c === m) {
+				dp[idx] = n - r
+				continue
+			}
+			const isEq = refUnits[r] === hypUnits[c]
+			const diag = getDp(r + 1, c + 1) + (isEq ? 0 : 1)
+			const del = getDp(r + 1, c) + 1
+			const ins = getDp(r, c + 1) + 1
+			dp[idx] = Math.min(diag, del, ins)
+		}
+	}
+
+	const steps: AlignmentStep[] = []
+	let r = 0
+	let c = 0
+	let sCount = 0
+	let dCount = 0
+	let iCount = 0
+
+	while (r < n || c < m) {
+		const curCost = getDp(r, c)
+		if (r < n && c < m) {
+			const isEq = refUnits[r] === hypUnits[c]
+			const diagCost = getDp(r + 1, c + 1) + (isEq ? 0 : 1)
+			if (isEq && diagCost === curCost) {
+				const timing = refWordTimings?.[r]
+				steps.push({
+					op: 'eq',
+					ref: refUnits[r],
+					hyp: hypUnits[c],
+					...(timing ? { startMs: timing.startMs, endMs: timing.endMs } : {}),
+				})
+				r++
+				c++
+				continue
+			}
+			if (!isEq && diagCost === curCost) {
+				sCount++
+				const timing = refWordTimings?.[r]
+				steps.push({
+					op: 'sub',
+					ref: refUnits[r],
+					hyp: hypUnits[c],
+					...(timing ? { startMs: timing.startMs, endMs: timing.endMs } : {}),
+				})
+				r++
+				c++
+				continue
+			}
+		}
+
+		if (r < n && (c === m || getDp(r + 1, c) + 1 === curCost)) {
+			dCount++
+			const timing = refWordTimings?.[r]
+			steps.push({
+				op: 'del',
+				ref: refUnits[r],
+				...(timing ? { startMs: timing.startMs, endMs: timing.endMs } : {}),
+			})
+			r++
+			continue
+		}
+
+		iCount++
+		steps.push({ op: 'ins', hyp: hypUnits[c] })
+		c++
+	}
+
+	return {
+		s: sCount,
+		d: dCount,
+		i: iCount,
+		n,
+		errorRate: n > 0 ? (sCount + dCount + iCount) / n : null,
+		steps,
+	}
+}
+
 export function alignMerUnits(
 	refUnits: readonly string[],
 	hypUnits: readonly string[],
@@ -16,6 +130,9 @@ export function alignMerUnits(
 ): EditAlignmentResult {
 	const n = refUnits.length
 	const m = hypUnits.length
+	if (n * m > FULL_DP_CELL_LIMIT) {
+		return alignMerUnitsBanded(refUnits, hypUnits, refWordTimings)
+	}
 	const cols = m + 1
 	// Suffix DP table so forward trace from (0, 0) -> (n, m) resolves ties left-greedily
 	// (prevents streaming partial prefixes from matching a repeated token later in the sentence).

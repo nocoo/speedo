@@ -1,3 +1,5 @@
+import type { SpeakerTurnSegment } from './provider.ts'
+
 export type DatasetTier = 'tier0_smoke' | 'tier1_golden' | 'tier2_stress'
 
 export interface WordAlignment {
@@ -26,6 +28,7 @@ export interface ManifestSample {
 			requireItn: string[]
 			forbidItn: string[]
 		}
+		speakerTurns?: SpeakerTurnSegment[]
 		isNonSpeechFixture: boolean
 	}
 	wordAlignments: WordAlignment[]

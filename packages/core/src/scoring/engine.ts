@@ -5,8 +5,12 @@ import type {
 	EvalMode,
 	ManifestSample,
 	ProviderCapabilities,
+	ReportedWordTiming,
+	SampleExtMetrics,
 	SampleScoreRecord,
 	SliceAggregateRecord,
+	SliceExtMetrics,
+	SpeakerTurnSegment,
 	StreamTraceRecord,
 } from '@speedo/shared'
 import { alignMerUnits, checkTail3ExactMatch, countEntityHits, detect5GramLooping } from './mer.ts'
@@ -16,6 +20,14 @@ import {
 	normalizeSpoken,
 	tokenizeMerUnits,
 } from './normalizer.ts'
+import {
+	computeBiasingWer,
+	computeItnFspr,
+	computeLongformMerDegradation,
+	computeMeetingCpWer,
+	computePunctuationF1,
+	computeWordTimestampAccuracy,
+} from './specialist-metrics.ts'
 import { analyzeStreamTrace, quantile } from './stream-analyzer.ts'
 
 export interface ScoredRunOutput {
@@ -31,13 +43,16 @@ export function scoreRunFromTraces(options: {
 	samples: readonly ManifestSample[]
 	capabilities: ProviderCapabilities
 	batchWallMs: number | null
+	hotwords?: readonly string[]
 }): ScoredRunOutput {
 	const sampleScores: SampleScoreRecord[] = []
 	const samplesById = new Map(options.samples.map((s) => [s.sampleId, s]))
 
 	for (const sample of options.samples) {
 		if (options.mode === 'batch') {
-			sampleScores.push(scoreSingleBatchSample(options.runId, options.traceDir, sample))
+			sampleScores.push(
+				scoreSingleBatchSample(options.runId, options.traceDir, sample, options.hotwords),
+			)
 		} else {
 			sampleScores.push(
 				scoreSingleStreamSample(
@@ -45,6 +60,7 @@ export function scoreRunFromTraces(options: {
 					options.traceDir,
 					sample,
 					options.capabilities.supportsPartials,
+					options.hotwords,
 				),
 			)
 		}
@@ -97,6 +113,7 @@ function scoreSingleBatchSample(
 	runId: string,
 	traceDir: string,
 	sample: ManifestSample,
+	hotwords?: readonly string[],
 ): SampleScoreRecord {
 	const tracePath = join(traceDir, `${sample.sampleId}.batch.json`)
 	if (!existsSync(tracePath)) {
@@ -122,6 +139,9 @@ function scoreSingleBatchSample(
 		wallElapsedMs: trace.wallElapsedMs,
 		engineDecodeMs: trace.output?.engineReportedDecodeMs ?? null,
 		streamMetrics: null,
+		reportedWords: trace.output?.words,
+		speakerTurns: trace.output?.speakerTurns,
+		hotwords,
 	})
 }
 
@@ -130,6 +150,7 @@ function scoreSingleStreamSample(
 	traceDir: string,
 	sample: ManifestSample,
 	supportsPartials: boolean,
+	hotwords?: readonly string[],
 ): SampleScoreRecord {
 	const tracePath = join(traceDir, `${sample.sampleId}.stream.jsonl`)
 	if (!existsSync(tracePath)) {
@@ -165,6 +186,7 @@ function scoreSingleStreamSample(
 		wallElapsedMs: null,
 		engineDecodeMs: null,
 		streamMetrics,
+		hotwords,
 	})
 }
 
@@ -215,8 +237,21 @@ function computeTextAndGuardrailMetrics(params: {
 	wallElapsedMs: number | null
 	engineDecodeMs: number | null
 	streamMetrics: ReturnType<typeof analyzeStreamTrace> | null
+	reportedWords?: readonly ReportedWordTiming[]
+	speakerTurns?: readonly SpeakerTurnSegment[]
+	hotwords?: readonly string[]
 }): SampleScoreRecord {
-	const { runId, sample, rawText, wallElapsedMs, engineDecodeMs, streamMetrics } = params
+	const {
+		runId,
+		sample,
+		rawText,
+		wallElapsedMs,
+		engineDecodeMs,
+		streamMetrics,
+		reportedWords,
+		speakerTurns,
+		hotwords,
+	} = params
 	const lang = sample.groundTruth.language
 	const hypFormatted = normalizeFormatted(rawText)
 	const hypNormalized = normalizeSpoken(rawText, lang)
@@ -277,6 +312,50 @@ function computeTextAndGuardrailMetrics(params: {
 	const tail3 = checkTail3ExactMatch(normAlign.steps, refNormUnits.length)
 	const callStatus = hypNormUnits.length === 0 && hypFmtUnits.length === 0 ? 'empty' : 'ok'
 
+	const biasList = [...sample.groundTruth.entities, ...(hotwords ?? [])]
+	const bias = computeBiasingWer(normAlign.steps, biasList, lang)
+	const punct = computePunctuationF1(refFmt, hypFormatted)
+	const itn = computeItnFspr(refFmt, hypFormatted)
+	const tsAcc =
+		reportedWords && reportedWords.length > 0 && sample.wordAlignments.length > 0
+			? computeWordTimestampAccuracy(sample.wordAlignments, reportedWords, lang)
+			: null
+	const meeting =
+		sample.groundTruth.speakerTurns &&
+		sample.groundTruth.speakerTurns.length > 0 &&
+		speakerTurns &&
+		speakerTurns.length > 0
+			? computeMeetingCpWer(sample.groundTruth.speakerTurns, speakerTurns, lang)
+			: null
+
+	const extMetrics: SampleExtMetrics = {
+		...(bias.bTotal > 0 ? { bWer: bias.bWer, biasedErr: bias.bErrors, biasedN: bias.bTotal } : {}),
+		...(bias.uTotal > 0 && bias.bTotal > 0
+			? { uWer: bias.uWer, unbiasedErr: bias.uErrors, unbiasedN: bias.uTotal }
+			: {}),
+		...(punct.punctF1 !== null
+			? { punctF1: punct.punctF1, punctTp: punct.tp, punctFp: punct.fp, punctFn: punct.fn }
+			: {}),
+		...(itn.total > 0
+			? { itnFspr: itn.itnFspr, itnForbidPreserved: itn.hits, itnForbidTotal: itn.total }
+			: {}),
+		...(tsAcc && tsAcc.wbeCount > 0
+			? {
+					wbeMaeMs: tsAcc.wbeMaeMs,
+					wbeAbsErrSumMs: tsAcc.wbeSumMs,
+					wbeMatchedCount: tsAcc.wbeCount,
+					wtsRefCount: tsAcc.wtsRefCount,
+					wtsHypCount: tsAcc.wtsHypCount,
+					wtsTp20ms: tsAcc.wtsTp20ms,
+					wtsTp50ms: tsAcc.wtsTp50ms,
+					wtsTp100ms: tsAcc.wtsTp100ms,
+				}
+			: {}),
+		...(speakerTurns && speakerTurns.length > 0 ? { speakerTurns: [...speakerTurns] } : {}),
+		...(meeting && meeting.cpWer !== null ? { cpWer: meeting.cpWer, tcpWer: meeting.tcpWer } : {}),
+	}
+	const hasExtMetrics = Object.keys(extMetrics).length > 0
+
 	return {
 		runId,
 		sampleId: sample.sampleId,
@@ -311,6 +390,7 @@ function computeTextAndGuardrailMetrics(params: {
 		neFormatted: streamMetrics?.neFormatted ?? null,
 		neNormalized: streamMetrics?.neNormalized ?? null,
 		wordTimings: streamMetrics?.wordTimings ?? [],
+		...(hasExtMetrics ? { extMetrics } : {}),
 	}
 }
 
@@ -356,6 +436,25 @@ function aggregateSlice(
 	let prematureCount = 0
 	const neFmtValues: number[] = []
 	const neNormValues: number[] = []
+
+	let bErrorsSum = 0
+	let bTotalSum = 0
+	let uErrorsSum = 0
+	let uTotalSum = 0
+	let punctTpSum = 0
+	let punctFpSum = 0
+	let punctFnSum = 0
+	let itnHitsSum = 0
+	let itnTotalSum = 0
+	let wbeSumMs = 0
+	let wbeCountSum = 0
+	let wtsRefSum = 0
+	let wtsHypSum = 0
+	let wtsTp20Sum = 0
+	let wtsTp50Sum = 0
+	let wtsTp100Sum = 0
+	const cpWerVals: number[] = []
+	const tcpWerVals: number[] = []
 
 	for (const s of scores) {
 		const meta = samplesById.get(s.sampleId)
@@ -421,10 +520,64 @@ function aggregateSlice(
 			if (s.neFormatted !== null) neFmtValues.push(s.neFormatted)
 			if (s.neNormalized !== null) neNormValues.push(s.neNormalized)
 		}
+
+		const ext = s.extMetrics
+		if (ext) {
+			if (ext.biasedN && ext.biasedN > 0) {
+				bTotalSum += ext.biasedN
+				bErrorsSum += ext.biasedErr ?? 0
+			}
+			if (ext.unbiasedN && ext.unbiasedN > 0) {
+				uTotalSum += ext.unbiasedN
+				uErrorsSum += ext.unbiasedErr ?? 0
+			}
+			if (ext.punctTp !== undefined && ext.punctTp !== null) {
+				punctTpSum += ext.punctTp
+				punctFpSum += ext.punctFp ?? 0
+				punctFnSum += ext.punctFn ?? 0
+			}
+			if (ext.itnForbidTotal && ext.itnForbidTotal > 0) {
+				itnTotalSum += ext.itnForbidTotal
+				itnHitsSum += ext.itnForbidPreserved ?? 0
+			}
+			if (ext.wbeMatchedCount && ext.wbeMatchedCount > 0) {
+				wbeCountSum += ext.wbeMatchedCount
+				wbeSumMs += ext.wbeAbsErrSumMs ?? 0
+				wtsRefSum += ext.wtsRefCount ?? 0
+				wtsHypSum += ext.wtsHypCount ?? 0
+				wtsTp20Sum += ext.wtsTp20ms ?? 0
+				wtsTp50Sum += ext.wtsTp50ms ?? 0
+				wtsTp100Sum += ext.wtsTp100ms ?? 0
+			}
+			if (ext.cpWer !== undefined && ext.cpWer !== null) cpWerVals.push(ext.cpWer)
+			if (ext.tcpWer !== undefined && ext.tcpWer !== null) tcpWerVals.push(ext.tcpWer)
+		}
 	}
 
 	const normMer = sumNormN > 0 ? (sumNormS + sumNormD + sumNormI) / sumNormN : null
 	const fmtMer = sumFmtN > 0 ? sumFmtErr / sumFmtN : null
+
+	const punctDenom = 2 * punctTpSum + punctFpSum + punctFnSum
+	const wtsDenom = wtsRefSum + wtsHypSum
+	const longformDeg = computeLongformMerDegradation(scores, samplesById)
+	const sliceExtMetrics: SliceExtMetrics = {
+		...(bTotalSum > 0 ? { bWer: bErrorsSum / bTotalSum } : {}),
+		...(uTotalSum > 0 ? { uWer: uErrorsSum / uTotalSum } : {}),
+		...(punctDenom > 0 ? { punctF1: (2 * punctTpSum) / punctDenom } : {}),
+		...(itnTotalSum > 0 ? { itnFspr: itnHitsSum / itnTotalSum } : {}),
+		...(wbeCountSum > 0 ? { wbeMaeMs: Number((wbeSumMs / wbeCountSum).toFixed(2)) } : {}),
+		...(wtsDenom > 0
+			? {
+					wtsF1_20ms: (2 * wtsTp20Sum) / wtsDenom,
+					wtsF1_50ms: (2 * wtsTp50Sum) / wtsDenom,
+					wtsF1_100ms: (2 * wtsTp100Sum) / wtsDenom,
+				}
+			: {}),
+		...(longformDeg !== null ? { longformMerDegradation: longformDeg } : {}),
+		...(cpWerVals.length > 0 ? { cpWer: mean(cpWerVals) } : {}),
+		...(tcpWerVals.length > 0 ? { tcpWer: mean(tcpWerVals) } : {}),
+	}
+	const hasSliceExt = Object.keys(sliceExtMetrics).length > 0
 
 	return {
 		runId,
@@ -465,6 +618,7 @@ function aggregateSlice(
 		prematureCutoffRate: streamSpeechCount > 0 ? prematureCount / streamSpeechCount : null,
 		neFormattedMean: mean(neFmtValues),
 		neNormalizedMean: mean(neNormValues),
+		...(hasSliceExt ? { extMetrics: sliceExtMetrics } : {}),
 	}
 }
 

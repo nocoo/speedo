@@ -233,6 +233,7 @@ export async function executeEvaluationRun(
 		samples,
 		capabilities: options.adapter.capabilities,
 		batchWallMs,
+		hotwords: invokeConfig.hotwords,
 	})
 	options.evalDb.replaceRunScores(
 		runId,
@@ -280,6 +281,7 @@ export function rescoreExistingRun(options: {
 		samples,
 		capabilities,
 		batchWallMs: run.batchWallMs,
+		hotwords: run.invokeConfig.hotwords,
 	})
 	options.evalDb.replaceRunScores(
 		run.runId,

@@ -26,15 +26,20 @@ export type SemanticErrorSeverity =
 	| 'suspected_dirty_gt'
 
 export interface SampleExtMetrics {
+	bWer?: number | null
+	uWer?: number | null
 	biasedErr?: number | null
 	biasedN?: number | null
 	unbiasedErr?: number | null
 	unbiasedN?: number | null
+	punctF1?: number | null
 	punctTp?: number | null
 	punctFp?: number | null
 	punctFn?: number | null
+	itnFspr?: number | null
 	itnForbidTotal?: number | null
 	itnForbidPreserved?: number | null
+	wbeMaeMs?: number | null
 	wbeAbsErrSumMs?: number | null
 	wbeMatchedCount?: number | null
 	wtsRefCount?: number | null

@@ -1,4 +1,4 @@
-export const NORMALIZER_VERSION = 'norm-ts-v1.0.0'
+export const NORMALIZER_VERSION = 'norm-ts-v2.0.0'
 
 const EN_CONTRACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
 	[/\bwon't\b/g, 'will not'],
@@ -74,21 +74,62 @@ const EN_TENS = [
 	'ninety',
 ] as const
 
+const CJK_NO_SPACE_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/
 const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/
 const WORD_CHAR_RE = /[\p{L}\p{N}]/u
 const PUNCT_STRIP_RE = /[^\p{L}\p{N}\s]/gu
+const EN_FILLER_RE = /\b(?:uh+|um+|erm+|hmm+|mm+)\b/gi
+const ZH_FILLER_RE = /(?:^|[\s,，。！？!?、;；:：])(?:呃|嗯)+(?=$|[\s,，。！？!?、;；:：])/g
+const AR_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g
+
+export interface NormalizeSpokenOptions {
+	stripFillers?: boolean
+}
 
 export function normalizeFormatted(text: string): string {
 	return text.normalize('NFKC').replace(/\s+/g, ' ').trim()
 }
 
-export function normalizeSpoken(text: string, language = 'en'): string {
+function applyLanguageSpecificNorm(input: string, language: string): string {
+	const lang = language.toLowerCase().split(/[-_]/)[0] ?? 'en'
+	let s = input
+
+	if (lang === 'fr') {
+		s = s
+			.replace(/œ/g, 'oe')
+			.replace(/æ/g, 'ae')
+			.replace(/\b(l|d|qu|j|c|n|s|m|t)'/gi, '$1 ')
+	} else if (lang === 'de') {
+		s = s.replace(/ß/g, 'ss').replace(/(\d),(\d)/g, '$1.$2')
+	} else if (lang === 'es') {
+		s = s.replace(/[¿¡]/g, ' ')
+	} else if (lang === 'ar') {
+		s = s.replace(AR_DIACRITICS_RE, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+	} else if (lang === 'ja') {
+		s = s.replace(/[・、「」『』【】]/g, '')
+	}
+
+	return s
+}
+
+export function normalizeSpoken(
+	text: string,
+	language = 'en',
+	options?: NormalizeSpokenOptions,
+): string {
 	if (!text) return ''
+	const stripFillers = options?.stripFillers ?? true
 	let s = text.normalize('NFKC').toLowerCase()
 	s = s.replace(/[‘’‛`´]/g, "'")
+	s = applyLanguageSpecificNorm(s, language)
 
 	for (const [pattern, replacement] of EN_CONTRACTIONS) {
 		s = s.replace(pattern, replacement)
+	}
+
+	if (stripFillers) {
+		s = s.replace(EN_FILLER_RE, ' ')
+		s = s.replace(ZH_FILLER_RE, ' ')
 	}
 
 	s = expandNumbersWithContext(s, language)
@@ -155,7 +196,7 @@ function decideChineseNumberReading(
 	nextChar: string,
 	defaultLang: string,
 ): boolean {
-	if (CJK_CHAR_RE.test(prevChar) || CJK_CHAR_RE.test(nextChar)) return true
+	if (CJK_NO_SPACE_RE.test(prevChar) || CJK_NO_SPACE_RE.test(nextChar)) return true
 	if (/[a-z]/i.test(prevChar) || /[a-z]/i.test(nextChar)) return false
 	return defaultLang.startsWith('zh')
 }
@@ -245,7 +286,7 @@ function expandEnglishInteger(intStr: string): string {
 function collapseCjkSpaces(input: string): string {
 	let prev = input
 	const re =
-		/([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af])\s+([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af])/g
+		/([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])\s+([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])/g
 	for (;;) {
 		const next = prev.replace(re, '$1$2')
 		if (next === prev) return next

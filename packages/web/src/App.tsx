@@ -780,7 +780,7 @@ export function App() {
 								collapsed={collapsed}
 								onCollapsedChange={setCollapsed}
 								telemetry={telemetry}
-								normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
+								normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v2.0.0'}
 								rescoring={rescoring}
 								onRescoreAll={handleRescoreAll}
 							>

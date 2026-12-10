@@ -3,7 +3,9 @@ import type {
 	BatchRawOutput,
 	EvalInvokeConfig,
 	ProviderCapabilities,
+	ReportedWordTiming,
 	SampleInvokeMeta,
+	SpeakerTurnSegment,
 } from '@speedo/shared'
 import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
 
@@ -28,6 +30,11 @@ interface MaiFastTranscriptionPayload {
 		text?: string
 		locale?: string
 		confidence?: number
+		words?: Array<{
+			text?: string
+			offsetMilliseconds?: number
+			durationMilliseconds?: number
+		}>
 	}>
 }
 
@@ -149,9 +156,33 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 			.filter(Boolean)
 			.join(' ')
 		const text = combined || fromPhrases
+		const speakerTurns: SpeakerTurnSegment[] = []
+		const words: ReportedWordTiming[] = []
+		for (const p of payload.phrases ?? []) {
+			const pText = (p.text ?? '').trim()
+			const startMs = Math.round(p.offsetMilliseconds ?? 0)
+			const endMs = Math.round(startMs + (p.durationMilliseconds ?? 0))
+			if (p.speaker !== undefined && pText) {
+				speakerTurns.push({
+					speaker: `spk_${p.speaker}`,
+					startMs,
+					endMs,
+					text: pText,
+				})
+			}
+			for (const w of p.words ?? []) {
+				const wordText = (w.text ?? '').trim()
+				if (!wordText || typeof w.offsetMilliseconds !== 'number') continue
+				const wStart = Math.round(w.offsetMilliseconds)
+				const wEnd = Math.round(wStart + (w.durationMilliseconds ?? 0))
+				words.push({ word: wordText, startMs: wStart, endMs: wEnd })
+			}
+		}
 
 		return {
 			text,
+			...(words.length > 0 ? { words } : {}),
+			...(speakerTurns.length > 0 ? { speakerTurns } : {}),
 			rawPayload: {
 				meta: {
 					requestId:
