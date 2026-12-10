@@ -2330,7 +2330,13 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 
 		expect(inferVendorFromProviderId('azure-mai-2').vendorId).toBe('microsoft')
 		expect(inferVendorFromProviderId('gemini-2.5-flash').vendorId).toBe('google')
-		expect(inferVendorFromProviderId('local-whisper-http').vendorId).toBe('local')
+		expect(inferVendorFromProviderId('local-whisper-http')).toEqual({
+			vendorId: 'openai',
+			vendorName: 'OpenAI',
+			family: 'Whisper (MLX)',
+			location: 'local',
+		})
+		expect(inferVendorFromProviderId('local-custom').vendorId).toBe('local')
 		expect(inferVendorFromProviderId('openai-gpt-4o').vendorId).toBe('openai')
 		expect(inferVendorFromProviderId('deepgram-nova-2').vendorId).toBe('deepgram')
 		expect(inferVendorFromProviderId('assemblyai-universal').vendorId).toBe('assemblyai')

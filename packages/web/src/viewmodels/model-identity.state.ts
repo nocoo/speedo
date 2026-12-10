@@ -51,20 +51,20 @@ export function inferVendorFromProviderId(providerId: string): {
 			location: 'cloud',
 		}
 	}
-	if (id.startsWith('local') || id.includes('whisper')) {
-		return {
-			vendorId: 'local',
-			vendorName: 'Open Source / Local',
-			family: 'Whisper',
-			location: 'local',
-		}
-	}
-	if (id.includes('openai') || id.includes('gpt')) {
+	if (id.includes('whisper') || id.includes('openai') || id.includes('gpt')) {
 		return {
 			vendorId: 'openai',
 			vendorName: 'OpenAI',
-			family: 'Audio',
-			location: 'cloud',
+			family: id.includes('whisper') ? 'Whisper (MLX)' : 'Audio',
+			location: id.startsWith('local') || id.includes('whisper') ? 'local' : 'cloud',
+		}
+	}
+	if (id.startsWith('local')) {
+		return {
+			vendorId: 'local',
+			vendorName: 'Open Source / Local',
+			family: 'Local ASR',
+			location: 'local',
 		}
 	}
 	if (id.includes('deepgram') || id.includes('nova')) {

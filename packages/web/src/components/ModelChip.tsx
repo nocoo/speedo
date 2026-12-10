@@ -15,6 +15,9 @@ function getVendorAccentStyle(vendorId: string): string {
 		case 'google':
 		case 'gemini':
 			return 'linear-gradient(90deg, #3186FF 0%, #08B962 35%, #FABC12 70%, #F94543 100%)'
+		case 'openai':
+		case 'whisper':
+			return '#10A37F'
 		case 'local':
 			return '#10B981'
 		case 'speedo':
@@ -24,7 +27,7 @@ function getVendorAccentStyle(vendorId: string): string {
 		case 'assemblyai':
 			return '#2563EB'
 		case 'qwen':
-			return '#6366F1'
+			return 'linear-gradient(90deg, #6D4AFF 0%, #937BFF 100%)'
 		default:
 			return 'var(--basalt-primary)'
 	}
