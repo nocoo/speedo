@@ -20,6 +20,10 @@ Presets:
   - en-realworld-120:      120-sample English real-world suite (AMI IHM/SDM, EdAcc accents, ContextASR-Speech en, MultiMed, WordVoice-5A en + Meanwhile)
   - acoustic-redline-80:   80-sample extreme acoustic suite (MINDS-14 8kHz, MUSAN redlines, 24-sample SNR ladder, 60-180s longform)
   - all-extended:          Builds zh-realworld-120 + en-realworld-120 + acoustic-redline-80 together
+  - enterprise-core-150:   150-sample deduplicated, acoustically profiled suite extracted read-only from the 4 enterprise suites
+  - global-open-120:       120-sample open multilingual suite (ReazonSpeech JA, Zeroth-KO, Perle Code-Switch, MLS EU, MINDS-14 EU/KO 8kHz)
+  - hallucination-earnings-80: 80-sample Earnings-22 finance turns, AISHELL-1 clean ZH anchor, and speech+silence hallucination traps
+  - all-orthogonal:        Builds enterprise-core-150 + global-open-120 + hallucination-earnings-80 together
 """
 
 from __future__ import annotations
@@ -45,6 +49,8 @@ from seeder.sources_baseline import (
     harvest_voice_code_bench,
 )
 from seeder.sources_en import build_en_realworld_120
+from seeder.sources_enterprise import build_enterprise_core_150
+from seeder.sources_orthogonal import build_global_open_120, build_hallucination_earnings_80
 from seeder.sources_zh import build_zh_realworld_120
 
 
@@ -160,6 +166,48 @@ def run_preset(
                 aligner_info="XXH333/WordVoice-5A preserved across MUSAN SNR ladder + 20ms RMS energy VAD",
             )
 
+        if preset == "enterprise-core-150":
+            dataset_id = custom_dataset_id or "enterprise-core-150-v1.0"
+            records = build_enterprise_core_150(datasets_root)
+            return write_dataset_bundle(
+                records=records,
+                datasets_root=datasets_root,
+                dataset_id=dataset_id,
+                name="Enterprise Core 150 Stratified Suite",
+                version="1.0.0",
+                description="150-sample deduplicated, acoustically profiled core suite hard-linked read-only from ACS/Teams (40), Golden Meetings (36), Field/Keynotes/Repro (44), and Multilingual Migration (30).",
+                use_shared_pool=True,
+                aligner_info="Preserved from source manifests + automated SNR/silence acoustic profiling",
+            )
+
+        if preset == "global-open-120":
+            dataset_id = custom_dataset_id or "global-open-120-v1.0"
+            records = build_global_open_120(client)
+            return write_dataset_bundle(
+                records=records,
+                datasets_root=datasets_root,
+                dataset_id=dataset_id,
+                name="Global Open Multilingual & Code-Switch 120 Suite",
+                version="1.0.0",
+                description="120-sample open multilingual suite covering ReazonSpeech JA TV (25), Zeroth-Korean (25), Perle multilingual code-switching (30), MLS DE/FR/ES/IT (20), and MINDS-14 DE/FR/ES/KO 8kHz telephony (20).",
+                use_shared_pool=True,
+                aligner_info="20ms RMS energy VAD",
+            )
+
+        if preset == "hallucination-earnings-80":
+            dataset_id = custom_dataset_id or "hallucination-earnings-80-v1.0"
+            records = build_hallucination_earnings_80(client)
+            return write_dataset_bundle(
+                records=records,
+                datasets_root=datasets_root,
+                dataset_id=dataset_id,
+                name="Finance, Clean Anchor & Speech+Silence Hallucination 80 Suite",
+                version="1.0.0",
+                description="80-sample orthogonal suite covering Earnings-22 financial teleconference turns (30), AISHELL-1 clean Mandarin anchor (20), and speech+long-silence hallucination traps across EN/ZH/JA/KO (30).",
+                use_shared_pool=True,
+                aligner_info="Exact onset/offset bounds on silence-padded clips + 20ms RMS energy VAD",
+            )
+
         raise ValueError(f"Unsupported preset: {preset}")
 
 
@@ -176,6 +224,10 @@ def main() -> None:
             "en-realworld-120",
             "acoustic-redline-80",
             "all-extended",
+            "enterprise-core-150",
+            "global-open-120",
+            "hallucination-earnings-80",
+            "all-orthogonal",
         ],
         default="baseline-100",
     )
@@ -193,11 +245,12 @@ def main() -> None:
     datasets_root = args.datasets_root.resolve()
     datasets_root.mkdir(parents=True, exist_ok=True)
 
-    targets = (
-        ["zh-realworld-120", "en-realworld-120", "acoustic-redline-80"]
-        if args.preset == "all-extended"
-        else [args.preset]
-    )
+    if args.preset == "all-extended":
+        targets = ["zh-realworld-120", "en-realworld-120", "acoustic-redline-80"]
+    elif args.preset == "all-orthogonal":
+        targets = ["enterprise-core-150", "global-open-120", "hallucination-earnings-80"]
+    else:
+        targets = [args.preset]
     results = []
     for preset_name in targets:
         log(f"\n=== Building preset: {preset_name} ===")

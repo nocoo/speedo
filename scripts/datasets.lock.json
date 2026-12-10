@@ -1,6 +1,6 @@
 {
 	"schemaVersion": "1.0.0",
-	"updatedAt": "2026-12-10T01:34:50.881082+00:00",
+	"updatedAt": "2026-12-10T02:10:16.649738+00:00",
 	"datasets": {
 		"acoustic-redline-80-v1.0": {
 			"datasetId": "acoustic-redline-80-v1.0",
@@ -104,6 +104,38 @@
 				"en": 120
 			}
 		},
+		"enterprise-core-150-v1.0": {
+			"datasetId": "enterprise-core-150-v1.0",
+			"name": "Enterprise Core 150 Stratified Suite",
+			"version": "1.0.0",
+			"sampleCount": 150,
+			"speechSampleCount": 150,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 5241595,
+			"manifestSha256": "23948928a13cfb2a1fca87fdc37e2a8aebaefc5d1bc9300419f0931085853a00",
+			"bundleSha256": "e37cec2750a836395e1979d067b0ecd18c3808fc615c8aad3ac07b402ec0f3eb",
+			"bundleBytes": 134830789,
+			"slices": {
+				"ent_teams_meetings": 40,
+				"ent_golden_multilingual": 36,
+				"ent_bug_repro_redline": 10,
+				"ent_field_real": 30,
+				"ent_keynotes": 4,
+				"ent_name_adaptation": 6,
+				"ent_multilingual_balanced": 24
+			},
+			"languages": {
+				"en": 68,
+				"zh-en": 6,
+				"zh": 14,
+				"ja": 27,
+				"zh-tw": 9,
+				"de": 15,
+				"es": 7,
+				"ko": 4
+			}
+		},
 		"field-keynotes-repro-v1.0": {
 			"datasetId": "field-keynotes-repro-v1.0",
 			"name": "Field Cases, Bug Repros & Keynotes",
@@ -134,6 +166,38 @@
 				"zh-en": 20
 			}
 		},
+		"global-open-120-v1.0": {
+			"datasetId": "global-open-120-v1.0",
+			"name": "Global Open Multilingual & Code-Switch 120 Suite",
+			"version": "1.0.0",
+			"sampleCount": 120,
+			"speechSampleCount": 120,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 1209653,
+			"manifestSha256": "1a73c9894c2e60585476aa3677228ae588a7606ff7b4c75a44ef694ab603f095",
+			"bundleSha256": "20f44b6f185fb7db634171cd7574933fa92094d0710c5c65ae85004a5205be40",
+			"bundleBytes": 28500409,
+			"slices": {
+				"ja_reazonspeech_tv": 25,
+				"ko_zeroth_real": 25,
+				"multi_codeswitch_perle": 30,
+				"eu_mls_real": 20,
+				"eu_ko_telephony_8khz": 20
+			},
+			"languages": {
+				"ja": 25,
+				"ko": 30,
+				"de-de-en-us": 8,
+				"ar-sa-en-us": 8,
+				"ar-eg-en-us": 8,
+				"fa-ir-en-us": 6,
+				"de": 10,
+				"fr": 10,
+				"es": 10,
+				"it": 5
+			}
+		},
 		"golden-meetings-v1.0": {
 			"datasetId": "golden-meetings-v1.0",
 			"name": "Golden Meetings (42 Sets / 6 Languages)",
@@ -162,6 +226,30 @@
 				"zh": 4,
 				"es": 49,
 				"zh-tw": 7
+			}
+		},
+		"hallucination-earnings-80-v1.0": {
+			"datasetId": "hallucination-earnings-80-v1.0",
+			"name": "Finance, Clean Anchor & Speech+Silence Hallucination 80 Suite",
+			"version": "1.0.0",
+			"sampleCount": 78,
+			"speechSampleCount": 78,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 918471,
+			"manifestSha256": "f26fb7bbeddea118b42e846342e19b980070c528124271da66644ebbcb77b937",
+			"bundleSha256": "a38294cc577d13aeb16963a695355eb6786a31ca2b7bae07b7bec8ea7d66830c",
+			"bundleBytes": 20824278,
+			"slices": {
+				"earnings22_finance_turns": 30,
+				"zh_aishell1_clean_anchor": 20,
+				"speech_silence_hallucination": 28
+			},
+			"languages": {
+				"en": 37,
+				"zh": 27,
+				"ja": 7,
+				"ko": 7
 			}
 		},
 		"multilingual-migration-v1.0": {
