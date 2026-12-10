@@ -883,6 +883,12 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 			expect(qwenAdapter.capabilities.supportsStreaming).toBe(false)
 			expect(qwenAdapter.capabilities.supportsWordTimestamps).toBe(false)
 			expect(resolveProviderAdapter('mock', settings).providerId).toBe('mock')
+			const mockedRegistered = resolveProviderAdapter('gemini-2.5-flash', settings, {
+				mockEnabled: true,
+			})
+			expect(mockedRegistered.adapterKind).toBe('mock')
+			expect(mockedRegistered.providerId).toBe('gemini-2.5-flash')
+			expect(mockedRegistered.capabilities.supportsStreaming).toBe(false)
 			expect(() => resolveProviderAdapter('unknown-id', settings)).toThrow(/Unknown provider/)
 
 			expect(

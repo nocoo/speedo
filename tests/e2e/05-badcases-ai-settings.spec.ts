@@ -77,6 +77,8 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		expect(await page.locator('svg rect[fill="#5F4E41"]').count()).toBeGreaterThan(0)
 		expect(await page.locator('svg path[fill="#3186FF"]').count()).toBeGreaterThan(0)
 		expect(await page.locator('svg stop[stop-color="#08B962"]').count()).toBeGreaterThan(0)
+		expect(await page.locator('svg path[fill-rule="evenodd"]').count()).toBeGreaterThan(0)
+		expect(await page.locator('svg stop[stop-color="#6D4AFF"]').count()).toBeGreaterThan(0)
 
 		await page.getByRole('button', { name: 'Test', exact: true }).first().click()
 		await expect(page.getByText(/OK \(/i).first()).toBeVisible()

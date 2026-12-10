@@ -563,9 +563,9 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			'Local Apple Silicon MLX Whisper / OpenAI-compatible HTTP transcription server with word timestamps and zero API cost.',
 		tags: ['local', 'offline', 'word-timestamps', 'free'],
 		supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
-		vendorId: 'local',
-		vendorName: 'Open Source / Local',
-		family: 'Whisper (MLX / OpenAI HTTP)',
+		vendorId: 'openai',
+		vendorName: 'OpenAI',
+		family: 'Whisper (MLX)',
 		configGroup: 'localWhisper',
 		probeLabel: 'Local Whisper',
 		pickConfig: (s) => s.localWhisper,
@@ -672,14 +672,17 @@ export function resolveProviderAdapter(
 	options?: RegistryResolveOptions,
 ): AsrModelAdapter {
 	const registration = REGISTRATION_MAP.get(providerId)
-	if (registration) {
-		return registration.create(settings, options)
-	}
 	if (options?.mockEnabled) {
+		const desc = registration?.describe(settings, options)
 		return new DeterministicMockAdapter({
-			providerId: 'mock',
+			providerId: desc?.providerId ?? 'mock',
+			displayName: desc?.displayName,
+			capabilities: desc?.capabilities,
 			behaviors: options.behaviors,
 		})
+	}
+	if (registration) {
+		return registration.create(settings, options)
 	}
 	const supported = PROVIDER_REGISTRATIONS.map((r) => r.providerId).join(', ')
 	throw new Error(`Unknown provider '${providerId}'. Supported: ${supported}`)
