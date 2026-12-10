@@ -945,26 +945,28 @@ export class EvalDatabase {
 	listAiEvaluations(filter?: {
 		scope?: AiEvaluationScope
 		targetId?: string
+		track?: AiEvaluationTrack
 	}): AiEvaluationRecord[] {
-		if (filter?.scope && filter.targetId) {
-			const rows = this.db
-				.query<Record<string, unknown>, [string, string]>(
-					'SELECT * FROM ai_evaluations WHERE scope = ? AND target_id = ? ORDER BY created_at DESC',
-				)
-				.all(filter.scope, filter.targetId)
-			return rows.map((r) => this.mapAiEvalRow(r))
-		}
+		const conditions: string[] = []
+		const args: string[] = []
 		if (filter?.scope) {
-			const rows = this.db
-				.query<Record<string, unknown>, [string]>(
-					'SELECT * FROM ai_evaluations WHERE scope = ? ORDER BY created_at DESC',
-				)
-				.all(filter.scope)
-			return rows.map((r) => this.mapAiEvalRow(r))
+			conditions.push('scope = ?')
+			args.push(filter.scope)
 		}
+		if (filter?.targetId) {
+			conditions.push('target_id = ?')
+			args.push(filter.targetId)
+		}
+		if (filter?.track) {
+			conditions.push('track = ?')
+			args.push(filter.track)
+		}
+		const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 		const rows = this.db
-			.query<Record<string, unknown>, []>('SELECT * FROM ai_evaluations ORDER BY created_at DESC')
-			.all()
+			.query<Record<string, unknown>, string[]>(
+				`SELECT * FROM ai_evaluations ${whereClause} ORDER BY created_at DESC`,
+			)
+			.all(...args)
 		return rows.map((r) => this.mapAiEvalRow(r))
 	}
 

@@ -38,6 +38,7 @@ import { AppSettingsStore } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { LoopLagProbe } from '../harness/loop-lag-probe.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
+import { AiEvalQueue } from '../judge/ai-queue.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
@@ -48,7 +49,7 @@ import {
 	jsonResponse,
 	serveWavWithRange,
 } from './http-helpers.ts'
-import { handleAiEvaluationsRoute } from './routes/ai-evaluations.ts'
+import { buildAiEvidenceForTarget, handleAiEvaluationsRoute } from './routes/ai-evaluations.ts'
 import { handlePlaygroundRoute } from './routes/playground.ts'
 
 export interface SpeedoServerOptions {
@@ -57,6 +58,7 @@ export interface SpeedoServerOptions {
 	dataDir: string
 	staticDir?: string
 	mockProviders?: boolean
+	autoAnalyzeInMock?: boolean
 }
 
 export interface SpeedoServerHandle {
@@ -72,6 +74,7 @@ export interface SpeedoRouterHandle {
 	fetch: (req: Request) => Promise<Response>
 	close: () => void
 	waitForActiveJob: () => Promise<void>
+	waitForAiIdle: () => Promise<void>
 	evalDb: EvalDatabase
 	settingsStore: AppSettingsStore
 }
@@ -176,9 +179,18 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		}
 	}
 
+	const aiQueue = new AiEvalQueue({
+		evalDb,
+		settingsStore,
+		evaluationsRoot,
+		mockEnabled,
+		broadcast,
+	})
+
 	const routeCtx: SpeedoRouteContext = {
 		evalDb,
 		settingsStore,
+		aiQueue,
 		datasetsRoot,
 		runsRoot,
 		playgroundRoot,
@@ -186,6 +198,25 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		mockEnabled,
 		getBundle,
 		broadcast,
+	}
+
+	const maybeAutoAnalyze = (scope: 'run' | 'group', targetId: string) => {
+		try {
+			if (mockEnabled && !options.autoAnalyzeInMock) return
+			const autoCfg = settingsStore.get().aiAutomation
+			if (scope === 'run' && !autoCfg.autoAnalyzeRun) return
+			if (scope === 'group' && !autoCfg.autoAnalyzeGroup) return
+			const built = buildAiEvidenceForTarget(routeCtx, { scope, targetId })
+			if ('error' in built) return
+			aiQueue.enqueue({
+				scope,
+				targetId,
+				triggerSource: 'auto',
+				evidence: built.evidence,
+			})
+		} catch {
+			// Auto-AI is best-effort and must never fail a completed evaluation run
+		}
 	}
 
 	const runQueuedSpecs = (params: {
@@ -386,6 +417,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 							status: res.run.status,
 							summary: buildRunSummary(res.run),
 						})
+						if (!group && res.run.status !== 'failed') {
+							maybeAutoAnalyze('run', res.run.runId)
+						}
 					} catch (err) {
 						failedAny = true
 						const failedStep = groupSteps[stepIndex]
@@ -418,6 +452,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					}
 					evalDb.upsertGroup(completedGroup)
 					broadcast({ type: 'group_completed', group: completedGroup })
+					if (createdRunIds.length > 0) {
+						maybeAutoAnalyze('group', completedGroup.groupId)
+					}
 				}
 			} finally {
 				clearInterval(lagInterval)
@@ -462,6 +499,20 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const body = (await req.json()) as { note?: unknown }
 				const saved = evalDb.upsertDatasetNote(datasetId, String(body.note ?? ''))
 				return jsonResponse(saved)
+			}
+
+			const caseHistoryMatch = /^\/api\/datasets\/([^/]+)\/cases\/([^/]+)\/history$/.exec(pathname)
+			if (req.method === 'GET' && caseHistoryMatch?.[1] && caseHistoryMatch[2]) {
+				const datasetId = decodeURIComponent(caseHistoryMatch[1])
+				const sampleId = decodeURIComponent(caseHistoryMatch[2])
+				if (!isSafeSegment(datasetId) || !isSafeSegment(sampleId)) {
+					return errorResponse('Invalid datasetId or sampleId', 400)
+				}
+				const bundle = getBundle(datasetId)
+				const sample = bundle.samples.find((s) => s.sampleId === sampleId)
+				if (!sample) return errorResponse('Sample not found', 404)
+				const outcomes = evalDb.getSampleScoresAcrossRuns(datasetId, sampleId)
+				return jsonResponse({ datasetId, sampleId, sample, outcomes })
 			}
 
 			const datasetMatch = /^\/api\/datasets\/([^/]+)$/.exec(pathname)
@@ -957,6 +1008,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		close,
 		waitForActiveJob: async () => {
 			if (activeJobPromise) await activeJobPromise
+		},
+		waitForAiIdle: async () => {
+			await aiQueue.waitForIdle()
 		},
 		evalDb,
 		settingsStore,

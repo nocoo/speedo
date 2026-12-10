@@ -1,4 +1,9 @@
-import type { DatasetCatalogEntry, ProviderDescriptor, RunSummaryItem } from '@speedo/shared'
+import type {
+	AiEvaluationRecord,
+	DatasetCatalogEntry,
+	ProviderDescriptor,
+	RunSummaryItem,
+} from '@speedo/shared'
 import { type ReactNode, createContext, useContext, useMemo } from 'react'
 import type { ModelCatalogEntry } from '../viewmodels/models.state.ts'
 import type { SuiteRowSummary } from '../viewmodels/suites.state.ts'
@@ -11,10 +16,14 @@ interface ModelCatalogContextValue {
 	datasetsById: Map<string, DatasetCatalogEntry>
 	suiteRowsById: Map<string, SuiteRowSummary>
 	excludedRunIds: ReadonlySet<string>
+	aiEvaluations: readonly AiEvaluationRecord[]
+	aiStreamDrafts: Record<string, string>
 	onOpenModel: (providerId: string) => void
 	onOpenRun: (runId: string) => void
 	onOpenSuite: (datasetId: string) => void
 	onBrowseSuiteCases: (datasetId: string) => void
+	onAiEvaluationSaved: (ev: AiEvaluationRecord) => void
+	onOpenAiReport: (evalId: string) => void
 }
 
 const ModelCatalogContext = createContext<ModelCatalogContextValue>({
@@ -25,10 +34,14 @@ const ModelCatalogContext = createContext<ModelCatalogContextValue>({
 	datasetsById: new Map(),
 	suiteRowsById: new Map(),
 	excludedRunIds: new Set(),
+	aiEvaluations: [],
+	aiStreamDrafts: {},
 	onOpenModel: () => {},
 	onOpenRun: () => {},
 	onOpenSuite: () => {},
 	onBrowseSuiteCases: () => {},
+	onAiEvaluationSaved: () => {},
+	onOpenAiReport: () => {},
 })
 
 export function ModelCatalogProvider({
@@ -38,10 +51,14 @@ export function ModelCatalogProvider({
 	datasets = [],
 	suiteRows = [],
 	excludedRunIds = [],
+	aiEvaluations = [],
+	aiStreamDrafts = {},
 	onOpenModel,
 	onOpenRun = () => {},
 	onOpenSuite = () => {},
 	onBrowseSuiteCases = () => {},
+	onAiEvaluationSaved = () => {},
+	onOpenAiReport = () => {},
 	children,
 }: {
 	entries: readonly ModelCatalogEntry[]
@@ -50,10 +67,14 @@ export function ModelCatalogProvider({
 	datasets?: readonly DatasetCatalogEntry[]
 	suiteRows?: readonly SuiteRowSummary[]
 	excludedRunIds?: readonly string[]
+	aiEvaluations?: readonly AiEvaluationRecord[]
+	aiStreamDrafts?: Record<string, string>
 	onOpenModel: (providerId: string) => void
 	onOpenRun?: (runId: string) => void
 	onOpenSuite?: (datasetId: string) => void
 	onBrowseSuiteCases?: (datasetId: string) => void
+	onAiEvaluationSaved?: (ev: AiEvaluationRecord) => void
+	onOpenAiReport?: (evalId: string) => void
 	children: ReactNode
 }) {
 	const value = useMemo<ModelCatalogContextValue>(() => {
@@ -89,10 +110,14 @@ export function ModelCatalogProvider({
 			datasetsById,
 			suiteRowsById,
 			excludedRunIds: excludedSet,
+			aiEvaluations,
+			aiStreamDrafts,
 			onOpenModel,
 			onOpenRun,
 			onOpenSuite,
 			onBrowseSuiteCases,
+			onAiEvaluationSaved,
+			onOpenAiReport,
 		}
 	}, [
 		entries,
@@ -101,10 +126,14 @@ export function ModelCatalogProvider({
 		datasets,
 		suiteRows,
 		excludedRunIds,
+		aiEvaluations,
+		aiStreamDrafts,
 		onOpenModel,
 		onOpenRun,
 		onOpenSuite,
 		onBrowseSuiteCases,
+		onAiEvaluationSaved,
+		onOpenAiReport,
 	])
 
 	return <ModelCatalogContext.Provider value={value}>{children}</ModelCatalogContext.Provider>

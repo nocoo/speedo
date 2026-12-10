@@ -42,6 +42,7 @@ import {
 } from '../viewmodels/models.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import { AiInsightCard } from './AiInsightCard.tsx'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { ModelInspectorPanel } from './ModelInspectorPanel.tsx'
 import { ModelScorecardSection } from './ModelScorecardSection.tsx'
@@ -503,6 +504,15 @@ export function ModelDetailView({
 
 				<TabsContent value="performance" className="space-y-basalt-layout pt-3">
 					<ModelScorecardSection entry={entry} compareEntries={allEntries ?? []} />
+
+					<AiInsightCard
+						scope="model"
+						targetId={provider.providerId}
+						track="all"
+						latestRelatedRunAt={entry.latestRunAt}
+						compact
+						emptyHint="Synthesize cross-suite strengths, recurring errors, and Batch vs Streaming guidance for this model."
+					/>
 
 					{entry.suiteBreakdown.length > 0 ? (
 						<LayerCard>

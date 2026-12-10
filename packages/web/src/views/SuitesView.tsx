@@ -35,6 +35,7 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
+import { AiInsightCard } from '../components/AiInsightCard.tsx'
 import {
 	CountPill,
 	InfoBadge,
@@ -1117,6 +1118,14 @@ export function SuitesView({
 							/>
 						)}
 					</LayerCard>
+
+					<AiInsightCard
+						scope="suite"
+						targetId={selectedSuite.datasetId}
+						latestRelatedRunAt={suiteRunHistory[0]?.item.run.completedAt}
+						compact
+						emptyHint="Audit slice discrimination power and uncover suspected dirty ground-truth cases across all evaluated models on this suite."
+					/>
 
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 						<LayerCard className="xl:col-span-6">

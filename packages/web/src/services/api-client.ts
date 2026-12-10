@@ -1,6 +1,9 @@
 import type {
 	AiEvaluationRecord,
+	AiEvaluationScope,
+	AiEvaluationTrack,
 	AuditTag,
+	CaseCrossRunOutcome,
 	CompareRunsResponse,
 	DatasetDetailResponse,
 	DatasetRunSelector,
@@ -8,6 +11,7 @@ import type {
 	EvalInvokeConfig,
 	EvalMode,
 	EvaluatedSampleDetail,
+	ManifestSample,
 	OverviewResponse,
 	PlaygroundSessionRecord,
 	PlaygroundTargetSpec,
@@ -34,6 +38,20 @@ export async function fetchOverview(): Promise<OverviewResponse> {
 
 export async function fetchDatasetDetail(datasetId: string): Promise<DatasetDetailResponse> {
 	return requestJson<DatasetDetailResponse>(`/api/datasets/${encodeURIComponent(datasetId)}`)
+}
+
+export async function fetchCaseCrossRunHistory(
+	datasetId: string,
+	sampleId: string,
+): Promise<{
+	datasetId: string
+	sampleId: string
+	sample: ManifestSample
+	outcomes: CaseCrossRunOutcome[]
+}> {
+	return requestJson(
+		`/api/datasets/${encodeURIComponent(datasetId)}/cases/${encodeURIComponent(sampleId)}/history`,
+	)
 }
 
 export async function saveDatasetNote(
@@ -213,9 +231,12 @@ export async function runPlaygroundAudio(params: {
 }
 
 export async function triggerAiEvaluation(params: {
-	scope: 'run' | 'group'
+	scope: AiEvaluationScope
 	targetId: string
-}): Promise<{ evaluation: AiEvaluationRecord }> {
+	track?: AiEvaluationTrack | null
+	force?: boolean
+	async?: boolean
+}): Promise<{ evaluation: AiEvaluationRecord; cached?: boolean; queued?: boolean }> {
 	return requestJson('/api/ai-evaluations', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },

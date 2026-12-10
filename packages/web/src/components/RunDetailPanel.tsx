@@ -46,6 +46,7 @@ import {
 	summarizeRunSelector,
 } from '../viewmodels/run-detail.state.ts'
 import { formatRunTimestamp, hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import { AiInsightCard } from './AiInsightCard.tsx'
 import { ListPager } from './ListPager.tsx'
 import {
 	CountPill,
@@ -412,6 +413,13 @@ export function RunDetailPanel({
 					}
 				/>
 			</StatGrid>
+
+			<AiInsightCard
+				scope="run"
+				targetId={run.runId}
+				latestRelatedRunAt={run.completedAt}
+				compact
+			/>
 
 			<LayerCard>
 				<LayerCard.Header divided>

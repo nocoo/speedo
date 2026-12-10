@@ -1,8 +1,10 @@
 import type {
 	AiEvaluationRecord,
 	AiEvaluationScope,
+	AiEvaluationTrack,
 	AuditTag,
 	BadCaseAnalysisReport,
+	CaseCrossRunOutcome,
 	CompareRunsResponse,
 	DatasetDetailResponse,
 	DatasetRunSelector,
@@ -10,6 +12,7 @@ import type {
 	EvalInvokeConfig,
 	EvalMode,
 	EvaluatedSampleDetail,
+	ManifestSample,
 	PlaygroundSessionRecord,
 	PlaygroundTargetSpec,
 	ProviderProbeResult,
@@ -22,6 +25,7 @@ import {
 	type SettingsUpdatePatch,
 	compareRuns,
 	fetchBadCases,
+	fetchCaseCrossRunHistory,
 	fetchDatasetDetail,
 	fetchRunSamples,
 	fetchSampleTrace,
@@ -384,9 +388,88 @@ export function useDatasetNoteMutation(): {
 
 export function useAiEvaluationActions(): {
 	runEvaluation: (params: {
-		scope: Extract<AiEvaluationScope, 'run' | 'group'>
+		scope: AiEvaluationScope
 		targetId: string
-	}) => Promise<{ evaluation: AiEvaluationRecord }>
+		track?: AiEvaluationTrack | null
+		force?: boolean
+		async?: boolean
+	}) => Promise<{ evaluation: AiEvaluationRecord; cached?: boolean; queued?: boolean }>
 } {
 	return { runEvaluation: triggerAiEvaluation }
+}
+
+export function useCaseHistory(
+	datasetId: string | null | undefined,
+	sampleId: string | null | undefined,
+): {
+	sample: ManifestSample | null
+	outcomes: CaseCrossRunOutcome[]
+	loading: boolean
+	reload: () => void
+} {
+	const [sample, setSample] = useState<ManifestSample | null>(null)
+	const [outcomes, setOutcomes] = useState<CaseCrossRunOutcome[]>([])
+	const [loading, setLoading] = useState(false)
+
+	const reload = useCallback(() => {
+		if (!datasetId || !sampleId) {
+			setSample(null)
+			setOutcomes([])
+			return
+		}
+		setLoading(true)
+		fetchCaseCrossRunHistory(datasetId, sampleId)
+			.then((res) => {
+				setSample(res.sample)
+				setOutcomes(res.outcomes)
+			})
+			.catch(() => {
+				setOutcomes([])
+			})
+			.finally(() => setLoading(false))
+	}, [datasetId, sampleId])
+
+	useEffect(() => {
+		if (!datasetId || !sampleId) {
+			setSample(null)
+			setOutcomes([])
+			setLoading(false)
+			return
+		}
+		let cancelled = false
+		setLoading(true)
+		fetchCaseCrossRunHistory(datasetId, sampleId)
+			.then((res) => {
+				if (cancelled) return
+				setSample(res.sample)
+				setOutcomes(res.outcomes)
+			})
+			.catch(() => {
+				if (!cancelled) setOutcomes([])
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [datasetId, sampleId])
+
+	return { sample, outcomes, loading, reload }
+}
+
+export function useSampleAuditMutation(): {
+	saveAudit: (
+		runId: string,
+		sampleId: string,
+		auditTag: AuditTag | null,
+		auditNote: string | null,
+	) => Promise<{
+		runId: string
+		sampleId: string
+		auditTag: AuditTag | null
+		auditNote: string | null
+	}>
+} {
+	return { saveAudit: saveSampleAudit }
 }

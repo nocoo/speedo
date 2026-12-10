@@ -5,7 +5,14 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { Sparkles } from '@nocoo/basalt/icons'
-import type { AiEvaluationRecord, EvalGroupRecord, RunSummaryItem } from '@speedo/shared'
+import type {
+	AiEvaluationRecord,
+	AiEvaluationScope,
+	DatasetCatalogEntry,
+	EvalGroupRecord,
+	ProviderDescriptor,
+	RunSummaryItem,
+} from '@speedo/shared'
 import { useEffect, useState } from 'react'
 import {
 	CountPill,
@@ -46,6 +53,8 @@ import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 export function AiReportsView({
 	runs,
 	groups,
+	datasets = [],
+	providers = [],
 	evaluations,
 	aiDeltaText,
 	initialScope,
@@ -58,9 +67,11 @@ export function AiReportsView({
 }: {
 	runs: readonly RunSummaryItem[]
 	groups: readonly EvalGroupRecord[]
+	datasets?: readonly DatasetCatalogEntry[]
+	providers?: readonly ProviderDescriptor[]
 	evaluations: readonly AiEvaluationRecord[]
 	aiDeltaText: string
-	initialScope?: 'run' | 'group'
+	initialScope?: AiEvaluationScope
 	initialTargetId?: string
 	initialEvalId?: string
 	back?: WorkspacePageBackAction
@@ -68,7 +79,7 @@ export function AiReportsView({
 	onEvaluationSaved: (evaluation: AiEvaluationRecord) => void
 	onReplaySample: (runId: string, sampleId: string) => void
 }) {
-	const [scope, setScope] = useState<'run' | 'group'>(
+	const [scope, setScope] = useState<AiEvaluationScope>(
 		initialScope ?? (groups.length > 0 ? 'group' : 'run'),
 	)
 	const [targetId, setTargetId] = useState<string>(
@@ -86,17 +97,23 @@ export function AiReportsView({
 		if (initialEvalId) setSelectedEvalId(initialEvalId)
 	}, [initialScope, initialTargetId, initialEvalId])
 
-	const syncAiUrl = (nextScope: 'run' | 'group', nextTargetId: string, nextEvalId?: string) => {
+	const syncAiUrl = (nextScope: AiEvaluationScope, nextTargetId: string, nextEvalId?: string) => {
 		onSyncUrl({
 			view: 'ai-reports',
 			...(nextTargetId
 				? nextScope === 'group'
 					? { groupId: nextTargetId }
-					: { runId: nextTargetId }
+					: nextScope === 'run'
+						? { runId: nextTargetId }
+						: {}
 				: {}),
 			...(nextEvalId ? { evalId: nextEvalId } : {}),
 		})
 	}
+
+	const evaluatedProviders = providers.filter((p) =>
+		runs.some((r) => r.run.providerId === p.providerId),
+	)
 
 	useEffect(() => {
 		if (scope === 'group' && groups.length > 0 && !groups.some((g) => g.groupId === targetId)) {
@@ -105,7 +122,21 @@ export function AiReportsView({
 		if (scope === 'run' && runs.length > 0 && !runs.some((r) => r.run.runId === targetId)) {
 			setTargetId(runs[0]?.run.runId ?? '')
 		}
-	}, [scope, groups, runs, targetId])
+		if (
+			scope === 'model' &&
+			evaluatedProviders.length > 0 &&
+			!evaluatedProviders.some((p) => p.providerId === targetId)
+		) {
+			setTargetId(evaluatedProviders[0]?.providerId ?? '')
+		}
+		if (
+			scope === 'suite' &&
+			datasets.length > 0 &&
+			!datasets.some((d) => d.datasetId === targetId)
+		) {
+			setTargetId(datasets[0]?.datasetId ?? '')
+		}
+	}, [scope, groups, runs, evaluatedProviders, datasets, targetId])
 
 	useEffect(() => {
 		if (!selectedEvalId && evaluations[0]) {
@@ -163,10 +194,16 @@ export function AiReportsView({
 							type="single"
 							value={scope}
 							onValueChange={(v) => {
-								if (v === 'run' || v === 'group') {
+								if (v === 'run' || v === 'group' || v === 'model' || v === 'suite') {
 									setScope(v)
 									const nextTarget =
-										v === 'group' ? (groups[0]?.groupId ?? '') : (runs[0]?.run.runId ?? '')
+										v === 'group'
+											? (groups[0]?.groupId ?? '')
+											: v === 'model'
+												? (evaluatedProviders[0]?.providerId ?? '')
+												: v === 'suite'
+													? (datasets[0]?.datasetId ?? '')
+													: (runs[0]?.run.runId ?? '')
 									setTargetId(nextTarget)
 									syncAiUrl(v, nextTarget, selectedEvalId)
 								}
@@ -175,6 +212,12 @@ export function AiReportsView({
 							<ToggleGroupItem value="run">Single Run</ToggleGroupItem>
 							<ToggleGroupItem value="group" disabled={groups.length === 0}>
 								Group ({groups.length})
+							</ToggleGroupItem>
+							<ToggleGroupItem value="model" disabled={evaluatedProviders.length === 0}>
+								Model ({evaluatedProviders.length})
+							</ToggleGroupItem>
+							<ToggleGroupItem value="suite" disabled={datasets.length === 0}>
+								Suite ({datasets.length})
 							</ToggleGroupItem>
 						</ToggleGroup>
 
@@ -186,7 +229,7 @@ export function AiReportsView({
 							}}
 						>
 							<SelectTrigger className="min-w-[320px] flex-1">
-								<SelectValue placeholder="Select Run or Group" />
+								<SelectValue placeholder="Select target" />
 							</SelectTrigger>
 							<SelectContent>
 								{scope === 'group'
@@ -195,11 +238,23 @@ export function AiReportsView({
 												{g.name} ({g.runIds.length} runs) · {formatRunTimestamp(g.createdAt)}
 											</SelectItem>
 										))
-									: runs.map((r) => (
-											<SelectItem key={r.run.runId} value={r.run.runId}>
-												<RunSelectOption run={r.run} />
-											</SelectItem>
-										))}
+									: scope === 'model'
+										? evaluatedProviders.map((p) => (
+												<SelectItem key={p.providerId} value={p.providerId}>
+													{p.displayName} ({p.providerId})
+												</SelectItem>
+											))
+										: scope === 'suite'
+											? datasets.map((d) => (
+													<SelectItem key={d.datasetId} value={d.datasetId}>
+														{d.name} ({d.sampleCount} cases)
+													</SelectItem>
+												))
+											: runs.map((r) => (
+													<SelectItem key={r.run.runId} value={r.run.runId}>
+														<RunSelectOption run={r.run} />
+													</SelectItem>
+												))}
 							</SelectContent>
 						</Select>
 					</div>

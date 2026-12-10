@@ -3,10 +3,12 @@ import type { RunStreamSseEvent } from '@speedo/shared'
 import type { LoadedDatasetBundle } from '../dataset/loader.ts'
 import type { AppSettingsStore } from '../db/app-settings.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
+import type { AiEvalQueue } from '../judge/ai-queue.ts'
 
 export interface SpeedoRouteContext {
 	evalDb: EvalDatabase
 	settingsStore: AppSettingsStore
+	aiQueue: AiEvalQueue
 	datasetsRoot: string
 	runsRoot: string
 	playgroundRoot: string

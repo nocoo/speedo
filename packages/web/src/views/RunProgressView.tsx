@@ -17,6 +17,7 @@ import {
 } from '@nocoo/basalt/icons'
 import type { EvaluatedSampleDetail, RunSummaryItem } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
+import { AiInsightCard } from '../components/AiInsightCard.tsx'
 import {
 	CountPill,
 	InfoBadge,
@@ -339,6 +340,16 @@ export function RunProgressView({
 					}
 				/>
 			</StatGrid>
+
+			{isCompleted && (effectiveState.lastGroupId || targetRunId) ? (
+				<AiInsightCard
+					scope={effectiveState.lastGroupId ? 'group' : 'run'}
+					targetId={(effectiveState.lastGroupId ?? targetRunId) as string}
+					defaultExpanded
+					compact
+					emptyHint="Auto-AI runs automatically on real evaluations (configurable in Settings), or click Analyze with AI now."
+				/>
+			) : null}
 
 			<LayerCard>
 				<LayerCard.Header divided>

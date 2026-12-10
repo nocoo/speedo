@@ -14,15 +14,24 @@ import {
 	Square,
 } from '@nocoo/basalt/icons'
 import type {
+	AuditTag,
 	DatasetCatalogEntry,
 	DatasetRunSelector,
 	DatasetTier,
 	ManifestSample,
 } from '@speedo/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AiInsightCard } from '../components/AiInsightCard.tsx'
 import { MfaWordChips } from '../components/DiffTokens.tsx'
 import { ListPager } from '../components/ListPager.tsx'
-import { CountPill, InfoBadge, InfoTooltip, MetricPill } from '../components/MetricBadges.tsx'
+import {
+	CountPill,
+	InfoBadge,
+	InfoTooltip,
+	MerBadge,
+	MetricPill,
+} from '../components/MetricBadges.tsx'
+import { ModelChip } from '../components/ModelChip.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
@@ -41,8 +50,14 @@ import {
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
-import { useDatasetDetail } from '../services/use-speedo-hooks.ts'
-import { formatLanguageBadgeLabel } from '../viewmodels/badge-format.state.ts'
+import {
+	useCaseHistory,
+	useDatasetDetail,
+	useSampleAuditMutation,
+} from '../services/use-speedo-hooks.ts'
+import { buildCaseTargetId, summarizeCaseCrossRunSpread } from '../viewmodels/ai-insights.state.ts'
+import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
+import { formatEvalModeLabel, formatLanguageBadgeLabel } from '../viewmodels/badge-format.state.ts'
 import {
 	describeLanguageTooltip,
 	describeMfaTooltip,
@@ -181,6 +196,36 @@ export function CasesView({
 	}, [filteredSamples, selectedSampleId])
 
 	const selectedSample = selectedIndex >= 0 ? (filteredSamples[selectedIndex] ?? null) : null
+
+	const loadedDatasetId = datasetDetail?.card.datasetId ?? null
+	const historySampleId =
+		loadedDatasetId === filter.datasetId &&
+		selectedSample &&
+		datasetDetail?.samples.some((s) => s.sampleId === selectedSample.sampleId)
+			? selectedSample.sampleId
+			: null
+	const {
+		outcomes: caseOutcomes,
+		loading: loadingCaseHistory,
+		reload: reloadCaseHistory,
+	} = useCaseHistory(historySampleId ? filter.datasetId : null, historySampleId)
+	const { saveAudit } = useSampleAuditMutation()
+	const caseSpread = useMemo(() => summarizeCaseCrossRunSpread(caseOutcomes), [caseOutcomes])
+
+	const handleApplyCaseAuditTag = async (
+		runId: string,
+		sampleId: string,
+		tag: AuditTag,
+		summary: string,
+	) => {
+		try {
+			await saveAudit(runId, sampleId, tag, `AI suggestion: ${summary.slice(0, 300)}`)
+			toast.success(`Applied ${formatAuditTagLabel(tag)} on ${sampleId}`)
+			reloadCaseHistory()
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		}
+	}
 
 	const totalFilteredDuration = useMemo(
 		() => filteredSamples.reduce((acc, s) => acc + s.audio.durationMs, 0),
@@ -876,6 +921,97 @@ export function CasesView({
 										</DescriptionList.Item>
 									</DescriptionList>
 								</div>
+
+								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
+									<div className="flex flex-wrap items-center justify-between gap-2">
+										<div className="flex items-center gap-2">
+											<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
+												Cross-Model History
+											</span>
+											<CountPill
+												count={caseOutcomes.length}
+												tooltip="该 Case 在所有历史 Eval Run 中的多模型评测记录数"
+											/>
+										</div>
+										{caseSpread.suspectedDirtyGt ? (
+											<InfoBadge
+												tone="danger"
+												variant="soft"
+												dot
+												tooltip="多个独立模型均在此样本上产生 >=35% 高误差，疑似参考文本 (GT) 标注有误或音频异常"
+											>
+												Suspected Dirty GT
+											</InfoBadge>
+										) : caseSpread.spreadPct !== null && caseOutcomes.length >= 2 ? (
+											<InfoBadge
+												tone="info"
+												variant="outline"
+												className="tabular-nums"
+												tooltip="最佳模型与最差模型在此 Case 上的 Norm MER 极差"
+											>
+												Spread {caseSpread.spreadPct.toFixed(1)}%
+											</InfoBadge>
+										) : null}
+									</div>
+									{loadingCaseHistory ? (
+										<p className="text-basalt-xs text-basalt-muted-foreground">
+											Loading cross-model outcomes...
+										</p>
+									) : caseOutcomes.length === 0 ? (
+										<p className="text-basalt-xs text-basalt-muted-foreground">
+											No evaluation runs have scored this case yet.
+										</p>
+									) : (
+										<div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+											{caseOutcomes.slice(0, 12).map(({ run, score }) => (
+												<div
+													key={run.runId}
+													className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs"
+												>
+													<div className="flex flex-wrap items-center justify-between gap-1.5">
+														<div className="flex min-w-0 items-center gap-1.5">
+															<ModelChip providerId={run.providerId} size="sm" />
+															<InfoBadge
+																tone={run.mode === 'streaming' ? 'info' : 'neutral'}
+																variant="soft"
+															>
+																{formatEvalModeLabel(run.mode)}
+															</InfoBadge>
+															{score.auditTag ? (
+																<InfoBadge tone="warning" variant="outline">
+																	{formatAuditTagLabel(score.auditTag)}
+																</InfoBadge>
+															) : null}
+														</div>
+														<MerBadge
+															pct={
+																score.normErrorRate !== null
+																	? Number((score.normErrorRate * 100).toFixed(2))
+																	: null
+															}
+														/>
+													</div>
+													<p className="mt-1 line-clamp-2 text-basalt-xs text-basalt-foreground">
+														{score.hypRaw || '(empty transcript)'}
+													</p>
+												</div>
+											))}
+										</div>
+									)}
+								</div>
+
+								<div className="border-t border-basalt-border/60 pt-3">
+									<AiInsightCard
+										scope="case"
+										targetId={buildCaseTargetId(filter.datasetId, selectedSample.sampleId)}
+										compact
+										emptyHint="Run on-demand cross-model forensic analysis for this case to separate model bugs from GT errors."
+										onApplyAuditTag={(runId, sampleId, tag, summary) => {
+											void handleApplyCaseAuditTag(runId, sampleId, tag, summary)
+										}}
+									/>
+								</div>
+
 								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-2.5 text-[11px] text-basalt-muted-foreground">
 									<span>Shortcuts: ↑ ↓ / J K switch case · Space play · / search</span>
 								</div>

@@ -59,6 +59,7 @@ export function App() {
 	const [scrollIntent, setScrollIntent] = useState<AppScrollIntent>({ seq: 0, mode: 'top' })
 	const [collapsed, setCollapsed] = useState(false)
 	const [overview, setOverview] = useState<OverviewResponse | null>(null)
+	const [aiStreamDrafts, setAiStreamDrafts] = useState<Record<string, string>>({})
 	const [loading, setLoading] = useState(true)
 	const [liveState, setLiveState] = useState(initialLiveExecutionState)
 	const [rescoring, setRescoring] = useState(false)
@@ -281,11 +282,25 @@ export function App() {
 	useEffect(() => {
 		return subscribeRunEvents((ev) => {
 			setLiveState((prev) => reduceLiveExecutionEvent(prev, ev))
-			if (
+			if (ev.type === 'ai_eval_started') {
+				setAiStreamDrafts((prev) => ({ ...prev, [ev.evalId]: '' }))
+				void loadOverview()
+			} else if (ev.type === 'ai_eval_delta') {
+				setAiStreamDrafts((prev) => ({
+					...prev,
+					[ev.evalId]: `${prev[ev.evalId] ?? ''}${ev.delta}`.slice(-2000),
+				}))
+			} else if (ev.type === 'ai_eval_completed') {
+				setAiStreamDrafts((prev) => {
+					const next = { ...prev }
+					delete next[ev.evaluation.evalId]
+					return next
+				})
+				void loadOverview()
+			} else if (
 				ev.type === 'run_completed' ||
 				ev.type === 'group_completed' ||
-				ev.type === 'rescore_completed' ||
-				ev.type === 'ai_eval_completed'
+				ev.type === 'rescore_completed'
 			) {
 				void loadOverview()
 			}
@@ -686,6 +701,8 @@ export function App() {
 					<AiReportsView
 						runs={overview.runs}
 						groups={overview.groups}
+						datasets={overview.datasets}
+						providers={overview.providers}
 						evaluations={overview.aiEvaluations}
 						aiDeltaText={liveState.aiDeltaText}
 						initialScope={aiScope}
@@ -731,6 +748,8 @@ export function App() {
 							datasets={overview?.datasets ?? []}
 							suiteRows={suiteRows}
 							excludedRunIds={overview?.excludedRunIds ?? []}
+							aiEvaluations={overview?.aiEvaluations ?? []}
+							aiStreamDrafts={aiStreamDrafts}
 							onOpenModel={(modelId) => navigate({ view: 'models', modelId }, { drillDown: true })}
 							onOpenRun={(runId) =>
 								navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
@@ -740,6 +759,12 @@ export function App() {
 							}
 							onBrowseSuiteCases={(datasetId) =>
 								navigate({ view: 'cases', datasetId }, { drillDown: true })
+							}
+							onAiEvaluationSaved={() => {
+								void loadOverview()
+							}}
+							onOpenAiReport={(evalId) =>
+								navigate({ view: 'ai-reports', evalId }, { drillDown: true })
 							}
 						>
 							<AppFrame

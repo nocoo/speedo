@@ -4,11 +4,19 @@ import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
-import { Cpu, RefreshCw, Save } from '@nocoo/basalt/icons'
+import { Cpu, RefreshCw, Save, Sparkles } from '@nocoo/basalt/icons'
 import type { ProviderDescriptor, ProviderProbeResult } from '@speedo/shared'
 import { useEffect, useState } from 'react'
 import { CountPill, InfoBadge } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useSettingsController } from '../services/use-speedo-hooks.ts'
 import { describeNormalizerTooltip } from '../viewmodels/badge-tooltips.state.ts'
@@ -30,6 +38,9 @@ export function SettingsView({
 }) {
 	const [magpieUrl, setMagpieUrl] = useState('http://127.0.0.1:3425/v1')
 	const [magpieModel, setMagpieModel] = useState('group/workflow')
+	const [autoAnalyzeRun, setAutoAnalyzeRun] = useState(true)
+	const [autoAnalyzeGroup, setAutoAnalyzeGroup] = useState(true)
+	const [aiMaxConcurrency, setAiMaxConcurrency] = useState('1')
 	const [magpieProbe, setMagpieProbe] = useState<ProviderProbeResult | null>(null)
 	const [probingMagpie, setProbingMagpie] = useState(false)
 	const [saving, setSaving] = useState(false)
@@ -42,6 +53,9 @@ export function SettingsView({
 		if (!settings) return
 		setMagpieUrl(settings.magpie.baseUrl)
 		setMagpieModel(settings.magpie.model)
+		setAutoAnalyzeRun(settings.aiAutomation.autoAnalyzeRun)
+		setAutoAnalyzeGroup(settings.aiAutomation.autoAnalyzeGroup)
+		setAiMaxConcurrency(String(settings.aiAutomation.maxConcurrency))
 	}, [settings])
 
 	const handleProbeMagpie = async () => {
@@ -63,6 +77,11 @@ export function SettingsView({
 		try {
 			await save({
 				magpie: { baseUrl: magpieUrl, model: magpieModel },
+				aiAutomation: {
+					autoAnalyzeRun,
+					autoAnalyzeGroup,
+					maxConcurrency: Number.parseInt(aiMaxConcurrency, 10) || 1,
+				},
 			})
 			onSettingsChanged()
 			toast.success('Settings saved to data/app.sqlite (0600)')
@@ -154,13 +173,54 @@ export function SettingsView({
 						</InfoBadge>
 					) : null}
 				</LayerCard.Header>
-				<LayerCard.Body className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
-					<Field label="Magpie Judge Base URL">
-						<Input value={magpieUrl} onChange={(e) => setMagpieUrl(e.target.value)} />
-					</Field>
-					<Field label="Magpie Judge Model">
-						<Input value={magpieModel} onChange={(e) => setMagpieModel(e.target.value)} />
-					</Field>
+				<LayerCard.Body className="space-y-4">
+					<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
+						<Field label="Magpie Judge Base URL">
+							<Input value={magpieUrl} onChange={(e) => setMagpieUrl(e.target.value)} />
+						</Field>
+						<Field label="Magpie Judge Model">
+							<Input value={magpieModel} onChange={(e) => setMagpieModel(e.target.value)} />
+						</Field>
+					</div>
+					<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
+						<div className="mb-3 flex items-center gap-2 text-basalt-sm font-medium text-basalt-foreground">
+							<Sparkles className="size-3.5 text-basalt-primary" />
+							<span>Proactive Post-Eval AI Queue</span>
+						</div>
+						<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+							<div className="flex items-center justify-between gap-3 rounded-basalt-sm border border-basalt-border/50 px-3 py-2">
+								<div className="space-y-0.5">
+									<div className="text-basalt-sm font-medium">Auto-analyze Runs</div>
+									<div className="text-basalt-xs text-basalt-muted-foreground">
+										Run AI diagnosis after standalone runs
+									</div>
+								</div>
+								<Switch checked={autoAnalyzeRun} onCheckedChange={setAutoAnalyzeRun} />
+							</div>
+							<div className="flex items-center justify-between gap-3 rounded-basalt-sm border border-basalt-border/50 px-3 py-2">
+								<div className="space-y-0.5">
+									<div className="text-basalt-sm font-medium">Auto-analyze Groups</div>
+									<div className="text-basalt-xs text-basalt-muted-foreground">
+										Run comparative verdict after eval groups
+									</div>
+								</div>
+								<Switch checked={autoAnalyzeGroup} onCheckedChange={setAutoAnalyzeGroup} />
+							</div>
+							<Field label="Background Queue Concurrency">
+								<Select value={aiMaxConcurrency} onValueChange={setAiMaxConcurrency}>
+									<SelectTrigger className="[&>span]:truncate">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="1">1 concurrent job</SelectItem>
+										<SelectItem value="2">2 concurrent jobs</SelectItem>
+										<SelectItem value="3">3 concurrent jobs</SelectItem>
+										<SelectItem value="4">4 concurrent jobs</SelectItem>
+									</SelectContent>
+								</Select>
+							</Field>
+						</div>
+					</div>
 				</LayerCard.Body>
 				<LayerCard.Footer>
 					<Button type="button" disabled={saving} onClick={handleSave}>

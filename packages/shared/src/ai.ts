@@ -37,6 +37,8 @@ export interface AiEvaluationUnexpectedBehavior {
 
 export interface AiCaseVerdictItem {
 	sampleId: string
+	providerId?: string
+	runId?: string
 	severity: Exclude<SemanticErrorSeverity, 'none'>
 	rationale: string
 	suggestedAuditTag?: AuditTag | null
