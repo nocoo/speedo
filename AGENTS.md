@@ -32,6 +32,7 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 ## Skills
 
 - `speedo-datasets` ([SKILL.md](.agents/skills/speedo-datasets/SKILL.md)): backup, restore, and verify Git-ignored datasets and eval state on Google Drive.
+- `speedo-asr-runtimes` ([SKILL.md](.agents/skills/speedo-asr-runtimes/SKILL.md)): manage external `asr-study` runtimes and onboard new local ASR models.
 
 ## Resources & Isolation
 
