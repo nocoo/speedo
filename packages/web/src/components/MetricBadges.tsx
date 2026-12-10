@@ -23,17 +23,21 @@ import { ModelLabel } from './ModelChip.tsx'
 export function InfoTooltip({
 	tooltip,
 	side = 'top',
+	className,
 	children,
 }: {
 	tooltip?: ReactNode
 	side?: 'top' | 'right' | 'bottom' | 'left'
+	className?: string
 	children: ReactNode
 }) {
 	if (!tooltip) return <>{children}</>
 	return (
 		<Tooltip disableHoverableContent>
 			<TooltipTrigger asChild>
-				<span className="inline-flex max-w-full shrink-0 cursor-help">{children}</span>
+				<span className={className ?? 'inline-flex max-w-full shrink-0 cursor-help'}>
+					{children}
+				</span>
 			</TooltipTrigger>
 			<TooltipContent
 				side={side}

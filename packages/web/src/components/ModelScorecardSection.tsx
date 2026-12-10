@@ -4,13 +4,12 @@ import {
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
-	ChartTooltipRow,
 	chart,
 	chartAxis,
 	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import {
 	PolarAngleAxis,
 	PolarGrid,
@@ -48,26 +47,83 @@ function ScorecardRadarTooltip({
 	const datum = payload[0]?.payload
 	if (!datum) return null
 
+	const delta =
+		datum.compare !== undefined ? Number((datum.primary - datum.compare).toFixed(2)) : null
+
 	return (
-		<ChartTooltip style={{ minWidth: '14rem', maxWidth: '19rem' }}>
-			<div className="mb-1 text-basalt-sm font-semibold text-basalt-popover-foreground">
-				{datum.dimension}
+		<ChartTooltip style={{ minWidth: '15.5rem', maxWidth: '21rem' }}>
+			<div className="mb-1.5 flex items-center justify-between gap-3">
+				<span className="text-basalt-sm font-semibold text-basalt-popover-foreground">
+					{datum.dimension}
+				</span>
+				<span className="rounded-basalt-sm bg-basalt-muted/80 px-1.5 py-0.5 text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
+					{Math.round(datum.weight * 100)}% wt
+				</span>
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
-				<ChartTooltipRow
-					label={primaryName}
-					value={`${datum.primary.toFixed(2)} / 5 · ${datum.primaryRaw}`}
-					color={chart.primary}
-				/>
+			<div className="mt-2 space-y-2">
+				<div className="space-y-0.5">
+					<div className="flex items-center justify-between gap-3 text-basalt-sm">
+						<span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-basalt-popover-foreground">
+							<span
+								aria-hidden="true"
+								className="size-2 shrink-0 rounded-full"
+								style={{ backgroundColor: chart.primary }}
+							/>
+							<span className="truncate">{primaryName}</span>
+						</span>
+						<span className="shrink-0 font-semibold tabular-nums text-basalt-popover-foreground">
+							{datum.primary.toFixed(2)}
+							<span className="text-basalt-xs font-normal text-basalt-muted-foreground"> / 5</span>
+						</span>
+					</div>
+					<div className="pl-3.5 text-[11px] text-basalt-muted-foreground tabular-nums">
+						{datum.primaryRaw}
+					</div>
+				</div>
+
 				{datum.compare !== undefined && compareName ? (
-					<ChartTooltipRow
-						label={compareName}
-						value={`${datum.compare.toFixed(2)} / 5 · ${datum.compareRaw ?? 'N/A'}`}
-						color={chart.jade}
-					/>
+					<div className="space-y-0.5">
+						<div className="flex items-center justify-between gap-3 text-basalt-sm">
+							<span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-basalt-popover-foreground">
+								<span
+									aria-hidden="true"
+									className="size-2 shrink-0 rounded-full"
+									style={{ backgroundColor: chart.jade }}
+								/>
+								<span className="truncate">{compareName}</span>
+							</span>
+							<span className="inline-flex shrink-0 items-center gap-1.5 font-semibold tabular-nums text-basalt-popover-foreground">
+								<span>
+									{datum.compare.toFixed(2)}
+									<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
+										{' '}
+										/ 5
+									</span>
+								</span>
+								{delta !== null && delta !== 0 ? (
+									<span
+										className={`rounded-basalt-sm px-1 py-0.5 text-[10px] font-semibold ${
+											delta > 0
+												? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+												: 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+										}`}
+									>
+										{delta > 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2)}
+									</span>
+								) : null}
+							</span>
+						</div>
+						<div className="pl-3.5 text-[11px] text-basalt-muted-foreground tabular-nums">
+							{datum.compareRaw ?? 'N/A'}
+						</div>
+					</div>
 				) : null}
 			</div>
+			<ChartTooltipDivider className="my-2" />
+			<p className="text-[11px] leading-snug text-basalt-muted-foreground">
+				{datum.formulaSummary}
+			</p>
 		</ChartTooltip>
 	)
 }
@@ -93,6 +149,7 @@ export function ModelScorecardSection({
 	entry: ModelCatalogEntry
 	compareEntries: readonly ModelCatalogEntry[]
 }) {
+	const uid = useId()
 	const [compareProviderId, setCompareProviderId] = useState<string>('none')
 
 	const peerOptions = useMemo(
@@ -120,9 +177,21 @@ export function ModelScorecardSection({
 	const { scorecard } = entry
 	const overallScore5 = scorecard.overallScore5
 
+	const { strongestDim, focusDim } = useMemo(() => {
+		const measured = scorecard.dimensions.filter(
+			(d): d is typeof d & { score5: number } => d.score5 !== null,
+		)
+		if (measured.length === 0) return { strongestDim: null, focusDim: null }
+		const sorted = [...measured].sort((a, b) => b.score5 - a.score5)
+		return {
+			strongestDim: sorted[0] ?? null,
+			focusDim: sorted.length > 1 ? (sorted[sorted.length - 1] ?? null) : null,
+		}
+	}, [scorecard.dimensions])
+
 	return (
-		<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-			<LayerCard className="xl:col-span-5">
+		<div className="grid grid-cols-1 items-stretch gap-basalt-layout xl:grid-cols-12">
+			<LayerCard className="h-full xl:col-span-5">
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>8-Axis Performance Radar (0–5)</LayerCard.Title>
@@ -155,86 +224,178 @@ export function ModelScorecardSection({
 						</Select>
 					) : null}
 				</LayerCard.Header>
-				<LayerCard.Body>
+				<LayerCard.Body className="flex flex-1 flex-col justify-between gap-3">
 					{overallScore5 === null || radarData.length === 0 ? (
-						<LayerCard.Empty
-							title="No scored runs yet"
-							description="Run an evaluation or re-include excluded runs below to compute the 8-axis capability radar."
-						/>
+						<div className="flex flex-1 items-center justify-center">
+							<LayerCard.Empty
+								title="No scored runs yet"
+								description="Run an evaluation or re-include excluded runs below to compute the 8-axis capability radar."
+							/>
+						</div>
 					) : (
-						<ChartFrame
-							ariaLabel="8-Axis ASR Performance Radar Chart"
-							size="md"
-							legend={
-								<ChartLegend
-									items={[
-										{
-											key: 'primary',
-											label: entry.provider.displayName,
-											color: chart.primary,
-										},
-										...(compareEntry
-											? [
-													{
-														key: 'compare',
-														label: compareEntry.provider.displayName,
-														color: chart.jade,
-													},
-												]
-											: []),
-									]}
-								/>
-							}
-						>
-							<ResponsiveContainer width="100%" height="100%">
-								<RadarChart data={radarData} cx="50%" cy="50%" outerRadius="70%">
-									<PolarGrid stroke={chartAxis} strokeOpacity={0.25} />
-									<PolarAngleAxis dataKey="shortLabel" tick={{ fill: chartAxis, fontSize: 11 }} />
-									<PolarRadiusAxis
-										angle={90}
-										domain={[0, 5]}
-										tickCount={6}
-										tick={{ fill: chartAxis, fontSize: 10 }}
+						<>
+							<ChartFrame
+								ariaLabel="8-Axis ASR Performance Radar Chart"
+								size="flex-1 min-h-[380px] w-full"
+								legend={
+									<ChartLegend
+										items={[
+											{
+												key: 'primary',
+												label: entry.provider.displayName,
+												color: chart.primary,
+											},
+											...(compareEntry
+												? [
+														{
+															key: 'compare',
+															label: compareEntry.provider.displayName,
+															color: chart.jade,
+														},
+													]
+												: []),
+										]}
 									/>
-									<Radar
-										name={entry.provider.displayName}
-										dataKey="primary"
-										stroke={chart.primary}
-										fill={chart.primary}
-										fillOpacity={0.22}
-										{...ANIMATION_PROPS}
-									/>
-									{compareEntry ? (
+								}
+							>
+								<ResponsiveContainer width="100%" height="100%">
+									<RadarChart
+										data={radarData}
+										cx="50%"
+										cy="50%"
+										outerRadius="78%"
+										margin={{ top: 12, right: 24, bottom: 12, left: 24 }}
+									>
+										<defs>
+											<radialGradient id={`${uid}-primary-grad`} cx="50%" cy="50%" r="60%">
+												<stop offset="0%" stopColor={chart.primary} stopOpacity={0.08} />
+												<stop offset="100%" stopColor={chart.primary} stopOpacity={0.42} />
+											</radialGradient>
+											<radialGradient id={`${uid}-compare-grad`} cx="50%" cy="50%" r="60%">
+												<stop offset="0%" stopColor={chart.jade} stopOpacity={0.06} />
+												<stop offset="100%" stopColor={chart.jade} stopOpacity={0.34} />
+											</radialGradient>
+										</defs>
+										<PolarGrid gridType="polygon" stroke={chartAxis} strokeOpacity={0.22} />
+										<PolarAngleAxis
+											dataKey="shortLabel"
+											tick={{
+												fill: 'hsl(var(--basalt-foreground))',
+												fontSize: 12,
+												fontWeight: 500,
+											}}
+										/>
+										<PolarRadiusAxis
+											angle={90}
+											domain={[0, 5]}
+											tickCount={6}
+											axisLine={false}
+											tick={{ fill: chartAxis, fontSize: 10 }}
+										/>
 										<Radar
-											name={compareEntry.provider.displayName}
-											dataKey="compare"
-											stroke={chart.jade}
-											fill={chart.jade}
-											fillOpacity={0.18}
+											name={entry.provider.displayName}
+											dataKey="primary"
+											stroke={chart.primary}
+											strokeWidth={2.25}
+											fill={`url(#${uid}-primary-grad)`}
+											fillOpacity={1}
+											dot={{
+												r: 3.5,
+												fill: chart.primary,
+												stroke: 'hsl(var(--basalt-card))',
+												strokeWidth: 1.5,
+											}}
+											activeDot={{
+												r: 5.5,
+												fill: chart.primary,
+												stroke: 'hsl(var(--basalt-card))',
+												strokeWidth: 2,
+											}}
 											{...ANIMATION_PROPS}
 										/>
+										{compareEntry ? (
+											<Radar
+												name={compareEntry.provider.displayName}
+												dataKey="compare"
+												stroke={chart.jade}
+												strokeWidth={2}
+												strokeDasharray="4 3"
+												fill={`url(#${uid}-compare-grad)`}
+												fillOpacity={1}
+												dot={{
+													r: 3,
+													fill: chart.jade,
+													stroke: 'hsl(var(--basalt-card))',
+													strokeWidth: 1.5,
+												}}
+												activeDot={{
+													r: 5,
+													fill: chart.jade,
+													stroke: 'hsl(var(--basalt-card))',
+													strokeWidth: 2,
+												}}
+												{...ANIMATION_PROPS}
+											/>
+										) : null}
+										<Tooltip
+											{...chartTooltipProps({
+												cursor: 'line',
+												customTooltip: (tipProps) => (
+													<ScorecardRadarTooltip
+														active={tipProps.active}
+														payload={tipProps.payload as readonly TooltipEntry[] | undefined}
+														primaryName={entry.provider.displayName}
+														compareName={compareEntry?.provider.displayName}
+													/>
+												),
+											})}
+										/>
+									</RadarChart>
+								</ResponsiveContainer>
+							</ChartFrame>
+
+							{strongestDim ? (
+								<div className="grid grid-cols-2 gap-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
+										<div className="text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
+											Strongest
+										</div>
+										<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
+											<span className="truncate text-basalt-foreground">
+												{strongestDim.shortLabel}
+											</span>
+											<span
+												className={`shrink-0 tabular-nums ${scoreToneClass(strongestDim.score5)}`}
+											>
+												{strongestDim.score5.toFixed(2)}
+											</span>
+										</div>
+									</div>
+									{focusDim ? (
+										<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
+											<div className="text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
+												Focus Area
+											</div>
+											<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
+												<span className="truncate text-basalt-foreground">
+													{focusDim.shortLabel}
+												</span>
+												<span
+													className={`shrink-0 tabular-nums ${scoreToneClass(focusDim.score5)}`}
+												>
+													{focusDim.score5.toFixed(2)}
+												</span>
+											</div>
+										</div>
 									) : null}
-									<Tooltip
-										{...chartTooltipProps({
-											cursor: 'line',
-											customTooltip: (tipProps) => (
-												<ScorecardRadarTooltip
-													active={tipProps.active}
-													payload={tipProps.payload as readonly TooltipEntry[] | undefined}
-													primaryName={entry.provider.displayName}
-													compareName={compareEntry?.provider.displayName}
-												/>
-											),
-										})}
-									/>
-								</RadarChart>
-							</ResponsiveContainer>
-						</ChartFrame>
+								</div>
+							) : null}
+						</>
 					)}
 				</LayerCard.Body>
 			</LayerCard>
 
-			<LayerCard className="xl:col-span-7">
+			<LayerCard className="h-full xl:col-span-7">
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>8-Dimension Performance Metrics</LayerCard.Title>
@@ -258,14 +419,15 @@ export function ModelScorecardSection({
 						{scorecard.totalAffectedPct.toFixed(1)}% total affected
 					</InfoBadge>
 				</LayerCard.Header>
-				<LayerCard.Body className="space-y-4">
-					<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+				<LayerCard.Body className="flex flex-1 flex-col justify-between gap-4">
+					<div className="grid grid-cols-2 auto-rows-fr gap-2.5 sm:grid-cols-4">
 						{scorecard.dimensions.map((dim) => (
 							<InfoTooltip
 								key={dim.id}
+								className="flex h-full w-full min-w-0 cursor-help"
 								tooltip={`${dim.label} (权重 ${Math.round(dim.weight * 100)}%)：${dim.formulaSummary}`}
 							>
-								<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 p-3 transition-colors hover:border-basalt-border">
+								<div className="flex h-full w-full min-w-0 flex-col justify-between rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 p-3 transition-colors hover:border-basalt-primary/40 hover:bg-basalt-background/80">
 									<div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
 										<span className="truncate">{dim.shortLabel}</span>
 										<span className="shrink-0 tabular-nums opacity-75">

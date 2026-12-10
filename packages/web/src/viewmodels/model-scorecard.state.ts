@@ -43,6 +43,8 @@ export interface ScorecardRadarPoint {
 	id: AsrScoreDimensionId
 	dimension: string
 	shortLabel: string
+	weight: number
+	formulaSummary: string
 	primary: number
 	primaryRaw: string
 	compare?: number
@@ -399,6 +401,8 @@ export function buildScorecardRadarData(
 			id: dim.id,
 			dimension: dim.label,
 			shortLabel: dim.shortLabel,
+			weight: dim.weight,
+			formulaSummary: dim.formulaSummary,
 			primary: dim.score5 ?? 0,
 			primaryRaw: dim.rawLabel,
 			...(compDim && compDim.score5 !== null
