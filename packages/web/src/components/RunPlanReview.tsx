@@ -32,6 +32,7 @@ import {
 } from '../viewmodels/run-plan.state.ts'
 import { CountPill, InfoBadge, InfoTooltip, MetricPill } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
+import { SuiteChip } from './SuiteChip.tsx'
 import { WorkspacePageHeader } from './WorkspacePageHeader.tsx'
 
 export function RunPlanReview({
@@ -332,8 +333,8 @@ export function RunPlanReview({
 					<LayerCard.Body className="space-y-4">
 						<div className="space-y-1.5">
 							<div className="flex flex-wrap items-center justify-between gap-2 text-basalt-sm">
-								<span className="text-basalt-muted-foreground">Suite ID</span>
-								<Code className="text-basalt-xs">{plan.suiteId}</Code>
+								<span className="text-basalt-muted-foreground">Suite</span>
+								<SuiteChip datasetId={plan.suiteId} size="sm" />
 							</div>
 							<div className="flex flex-wrap items-center justify-between gap-2 text-basalt-sm">
 								<span className="text-basalt-muted-foreground">Case Set Hash</span>

@@ -4,22 +4,32 @@ import {
 	type BadgeTone,
 	type BadgeVariant,
 } from '@nocoo/basalt/components/badge'
+import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
-import type { EvalRunRecord } from '@speedo/shared'
+import { ArrowRight } from '@nocoo/basalt/icons'
+import type { EvalRunRecord, RunSummaryItem } from '@speedo/shared'
 import type { ReactNode } from 'react'
-import { formatEvalModeLabel } from '../viewmodels/badge-format.state.ts'
+import {
+	formatEvalModeLabel,
+	formatRunStatusLabel,
+	getRunStatusTone,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeMerTooltip,
 	describeMetricLabelTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
+import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
+import { computeRunQualityScore5 } from '../viewmodels/models.state.ts'
 import {
 	formatRunTimestamp,
 	getRunSwatch,
 	hasHotwordsConfig,
 } from '../viewmodels/run-identity.state.ts'
 import { useModelCatalog } from './ModelCatalogContext.tsx'
+import { SuiteLabel } from './SuiteChip.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
 
 export function InfoTooltip({
@@ -212,29 +222,285 @@ function RunIdPill({
 	)
 }
 
+function getRunMerToneClass(pct: number | null | undefined): string {
+	if (pct === null || pct === undefined) return 'text-basalt-muted-foreground'
+	if (pct <= 5) return 'text-emerald-600 dark:text-emerald-400'
+	if (pct <= 15) return 'text-amber-600 dark:text-amber-400'
+	return 'text-rose-600 dark:text-rose-400'
+}
+
+function getRunScoreToneClass(score5: number | null | undefined): string {
+	if (score5 === null || score5 === undefined) return 'text-basalt-muted-foreground'
+	if (score5 >= 4.2) return 'text-emerald-600 dark:text-emerald-400'
+	if (score5 >= 3.2) return 'text-amber-600 dark:text-amber-400'
+	return 'text-rose-600 dark:text-rose-400'
+}
+
+function formatRunSelectorSummary(summary: RunSummaryItem): string {
+	const parts: string[] = []
+	const slices = summary.run.selector.slices
+	if (slices && slices.length === 1) {
+		parts.push(slices[0] ?? '1 slice')
+	} else if (slices && slices.length > 1) {
+		parts.push(`${slices.length} slices`)
+	} else {
+		parts.push('All slices')
+	}
+	if (summary.run.selector.requireWordAlignments) {
+		parts.push('MFA only')
+	}
+	if (summary.run.selector.maxSamples) {
+		parts.push(`Limit ${summary.run.selector.maxSamples}`)
+	}
+	return parts.join(' · ')
+}
+
 export function RunBadge({
 	runId,
 	providerId,
 	startedAt,
 	showTime = false,
+	interactive = true,
+	onClick,
+	disableHoverCard = false,
 }: {
 	runId: string
 	providerId?: string
 	startedAt?: string | null
 	showTime?: boolean
+	interactive?: boolean
+	onClick?: () => void
+	disableHoverCard?: boolean
 }) {
-	const parsedTime = formatRunTimestamp(startedAt ?? '', runId)
+	const { runsById, providers, excludedRunIds, onOpenRun } = useModelCatalog()
+	const summary = runsById.get(runId)
+	const resolvedStartedAt = startedAt ?? summary?.run.startedAt ?? ''
+	const resolvedProviderId = providerId ?? summary?.run.providerId
+	const parsedTime = formatRunTimestamp(resolvedStartedAt, runId)
 	const displayText = parsedTime !== '—' ? parsedTime : showTime ? runId : null
 
+	if (!summary || disableHoverCard) {
+		const triggerContent = (
+			<>
+				<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={!disableHoverCard} />
+				{displayText ? (
+					<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
+						{displayText}
+					</span>
+				) : null}
+			</>
+		)
+		if (interactive && onClick) {
+			return (
+				<button
+					type="button"
+					onClick={onClick}
+					className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
+				>
+					{triggerContent}
+				</button>
+			)
+		}
+		return (
+			<span className="inline-flex items-center gap-1.5 whitespace-nowrap">{triggerContent}</span>
+		)
+	}
+
+	const swatch = getRunSwatch(runId)
+	const identity = resolveModelIdentity(summary.run.providerId, providers)
+	const overall = summary.overall
+	const normMerPct =
+		overall?.normMer !== null && overall?.normMer !== undefined && Number.isFinite(overall.normMer)
+			? overall.normMer * 100
+			: null
+	const fmtMerPct =
+		overall?.fmtMer !== null && overall?.fmtMer !== undefined && Number.isFinite(overall.fmtMer)
+			? overall.fmtMer * 100
+			: null
+	const score5 = computeRunQualityScore5(summary)
+	const redlines = evaluateRedlines(summary, overall)
+	const isStreaming = summary.run.mode === 'streaming'
+	const speedLabel =
+		!isStreaming && overall?.rtfxThroughput != null
+			? 'RTFx'
+			: overall?.ttftP50Ms != null
+				? 'TTFT P50'
+				: overall?.rtfxThroughput != null
+					? 'RTFx'
+					: 'Speed'
+	const speedValue =
+		!isStreaming && overall?.rtfxThroughput != null
+			? `${overall.rtfxThroughput.toFixed(1)}x`
+			: overall?.ttftP50Ms != null
+				? `${Math.round(overall.ttftP50Ms)}ms`
+				: overall?.rtfxThroughput != null
+					? `${overall.rtfxThroughput.toFixed(1)}x`
+					: '—'
+	const hasHw = hasHotwordsConfig(summary.run)
+	const isExcluded = excludedRunIds.has(runId)
+
 	return (
-		<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-			<RunIdPill runId={runId} providerId={providerId} />
-			{displayText ? (
-				<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
-					{displayText}
-				</span>
-			) : null}
-		</span>
+		<HoverCard openDelay={180} closeDelay={120}>
+			<HoverCardTrigger asChild>
+				{interactive ? (
+					<button
+						type="button"
+						onClick={() => (onClick ? onClick() : onOpenRun(runId))}
+						className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
+					>
+						<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
+						{displayText ? (
+							<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
+								{displayText}
+							</span>
+						) : null}
+					</button>
+				) : (
+					<span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap">
+						<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
+						{displayText ? (
+							<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
+								{displayText}
+							</span>
+						) : null}
+					</span>
+				)}
+			</HoverCardTrigger>
+			<HoverCardContent
+				side="top"
+				align="start"
+				onClick={(e) => e.stopPropagation()}
+				className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+			>
+				<div className="h-[2px] w-full" style={{ background: swatch.cssColor }} />
+
+				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
+					<div className="flex min-w-0 items-start gap-2.5">
+						<div
+							className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-background/85 shadow-xs"
+							style={{
+								borderColor: swatch.cssColor,
+								boxShadow: `0 0 0 2px color-mix(in oklch, ${swatch.cssColor} 18%, transparent)`,
+							}}
+						>
+							<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={22} />
+						</div>
+						<div className="min-w-0 space-y-0.5">
+							<div className="truncate text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
+								{formatRunTimestamp(summary.run.startedAt, runId)} ·{' '}
+								{formatEvalModeLabel(summary.run.mode)}
+								{hasHw ? ' · +HW' : ''}
+							</div>
+							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
+								{identity.canonicalName}
+							</div>
+							<div className="truncate font-mono text-[11px] text-basalt-muted-foreground">
+								{runId}
+							</div>
+						</div>
+					</div>
+					<InfoBadge
+						tone={getRunStatusTone(summary.run.status)}
+						variant="soft"
+						dot
+						className="shrink-0"
+					>
+						{formatRunStatusLabel(summary.run.status)}
+					</InfoBadge>
+				</div>
+
+				<div className="space-y-3 px-4 py-3">
+					<div className="flex items-center justify-between gap-2">
+						<SuiteLabel datasetId={summary.run.datasetId} size="sm" className="min-w-0" />
+						<div className="flex shrink-0 items-center gap-1.5">
+							<span className="text-[11px] text-basalt-muted-foreground tabular-nums">
+								{summary.run.selectedSampleCount} cases
+							</span>
+							<InfoBadge
+								tone={redlines.passed ? 'success' : 'danger'}
+								variant="soft"
+								tooltip={
+									redlines.passed
+										? '全部安全红线检查通过'
+										: `触发红线：${redlines.reasons.join('；')}`
+								}
+							>
+								{redlines.passed ? 'Pass' : 'Fail'}
+							</InfoBadge>
+						</div>
+					</div>
+
+					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
+						<div className="px-2.5 py-2 text-center">
+							<div
+								className={`text-basalt-sm font-semibold tabular-nums ${getRunMerToneClass(normMerPct)}`}
+							>
+								{normMerPct !== null ? `${normMerPct.toFixed(2)}%` : '—'}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Norm MER</div>
+						</div>
+						<div className="px-2.5 py-2 text-center">
+							<div
+								className={`text-basalt-sm font-semibold tabular-nums ${getRunScoreToneClass(score5)}`}
+							>
+								{score5 !== null ? `${score5.toFixed(2)}/5` : '—'}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Score</div>
+						</div>
+						<div className="px-2.5 py-2 text-center">
+							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
+								{speedValue}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">{speedLabel}</div>
+						</div>
+					</div>
+
+					<div className="flex flex-wrap items-center gap-1">
+						{fmtMerPct !== null ? (
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+								Fmt {fmtMerPct.toFixed(2)}%
+							</span>
+						) : null}
+						{isStreaming && overall?.stableLatencyP90Ms != null ? (
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+								Stable P90 {Math.round(overall.stableLatencyP90Ms)}ms
+							</span>
+						) : overall?.entityFnr != null ? (
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+								Entity FNR {(overall.entityFnr * 100).toFixed(1)}%
+							</span>
+						) : null}
+						{overall?.neNormalizedMean != null ? (
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+								NE {(overall.neNormalizedMean * 100).toFixed(1)}%
+							</span>
+						) : null}
+						{isExcluded ? (
+							<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+								Excluded
+							</span>
+						) : null}
+					</div>
+				</div>
+
+				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
+					<span className="truncate text-[11px] font-medium text-basalt-muted-foreground">
+						{formatRunSelectorSummary(summary)}
+					</span>
+					<Button
+						type="button"
+						variant="link"
+						size="sm"
+						onClick={() => onOpenRun(runId)}
+						aria-label="View Run Details"
+						className="group !h-auto !min-h-0 shrink-0 gap-1 !px-1 !py-0.5 text-[11px] font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+					>
+						<span>Details</span>
+						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+					</Button>
+				</div>
+			</HoverCardContent>
+		</HoverCard>
 	)
 }
 

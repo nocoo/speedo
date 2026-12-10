@@ -30,6 +30,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { SuiteLabel } from '../components/SuiteChip.tsx'
 import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
@@ -295,7 +296,7 @@ export function CasesView({
 							<SelectContent>
 								{datasets.map((d) => (
 									<SelectItem key={d.datasetId} value={d.datasetId}>
-										{d.datasetId} ({d.sampleCount})
+										<SuiteLabel datasetId={d.datasetId} dataset={d} size="sm" showId showCount />
 									</SelectItem>
 								))}
 							</SelectContent>

@@ -36,6 +36,7 @@ import {
 } from './viewmodels/navigation.state.ts'
 import { formatRunTimestamp } from './viewmodels/run-identity.state.ts'
 import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.state.ts'
+import { buildSuiteRows } from './viewmodels/suites.state.ts'
 import { AiReportsView } from './views/AiReportsView.tsx'
 import { BadCasesView } from './views/BadCasesView.tsx'
 import { CasesView } from './views/CasesView.tsx'
@@ -309,6 +310,11 @@ export function App() {
 			overview
 				? buildModelCatalogEntries(overview.providers, overview.runs, overview.excludedRunIds)
 				: [],
+		[overview],
+	)
+
+	const suiteRows = useMemo(
+		() => (overview ? buildSuiteRows(overview.datasets, overview.runs) : []),
 		[overview],
 	)
 
@@ -722,7 +728,19 @@ export function App() {
 							entries={modelEntries}
 							providers={overview?.providers ?? []}
 							runs={overview?.runs ?? []}
+							datasets={overview?.datasets ?? []}
+							suiteRows={suiteRows}
+							excludedRunIds={overview?.excludedRunIds ?? []}
 							onOpenModel={(modelId) => navigate({ view: 'models', modelId }, { drillDown: true })}
+							onOpenRun={(runId) =>
+								navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
+							}
+							onOpenSuite={(datasetId) =>
+								navigate({ view: 'suites', datasetId }, { drillDown: true })
+							}
+							onBrowseSuiteCases={(datasetId) =>
+								navigate({ view: 'cases', datasetId }, { drillDown: true })
+							}
 						>
 							<AppFrame
 								activeRoute={nav.view}

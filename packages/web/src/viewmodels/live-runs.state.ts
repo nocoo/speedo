@@ -1,12 +1,18 @@
 import type {
 	ActiveSampleProgress,
+	DatasetCatalogEntry,
 	EvalMode,
 	EvaluatedSampleDetail,
 	GroupStepProgress,
 	LiveSampleFeedItem,
 	ProviderDescriptor,
 	RunStreamSseEvent,
+	RunSummaryItem,
 } from '@speedo/shared'
+import { formatEvalModeLabel } from './badge-format.state.ts'
+import { resolveModelIdentity } from './model-identity.state.ts'
+import { hasHotwordsConfig } from './run-identity.state.ts'
+import { formatShortSuiteName } from './suite-identity.state.ts'
 
 export type LiveRunFeedItem = LiveSampleFeedItem
 
@@ -504,4 +510,126 @@ export function buildFeedFromEvaluatedSamples(
 		ttftMs: item.score.ttftMs,
 		...(item.score.errorMessage ? { errorMessage: item.score.errorMessage } : {}),
 	}))
+}
+
+interface GroupSpecSummaryInput {
+	providerId: string
+	mode: EvalMode
+	hotwords?: readonly string[]
+	hotwordsText?: string
+	hasHotwords?: boolean
+}
+
+function specHasHotwords(spec: GroupSpecSummaryInput): boolean {
+	if (spec.hasHotwords) return true
+	if (spec.hotwords && spec.hotwords.length > 0) return true
+	if (spec.hotwordsText?.split(',').some((x) => x.trim().length > 0)) {
+		return true
+	}
+	return false
+}
+
+function summarizeGroupSpecs(
+	specs: readonly GroupSpecSummaryInput[],
+	providers?: readonly ProviderDescriptor[],
+): string {
+	const modelNames: string[] = []
+	const seenModels = new Set<string>()
+	const modes: EvalMode[] = []
+	const seenModes = new Set<EvalMode>()
+	let anyHw = false
+	let anyPlain = false
+
+	for (const spec of specs) {
+		const canonical = resolveModelIdentity(spec.providerId, providers).canonicalName
+		if (!seenModels.has(canonical)) {
+			seenModels.add(canonical)
+			modelNames.push(canonical)
+		}
+		if (!seenModes.has(spec.mode)) {
+			seenModes.add(spec.mode)
+			modes.push(spec.mode)
+		}
+		if (specHasHotwords(spec)) {
+			anyHw = true
+		} else {
+			anyPlain = true
+		}
+	}
+
+	if (modelNames.length === 1) {
+		const soleModel = modelNames[0] ?? specs[0]?.providerId ?? 'Model'
+		if (modes.length > 1) {
+			return `${soleModel} (${modes.map(formatEvalModeLabel).join(' vs ')})`
+		}
+		if (anyHw && anyPlain) {
+			return `${soleModel} (Base vs +HW)`
+		}
+		if (specs.length > 1) {
+			return `${soleModel} (${specs.length} runs)`
+		}
+		return soleModel
+	}
+
+	if (modelNames.length === 2) {
+		return `${modelNames[0]} vs ${modelNames[1]}`
+	}
+
+	return `${modelNames[0]} vs ${modelNames[1]} +${modelNames.length - 2}`
+}
+
+export function buildDefaultEvalGroupName(params: {
+	datasetId: string
+	datasetName?: string | null
+	slices?: readonly string[]
+	specs: ReadonlyArray<{
+		providerId: string
+		mode: EvalMode
+		hotwords?: readonly string[]
+		hotwordsText?: string
+	}>
+	providers?: readonly ProviderDescriptor[]
+}): string {
+	const suiteLabel = formatShortSuiteName(params.datasetId, params.datasetName)
+	const sliceSuffix =
+		params.slices && params.slices.length === 1
+			? ` [${params.slices[0]}]`
+			: params.slices && params.slices.length > 1
+				? ` [${params.slices.length} slices]`
+				: ''
+
+	if (params.specs.length === 0) {
+		return `${suiteLabel}${sliceSuffix} Comparison`
+	}
+
+	const modelPart = summarizeGroupSpecs(params.specs, params.providers)
+	return `${suiteLabel}${sliceSuffix} · ${modelPart}`
+}
+
+export function buildDefaultGroupNameFromRuns(
+	runs: readonly RunSummaryItem[],
+	datasets?: readonly DatasetCatalogEntry[],
+	providers?: readonly ProviderDescriptor[],
+): string {
+	if (runs.length === 0) return 'Comparison Group'
+
+	const uniqueDatasetIds = [...new Set(runs.map((r) => r.run.datasetId))]
+	const specs: GroupSpecSummaryInput[] = runs.map((r) => ({
+		providerId: r.run.providerId,
+		mode: r.run.mode,
+		hasHotwords: hasHotwordsConfig(r.run),
+	}))
+
+	if (uniqueDatasetIds.length === 1) {
+		const dsId = uniqueDatasetIds[0] ?? ''
+		const dsName = datasets?.find((d) => d.datasetId === dsId)?.name
+		return buildDefaultEvalGroupName({
+			datasetId: dsId,
+			datasetName: dsName,
+			specs,
+			providers,
+		})
+	}
+
+	return `Multi-Suite (${uniqueDatasetIds.length} suites) · ${summarizeGroupSpecs(specs, providers)}`
 }

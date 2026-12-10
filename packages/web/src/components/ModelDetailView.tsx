@@ -45,6 +45,7 @@ import { hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { ModelInspectorPanel } from './ModelInspectorPanel.tsx'
 import { ModelScorecardSection } from './ModelScorecardSection.tsx'
+import { SuiteChip } from './SuiteChip.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
 import { type WorkspacePageBackAction, WorkspacePageHeader } from './WorkspacePageHeader.tsx'
 
@@ -139,7 +140,7 @@ export function ModelDetailView({
 		{
 			id: 'suite',
 			header: 'Suite',
-			accessor: (s) => <Code className="text-basalt-sm">{s.suiteId}</Code>,
+			accessor: (s) => <SuiteChip datasetId={s.suiteId} size="sm" />,
 			sortValue: (s) => s.suiteId,
 		},
 		{
@@ -232,20 +233,13 @@ export function ModelDetailView({
 				const isExcluded = excludedSet.has(r.run.runId)
 				return (
 					<div className="flex flex-wrap items-center gap-1.5">
-						<Button
-							type="button"
-							size="sm"
-							variant="ghost"
-							className="h-auto p-0 hover:bg-transparent"
+						<RunBadge
+							runId={r.run.runId}
+							providerId={r.run.providerId}
+							startedAt={r.run.startedAt}
+							showTime
 							onClick={() => onOpenRunDetail(r.run.runId)}
-						>
-							<RunBadge
-								runId={r.run.runId}
-								providerId={r.run.providerId}
-								startedAt={r.run.startedAt}
-								showTime
-							/>
-						</Button>
+						/>
 						{isExcluded ? (
 							<InfoBadge
 								tone="warning"
@@ -265,7 +259,7 @@ export function ModelDetailView({
 			header: 'Suite · Track',
 			accessor: (r) => (
 				<div className="flex flex-wrap items-center gap-1.5">
-					<Code className="text-basalt-xs">{r.run.datasetId}</Code>
+					<SuiteChip datasetId={r.run.datasetId} size="sm" />
 					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{r.run.selectedSampleCount} cases
 					</span>

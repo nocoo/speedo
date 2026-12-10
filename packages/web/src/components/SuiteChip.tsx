@@ -1,0 +1,354 @@
+import { Button } from '@nocoo/basalt/components/button'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
+import {
+	ArrowRight,
+	Building2,
+	Flame,
+	FolderOpen,
+	Globe,
+	Landmark,
+	Languages,
+	Layers,
+	Mic,
+	Radio,
+	ShieldAlert,
+	Sparkles,
+	Target,
+	Users,
+} from '@nocoo/basalt/icons'
+import type { DatasetCatalogEntry } from '@speedo/shared'
+import { type SuiteVisualGlyph, resolveSuiteIdentity } from '../viewmodels/suite-identity.state.ts'
+import { formatHoursCompact } from '../viewmodels/suites.state.ts'
+import { InfoBadge } from './MetricBadges.tsx'
+import { useModelCatalog } from './ModelCatalogContext.tsx'
+
+function getMerToneClass(pct: number | null | undefined): string {
+	if (pct === null || pct === undefined) return 'text-basalt-muted-foreground'
+	if (pct <= 5) return 'text-emerald-600 dark:text-emerald-400'
+	if (pct <= 15) return 'text-amber-600 dark:text-amber-400'
+	return 'text-rose-600 dark:text-rose-400'
+}
+
+function SuiteGlyphIcon({
+	glyph,
+	size,
+	color,
+}: {
+	glyph: SuiteVisualGlyph
+	size: number
+	color: string
+}) {
+	const props = {
+		size,
+		strokeWidth: 2,
+		style: { color },
+		className: 'shrink-0',
+		'aria-hidden': true as const,
+	}
+
+	switch (glyph) {
+		case 'flame':
+			return <Flame {...props} />
+		case 'target':
+			return <Target {...props} />
+		case 'shield':
+			return <ShieldAlert {...props} />
+		case 'globe':
+			return <Globe {...props} />
+		case 'users':
+			return <Users {...props} />
+		case 'building':
+			return <Building2 {...props} />
+		case 'mic':
+			return <Mic {...props} />
+		case 'radio':
+			return <Radio {...props} />
+		case 'landmark':
+			return <Landmark {...props} />
+		case 'languages':
+			return <Languages {...props} />
+		case 'sparkles':
+			return <Sparkles {...props} />
+		case 'layers':
+			return <Layers {...props} />
+	}
+}
+
+export function SuiteLogo({
+	datasetId,
+	dataset,
+	size = 18,
+	className = '',
+}: {
+	datasetId: string
+	dataset?: Pick<DatasetCatalogEntry, 'name' | 'languages' | 'nonSpeechCount'> | null
+	size?: number
+	className?: string
+}) {
+	const { datasetsById } = useModelCatalog()
+	const resolvedDataset = dataset ?? datasetsById.get(datasetId) ?? null
+	const identity = resolveSuiteIdentity(datasetId, resolvedDataset)
+	const iconSize = Math.max(11, Math.round(size * 0.62))
+
+	return (
+		<span
+			data-suite-icon={identity.glyph}
+			data-suite-id={datasetId}
+			aria-hidden="true"
+			className={`inline-flex shrink-0 items-center justify-center rounded-[6px] border ${className}`}
+			style={{
+				width: `${size}px`,
+				height: `${size}px`,
+				backgroundColor: identity.tintBg,
+				borderColor: identity.borderColor,
+			}}
+		>
+			<SuiteGlyphIcon glyph={identity.glyph} size={iconSize} color={identity.accentHex} />
+		</span>
+	)
+}
+
+export function SuiteLabel({
+	datasetId,
+	dataset,
+	size = 'sm',
+	showId = false,
+	showCount = false,
+	className = '',
+}: {
+	datasetId: string
+	dataset?: DatasetCatalogEntry | null
+	size?: 'sm' | 'md'
+	showId?: boolean
+	showCount?: boolean
+	className?: string
+}) {
+	const { datasetsById } = useModelCatalog()
+	const resolvedDataset = dataset ?? datasetsById.get(datasetId) ?? null
+	const identity = resolveSuiteIdentity(datasetId, resolvedDataset)
+	const logoSize = size === 'sm' ? 18 : 22
+
+	return (
+		<span className={`inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap ${className}`}>
+			<SuiteLogo datasetId={datasetId} dataset={resolvedDataset} size={logoSize} />
+			<span className="truncate font-semibold">{identity.shortName}</span>
+			{showId ? (
+				<>
+					{' '}
+					<span className="truncate font-mono text-basalt-xs font-normal text-basalt-muted-foreground">
+						{datasetId}
+					</span>
+				</>
+			) : null}
+			{showCount && resolvedDataset ? (
+				<>
+					{' '}
+					<span className="shrink-0 text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums">
+						({resolvedDataset.sampleCount})
+					</span>
+				</>
+			) : null}
+		</span>
+	)
+}
+
+export function SuiteChip({
+	datasetId,
+	dataset,
+	size = 'sm',
+	showId = false,
+	interactive = true,
+	onClick,
+	className = '',
+}: {
+	datasetId: string
+	dataset?: DatasetCatalogEntry | null
+	size?: 'sm' | 'md'
+	showId?: boolean
+	interactive?: boolean
+	onClick?: () => void
+	className?: string
+}) {
+	const { datasetsById, suiteRowsById, onOpenSuite, onBrowseSuiteCases } = useModelCatalog()
+	const resolvedDataset = dataset ?? datasetsById.get(datasetId) ?? null
+	const suiteRow = suiteRowsById.get(datasetId)
+	const identity = resolveSuiteIdentity(datasetId, resolvedDataset)
+
+	const langCount = resolvedDataset ? Object.keys(resolvedDataset.languages).length : 0
+	const sliceCount = resolvedDataset ? Object.keys(resolvedDataset.slices).length : 0
+	const mfaPct =
+		resolvedDataset && resolvedDataset.sampleCount > 0
+			? Math.round((resolvedDataset.mfaWordAlignedSamples / resolvedDataset.sampleCount) * 100)
+			: 0
+	const nonSpeechCount = resolvedDataset?.nonSpeechCount ?? 0
+	const summaryNote = resolvedDataset?.note?.trim() || resolvedDataset?.description?.trim() || ''
+
+	const handleOpenSuite = () => {
+		if (onClick) {
+			onClick()
+		} else {
+			onOpenSuite(datasetId)
+		}
+	}
+
+	return (
+		<HoverCard openDelay={180} closeDelay={120}>
+			<HoverCardTrigger asChild>
+				{interactive ? (
+					<button
+						type="button"
+						onClick={handleOpenSuite}
+						className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${className}`}
+					>
+						<SuiteLabel
+							datasetId={datasetId}
+							dataset={resolvedDataset}
+							size={size}
+							showId={showId}
+						/>
+					</button>
+				) : (
+					<span className={`inline-flex min-w-0 max-w-full items-center gap-1.5 ${className}`}>
+						<SuiteLabel
+							datasetId={datasetId}
+							dataset={resolvedDataset}
+							size={size}
+							showId={showId}
+						/>
+					</span>
+				)}
+			</HoverCardTrigger>
+			<HoverCardContent
+				side="top"
+				align="start"
+				onClick={(e) => e.stopPropagation()}
+				className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+			>
+				<div className="h-[2px] w-full" style={{ background: identity.accentHex }} />
+
+				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
+					<div className="flex min-w-0 items-start gap-2.5">
+						<div
+							className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border shadow-xs"
+							style={{
+								backgroundColor: identity.tintBg,
+								borderColor: identity.borderColor,
+							}}
+						>
+							<SuiteGlyphIcon glyph={identity.glyph} size={20} color={identity.accentHex} />
+						</div>
+						<div className="min-w-0 space-y-0.5">
+							<div className="truncate text-[11px] font-medium text-basalt-muted-foreground">
+								{identity.category}
+								{resolvedDataset ? ` · v${resolvedDataset.version}` : ''}
+							</div>
+							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
+								{identity.name}
+							</div>
+							<div className="truncate font-mono text-[11px] text-basalt-muted-foreground">
+								{datasetId}
+							</div>
+						</div>
+					</div>
+					<InfoBadge
+						tone={(suiteRow?.runCount ?? 0) > 0 ? 'success' : 'neutral'}
+						variant="soft"
+						dot={(suiteRow?.runCount ?? 0) > 0}
+						className="shrink-0"
+						tooltip={
+							(suiteRow?.runCount ?? 0) > 0
+								? `该 Suite 已有 ${suiteRow?.runCount} 条历史评测记录`
+								: '该 Suite 尚未运行评测'
+						}
+					>
+						{(suiteRow?.runCount ?? 0) > 0 ? 'Tested' : 'Untested'}
+					</InfoBadge>
+				</div>
+
+				<div className="space-y-3 px-4 py-3">
+					{summaryNote ? (
+						<p className="line-clamp-2 text-[12px] leading-relaxed text-basalt-muted-foreground">
+							{summaryNote}
+						</p>
+					) : null}
+
+					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
+						<div className="px-2.5 py-2 text-center">
+							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
+								{resolvedDataset ? resolvedDataset.sampleCount : '—'}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Cases</div>
+						</div>
+						<div className="px-2.5 py-2 text-center">
+							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
+								{resolvedDataset ? formatHoursCompact(resolvedDataset.totalDurationMs) : '—'}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Audio</div>
+						</div>
+						<div className="px-2.5 py-2 text-center">
+							<div
+								className={`text-basalt-sm font-semibold tabular-nums ${getMerToneClass(suiteRow?.bestNormMerPct)}`}
+							>
+								{suiteRow?.bestNormMerPct !== null && suiteRow?.bestNormMerPct !== undefined
+									? `${suiteRow.bestNormMerPct.toFixed(2)}%`
+									: '—'}
+							</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Best MER</div>
+						</div>
+					</div>
+
+					{resolvedDataset ? (
+						<div className="flex flex-wrap items-center gap-1">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+								{langCount} langs
+							</span>
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+								{sliceCount} slices
+							</span>
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+								MFA {mfaPct}%
+							</span>
+							{nonSpeechCount > 0 ? (
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-400 tabular-nums">
+									{nonSpeechCount} non-speech
+								</span>
+							) : null}
+						</div>
+					) : null}
+				</div>
+
+				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
+					<span className="text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
+						{suiteRow
+							? `${suiteRow.modelCount} models · ${suiteRow.runCount} runs`
+							: 'Suite metadata'}
+					</span>
+					<div className="flex items-center gap-2">
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							onClick={() => onBrowseSuiteCases(datasetId)}
+							aria-label="Browse Suite Cases"
+							className="!h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-[11px] font-medium text-basalt-muted-foreground hover:text-basalt-foreground hover:no-underline [&_svg]:!size-3"
+						>
+							<FolderOpen />
+							<span>Cases</span>
+						</Button>
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							onClick={handleOpenSuite}
+							aria-label="View Suite Details"
+							className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-[11px] font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+						>
+							<span>Details</span>
+							<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+						</Button>
+					</div>
+				</div>
+			</HoverCardContent>
+		</HoverCard>
+	)
+}

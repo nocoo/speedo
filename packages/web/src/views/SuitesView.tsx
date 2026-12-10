@@ -45,6 +45,7 @@ import {
 	RunBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { saveDatasetNote } from '../services/api-client.ts'
 import {
@@ -113,8 +114,8 @@ function SuiteVolumeTooltip({ active, payload }: CustomTooltipRenderArgs) {
 
 	return (
 		<ChartTooltip style={{ minWidth: '14.5rem', maxWidth: '18.5rem' }}>
-			<div className="mb-1 text-basalt-sm font-semibold text-basalt-popover-foreground">
-				{datum.name}
+			<div className="mb-1">
+				<SuiteLabel datasetId={datum.datasetId} size="sm" />
 			</div>
 			<div className="mb-1.5 font-mono text-basalt-xs text-basalt-muted-foreground">
 				{datum.datasetId}
@@ -301,36 +302,39 @@ export function SuitesView({
 			accessor: (row) => {
 				const isSelected = selectedSuite?.datasetId === row.datasetId
 				return (
-					<div className="space-y-1">
-						<div className="flex flex-wrap items-center gap-1.5">
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								onClick={() => {
-									setSelectedDatasetId(row.datasetId)
-									syncSuiteUrl(row.datasetId, historyMode)
-								}}
-								className={`h-auto px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
-							>
-								{row.name}
-							</Button>
-							{isSelected ? (
-								<InfoBadge tone="info" variant="soft">
-									Selected
-								</InfoBadge>
-							) : null}
-							{row.note?.trim() ? (
-								<InfoBadge tone="info" variant="soft" tooltip={row.note.trim()}>
-									Note
-								</InfoBadge>
-							) : null}
-						</div>
-						<div className="flex flex-wrap items-center gap-1.5">
-							<Code className="text-basalt-xs">{row.datasetId}</Code>
-							<span className="text-basalt-xs text-basalt-muted-foreground">
-								{row.sliceCount} slices · {row.languageCount} langs
-							</span>
+					<div className="flex items-start gap-2.5">
+						<SuiteLogo datasetId={row.datasetId} dataset={row} size={24} className="mt-0.5" />
+						<div className="min-w-0 space-y-1">
+							<div className="flex flex-wrap items-center gap-1.5">
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									onClick={() => {
+										setSelectedDatasetId(row.datasetId)
+										syncSuiteUrl(row.datasetId, historyMode)
+									}}
+									className={`h-auto px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
+								>
+									{row.name}
+								</Button>
+								{isSelected ? (
+									<InfoBadge tone="info" variant="soft">
+										Selected
+									</InfoBadge>
+								) : null}
+								{row.note?.trim() ? (
+									<InfoBadge tone="info" variant="soft" tooltip={row.note.trim()}>
+										Note
+									</InfoBadge>
+								) : null}
+							</div>
+							<div className="flex flex-wrap items-center gap-1.5">
+								<Code className="text-basalt-xs">{row.datasetId}</Code>
+								<span className="text-basalt-xs text-basalt-muted-foreground">
+									{row.sliceCount} slices · {row.languageCount} langs
+								</span>
+							</div>
 						</div>
 					</div>
 				)
@@ -1039,7 +1043,7 @@ export function SuitesView({
 						<LayerCard.Header divided>
 							<div className="flex min-w-0 flex-wrap items-center gap-2">
 								<LayerCard.Title>Evaluated Models</LayerCard.Title>
-								<Code className="text-basalt-xs">{selectedSuite.datasetId}</Code>
+								<SuiteChip datasetId={selectedSuite.datasetId} dataset={selectedSuite} size="sm" />
 								<CountPill
 									count={`${suiteModelPerf.length} ${suiteModelPerf.length === 1 ? 'track' : 'tracks'} · ${suiteRunHistory.length} ${suiteRunHistory.length === 1 ? 'run' : 'runs'}`}
 									tone={suiteModelPerf.length > 0 ? 'info' : 'neutral'}
@@ -1116,20 +1120,27 @@ export function SuitesView({
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 						<LayerCard className="xl:col-span-6">
 							<LayerCard.Header divided>
-								<div className="min-w-0 space-y-1">
-									<LayerCard.Title className="truncate">{selectedSuite.name}</LayerCard.Title>
-									<div className="flex flex-wrap items-center gap-1.5">
-										<Code className="text-basalt-xs">{selectedSuite.datasetId}</Code>
-										<MetricPill value={`v${selectedSuite.version}`} tooltip="Suite 清单版本号" />
-										<MetricPill
-											value={`${selectedSuite.sampleCount} cases`}
-											tone="info"
-											tooltip={`语音 ${selectedSuite.speechSampleCount} 条 / 非语音红线 ${selectedSuite.nonSpeechCount} 条`}
-										/>
-										<MetricPill
-											value={formatHoursCompact(selectedSuite.totalDurationMs)}
-											tooltip="当前 Suite 音频总时长"
-										/>
+								<div className="flex min-w-0 items-center gap-2.5">
+									<SuiteLogo
+										datasetId={selectedSuite.datasetId}
+										dataset={selectedSuite}
+										size={28}
+									/>
+									<div className="min-w-0 space-y-1">
+										<LayerCard.Title className="truncate">{selectedSuite.name}</LayerCard.Title>
+										<div className="flex flex-wrap items-center gap-1.5">
+											<Code className="text-basalt-xs">{selectedSuite.datasetId}</Code>
+											<MetricPill value={`v${selectedSuite.version}`} tooltip="Suite 清单版本号" />
+											<MetricPill
+												value={`${selectedSuite.sampleCount} cases`}
+												tone="info"
+												tooltip={`语音 ${selectedSuite.speechSampleCount} 条 / 非语音红线 ${selectedSuite.nonSpeechCount} 条`}
+											/>
+											<MetricPill
+												value={formatHoursCompact(selectedSuite.totalDurationMs)}
+												tooltip="当前 Suite 音频总时长"
+											/>
+										</div>
 									</div>
 								</div>
 							</LayerCard.Header>

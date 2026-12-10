@@ -39,6 +39,7 @@ import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.t
 import { type ModelCatalogEntry, defaultModeForProvider } from '../viewmodels/models.state.ts'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
+import { SuiteChip, SuiteLabel } from './SuiteChip.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
 
 export function ModelInspectorPanel({
@@ -498,7 +499,7 @@ export function ModelInspectorPanel({
 							<SelectContent>
 								{datasets.map((d) => (
 									<SelectItem key={d.datasetId} value={d.datasetId}>
-										{d.datasetId} ({d.sampleCount})
+										<SuiteLabel datasetId={d.datasetId} dataset={d} size="sm" showId showCount />
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -759,21 +760,14 @@ export function ModelInspectorPanel({
 										className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-1.5"
 									>
 										<div className="flex min-w-0 items-center gap-1.5">
-											<Button
-												type="button"
-												size="sm"
-												variant="ghost"
-												className="h-auto p-0 hover:bg-transparent"
+											<RunBadge
+												runId={r.run.runId}
+												providerId={r.run.providerId}
+												startedAt={r.run.startedAt}
+												showTime
 												onClick={() => onOpenRunDetail(r.run.runId)}
-											>
-												<RunBadge
-													runId={r.run.runId}
-													providerId={r.run.providerId}
-													startedAt={r.run.startedAt}
-													showTime
-												/>
-											</Button>
-											<Code className="truncate text-basalt-xs">{r.run.datasetId}</Code>
+											/>
+											<SuiteChip datasetId={r.run.datasetId} size="sm" />
 										</div>
 										<MerBadge rate={r.overall?.normMer} prefix="Norm" />
 									</div>

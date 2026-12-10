@@ -14,7 +14,6 @@ import {
 	chartAxis,
 	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
-import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
@@ -49,6 +48,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
 import { VendorLogo, VendorLogoGlyph } from '../components/VendorLogo.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import {
@@ -249,8 +249,9 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 					{datum.timestamp}
 				</span>
 			</div>
-			<div className="mb-1.5 text-basalt-xs text-basalt-muted-foreground">
-				Suite: <span className="font-medium text-basalt-popover-foreground">{datum.datasetId}</span>
+			<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+				<span>Suite:</span>
+				<SuiteLabel datasetId={datum.datasetId} size="sm" />
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
@@ -387,8 +388,9 @@ function BreakdownBarTooltip({
 					{datum.timestamp}
 				</span>
 			</div>
-			<div className="mb-1.5 text-basalt-xs text-basalt-muted-foreground">
-				{datum.datasetId} · {datum.sampleCount} cases
+			<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+				<SuiteLabel datasetId={datum.datasetId} size="sm" />
+				<span className="tabular-nums">· {datum.sampleCount} cases</span>
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
@@ -688,20 +690,13 @@ export function LeaderboardView({
 			header: 'Run · Model',
 			accessor: (row) => (
 				<div className="space-y-1">
-					<Button
-						type="button"
-						size="sm"
-						variant="ghost"
-						className="h-auto min-h-0 p-0 hover:bg-transparent"
+					<RunBadge
+						runId={row.runId}
+						providerId={row.providerId}
+						startedAt={row.startedAt}
+						showTime
 						onClick={() => onOpenRunDetail(row.runId)}
-					>
-						<RunBadge
-							runId={row.runId}
-							providerId={row.providerId}
-							startedAt={row.startedAt}
-							showTime
-						/>
-					</Button>
+					/>
 					<div className="flex items-center gap-1.5">
 						<ModelChip providerId={row.providerId} size="md" />
 						{row.isParetoOptimal ? (
@@ -719,7 +714,7 @@ export function LeaderboardView({
 			header: 'Suite',
 			accessor: (row) => (
 				<div className="flex items-center gap-1.5">
-					<Code className="text-basalt-sm">{row.datasetId}</Code>
+					<SuiteChip datasetId={row.datasetId} size="sm" className="max-w-[220px]" />
 					<CountPill count={row.sampleCount} tooltip="本次 Run 参与评测的 Case 总数" />
 				</div>
 			),
@@ -915,7 +910,7 @@ export function LeaderboardView({
 									<SelectItem value="all">All suites</SelectItem>
 									{filterOptions.datasets.map((ds) => (
 										<SelectItem key={ds} value={ds}>
-											{ds}
+											<SuiteLabel datasetId={ds} size="sm" />
 										</SelectItem>
 									))}
 								</SelectContent>

@@ -1,6 +1,5 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Checkbox } from '@nocoo/basalt/components/checkbox'
-import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
@@ -37,6 +36,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import {
 	groupExistingRuns,
@@ -59,6 +59,8 @@ import {
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import {
 	type LiveExecutionState,
+	buildDefaultEvalGroupName,
+	buildDefaultGroupNameFromRuns,
 	classifyLoopLagHealth,
 	filterProvidersForMode,
 } from '../viewmodels/live-runs.state.ts'
@@ -126,7 +128,7 @@ export function LiveRunsView({
 				fixtureMode: 'include',
 			},
 	)
-	const [groupName, setGroupName] = useState('Smoke Comparison Group')
+	const [groupName, setGroupName] = useState('')
 	const [maxSamplesInput, setMaxSamplesInput] = useState(
 		initialSelector?.maxSamples ? String(initialSelector.maxSamples) : '',
 	)
@@ -216,6 +218,25 @@ export function LiveRunsView({
 	}, [effectiveSelector])
 
 	const activeDataset = datasets.find((d) => d.datasetId === effectiveSelector.datasetId)
+	const autoGroupName = useMemo(
+		() =>
+			buildDefaultEvalGroupName({
+				datasetId: effectiveSelector.datasetId,
+				datasetName: activeDataset?.name,
+				slices: selectedSlices,
+				specs,
+				providers,
+			}),
+		[activeDataset?.name, effectiveSelector.datasetId, providers, selectedSlices, specs],
+	)
+
+	const selectedRunsAutoGroupName = useMemo(() => {
+		const selected = selectedRunIds
+			.map((id) => runs.find((r) => r.run.runId === id))
+			.filter((x): x is RunSummaryItem => Boolean(x))
+		return buildDefaultGroupNameFromRuns(selected, datasets, providers)
+	}, [datasets, providers, runs, selectedRunIds])
+
 	const availableSlices = activeDataset ? Object.keys(activeDataset.slices).sort() : []
 	const sliceOptions: MultiSelectOption[] = availableSlices.map((sl) => ({
 		value: sl,
@@ -289,7 +310,7 @@ export function LiveRunsView({
 				})
 			} else {
 				const res = await launchEvalGroup({
-					name: groupName.trim() || `${effectiveSelector.datasetId} Multi-Run Group`,
+					name: groupName.trim() || autoGroupName,
 					selector: effectiveSelector,
 					specs: specs.map((s) => {
 						const hw = s.hotwordsText
@@ -339,7 +360,7 @@ export function LiveRunsView({
 		}
 		try {
 			const res = await groupExistingRuns({
-				name: groupName.trim() || `Grouped Comparison (${selectedRunIds.length} runs)`,
+				name: groupName.trim() || selectedRunsAutoGroupName,
 				runIds: selectedRunIds,
 			})
 			toast.success(`Created Eval Group '${res.group.name}'`)
@@ -376,20 +397,13 @@ export function LiveRunsView({
 			id: 'run',
 			header: 'Run',
 			accessor: (r) => (
-				<Button
-					type="button"
-					size="sm"
-					variant="ghost"
-					className="h-auto p-0 hover:bg-transparent"
+				<RunBadge
+					runId={r.run.runId}
+					providerId={r.run.providerId}
+					startedAt={r.run.startedAt}
+					showTime
 					onClick={() => onOpenReplay(r.run.runId)}
-				>
-					<RunBadge
-						runId={r.run.runId}
-						providerId={r.run.providerId}
-						startedAt={r.run.startedAt}
-						showTime
-					/>
-				</Button>
+				/>
 			),
 			sortValue: (r) => r.run.startedAt,
 		},
@@ -414,8 +428,8 @@ export function LiveRunsView({
 						) : null}
 					</div>
 					<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-						<Code className="text-basalt-xs">{r.run.datasetId}</Code>
-						<span className="tabular-nums">· {r.run.selectedSampleCount} cases</span>
+						<SuiteChip datasetId={r.run.datasetId} size="sm" className="max-w-[220px]" />
+						<span className="shrink-0 tabular-nums">· {r.run.selectedSampleCount} cases</span>
 					</div>
 				</div>
 			),
@@ -468,7 +482,7 @@ export function LiveRunsView({
 		return buildEvalExecutionPlan({
 			suiteId: effectiveSelector.datasetId,
 			suiteName: activeDataset?.name ?? effectiveSelector.datasetId,
-			groupName: groupName.trim() || `${effectiveSelector.datasetId} Multi-Run Group`,
+			groupName: groupName.trim() || autoGroupName,
 			preview,
 			specs: specs.map((s) => ({
 				id: s.id,
@@ -482,7 +496,16 @@ export function LiveRunsView({
 			providers,
 			runs,
 		})
-	}, [activeDataset?.name, effectiveSelector.datasetId, groupName, preview, providers, runs, specs])
+	}, [
+		activeDataset?.name,
+		autoGroupName,
+		effectiveSelector.datasetId,
+		groupName,
+		preview,
+		providers,
+		runs,
+		specs,
+	])
 
 	if (stage === 'plan') {
 		if (!executionPlan) {
@@ -537,7 +560,7 @@ export function LiveRunsView({
 									<SelectContent>
 										{datasets.map((d) => (
 											<SelectItem key={d.datasetId} value={d.datasetId}>
-												{d.datasetId}
+												<SuiteLabel datasetId={d.datasetId} dataset={d} size="sm" showCount />
 											</SelectItem>
 										))}
 									</SelectContent>
@@ -652,7 +675,7 @@ export function LiveRunsView({
 									<Input
 										value={groupName}
 										onChange={(e) => setGroupName(e.target.value)}
-										placeholder="Group name"
+										placeholder={autoGroupName}
 									/>
 								</Field>
 							) : null}
@@ -823,6 +846,11 @@ export function LiveRunsView({
 								size="sm"
 								variant="secondary"
 								disabled={selectedRunIds.length < 2}
+								title={
+									selectedRunIds.length >= 2
+										? `Auto name: ${groupName.trim() || selectedRunsAutoGroupName}`
+										: undefined
+								}
 								onClick={handleGroupExisting}
 							>
 								Create Group ({selectedRunIds.length})
@@ -869,18 +897,9 @@ export function LiveRunsView({
 												</span>
 											</div>
 											<div className="flex flex-wrap items-center gap-1.5">
-												<Code className="text-basalt-xs">{grp.datasetId}</Code>
+												<SuiteChip datasetId={grp.datasetId} size="sm" />
 												{grp.runIds.map((rid) => (
-													<Button
-														key={rid}
-														type="button"
-														size="sm"
-														variant="ghost"
-														className="h-auto p-0 hover:bg-transparent"
-														onClick={() => onOpenReplay(rid)}
-													>
-														<RunBadge runId={rid} />
-													</Button>
+													<RunBadge key={rid} runId={rid} onClick={() => onOpenReplay(rid)} />
 												))}
 											</div>
 										</div>

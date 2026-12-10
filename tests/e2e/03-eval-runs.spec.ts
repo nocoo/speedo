@@ -18,6 +18,15 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		const swatches = await page.locator('[data-run-swatch]').count()
 		expect(swatches).toBeGreaterThanOrEqual(3)
 		expect(await page.locator('[data-run-swatch] svg').count()).toBeGreaterThanOrEqual(3)
+		expect(await page.locator('[data-suite-icon]').count()).toBeGreaterThanOrEqual(3)
+
+		await page.locator('table[aria-label="Eval runs"] tbody [data-run-swatch]').first().hover()
+		await expect(page.getByText('Norm MER').first()).toBeVisible()
+		await expect(page.getByRole('button', { name: 'View Run Details' }).first()).toBeVisible()
+
+		await page.locator('table[aria-label="Eval runs"] tbody [data-suite-icon]').first().hover()
+		await expect(page.getByRole('button', { name: 'View Suite Details' }).first()).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Browse Suite Cases' }).first()).toBeVisible()
 
 		await page.getByRole('button', { name: 'Slices', exact: true }).click()
 		await page.getByRole('option', { name: /en_mfa_latency/i }).click()
@@ -75,7 +84,8 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		await checkboxes.nth(0).click()
 		await checkboxes.nth(1).click()
 		await page.getByRole('button', { name: 'Create Group (2)', exact: true }).click()
-		await expect(page.getByText('Smoke Comparison Group').first()).toBeVisible()
+		await expect(page.getByText('Smoke Comparison Group')).toHaveCount(0)
+		await expect(page.getByText(/E2E Synthetic Smoke · Speedo Mock ASR/i).first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

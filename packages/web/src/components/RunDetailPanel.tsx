@@ -57,6 +57,7 @@ import {
 } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
+import { SuiteChip } from './SuiteChip.tsx'
 
 const DETAIL_CASES_PAGE_SIZE = 30
 
@@ -400,6 +401,7 @@ export function RunDetailPanel({
 							providerId={run.providerId}
 							startedAt={run.startedAt}
 							showTime
+							interactive={false}
 						/>
 					</div>
 					{stats.auditedCount > 0 ? (
@@ -413,7 +415,7 @@ export function RunDetailPanel({
 				<LayerCard.Body className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
 					<DescriptionList columns={2}>
 						<DescriptionList.Item term="Suite">
-							<Code className="text-basalt-xs">{run.datasetId}</Code>
+							<SuiteChip datasetId={run.datasetId} size="sm" />
 						</DescriptionList.Item>
 						<DescriptionList.Item term="Selector">
 							<div className="flex flex-wrap gap-1">

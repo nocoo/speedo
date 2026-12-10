@@ -87,6 +87,8 @@ import {
 } from '../../src/viewmodels/leaderboard-compare.state.ts'
 import {
 	type LiveExecutionState,
+	buildDefaultEvalGroupName,
+	buildDefaultGroupNameFromRuns,
 	buildFeedFromEvaluatedSamples,
 	classifyLoopLagHealth,
 	computeLiveProgressMetrics,
@@ -157,6 +159,10 @@ import {
 	resolveProviderPricing,
 } from '../../src/viewmodels/run-plan.state.ts'
 import { buildSidebarTelemetrySnapshot } from '../../src/viewmodels/sidebar-telemetry.state.ts'
+import {
+	formatShortSuiteName,
+	resolveSuiteIdentity,
+} from '../../src/viewmodels/suite-identity.state.ts'
 import {
 	buildCorpusLanguageChartData,
 	buildSelectedSuiteCharts,
@@ -2814,5 +2820,169 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 				historyState: { entryId: 1, canGoBack: false },
 			}),
 		).toBeNull()
+	})
+
+	test('resolves Suite visual identities and formats concise suite labels', () => {
+		expect(formatShortSuiteName('baseline-100-v1.0', 'Baseline Benchmark Suite (100)')).toBe(
+			'Baseline Benchmark',
+		)
+		expect(formatShortSuiteName('smoke-v1.0', '  ')).toBe('Smoke')
+		expect(formatShortSuiteName('acs-teams-meetings-v1.0')).toBe('ACS Teams Meetings')
+		expect(formatShortSuiteName('en-realworld-120-v1.0')).toBe('EN Realworld 120')
+		expect(formatShortSuiteName('e2e-paged-35')).toBe('E2E Paged 35')
+		expect(formatShortSuiteName('')).toBe('')
+
+		const smoke = resolveSuiteIdentity('smoke-v1.0', {
+			name: 'Smoke Test',
+			languages: { en: 4, zh: 2 },
+			nonSpeechCount: 1,
+		})
+		expect(smoke.glyph).toBe('flame')
+		expect(smoke.category).toBe('Smoke')
+		expect(smoke.shortName).toBe('Smoke Test')
+
+		expect(resolveSuiteIdentity('baseline-100-v1.0').glyph).toBe('target')
+		expect(resolveSuiteIdentity('acoustic-redline-80-v1.0').glyph).toBe('shield')
+		expect(resolveSuiteIdentity('global-open-120-v1.0').glyph).toBe('globe')
+		expect(resolveSuiteIdentity('acs-teams-meetings-v1.0').glyph).toBe('users')
+		expect(resolveSuiteIdentity('golden-meetings-v1.0').glyph).toBe('sparkles')
+		expect(resolveSuiteIdentity('enterprise-core-150-v1.0').glyph).toBe('building')
+		expect(resolveSuiteIdentity('hallucination-earnings-80-v1.0').glyph).toBe('landmark')
+		expect(resolveSuiteIdentity('multilingual-migration-v1.0').glyph).toBe('languages')
+		expect(resolveSuiteIdentity('field-keynotes-repro-v1.0').glyph).toBe('mic')
+		expect(resolveSuiteIdentity('en-realworld-120-v1.0').glyph).toBe('radio')
+		expect(resolveSuiteIdentity('zh-realworld-120-v1.0').accentHex).toBe('#EF4444')
+
+		const customMultiLang = resolveSuiteIdentity('custom-polyglot', {
+			name: 'Custom Polyglot',
+			languages: { en: 10, zh: 10, es: 10 },
+			nonSpeechCount: 0,
+		})
+		expect(customMultiLang.category).toBe('Custom Suite')
+		expect(customMultiLang.glyph).toBe('globe')
+
+		const customRedline = resolveSuiteIdentity('custom-noise', {
+			name: 'Custom Noise',
+			languages: { en: 10 },
+			nonSpeechCount: 3,
+		})
+		expect(customRedline.glyph).toBe('shield')
+
+		const customPlain = resolveSuiteIdentity('custom-clean')
+		expect(customPlain.glyph).toBe('layers')
+		expect(customPlain.tintBg).toContain('color-mix')
+		expect(customPlain.borderColor).toContain('color-mix')
+	})
+
+	test('builds dynamic Eval Group names from suite, slices, specs, and existing runs', () => {
+		expect(
+			buildDefaultEvalGroupName({
+				datasetId: 'baseline-100-v1.0',
+				datasetName: 'Baseline 100',
+				specs: [],
+			}),
+		).toBe('Baseline 100 Comparison')
+
+		expect(
+			buildDefaultEvalGroupName({
+				datasetId: 'baseline-100-v1.0',
+				datasetName: 'Baseline 100',
+				slices: ['en_mfa_latency'],
+				specs: [
+					{ providerId: 'azure-mai-2.5', mode: 'batch' },
+					{ providerId: 'qwen3-asr', mode: 'batch' },
+				],
+			}),
+		).toBe('Baseline 100 [en_mfa_latency] · MAI-Transcribe-2.5 vs Qwen3-ASR 1.7B')
+
+		expect(
+			buildDefaultEvalGroupName({
+				datasetId: 'global-open-120-v1.0',
+				slices: ['en', 'zh'],
+				specs: [
+					{ providerId: 'azure-mai-2.5', mode: 'batch' },
+					{ providerId: 'gemini-2.5-flash', mode: 'batch' },
+					{ providerId: 'qwen3-asr', mode: 'batch' },
+					{ providerId: 'local-whisper-http', mode: 'batch' },
+				],
+			}),
+		).toBe('Global Open 120 [2 slices] · MAI-Transcribe-2.5 vs Gemini 2.5 Flash +2')
+
+		expect(
+			buildDefaultEvalGroupName({
+				datasetId: 'smoke-v1.0',
+				specs: [
+					{ providerId: 'azure-mai-2', mode: 'batch' },
+					{ providerId: 'azure-mai-2', mode: 'streaming' },
+				],
+			}),
+		).toBe('Smoke · MAI-Transcribe-2 (Batch vs Streaming)')
+
+		expect(
+			buildDefaultEvalGroupName({
+				datasetId: 'smoke-v1.0',
+				specs: [
+					{ providerId: 'azure-mai-2.5', mode: 'batch' },
+					{ providerId: 'azure-mai-2.5', mode: 'batch', hotwordsText: 'Antigravity, Speedo' },
+				],
+			}),
+		).toBe('Smoke · MAI-Transcribe-2.5 (Base vs +HW)')
+
+		expect(
+			buildDefaultEvalGroupName({
+				datasetId: 'smoke-v1.0',
+				specs: [
+					{ providerId: 'azure-mai-2.5', mode: 'batch', hotwords: ['Speedo'] },
+					{ providerId: 'azure-mai-2.5', mode: 'batch', hotwords: ['Speedo'] },
+				],
+			}),
+		).toBe('Smoke · MAI-Transcribe-2.5 (2 runs)')
+
+		expect(
+			buildDefaultEvalGroupName({
+				datasetId: 'smoke-v1.0',
+				specs: [{ providerId: 'mock', mode: 'batch' }],
+			}),
+		).toBe('Smoke · Speedo Mock ASR')
+
+		expect(buildDefaultGroupNameFromRuns([])).toBe('Comparison Group')
+
+		const r1 = runSummaryFixture('r_1', 0.04, 15)
+		r1.run.datasetId = 'e2e-smoke-v1'
+		r1.run.providerId = 'mock'
+		const r2 = runSummaryFixture('r_2', 0.06, 12)
+		r2.run.datasetId = 'e2e-smoke-v1'
+		r2.run.providerId = 'azure-mai-2.5'
+		const r3 = runSummaryFixture('r_3', 0.05, 10)
+		r3.run.datasetId = 'baseline-100-v1.0'
+		r3.run.providerId = 'qwen3-asr'
+
+		expect(
+			buildDefaultGroupNameFromRuns(
+				[r1, r2],
+				[
+					{
+						datasetId: 'e2e-smoke-v1',
+						name: 'E2E Synthetic Smoke',
+						version: '1.0',
+						relativeDir: 'e2e-smoke-v1',
+						manifestSha256: 'abc',
+						sampleCount: 10,
+						speechSampleCount: 10,
+						nonSpeechCount: 0,
+						mfaWordAlignedSamples: 0,
+						totalDurationMs: 10_000,
+						tiers: {},
+						slices: {},
+						languages: {},
+						createdAt: '2026-01-01T00:00:00Z',
+					},
+				],
+			),
+		).toBe('E2E Synthetic Smoke · Speedo Mock ASR vs MAI-Transcribe-2.5')
+
+		expect(buildDefaultGroupNameFromRuns([r1, r3])).toBe(
+			'Multi-Suite (2 suites) · Speedo Mock ASR vs Qwen3-ASR 1.7B',
+		)
 	})
 })

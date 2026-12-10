@@ -264,7 +264,9 @@ export function AiReportsView({
 									</div>
 									<div className="flex w-full items-center justify-between gap-2">
 										<div className="flex min-w-0 flex-1 items-center gap-1.5">
-											{ev.scope === 'run' ? <RunBadge runId={ev.targetId} /> : null}
+											{ev.scope === 'run' ? (
+												<RunBadge runId={ev.targetId} interactive={false} disableHoverCard />
+											) : null}
 											<span className="min-w-0 flex-1 truncate text-basalt-md font-medium">
 												{ev.title}
 											</span>
