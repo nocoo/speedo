@@ -152,7 +152,7 @@ export interface AsrModelAdapter {
 
 #### 2. 本地标杆：Whisper 本地推理服务家族（`mlx-whisper` / `faster-whisper` / `whisper.cpp`）
 
-- **部署与仓库隔离**：引擎源码、Python `uv` 虚拟环境或 C++ 编译产物以及 GGUF / MLX 权重统一放置在仓外 **`~/workspace/references/`**（例如 `~/workspace/references/whisper-local/`），作为本地常驻 HTTP 守护进程启动，消除每次 CLI 冷启动加载权重的开销。
+- **部署与仓库隔离**：引擎源码、Python `uv` 虚拟环境或 C++ 编译产物以及 GGUF / MLX 权重统一放置在仓外 **`~/workspace/references/`**（例如 `~/workspace/references/asr-study/engines/whisper/`），作为本地常驻 HTTP 守护进程启动，消除每次 CLI 冷启动加载权重的开销。
 - **能力诚实声明（严守原则 P3）**：Whisper 编码器原生基于 30 秒固定感受野窗口，不具备原生流式增量解码能力。因此 Adapter 显式声明：
   - `supportsBatch: true`
   - **`supportsStreaming: false`、`supportsPartials: false`**（严禁在 Adapter 外层用滑窗切块伪造流式参与 `Streaming Track` 排名）

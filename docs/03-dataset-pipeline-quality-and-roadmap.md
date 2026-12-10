@@ -164,7 +164,7 @@ uv run scripts/seed_dataset.py --verify-only ./data/datasets/baseline-100-v1.0
 
 所有需要下载大模型权重或构建本地服务的重型组件统一收敛在 **`~/workspace/references/`** 下管理：
 
-1. **本地 Whisper 推理服务（`~/workspace/references/whisper-local/`）**：通过 `uv` 隔离运行 `mlx-whisper` / `faster-whisper` OpenAI 兼容 HTTP 服务，或编译 `whisper.cpp` `whisper-server`，向 `speedo` 暴露回环 HTTP 端点。
+1. **本地 Whisper 推理服务（`~/workspace/references/asr-study/engines/whisper/`）**：通过 `uv` 隔离运行 `mlx-whisper` / `faster-whisper` OpenAI 兼容 HTTP 服务，或编译 `whisper.cpp` `whisper-server`，向 `speedo` 暴露回环 HTTP 端点。
 2. **自定义私有录音导入与强制对齐（`~/workspace/references/forced-aligner/`）**：开源基线集已通过 `Holger1997/LibriSpeech-Alignments` 零成本获得真实 MFA 词边界；后续在 Milestone 3 从兄弟项目 `roso` 导入私有会议录音时，再按需调用仓外 CTC 强制对齐脚本补充中文/混语私有样本的词级物理边界，并注册为新测试集 `roso-meetings-v1.0` 进入 `catalog.json`。
 
 ### 3.3 人工盲听洗库与数据集版本升级闭环

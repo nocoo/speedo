@@ -38,5 +38,5 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 | Lane | Endpoint / State | Boundary |
 | --- | --- | --- |
 | Dev | `https://speedo.dev.hexly.ai` (`:7069`), daemon `:37069`, `./data/` | Daily evaluation DBs, datasets, and traces (Git-ignored) |
-| External Refs | `~/workspace/references/` (`whisper-local`, `forced-aligner`) | Local inference servers, weights, and offline aligner |
+| External Refs | `~/workspace/references/` (`asr-study`, `forced-aligner`) | Local inference servers, weights, and offline aligner |
 | Tests | Unit/L3: port `0` + `mkdtempSync`; L4: `127.0.0.1:27069` | Synthetic WAV fixtures & deterministic mock adapter only |
