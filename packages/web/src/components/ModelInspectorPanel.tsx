@@ -75,6 +75,8 @@ export function ModelInspectorPanel({
 			baseUrl: string
 			flashModel: string
 			latestModel: string
+			transcribeModel: string
+			transcribeLiveModel: string
 			apiKey: string
 		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>
@@ -110,6 +112,12 @@ export function ModelInspectorPanel({
 	const [geminiLatestModel, setGeminiLatestModel] = useState(
 		settings?.gemini.latestModel ?? 'gemini-3.8-flash',
 	)
+	const [geminiTranscribeModel, setGeminiTranscribeModel] = useState(
+		settings?.gemini.transcribeModel ?? 'gemini-transcribe-1',
+	)
+	const [geminiTranscribeLiveModel, setGeminiTranscribeLiveModel] = useState(
+		settings?.gemini.transcribeLiveModel ?? 'gemini-transcribe-live-1',
+	)
 	const [geminiApiKey, setGeminiApiKey] = useState('')
 
 	const [whisperUrl, setWhisperUrl] = useState(
@@ -142,6 +150,8 @@ export function ModelInspectorPanel({
 		setGeminiUrl(settings.gemini.baseUrl)
 		setGeminiFlashModel(settings.gemini.flashModel)
 		setGeminiLatestModel(settings.gemini.latestModel)
+		setGeminiTranscribeModel(settings.gemini.transcribeModel)
+		setGeminiTranscribeLiveModel(settings.gemini.transcribeLiveModel)
 		setGeminiApiKey('')
 		setWhisperUrl(settings.localWhisper.baseUrl)
 		setWhisperModel(settings.localWhisper.model)
@@ -211,6 +221,8 @@ export function ModelInspectorPanel({
 						baseUrl: geminiUrl,
 						flashModel: geminiFlashModel,
 						latestModel: geminiLatestModel,
+						transcribeModel: geminiTranscribeModel,
+						transcribeLiveModel: geminiTranscribeLiveModel,
 						...(geminiApiKey.trim() ? { apiKey: geminiApiKey.trim() } : {}),
 					},
 				})
@@ -354,6 +366,20 @@ export function ModelInspectorPanel({
 								<Input
 									value={geminiFlashModel}
 									onChange={(e) => setGeminiFlashModel(e.target.value)}
+								/>
+							</Field>
+						) : provider.providerId === 'gemini-transcribe-1' ? (
+							<Field label="Gemini Transcribe 1 Model">
+								<Input
+									value={geminiTranscribeModel}
+									onChange={(e) => setGeminiTranscribeModel(e.target.value)}
+								/>
+							</Field>
+						) : provider.providerId === 'gemini-transcribe-live-1' ? (
+							<Field label="Gemini Transcribe Live 1 Model">
+								<Input
+									value={geminiTranscribeLiveModel}
+									onChange={(e) => setGeminiTranscribeLiveModel(e.target.value)}
 								/>
 							</Field>
 						) : (

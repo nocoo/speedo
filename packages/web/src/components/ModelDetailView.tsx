@@ -100,6 +100,8 @@ export function ModelDetailView({
 			baseUrl: string
 			flashModel: string
 			latestModel: string
+			transcribeModel: string
+			transcribeLiveModel: string
 			apiKey: string
 		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>

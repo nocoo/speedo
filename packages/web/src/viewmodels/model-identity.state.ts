@@ -13,6 +13,8 @@ const CANONICAL_FALLBACK_NAMES: Record<string, string> = {
 	'azure-mai-2.5': 'MAI-Transcribe-2.5',
 	'azure-mai-2': 'MAI-Transcribe-2',
 	'azure-mai-2-stream': 'MAI-Transcribe-2 Realtime',
+	'gemini-transcribe-1': 'Gemini Transcribe 1',
+	'gemini-transcribe-live-1': 'Gemini Transcribe Live 1',
 	'gemini-2.5-flash': 'Gemini 2.5 Flash',
 	'gemini-3.8-flash': 'Gemini 3.8 Flash',
 	'local-whisper-http': 'Whisper Large v3 Turbo',

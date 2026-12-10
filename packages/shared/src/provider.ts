@@ -116,6 +116,8 @@ export interface SpeedoAppSettings {
 		baseUrl: string
 		flashModel: string
 		latestModel: string
+		transcribeModel: string
+		transcribeLiveModel: string
 		apiKey: string
 	}
 	localWhisper: {
@@ -144,6 +146,8 @@ export interface RedactedAppSettings {
 		baseUrl: string
 		flashModel: string
 		latestModel: string
+		transcribeModel: string
+		transcribeLiveModel: string
 		hasApiKey: boolean
 		keySource: 'settings' | 'env' | 'magpie' | 'none'
 	}

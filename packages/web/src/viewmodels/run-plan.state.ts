@@ -93,6 +93,8 @@ function resolveFallbackRtfx(provider: ProviderDescriptor | undefined): number {
 	switch (provider.adapterKind) {
 		case 'azure-mai-fast':
 			return 25
+		case 'gemini-transcribe-batch':
+			return 22
 		case 'gemini-stt':
 			return 18
 		case 'openai-whisper-http':

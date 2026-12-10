@@ -376,7 +376,7 @@ Commands:
   sync-roso                     Import MAI host & tenantId from ~/.roso/app.sqlite and verify az token
   status                        Show local database and configuration summary
   run [options]                 Execute an evaluation run at arbitrary granularity
-    --provider <id>             Provider ID (azure-mai-2.5 | azure-mai-2 | azure-mai-2-stream | gemini-2.5-flash | gemini-3.8-flash | local-whisper-http | qwen3-asr | mock)
+    --provider <id>             Provider ID (azure-mai-2.5 | azure-mai-2 | azure-mai-2-stream | gemini-transcribe-1 | gemini-transcribe-live-1 | gemini-2.5-flash | gemini-3.8-flash | local-whisper-http | qwen3-asr | mock)
     --dataset <id>              Dataset ID (default: smoke-v1.0 | baseline-100-v1.0)
     --mode <batch|streaming>    Execution track (default: batch)
     --tier <csv>                Filter by tiers (tier0_smoke,tier1_golden,tier2_stress)

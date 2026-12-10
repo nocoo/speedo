@@ -145,6 +145,8 @@ export function defaultSpeedoSettings(
 			baseUrl: (env.GEMINI_BASE_URL?.trim() || DEFAULT_GEMINI_BASE_URL).replace(/\/+$/, ''),
 			flashModel: env.GEMINI_FLASH_MODEL?.trim() || 'gemini-2.5-flash',
 			latestModel: env.GEMINI_LATEST_MODEL?.trim() || 'gemini-3.8-flash',
+			transcribeModel: env.GEMINI_TRANSCRIBE_MODEL?.trim() || 'gemini-transcribe-1',
+			transcribeLiveModel: env.GEMINI_TRANSCRIBE_LIVE_MODEL?.trim() || 'gemini-transcribe-live-1',
 			apiKey: env.GEMINI_API_KEY?.trim() || '',
 		},
 		localWhisper: {
@@ -205,6 +207,8 @@ export function redactSpeedoSettings(
 			baseUrl: resolvedGemini.baseUrl,
 			flashModel: settings.gemini.flashModel,
 			latestModel: settings.gemini.latestModel,
+			transcribeModel: settings.gemini.transcribeModel,
+			transcribeLiveModel: settings.gemini.transcribeLiveModel,
 			hasApiKey: Boolean(resolvedGemini.apiKey),
 			keySource: resolvedGemini.source,
 		},
@@ -304,6 +308,10 @@ export class AppSettingsStore {
 				baseUrl: (patch.gemini?.baseUrl?.trim() || this.current.gemini.baseUrl).replace(/\/+$/, ''),
 				flashModel: patch.gemini?.flashModel?.trim() || this.current.gemini.flashModel,
 				latestModel: patch.gemini?.latestModel?.trim() || this.current.gemini.latestModel,
+				transcribeModel:
+					patch.gemini?.transcribeModel?.trim() || this.current.gemini.transcribeModel,
+				transcribeLiveModel:
+					patch.gemini?.transcribeLiveModel?.trim() || this.current.gemini.transcribeLiveModel,
 				apiKey: nextGeminiKey || this.current.gemini.apiKey,
 			},
 			localWhisper: {

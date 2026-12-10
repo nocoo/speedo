@@ -12,6 +12,8 @@ import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azur
 import { AzureMaiBatchAdapter } from './azure-mai-batch.ts'
 import { AzureMaiStreamAdapter, type StreamSocketLike } from './azure-mai-stream.ts'
 import { GeminiSttAdapter } from './gemini-stt.ts'
+import { GeminiTranscribeBatchAdapter } from './gemini-transcribe-batch.ts'
+import { GeminiTranscribeLiveAdapter } from './gemini-transcribe-live.ts'
 import { DeterministicMockAdapter } from './mock.ts'
 import { OpenAiWhisperHttpAdapter } from './openai-whisper-http.ts'
 
@@ -55,6 +57,8 @@ function formatCanonicalGeminiName(rawModel: string): string {
 	if (!cleaned) return 'Gemini'
 	if (cleaned.toLowerCase() === 'gemini-2.5-flash') return 'Gemini 2.5 Flash'
 	if (cleaned.toLowerCase() === 'gemini-3.8-flash') return 'Gemini 3.8 Flash'
+	if (cleaned.toLowerCase() === 'gemini-transcribe-1') return 'Gemini Transcribe 1'
+	if (cleaned.toLowerCase() === 'gemini-transcribe-live-1') return 'Gemini Transcribe Live 1'
 	return cleaned
 		.split('-')
 		.map((part) => (/^\d/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
@@ -283,9 +287,76 @@ function makeGeminiRegistration(opts: {
 	description: string
 	tags: string[]
 	pickModel: (settings: SpeedoAppSettings) => string
+	variant?: 'multimodal' | 'transcribe_batch' | 'transcribe_live'
 }): ProviderRegistration {
+	const variant = opts.variant ?? 'multimodal'
 	const resolveModel = (settings: SpeedoAppSettings) =>
 		opts.pickModel(settings).trim() || opts.defaultModel
+
+	const adapterKind =
+		variant === 'transcribe_batch'
+			? 'gemini-transcribe-batch'
+			: variant === 'transcribe_live'
+				? 'gemini-transcribe-live'
+				: 'gemini-stt'
+
+	const capabilities =
+		variant === 'transcribe_batch'
+			? {
+					supportsBatch: true,
+					supportsStreaming: false,
+					supportsPartials: false,
+					supportsWordTimestamps: true,
+					supportsContextualBiasing: true,
+					outputsFormattedText: true,
+				}
+			: variant === 'transcribe_live'
+				? {
+						supportsBatch: false,
+						supportsStreaming: true,
+						supportsPartials: true,
+						supportsWordTimestamps: false,
+						supportsContextualBiasing: true,
+						outputsFormattedText: true,
+					}
+				: {
+						supportsBatch: true,
+						supportsStreaming: false,
+						supportsPartials: false,
+						supportsWordTimestamps: false,
+						supportsContextualBiasing: true,
+						outputsFormattedText: true,
+					}
+
+	const pricing =
+		variant === 'transcribe_batch'
+			? {
+					ratePerHourUsd: 0.19,
+					unitLabel: '$0.19 / hr',
+					billingModel: 'per_audio_token' as const,
+					notes: '$1.25/1M audio input + $7.50/1M text output (~$0.0032/min · ~$0.19/hr)',
+				}
+			: variant === 'transcribe_live'
+				? {
+						ratePerHourUsd: 0.38,
+						unitLabel: '$0.38 / hr',
+						billingModel: 'per_audio_token' as const,
+						notes: '$2.50/1M audio input + $15.00/1M text output (~$0.0064/min · ~$0.38/hr)',
+					}
+				: {
+						ratePerHourUsd: 0.12,
+						unitLabel: '$0.12 / hr',
+						billingModel: 'per_audio_token' as const,
+						notes: '~32 audio tokens/sec @ $1.00/1M audio input tokens (~$0.12/hr)',
+					}
+
+	const family = variant === 'multimodal' ? 'Gemini Multimodal' : 'Gemini Transcribe'
+	const protocol =
+		variant === 'transcribe_live'
+			? 'WebSocket (Live API BidiGenerateContent)'
+			: variant === 'transcribe_batch'
+				? 'REST JSON (generateContent audioTranscriptionConfig)'
+				: 'REST JSON (generateContent inline audio)'
 
 	return {
 		providerId: opts.providerId,
@@ -295,37 +366,25 @@ function makeGeminiRegistration(opts: {
 			const configured = Boolean(creds.apiKey)
 			return {
 				providerId: opts.providerId,
-				adapterKind: 'gemini-stt',
+				adapterKind,
 				displayName: formatCanonicalGeminiName(model),
 				modelName: model,
 				modelVersion: model,
 				location: 'cloud',
-				capabilities: {
-					supportsBatch: true,
-					supportsStreaming: false,
-					supportsPartials: false,
-					supportsWordTimestamps: false,
-					supportsContextualBiasing: true,
-					outputsFormattedText: true,
-				},
+				capabilities,
 				configured,
 				statusNote: configured
 					? `Gemini API key (${creds.source})`
 					: 'Gemini API key missing (Settings / GEMINI_API_KEY / Magpie)',
 				description: opts.description,
 				tags: opts.tags,
-				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
-				pricing: {
-					ratePerHourUsd: 0.12,
-					unitLabel: '$0.12 / hr',
-					billingModel: 'per_audio_token',
-					notes: '~32 audio tokens/sec @ $1.00/1M audio input tokens (~$0.12/hr)',
-				},
+				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'ko', 'fr', 'es', 'de', 'ar'],
+				pricing,
 				integration: {
 					vendorId: 'google',
 					vendorName: 'Google DeepMind',
-					family: 'Gemini Multimodal',
-					protocol: 'REST JSON (generateContent inline audio)',
+					family,
+					protocol,
 					authMethod: `API Key (x-goog-api-key · ${creds.source})`,
 					configGroup: 'gemini',
 					endpointSummary: `${creds.baseUrl}/models/${model}`,
@@ -335,6 +394,25 @@ function makeGeminiRegistration(opts: {
 		create: (settings, options) => {
 			const model = resolveModel(settings)
 			const creds = resolveGeminiCredentials(settings, process.env, options?.magpieProvidersPath)
+			if (variant === 'transcribe_batch') {
+				return new GeminiTranscribeBatchAdapter({
+					providerId: opts.providerId,
+					model,
+					baseUrl: creds.baseUrl,
+					apiKey: creds.apiKey,
+					keySource: creds.source,
+					fetchImpl: options?.fetchImpl,
+				})
+			}
+			if (variant === 'transcribe_live') {
+				return new GeminiTranscribeLiveAdapter({
+					providerId: opts.providerId,
+					model,
+					baseUrl: creds.baseUrl,
+					apiKey: creds.apiKey,
+					keySource: creds.source,
+				})
+			}
 			return new GeminiSttAdapter({
 				providerId: opts.providerId,
 				model,
@@ -532,6 +610,24 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			}
 		},
 	},
+	makeGeminiRegistration({
+		providerId: 'gemini-transcribe-1',
+		defaultModel: 'gemini-transcribe-1',
+		variant: 'transcribe_batch',
+		description:
+			'Google Gemini Transcribe 1 dedicated batch ASR supporting up to 8h audio, word-level timestamps, speaker diarization (up to 8 speakers <15m), and 1,000-term custom vocabulary.',
+		tags: ['batch', 'word-timestamps', 'diarization', 'longform', 'hotwords'],
+		pickModel: (s) => s.gemini.transcribeModel,
+	}),
+	makeGeminiRegistration({
+		providerId: 'gemini-transcribe-live-1',
+		defaultModel: 'gemini-transcribe-live-1',
+		variant: 'transcribe_live',
+		description:
+			'Google Gemini Transcribe Live 1 real-time streaming ASR via Live API WebSocket, built for cascaded voice agents, 8kHz telephony, noisy short replies, and alphanumerics.',
+		tags: ['streaming', 'realtime', 'telephony-8khz', 'partials', 'hotwords'],
+		pickModel: (s) => s.gemini.transcribeLiveModel,
+	}),
 	makeGeminiRegistration({
 		providerId: 'gemini-2.5-flash',
 		defaultModel: 'gemini-2.5-flash',

@@ -809,6 +809,8 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				'azure-mai-2.5',
 				'azure-mai-2',
 				'azure-mai-2-stream',
+				'gemini-transcribe-1',
+				'gemini-transcribe-live-1',
 				'gemini-2.5-flash',
 				'gemini-3.8-flash',
 				'local-whisper-http',
