@@ -804,10 +804,13 @@ export function ModelsView({
 					if (!open) setInspectedProviderId(null)
 				}}
 			>
-				<SheetContent side="right" className="w-full gap-0 overflow-hidden p-0 sm:max-w-[540px]">
+				<SheetContent
+					side="right"
+					className="w-full gap-0 overflow-hidden p-0 sm:max-w-[540px] sm:p-0"
+				>
 					{inspectedEntry ? (
 						<>
-							<SheetHeader className="border-b border-basalt-border/70 px-5 py-4 pr-12">
+							<SheetHeader className="border-b border-basalt-border/70 px-basalt-card py-basalt-card pe-12 sm:px-basalt-card-lg sm:py-basalt-card sm:pe-12">
 								<div className="flex items-start justify-between gap-3">
 									<div className="flex min-w-0 items-start gap-2.5">
 										<VendorLogo
@@ -872,7 +875,7 @@ export function ModelsView({
 									</Button>
 								</div>
 							</SheetHeader>
-							<div className="flex-1 overflow-y-auto px-5 py-4">
+							<div className="min-h-0 flex-1 overflow-y-auto p-basalt-card sm:px-basalt-card-lg sm:py-basalt-card">
 								<ModelInspectorPanel
 									key={inspectedEntry.provider.providerId}
 									entry={inspectedEntry}

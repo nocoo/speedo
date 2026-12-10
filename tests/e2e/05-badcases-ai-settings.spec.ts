@@ -82,6 +82,15 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await page.getByRole('button', { name: 'Inspect', exact: true }).first().click()
 		const sheetDialog = page.getByRole('dialog')
 		await expect(sheetDialog).toBeVisible()
+		const sheetPadding = await sheetDialog.evaluate((el) => {
+			const header = el.querySelector('[data-slot="sheet-header"]')
+			return {
+				sheetPaddingLeft: getComputedStyle(el).paddingLeft,
+				headerPaddingLeft: header ? getComputedStyle(header).paddingLeft : null,
+			}
+		})
+		expect(sheetPadding.sheetPaddingLeft).toBe('0px')
+		expect(sheetPadding.headerPaddingLeft).toBe('24px')
 
 		await sheetDialog.getByRole('tab', { name: 'Integration', exact: true }).click()
 		await expect(sheetDialog.getByText('Protocol').first()).toBeVisible()
