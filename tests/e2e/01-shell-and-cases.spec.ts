@@ -104,6 +104,23 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await expect(page.getByRole('heading', { name: 'Suites', exact: true }).first()).toBeVisible()
 		await expect(page.locator('.recharts-responsive-container').first()).toBeVisible()
 
+		// Initially selects E2E Paged 35 (highest case count, untested) -> shows empty state
+		await expect(page.getByText('No evaluation runs on this suite yet')).toBeVisible()
+
+		// Select E2E Synthetic Smoke to verify Evaluated Models & All Runs history panel
+		await page.getByRole('button', { name: 'E2E Synthetic Smoke', exact: true }).click()
+		const suiteModelsTable = page.locator('table[aria-label="Suite evaluated models"]')
+		await expect(suiteModelsTable).toBeVisible()
+		await expect(suiteModelsTable).toContainText('Speedo Mock ASR')
+		await page.getByRole('radio', { name: 'All Runs', exact: true }).click()
+		await expect(page.locator('table[aria-label="Suite run history"]')).toBeVisible()
+		await page.getByRole('radio', { name: 'By Model', exact: true }).click()
+		await expect(suiteModelsTable).toBeVisible()
+
+		// Switch back to E2E Paged 35 (default after reload) and save note
+		await page.getByRole('button', { name: 'E2E Paged 35', exact: true }).click()
+		await expect(page.getByText('No evaluation runs on this suite yet')).toBeVisible()
+
 		const noteBox = page.getByPlaceholder(/记录这套 Suite/)
 		await expect(noteBox).toBeVisible()
 		await noteBox.fill('重点关注中英混说与静音红线表现')

@@ -135,8 +135,10 @@ import {
 import {
 	buildCorpusLanguageChartData,
 	buildSelectedSuiteCharts,
+	buildSuiteModelPerformance,
 	buildSuiteOverviewStats,
 	buildSuiteRows,
+	buildSuiteRunHistory,
 	buildSuiteVolumeChartData,
 	filterSuiteRows,
 	formatHoursCompact,
@@ -1219,14 +1221,164 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 				},
 				slices: [],
 			},
+			{
+				run: {
+					runId: 'run_2',
+					datasetId: 'smoke-v1.0',
+					providerId: 'azure-mai-2.5',
+					mode: 'batch',
+					selector: { datasetId: 'smoke-v1.0' },
+					selectedSampleCount: 16,
+					selectedSamplesSha256: 'abc',
+					status: 'completed',
+					configFingerprint: 'fp',
+					invokeConfig: {},
+					normalizerVersion: 'v1',
+					envSnapshot: {},
+					batchWallMs: 5200,
+					traceDir: '/tmp',
+					startedAt: '2026-12-09T02:00:00Z',
+					completedAt: '2026-12-09T02:01:00Z',
+					scoredAt: '2026-12-09T02:01:00Z',
+				},
+				overall: {
+					runId: 'run_2',
+					sliceKey: 'ALL',
+					sampleCount: 16,
+					speechSampleCount: 11,
+					failureRate: 0.05,
+					emptyRate: 0,
+					normMer: 0.052,
+					fmtMer: 0.102,
+					subRate: 0.03,
+					delRate: 0.015,
+					insRate: 0.007,
+					entityFnr: 0.05,
+					tail3ExactMatchRate: 1,
+					falseEmissionRate: 0,
+					loopingRate: 0,
+					rtfxThroughput: 45,
+					rtfxSampleP50: 19,
+					rtfxSampleP95: 41,
+					rtfxEngine: 50,
+					ttftP50Ms: null,
+					ttftP90Ms: null,
+					ttftP95Ms: null,
+					ttftP99Ms: null,
+					wfcP50Ms: null,
+					wfcP90Ms: null,
+					wfcP95Ms: null,
+					stableLatencyP50Ms: null,
+					stableLatencyP90Ms: null,
+					stableLatencyP95Ms: null,
+					stableLatencyP99Ms: null,
+					endpointP50Ms: null,
+					endpointP95Ms: null,
+					prematureCutoffRate: null,
+					neFormattedMean: null,
+					neNormalizedMean: null,
+				},
+				slices: [],
+			},
+			{
+				run: {
+					runId: 'run_3_stream',
+					datasetId: 'smoke-v1.0',
+					providerId: 'azure-mai-2-stream',
+					mode: 'streaming',
+					selector: { datasetId: 'smoke-v1.0' },
+					selectedSampleCount: 16,
+					selectedSamplesSha256: 'abc',
+					status: 'completed',
+					configFingerprint: 'fp2',
+					invokeConfig: {},
+					normalizerVersion: 'v1',
+					envSnapshot: {},
+					batchWallMs: null,
+					traceDir: '/tmp',
+					startedAt: '2026-12-09T03:00:00Z',
+					completedAt: '2026-12-09T03:02:00Z',
+					scoredAt: '2026-12-09T03:02:00Z',
+				},
+				overall: {
+					runId: 'run_3_stream',
+					sliceKey: 'ALL',
+					sampleCount: 16,
+					speechSampleCount: 11,
+					failureRate: 0,
+					emptyRate: 0,
+					normMer: 0.085,
+					fmtMer: 0.145,
+					subRate: 0.05,
+					delRate: 0.025,
+					insRate: 0.01,
+					entityFnr: 0.12,
+					tail3ExactMatchRate: 0.9,
+					falseEmissionRate: 0.2,
+					loopingRate: 0,
+					rtfxThroughput: null,
+					rtfxSampleP50: null,
+					rtfxSampleP95: null,
+					rtfxEngine: null,
+					ttftP50Ms: 620,
+					ttftP90Ms: 880,
+					ttftP95Ms: 910,
+					ttftP99Ms: 950,
+					wfcP50Ms: 410,
+					wfcP90Ms: 650,
+					wfcP95Ms: 700,
+					stableLatencyP50Ms: 750,
+					stableLatencyP90Ms: 1100,
+					stableLatencyP95Ms: 1200,
+					stableLatencyP99Ms: 1400,
+					endpointP50Ms: 500,
+					endpointP95Ms: 780,
+					prematureCutoffRate: 0,
+					neFormattedMean: 0.045,
+					neNormalizedMean: 0.039,
+				},
+				slices: [],
+			},
+			{
+				run: {
+					runId: 'run_4_failed',
+					datasetId: 'smoke-v1.0',
+					providerId: 'gemini-2.5-flash',
+					mode: 'batch',
+					selector: { datasetId: 'smoke-v1.0' },
+					selectedSampleCount: 16,
+					selectedSamplesSha256: 'abc',
+					status: 'failed',
+					configFingerprint: 'fp3',
+					invokeConfig: {},
+					normalizerVersion: 'v1',
+					envSnapshot: {},
+					batchWallMs: null,
+					traceDir: '/tmp',
+					startedAt: '2026-12-09T04:00:00Z',
+					completedAt: null,
+					scoredAt: null,
+				},
+				overall: null,
+				slices: [],
+			},
 		]
 
 		const rows = buildSuiteRows(datasets, runs)
 		expect(rows.length).toBe(2)
 		expect(rows[0]?.datasetId).toBe('smoke-v1.0')
-		expect(rows[0]?.bestNormMerPct).toBe(6.8)
-		expect(rows[0]?.runCount).toBe(1)
+		expect(rows[0]?.bestNormMerPct).toBe(5.2)
+		expect(rows[0]?.runCount).toBe(4)
+		expect(rows[0]?.modelCount).toBe(3)
+		expect(rows[0]?.bestModelProviderId).toBe('azure-mai-2.5')
+		expect(rows[0]?.testedProviderIds).toEqual([
+			'azure-mai-2.5',
+			'azure-mai-2-stream',
+			'gemini-2.5-flash',
+		])
 		expect(rows[1]?.mfaPct).toBe(0)
+		expect(rows[1]?.modelCount).toBe(0)
+		expect(rows[1]?.bestModelProviderId).toBeNull()
 
 		expect(filterSuiteRows(rows, '').length).toBe(2)
 		expect(filterSuiteRows(rows, 'smoke').length).toBe(1)
@@ -1234,8 +1386,40 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(filterSuiteRows(rows, 'watch').length).toBe(1)
 		expect(filterSuiteRows(rows, 'en_mfa_latency').length).toBe(1)
 		expect(filterSuiteRows(rows, 'zh').length).toBe(1)
+		expect(filterSuiteRows(rows, 'gemini-2.5').length).toBe(1)
 		expect(filterSuiteRows(rows, 'placeholder').length).toBe(1)
 		expect(filterSuiteRows(rows, 'not-found')).toEqual([])
+
+		const modelPerf = buildSuiteModelPerformance('smoke-v1.0', runs)
+		expect(modelPerf.length).toBe(3)
+		expect(modelPerf[0]?.providerId).toBe('azure-mai-2.5')
+		expect(modelPerf[0]?.runCount).toBe(2)
+		expect(modelPerf[0]?.bestRunId).toBe('run_2')
+		expect(modelPerf[0]?.bestNormMerPct).toBe(5.2)
+		expect(modelPerf[0]?.avgNormMerPct).toBe(6)
+		expect(modelPerf[0]?.medianRtfx).toBe(48)
+		expect(modelPerf[0]?.redlinePassRatePct).toBe(50)
+		expect(modelPerf[1]?.providerId).toBe('azure-mai-2-stream')
+		expect(modelPerf[1]?.bestTtftP50Ms).toBe(620)
+		expect(modelPerf[1]?.avgNeRatio).toBeCloseTo(0.039, 4)
+		expect(modelPerf[1]?.redlinePassRatePct).toBe(0)
+		expect(modelPerf[2]?.providerId).toBe('gemini-2.5-flash')
+		expect(modelPerf[2]?.bestNormMerPct).toBeNull()
+		expect(modelPerf[2]?.redlinePassRatePct).toBeNull()
+		expect(buildSuiteModelPerformance('empty-v1.0', runs)).toEqual([])
+
+		const history = buildSuiteRunHistory('smoke-v1.0', runs)
+		expect(history.map((h) => h.item.run.runId)).toEqual([
+			'run_4_failed',
+			'run_3_stream',
+			'run_2',
+			'run_1',
+		])
+		expect(history[0]?.score5).toBeNull()
+		expect(history[0]?.redlinePassed).toBe(false)
+		expect(history[3]?.redlinePassed).toBe(true)
+		expect(history[3]?.normMerPct).toBe(6.8)
+		expect(buildSuiteRunHistory('empty-v1.0', runs)).toEqual([])
 
 		const overviewStats = buildSuiteOverviewStats(rows)
 		expect(overviewStats.totalSuites).toBe(2)

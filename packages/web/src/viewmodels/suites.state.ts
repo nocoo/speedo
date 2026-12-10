@@ -1,4 +1,6 @@
-import type { DatasetCatalogEntry, RunSummaryItem } from '@speedo/shared'
+import type { DatasetCatalogEntry, EvalMode, RunSummaryItem } from '@speedo/shared'
+import { evaluateRedlines } from './leaderboard-compare.state.ts'
+import { computeRunQualityScore5 } from './models.state.ts'
 
 export interface SuiteRowSummary extends DatasetCatalogEntry {
 	durationMinutes: number
@@ -9,6 +11,39 @@ export interface SuiteRowSummary extends DatasetCatalogEntry {
 	runCount: number
 	bestNormMerPct: number | null
 	latestRunAt: string | null
+	modelCount: number
+	bestModelProviderId: string | null
+	testedProviderIds: string[]
+}
+
+export interface SuiteModelPerformanceRow {
+	key: string
+	providerId: string
+	mode: EvalMode
+	runCount: number
+	completedRunCount: number
+	bestNormMerPct: number | null
+	avgNormMerPct: number | null
+	bestFmtMerPct: number | null
+	avgScore5: number | null
+	bestScore5: number | null
+	medianRtfx: number | null
+	bestTtftP50Ms: number | null
+	avgNeRatio: number | null
+	redlinePassCount: number
+	redlinePassRatePct: number | null
+	latestRunAt: string
+	bestRunId: string
+	latestRunId: string
+}
+
+export interface SuiteRunHistoryRow {
+	item: RunSummaryItem
+	normMerPct: number | null
+	fmtMerPct: number | null
+	score5: number | null
+	redlinePassed: boolean
+	redlineReasons: string[]
 }
 
 export interface SuiteOverviewStats {
@@ -65,6 +100,16 @@ function compactSuiteLabel(datasetId: string): string {
 	return datasetId.replace(/-v\d+(?:\.\d+)*$/i, '')
 }
 
+function medianPositive(values: readonly number[]): number | null {
+	const sorted = values.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b)
+	if (sorted.length === 0) return null
+	const mid = Math.floor(sorted.length / 2)
+	if (sorted.length % 2 === 1) return sorted[mid] ?? null
+	const left = sorted[mid - 1] ?? 0
+	const right = sorted[mid] ?? 0
+	return (left + right) / 2
+}
+
 export function buildSuiteRows(
 	datasets: readonly DatasetCatalogEntry[],
 	runs: readonly RunSummaryItem[],
@@ -79,16 +124,58 @@ export function buildSuiteRows(
 	return [...datasets]
 		.map((ds) => {
 			const dsRuns = runsByDataset.get(ds.datasetId) ?? []
-			const completedMers = dsRuns
-				.filter((r) => r.run.status === 'completed' && r.overall?.normMer !== null)
-				.map((r) => (r.overall?.normMer ?? 0) * 100)
+			const completedWithMer = dsRuns
+				.filter(
+					(r) =>
+						r.run.status === 'completed' &&
+						r.overall?.normMer !== null &&
+						r.overall?.normMer !== undefined &&
+						Number.isFinite(r.overall.normMer),
+				)
+				.sort(
+					(a, b) =>
+						(a.overall?.normMer ?? 0) - (b.overall?.normMer ?? 0) ||
+						b.run.startedAt.localeCompare(a.run.startedAt),
+				)
+			const bestCompletedRun = completedWithMer[0] ?? null
 			const bestNormMerPct =
-				completedMers.length > 0 ? Number(Math.min(...completedMers).toFixed(2)) : null
+				bestCompletedRun?.overall?.normMer !== null &&
+				bestCompletedRun?.overall?.normMer !== undefined
+					? Number((bestCompletedRun.overall.normMer * 100).toFixed(2))
+					: null
 			const latestRunAt =
 				dsRuns
 					.map((r) => r.run.startedAt)
 					.sort((a, b) => b.localeCompare(a))
 					.at(0) ?? null
+
+			const providerPerf = new Map<string, { bestMer: number; latestAt: string }>()
+			for (const r of dsRuns) {
+				const mer =
+					r.run.status === 'completed' &&
+					r.overall?.normMer !== null &&
+					r.overall?.normMer !== undefined &&
+					Number.isFinite(r.overall.normMer)
+						? r.overall.normMer
+						: Number.POSITIVE_INFINITY
+				const prev = providerPerf.get(r.run.providerId)
+				if (!prev) {
+					providerPerf.set(r.run.providerId, { bestMer: mer, latestAt: r.run.startedAt })
+				} else {
+					providerPerf.set(r.run.providerId, {
+						bestMer: Math.min(prev.bestMer, mer),
+						latestAt:
+							r.run.startedAt.localeCompare(prev.latestAt) > 0 ? r.run.startedAt : prev.latestAt,
+					})
+				}
+			}
+			const testedProviderIds = [...providerPerf.entries()]
+				.sort((a, b) => {
+					const merDiff = a[1].bestMer - b[1].bestMer
+					if (merDiff !== 0) return merDiff
+					return b[1].latestAt.localeCompare(a[1].latestAt) || a[0].localeCompare(b[0])
+				})
+				.map(([providerId]) => providerId)
 
 			const durationMinutes = Number((ds.totalDurationMs / 60_000).toFixed(1))
 			const avgSampleSec =
@@ -108,6 +195,9 @@ export function buildSuiteRows(
 				runCount: dsRuns.length,
 				bestNormMerPct,
 				latestRunAt,
+				modelCount: testedProviderIds.length,
+				bestModelProviderId: bestCompletedRun?.run.providerId ?? testedProviderIds[0] ?? null,
+				testedProviderIds,
 			}
 		})
 		.sort((a, b) => b.sampleCount - a.sampleCount || a.datasetId.localeCompare(b.datasetId))
@@ -126,8 +216,137 @@ export function filterSuiteRows(
 		if ((row.note ?? '').toLowerCase().includes(q)) return true
 		if (Object.keys(row.slices).some((s) => s.toLowerCase().includes(q))) return true
 		if (Object.keys(row.languages).some((l) => l.toLowerCase().includes(q))) return true
+		if (row.testedProviderIds.some((p) => p.toLowerCase().includes(q))) return true
 		return false
 	})
+}
+
+export function buildSuiteModelPerformance(
+	datasetId: string,
+	runs: readonly RunSummaryItem[],
+): SuiteModelPerformanceRow[] {
+	const dsRuns = runs.filter((r) => r.run.datasetId === datasetId)
+	const groups = new Map<string, RunSummaryItem[]>()
+	for (const item of dsRuns) {
+		const key = `${item.run.providerId}:${item.run.mode}`
+		const list = groups.get(key) ?? []
+		list.push(item)
+		groups.set(key, list)
+	}
+
+	const rows: SuiteModelPerformanceRow[] = []
+	for (const [key, groupRuns] of groups.entries()) {
+		const sortedByDate = [...groupRuns].sort((a, b) =>
+			b.run.startedAt.localeCompare(a.run.startedAt),
+		)
+		const latestRun = sortedByDate[0]
+		if (!latestRun) continue
+
+		const completed = sortedByDate.filter((r) => r.run.status === 'completed')
+		const completedWithMer = completed
+			.filter(
+				(r) =>
+					r.overall?.normMer !== null &&
+					r.overall?.normMer !== undefined &&
+					Number.isFinite(r.overall.normMer),
+			)
+			.sort(
+				(a, b) =>
+					(a.overall?.normMer ?? 0) - (b.overall?.normMer ?? 0) ||
+					b.run.startedAt.localeCompare(a.run.startedAt),
+			)
+		const bestRun = completedWithMer[0] ?? completed[0] ?? latestRun
+
+		const normMerPcts = completedWithMer.map((r) => (r.overall?.normMer ?? 0) * 100)
+		const fmtMerPcts = completed
+			.map((r) => r.overall?.fmtMer)
+			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+			.map((v) => v * 100)
+		const score5Vals = completed
+			.map((r) => computeRunQualityScore5(r))
+			.filter((v): v is number => v !== null && Number.isFinite(v))
+		const rtfxVals = completed
+			.map((r) => r.overall?.rtfxThroughput)
+			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v > 0)
+		const ttftVals = completed
+			.map((r) => r.overall?.ttftP50Ms)
+			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v >= 0)
+		const neVals = completed
+			.map((r) => r.overall?.neNormalizedMean)
+			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+
+		const redlinePassCount = completed.filter(
+			(r) => evaluateRedlines(r, r.overall ?? null).passed,
+		).length
+		const redlinePassRatePct =
+			completed.length > 0 ? Math.round((redlinePassCount / completed.length) * 100) : null
+
+		rows.push({
+			key,
+			providerId: latestRun.run.providerId,
+			mode: latestRun.run.mode,
+			runCount: sortedByDate.length,
+			completedRunCount: completed.length,
+			bestNormMerPct: normMerPcts.length > 0 ? Number(Math.min(...normMerPcts).toFixed(2)) : null,
+			avgNormMerPct:
+				normMerPcts.length > 0
+					? Number((normMerPcts.reduce((a, b) => a + b, 0) / normMerPcts.length).toFixed(2))
+					: null,
+			bestFmtMerPct: fmtMerPcts.length > 0 ? Number(Math.min(...fmtMerPcts).toFixed(2)) : null,
+			avgScore5:
+				score5Vals.length > 0
+					? Number((score5Vals.reduce((a, b) => a + b, 0) / score5Vals.length).toFixed(2))
+					: null,
+			bestScore5: score5Vals.length > 0 ? Number(Math.max(...score5Vals).toFixed(2)) : null,
+			medianRtfx: medianPositive(rtfxVals),
+			bestTtftP50Ms: ttftVals.length > 0 ? Math.round(Math.min(...ttftVals)) : null,
+			avgNeRatio: neVals.length > 0 ? neVals.reduce((a, b) => a + b, 0) / neVals.length : null,
+			redlinePassCount,
+			redlinePassRatePct,
+			latestRunAt: latestRun.run.startedAt,
+			bestRunId: bestRun.run.runId,
+			latestRunId: latestRun.run.runId,
+		})
+	}
+
+	return rows.sort((a, b) => {
+		const aMer = a.bestNormMerPct ?? Number.POSITIVE_INFINITY
+		const bMer = b.bestNormMerPct ?? Number.POSITIVE_INFINITY
+		if (aMer !== bMer) return aMer - bMer
+		const aScore = a.avgScore5 ?? -1
+		const bScore = b.avgScore5 ?? -1
+		if (aScore !== bScore) return bScore - aScore
+		return b.latestRunAt.localeCompare(a.latestRunAt) || a.key.localeCompare(b.key)
+	})
+}
+
+export function buildSuiteRunHistory(
+	datasetId: string,
+	runs: readonly RunSummaryItem[],
+): SuiteRunHistoryRow[] {
+	return runs
+		.filter((r) => r.run.datasetId === datasetId)
+		.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
+		.map((item) => {
+			const normMer = item.overall?.normMer
+			const fmtMer = item.overall?.fmtMer
+			const score5 = item.run.status === 'completed' ? computeRunQualityScore5(item) : null
+			const redline = evaluateRedlines(item, item.overall ?? null)
+			return {
+				item,
+				normMerPct:
+					normMer !== null && normMer !== undefined && Number.isFinite(normMer)
+						? Number((normMer * 100).toFixed(2))
+						: null,
+				fmtMerPct:
+					fmtMer !== null && fmtMer !== undefined && Number.isFinite(fmtMer)
+						? Number((fmtMer * 100).toFixed(2))
+						: null,
+				score5: score5 !== null ? Number(score5.toFixed(2)) : null,
+				redlinePassed: redline.passed,
+				redlineReasons: redline.reasons,
+			}
+		})
 }
 
 export function buildSuiteOverviewStats(rows: readonly SuiteRowSummary[]): SuiteOverviewStats {

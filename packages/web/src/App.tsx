@@ -249,6 +249,10 @@ export function App() {
 							setPendingSelector({ datasetId, fixtureMode: 'include' })
 							navigate({ view: 'runs', datasetId })
 						}}
+						onOpenRunDetail={(runId) => navigate({ view: 'replay', runId })}
+						onOpenCompare={(baselineRunId, candidateRunId) =>
+							navigate({ view: 'replay', runId: baselineRunId, compareRunId: candidateRunId })
+						}
 						onNoteSaved={() => {
 							void loadOverview()
 						}}
