@@ -31,3 +31,128 @@
 	background-color: hsl(var(--basalt-border));
 	border-radius: 9999px;
 }
+
+.speedo-telemetry-shell {
+	position: relative;
+	isolation: isolate;
+	border-radius: var(--basalt-radius-lg);
+	--speedo-prism-gradient: conic-gradient(
+		from 0deg,
+		transparent 0deg,
+		oklch(0.6 0.21 258 / 0.35) 14deg,
+		oklch(0.58 0.22 268) 28deg,
+		oklch(0.59 0.24 300) 48deg,
+		oklch(0.62 0.24 345) 68deg,
+		oklch(0.63 0.24 22) 86deg,
+		oklch(0.72 0.21 56) 104deg,
+		oklch(0.79 0.19 92) 122deg,
+		oklch(0.69 0.18 164) 138deg,
+		oklch(0.68 0.17 212 / 0.35) 152deg,
+		transparent 168deg,
+		transparent 360deg
+	);
+}
+
+.dark .speedo-telemetry-shell,
+[data-mode="dark"] .speedo-telemetry-shell {
+	--speedo-prism-gradient: conic-gradient(
+		from 0deg,
+		transparent 0deg,
+		oklch(0.68 0.2 258 / 0.32) 14deg,
+		oklch(0.68 0.22 268) 28deg,
+		oklch(0.69 0.24 300) 48deg,
+		oklch(0.72 0.23 345) 68deg,
+		oklch(0.71 0.23 22) 86deg,
+		oklch(0.78 0.2 56) 104deg,
+		oklch(0.86 0.18 92) 122deg,
+		oklch(0.78 0.18 164) 138deg,
+		oklch(0.76 0.16 212 / 0.32) 152deg,
+		transparent 168deg,
+		transparent 360deg
+	);
+}
+
+.speedo-telemetry-shell--beacon {
+	border-radius: var(--basalt-radius-md);
+}
+
+.speedo-telemetry-glow,
+.speedo-telemetry-ring {
+	position: absolute;
+	border-radius: inherit;
+	overflow: hidden;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity var(--basalt-motion-base) var(--basalt-motion-ease);
+}
+
+.speedo-telemetry-glow {
+	inset: -1px;
+	z-index: 0;
+	filter: blur(8px);
+}
+
+.dark .speedo-telemetry-glow,
+[data-mode="dark"] .speedo-telemetry-glow {
+	filter: blur(10px);
+}
+
+.speedo-telemetry-ring {
+	inset: 0;
+	z-index: 2;
+	padding: 1.5px;
+	-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+	mask-composite: exclude;
+}
+
+.speedo-telemetry-glow::before,
+.speedo-telemetry-ring::before {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 24rem;
+	height: 24rem;
+	margin-top: -12rem;
+	margin-left: -12rem;
+	content: "";
+	background: var(--speedo-prism-gradient);
+	animation: speedo-prism-orbit 5.5s linear infinite;
+	animation-play-state: paused;
+	will-change: transform;
+}
+
+.speedo-telemetry-shell.is-running .speedo-telemetry-glow {
+	opacity: 0.32;
+}
+
+.dark .speedo-telemetry-shell.is-running .speedo-telemetry-glow,
+[data-mode="dark"] .speedo-telemetry-shell.is-running .speedo-telemetry-glow {
+	opacity: 0.56;
+}
+
+.speedo-telemetry-shell.is-running .speedo-telemetry-ring {
+	opacity: 1;
+}
+
+.speedo-telemetry-shell.is-running .speedo-telemetry-glow::before,
+.speedo-telemetry-shell.is-running .speedo-telemetry-ring::before {
+	animation-play-state: running;
+}
+
+@keyframes speedo-prism-orbit {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.speedo-telemetry-glow::before,
+	.speedo-telemetry-ring::before {
+		animation: none;
+	}
+}

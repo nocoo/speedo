@@ -38,9 +38,12 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await expect(appHeader.getByText(/^norm-ts-v/i)).toHaveCount(0)
 		await expect(appHeader.getByRole('button', { name: 'Rescore All' })).toHaveCount(0)
 
-		// Sidebar telemetry deck surfaces status, spectrum, 2x2 counts, and normalizer tooltip
+		// Sidebar telemetry deck surfaces status, spectrum, 2x2 counts, and Rosō prism ring (paused when idle)
 		const telemetryDeck = page.getByRole('region', { name: 'Workbench telemetry' })
 		await expect(telemetryDeck).toBeVisible()
+		await expect(telemetryDeck).toHaveAttribute('data-status', 'ready')
+		await expect(telemetryDeck).not.toHaveClass(/is-running/)
+		await expect(telemetryDeck.locator('.speedo-telemetry-ring')).toBeAttached()
 		await expect(
 			telemetryDeck.getByRole('img', { name: 'Recent run quality spectrum' }),
 		).toBeVisible()

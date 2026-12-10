@@ -49,6 +49,7 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		await expect(
 			page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Eval Runs' }),
 		).toBeVisible()
+		await expect(page.locator('.speedo-telemetry-shell')).toBeAttached()
 		await expect(page.getByText('Completed Cases').first()).toBeVisible()
 		await expect(
 			page.getByRole('button', { name: 'Open Replay & Compare', exact: true }),
