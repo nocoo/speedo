@@ -1,9 +1,13 @@
 import {
 	ANIMATION_PROPS,
+	BAR_RADIUS,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
+	ChartTooltipRow,
+	GRID_PROPS,
+	cartesianAxisProps,
 	chart,
 	chartAxis,
 	chartTooltipProps,
@@ -13,6 +17,9 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import type { EvalMode } from '@speedo/shared'
 import { useId, useMemo, useState } from 'react'
 import {
+	Bar,
+	BarChart,
+	CartesianGrid,
 	PolarAngleAxis,
 	PolarGrid,
 	PolarRadiusAxis,
@@ -20,7 +27,10 @@ import {
 	RadarChart,
 	ResponsiveContainer,
 	Tooltip,
+	XAxis,
+	YAxis,
 } from 'recharts'
+import { type DualTrackGapBarDatum, buildDualTrackGapBars } from '../viewmodels/dashboards.state.ts'
 import {
 	type ScorecardRadarPoint,
 	buildScorecardRadarData,
@@ -201,6 +211,7 @@ export function ModelScorecardSection({
 		() => buildScorecardRadarData(scorecard, compareScorecard),
 		[scorecard, compareScorecard],
 	)
+	const gapBars = useMemo(() => buildDualTrackGapBars(dual), [dual])
 
 	const overallScore5 = scorecard.overallScore5
 
@@ -290,8 +301,8 @@ export function ModelScorecardSection({
 										data={radarData}
 										cx="50%"
 										cy="50%"
-										outerRadius="78%"
-										margin={{ top: 12, right: 24, bottom: 12, left: 24 }}
+										outerRadius="68%"
+										margin={{ top: 18, right: 44, bottom: 18, left: 44 }}
 									>
 										<defs>
 											<radialGradient id={`${uid}-primary-grad`} cx="50%" cy="50%" r="60%">
@@ -581,6 +592,110 @@ export function ModelScorecardSection({
 					</div>
 				</LayerCard.Body>
 			</LayerCard>
+
+			{gapBars.length > 0 ? (
+				<LayerCard className="xl:col-span-12">
+					<LayerCard.Header divided>
+						<div className="flex flex-wrap items-center gap-2">
+							<LayerCard.Title>Batch vs Streaming Degradation Profile</LayerCard.Title>
+							<CountPill
+								count={`${gapBars.length} shared axes`}
+								tooltip="同一模型在 Batch 与 Streaming 双轨下各维度 0–5 分对比，直观揭示实时流式解码的精度损耗位置"
+							/>
+						</div>
+						{dual.streamingGap ? (
+							<InfoBadge
+								tone={dual.streamingGap.normMerDeltaPct <= 1.5 ? 'success' : 'warning'}
+								variant="soft"
+								className="tabular-nums"
+							>
+								Overall Δ {dual.streamingGap.normMerDeltaPct >= 0 ? '+' : ''}
+								{dual.streamingGap.normMerDeltaPct.toFixed(2)}% MER
+								{dual.streamingGap.score5Delta !== null
+									? ` · ${dual.streamingGap.score5Delta >= 0 ? '+' : ''}${dual.streamingGap.score5Delta.toFixed(2)} pts`
+									: ''}
+							</InfoBadge>
+						) : null}
+					</LayerCard.Header>
+					<LayerCard.Body>
+						<ChartFrame
+							ariaLabel="Batch vs Streaming axis comparison chart"
+							size="h-[240px] w-full"
+							legend={
+								<ChartLegend
+									shape="bar"
+									items={[
+										{ key: 'batchScore', label: 'Batch (0–5)', color: chart.primary },
+										{ key: 'streamingScore', label: 'Streaming (0–5)', color: chart.teal },
+									]}
+								/>
+							}
+						>
+							<ResponsiveContainer width="100%" height="100%">
+								<BarChart data={gapBars} margin={{ top: 10, right: 16, bottom: 8, left: 4 }}>
+									<CartesianGrid {...GRID_PROPS} />
+									<XAxis dataKey="axis" {...cartesianAxisProps()} />
+									<YAxis domain={[0, 5]} {...cartesianAxisProps()} />
+									<Tooltip
+										{...chartTooltipProps({
+											cursor: 'bar',
+											customTooltip: (tipProps) => {
+												if (!tipProps.active) return null
+												const d = (
+													tipProps.payload?.[0] as { payload?: DualTrackGapBarDatum } | undefined
+												)?.payload
+												if (!d) return null
+												return (
+													<ChartTooltip style={{ minWidth: '14rem' }}>
+														<div className="mb-1 text-basalt-sm font-semibold text-basalt-popover-foreground">
+															{d.axis}
+														</div>
+														<ChartTooltipDivider />
+														<div className="mt-1.5 space-y-1">
+															<ChartTooltipRow
+																label="Batch"
+																value={d.batchScore.toFixed(2)}
+																unit="/5"
+																color={chart.primary}
+															/>
+															<ChartTooltipRow
+																label="Streaming"
+																value={d.streamingScore.toFixed(2)}
+																unit="/5"
+																color={chart.teal}
+															/>
+															<ChartTooltipRow
+																label="Streaming Δ"
+																value={`${d.delta >= 0 ? '+' : ''}${d.delta.toFixed(2)}`}
+																unit="pts"
+																hideIndicator
+															/>
+														</div>
+													</ChartTooltip>
+												)
+											},
+										})}
+									/>
+									<Bar
+										dataKey="batchScore"
+										name="Batch"
+										fill={chart.primary}
+										radius={BAR_RADIUS.vertical}
+										{...ANIMATION_PROPS}
+									/>
+									<Bar
+										dataKey="streamingScore"
+										name="Streaming"
+										fill={chart.teal}
+										radius={BAR_RADIUS.vertical}
+										{...ANIMATION_PROPS}
+									/>
+								</BarChart>
+							</ResponsiveContainer>
+						</ChartFrame>
+					</LayerCard.Body>
+				</LayerCard>
+			) : null}
 		</div>
 	)
 }

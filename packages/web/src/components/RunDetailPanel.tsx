@@ -30,6 +30,7 @@ import {
 	describeSliceTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
+import { buildSpecialistMetricsCards } from '../viewmodels/dashboards.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
 import { formatElapsedCompact } from '../viewmodels/live-runs.state.ts'
@@ -114,6 +115,10 @@ export function RunDetailPanel({
 		[selectedRun, runs],
 	)
 	const selectorPills = useMemo(() => (run ? summarizeRunSelector(run.selector) : []), [run])
+	const specialistCards = useMemo(
+		() => buildSpecialistMetricsCards(overall?.extMetrics),
+		[overall?.extMetrics],
+	)
 
 	const availableSlices = useMemo(() => {
 		const set = new Set<string>()
@@ -421,6 +426,55 @@ export function RunDetailPanel({
 				compact
 			/>
 
+			{specialistCards.length > 0 ? (
+				<LayerCard>
+					<LayerCard.Header divided>
+						<div className="flex flex-wrap items-center gap-2">
+							<LayerCard.Title>Specialist Diagnostics</LayerCard.Title>
+							<CountPill
+								count={`${specialistCards.length} signals`}
+								tone="info"
+								tooltip="基于 norm-ts-v2.0.0 产出的高阶专项指标：热词 B-WER/U-WER、标点 F1、ITN FSPR、词时间戳 WBE/WTS、长音频退化与多说话人 cpWER/tcpWER"
+							/>
+						</div>
+					</LayerCard.Header>
+					<LayerCard.Body>
+						<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+							{specialistCards.map((card) => (
+								<InfoTooltip
+									key={card.id}
+									className="flex w-full cursor-help"
+									tooltip={card.tooltip}
+								>
+									<div className="flex w-full flex-col justify-between rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 p-3 transition-colors hover:border-basalt-primary/40">
+										<div className="flex items-center justify-between gap-1.5">
+											<span className="truncate text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
+												{card.label}
+											</span>
+											<InfoBadge tone={card.tone} variant="soft" dot>
+												{card.tone === 'success'
+													? 'Good'
+													: card.tone === 'danger'
+														? 'Alert'
+														: card.tone === 'warning'
+															? 'Watch'
+															: 'Info'}
+											</InfoBadge>
+										</div>
+										<div className="mt-1.5 text-basalt-lg font-semibold text-basalt-foreground tabular-nums">
+											{card.value}
+										</div>
+										<div className="mt-0.5 truncate text-[11px] text-basalt-muted-foreground tabular-nums">
+											{card.subLabel}
+										</div>
+									</div>
+								</InfoTooltip>
+							))}
+						</div>
+					</LayerCard.Body>
+				</LayerCard>
+			) : null}
+
 			<LayerCard>
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
@@ -457,7 +511,7 @@ export function RunDetailPanel({
 							<span className="text-basalt-sm tabular-nums">
 								{run.mode === 'batch'
 									? `concurrency=${run.invokeConfig.concurrency ?? 2}`
-									: `chunk=${run.invokeConfig.chunkMs ?? 100}ms`}
+									: `concurrency=${run.invokeConfig.concurrency ?? 1}x · chunk=${run.invokeConfig.chunkMs ?? 100}ms · vad=${run.invokeConfig.vadMode ?? 'client_rms'}`}
 								{` · timeout=${Math.round((run.invokeConfig.timeoutMs ?? 90_000) / 1000)}s`}
 							</span>
 						</DescriptionList.Item>

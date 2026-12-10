@@ -72,6 +72,7 @@ interface QueuedSpecItem {
 	mode: EvalMode
 	hotwordsText: string
 	vadMode: StreamingVadMode
+	streamConcurrency: number
 }
 
 export function LiveRunsView({
@@ -140,6 +141,7 @@ export function LiveRunsView({
 					mode: initialProviderSpec.mode,
 					hotwordsText: '',
 					vadMode: 'server_vad',
+					streamConcurrency: 1,
 				},
 			]
 		}
@@ -148,7 +150,14 @@ export function LiveRunsView({
 			providers[0]?.providerId ??
 			'azure-mai-2.5'
 		return [
-			{ id: 'spec-1', providerId: defProv, mode: 'batch', hotwordsText: '', vadMode: 'server_vad' },
+			{
+				id: 'spec-1',
+				providerId: defProv,
+				mode: 'batch',
+				hotwordsText: '',
+				vadMode: 'server_vad',
+				streamConcurrency: 1,
+			},
 		]
 	})
 	const [addMode, setAddMode] = useState<EvalMode>('batch')
@@ -179,6 +188,7 @@ export function LiveRunsView({
 					mode: initialProviderSpec.mode,
 					hotwordsText: '',
 					vadMode: 'server_vad',
+					streamConcurrency: 1,
 				},
 			])
 		}
@@ -252,6 +262,7 @@ export function LiveRunsView({
 					mode: 'batch' as EvalMode,
 					hotwordsText: '',
 					vadMode: 'server_vad' as StreamingVadMode,
+					streamConcurrency: 1,
 				}))
 			return additions.length > 0 ? [...prev, ...additions] : prev
 		})
@@ -267,6 +278,7 @@ export function LiveRunsView({
 				mode: addMode,
 				hotwordsText: '',
 				vadMode: 'server_vad',
+				streamConcurrency: 1,
 			},
 		])
 	}
@@ -289,7 +301,9 @@ export function LiveRunsView({
 					.filter(Boolean)
 				const invokeConfig = {
 					...(hw.length > 0 ? { hotwords: hw } : {}),
-					...(s.mode === 'streaming' ? { vadMode: s.vadMode } : {}),
+					...(s.mode === 'streaming'
+						? { vadMode: s.vadMode, concurrency: s.streamConcurrency }
+						: {}),
 				}
 				const res = await startSingleRun({
 					providerId: s.providerId,
@@ -318,7 +332,9 @@ export function LiveRunsView({
 							.filter(Boolean)
 						const cfg = {
 							...(hw.length > 0 ? { hotwords: hw } : {}),
-							...(s.mode === 'streaming' ? { vadMode: s.vadMode } : {}),
+							...(s.mode === 'streaming'
+								? { vadMode: s.vadMode, concurrency: s.streamConcurrency }
+								: {}),
 						}
 						return {
 							providerId: s.providerId,
@@ -710,27 +726,53 @@ export function LiveRunsView({
 										</Button>
 									</div>
 									{spec.mode === 'streaming' ? (
-										<Select
-											value={spec.vadMode}
-											onValueChange={(v) =>
-												setSpecs((prev) =>
-													prev.map((x) =>
-														x.id === spec.id ? { ...x, vadMode: v as StreamingVadMode } : x,
-													),
-												)
-											}
-										>
-											<SelectTrigger
-												className="h-8 text-basalt-xs [&>span]:truncate"
-												aria-label={`VAD mode for ${spec.providerId}`}
+										<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+											<Select
+												value={spec.vadMode}
+												onValueChange={(v) =>
+													setSpecs((prev) =>
+														prev.map((x) =>
+															x.id === spec.id ? { ...x, vadMode: v as StreamingVadMode } : x,
+														),
+													)
+												}
 											>
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="server_vad">VAD: Server VAD (Native EoT)</SelectItem>
-												<SelectItem value="client_rms">VAD: Client RMS (850ms silence)</SelectItem>
-											</SelectContent>
-										</Select>
+												<SelectTrigger
+													className="h-8 text-basalt-xs [&>span]:truncate"
+													aria-label={`VAD mode for ${spec.providerId}`}
+												>
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="server_vad">Server VAD</SelectItem>
+													<SelectItem value="client_rms">Client RMS</SelectItem>
+												</SelectContent>
+											</Select>
+											<Select
+												value={String(spec.streamConcurrency)}
+												onValueChange={(v) =>
+													setSpecs((prev) =>
+														prev.map((x) =>
+															x.id === spec.id
+																? { ...x, streamConcurrency: Number.parseInt(v, 10) || 1 }
+																: x,
+														),
+													)
+												}
+											>
+												<SelectTrigger
+													className="h-8 text-basalt-xs [&>span]:truncate"
+													aria-label={`Stream concurrency for ${spec.providerId}`}
+												>
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="1">1x Strict</SelectItem>
+													<SelectItem value="2">2x Fast</SelectItem>
+													<SelectItem value="4">4x Stress</SelectItem>
+												</SelectContent>
+											</Select>
+										</div>
 									) : null}
 									<Input
 										value={spec.hotwordsText}

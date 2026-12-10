@@ -63,6 +63,10 @@ import {
 	describeSliceTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
+	type SuiteDiscriminationRow,
+	buildSuiteDiscriminationData,
+} from '../viewmodels/dashboards.state.ts'
+import {
 	formatLatencyMs,
 	formatNormalizedErasurePct,
 	formatPctValue,
@@ -197,6 +201,45 @@ function SliceChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 	)
 }
 
+function DiscriminationChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	if (!active) return null
+	const datum = extractTooltipDatum<SuiteDiscriminationRow>(payload)
+	if (!datum) return null
+
+	return (
+		<ChartTooltip style={{ minWidth: '14.5rem' }}>
+			<div className="mb-1 font-mono text-basalt-sm font-semibold text-basalt-popover-foreground">
+				{datum.sliceName}
+			</div>
+			<ChartTooltipDivider />
+			<div className="mt-1.5 space-y-1">
+				<ChartTooltipRow
+					label="Model Spread"
+					value={datum.spreadPct.toFixed(1)}
+					unit="%"
+					color={chart.purple}
+				/>
+				<ChartTooltipRow
+					label="Mean Norm MER"
+					value={datum.meanMerPct.toFixed(1)}
+					unit="%"
+					color={chart.primary}
+				/>
+				<ChartTooltipRow
+					label="Range (Best–Worst)"
+					value={`${datum.minMerPct.toFixed(1)}% – ${datum.maxMerPct.toFixed(1)}%`}
+					hideIndicator
+				/>
+				<ChartTooltipRow
+					label="Models · Cases"
+					value={`${datum.modelCount} models · ${datum.sampleCount} cases`}
+					hideIndicator
+				/>
+			</div>
+		</ChartTooltip>
+	)
+}
+
 export function SuitesView({
 	datasets,
 	runs,
@@ -233,6 +276,7 @@ export function SuitesView({
 	const [historyMode, setHistoryMode] = useState<SuiteHistoryTab>(
 		initialTab === 'runs' ? 'runs' : 'models',
 	)
+	const [sliceChartMode, setSliceChartMode] = useState<'volume' | 'discrimination'>('volume')
 	const [noteDraft, setNoteDraft] = useState('')
 	const [savingNote, setSavingNote] = useState(false)
 
@@ -278,6 +322,10 @@ export function SuitesView({
 	)
 	const suiteRunHistory = useMemo(
 		() => (selectedSuite ? buildSuiteRunHistory(selectedSuite.datasetId, runs) : []),
+		[runs, selectedSuite],
+	)
+	const suiteDiscrimination = useMemo(
+		() => (selectedSuite ? buildSuiteDiscriminationData(selectedSuite.datasetId, runs, []) : []),
 		[runs, selectedSuite],
 	)
 
@@ -1225,49 +1273,135 @@ export function SuitesView({
 						<LayerCard className="xl:col-span-6">
 							<LayerCard.Header divided>
 								<div className="flex items-center gap-2">
-									<LayerCard.Title>Slice Breakdown</LayerCard.Title>
+									<LayerCard.Title>
+										{sliceChartMode === 'volume' ? 'Slice Breakdown' : 'Slice Discrimination Power'}
+									</LayerCard.Title>
 									<CountPill
-										count={selectedCharts.slices.length}
-										tooltip="当前选中 Suite 内部各 Slice 的 Case 分布"
+										count={
+											sliceChartMode === 'volume'
+												? selectedCharts.slices.length
+												: suiteDiscrimination.length
+										}
+										tooltip={
+											sliceChartMode === 'volume'
+												? '当前选中 Suite 内部各 Slice 的 Case 分布'
+												: '各 Slice 在多模型间的 MER 区分度（Spread = 最差 - 最优）与平均难度'
+										}
 									/>
 								</div>
+								{suiteDiscrimination.length > 0 ? (
+									<ToggleGroup
+										type="single"
+										value={sliceChartMode}
+										onValueChange={(v) => {
+											if (v === 'volume' || v === 'discrimination') setSliceChartMode(v)
+										}}
+									>
+										<ToggleGroupItem value="volume">Volume</ToggleGroupItem>
+										<ToggleGroupItem value="discrimination">Discrimination</ToggleGroupItem>
+									</ToggleGroup>
+								) : null}
 							</LayerCard.Header>
 							<LayerCard.Body>
-								<ChartFrame
-									ariaLabel="Selected suite slice distribution chart"
-									size="md"
-									legend={
-										<ChartLegend
-											shape="bar"
-											items={[{ key: 'cases', label: 'Cases per Slice', color: chart.primary }]}
-										/>
-									}
-								>
-									<ResponsiveContainer width="100%" height="100%">
-										<BarChart
-											data={selectedCharts.slices}
-											layout="vertical"
-											margin={{ top: 8, right: 20, bottom: 8, left: 10 }}
-										>
-											<CartesianGrid {...GRID_PROPS} />
-											<XAxis type="number" {...cartesianAxisProps()} />
-											<YAxis type="category" dataKey="name" width={136} {...cartesianAxisProps()} />
-											<Tooltip
-												{...chartTooltipProps({
-													cursor: 'bar',
-													customTooltip: (tipProps) => <SliceChartTooltip {...tipProps} />,
-												})}
+								{sliceChartMode === 'discrimination' && suiteDiscrimination.length > 0 ? (
+									<ChartFrame
+										ariaLabel="Selected suite slice discrimination and difficulty chart"
+										size="md"
+										legend={
+											<ChartLegend
+												shape="bar"
+												items={[
+													{ key: 'spreadPct', label: 'Model Spread %', color: chart.purple },
+													{ key: 'meanMerPct', label: 'Mean MER %', color: chart.primary },
+												]}
 											/>
-											<Bar
-												dataKey="cases"
-												name="Cases"
-												fill={chart.primary}
-												radius={BAR_RADIUS.horizontal}
-												{...ANIMATION_PROPS}
+										}
+									>
+										<ResponsiveContainer width="100%" height="100%">
+											<BarChart
+												data={suiteDiscrimination.slice(0, 12)}
+												layout="vertical"
+												margin={{ top: 8, right: 20, bottom: 8, left: 10 }}
+											>
+												<CartesianGrid {...GRID_PROPS} />
+												<XAxis
+													type="number"
+													tickFormatter={(v: number) => `${v}%`}
+													{...cartesianAxisProps()}
+												/>
+												<YAxis
+													type="category"
+													dataKey="sliceName"
+													width={136}
+													{...cartesianAxisProps()}
+												/>
+												<Tooltip
+													{...chartTooltipProps({
+														cursor: 'bar',
+														customTooltip: (tipProps) => (
+															<DiscriminationChartTooltip {...tipProps} />
+														),
+													})}
+												/>
+												<Bar
+													dataKey="spreadPct"
+													name="Model Spread %"
+													fill={chart.purple}
+													radius={BAR_RADIUS.horizontal}
+													{...ANIMATION_PROPS}
+												/>
+												<Bar
+													dataKey="meanMerPct"
+													name="Mean MER %"
+													fill={chart.primary}
+													radius={BAR_RADIUS.horizontal}
+													{...ANIMATION_PROPS}
+												/>
+											</BarChart>
+										</ResponsiveContainer>
+									</ChartFrame>
+								) : (
+									<ChartFrame
+										ariaLabel="Selected suite slice distribution chart"
+										size="md"
+										legend={
+											<ChartLegend
+												shape="bar"
+												items={[{ key: 'cases', label: 'Cases per Slice', color: chart.primary }]}
 											/>
-										</BarChart>
-									</ResponsiveContainer>
-								</ChartFrame>
+										}
+									>
+										<ResponsiveContainer width="100%" height="100%">
+											<BarChart
+												data={selectedCharts.slices}
+												layout="vertical"
+												margin={{ top: 8, right: 20, bottom: 8, left: 10 }}
+											>
+												<CartesianGrid {...GRID_PROPS} />
+												<XAxis type="number" {...cartesianAxisProps()} />
+												<YAxis
+													type="category"
+													dataKey="name"
+													width={136}
+													{...cartesianAxisProps()}
+												/>
+												<Tooltip
+													{...chartTooltipProps({
+														cursor: 'bar',
+														customTooltip: (tipProps) => <SliceChartTooltip {...tipProps} />,
+													})}
+												/>
+												<Bar
+													dataKey="cases"
+													name="Cases"
+													fill={chart.primary}
+													radius={BAR_RADIUS.horizontal}
+													{...ANIMATION_PROPS}
+												/>
+											</BarChart>
+										</ResponsiveContainer>
+									</ChartFrame>
+								)}
 							</LayerCard.Body>
 						</LayerCard>
 					</div>

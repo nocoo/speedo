@@ -18,7 +18,12 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { RotateCcw, ShieldCheck } from '@nocoo/basalt/icons'
-import type { EvalMode, ProviderDescriptor, RunSummaryItem } from '@speedo/shared'
+import type {
+	DatasetCatalogEntry,
+	EvalMode,
+	ProviderDescriptor,
+	RunSummaryItem,
+} from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
 	Bar,
@@ -41,6 +46,7 @@ import {
 	RunBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { ModelSuiteHeatmapCard } from '../components/ModelSuiteHeatmapCard.tsx'
 import {
 	Select,
 	SelectContent,
@@ -48,6 +54,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { StreamingTriangleCard } from '../components/StreamingTriangleCard.tsx'
 import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
 import { VendorLogo, VendorLogoGlyph } from '../components/VendorLogo.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
@@ -451,21 +458,25 @@ function renderRunAxisTick(rows: readonly BreakdownBarDatum[]) {
 export function LeaderboardView({
 	runs,
 	providers,
+	datasets = [],
 	excludedRunIds,
 	initialTrack,
 	initialDatasetId,
 	onSyncUrl,
 	onOpenRunDetail,
 	onOpenReplay,
+	onLaunchEval,
 }: {
 	runs: readonly RunSummaryItem[]
 	providers: readonly ProviderDescriptor[]
+	datasets?: readonly DatasetCatalogEntry[]
 	excludedRunIds: readonly string[]
 	initialTrack?: EvalMode
 	initialDatasetId?: string
 	onSyncUrl: (next: NavigationState) => void
 	onOpenRunDetail: (runId: string) => void
 	onOpenReplay: (runId: string) => void
+	onLaunchEval?: (datasetId: string) => void
 }) {
 	const [trackMode, setTrackMode] = useState<EvalMode>(initialTrack ?? 'batch')
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
@@ -1043,6 +1054,27 @@ export function LeaderboardView({
 					) : null}
 				</LayerCard.Body>
 			</LayerCard>
+
+			{datasets.length > 0 ? (
+				<ModelSuiteHeatmapCard
+					providers={providers}
+					datasets={datasets}
+					runs={runs}
+					excludedRunIds={hideExcluded ? excludedRunIds : []}
+					trackMode={trackMode}
+					onOpenRunDetail={onOpenRunDetail}
+					onLaunchEval={(datasetId) => onLaunchEval?.(datasetId)}
+				/>
+			) : null}
+
+			{trackMode === 'streaming' ? (
+				<StreamingTriangleCard
+					runs={runs}
+					providers={providers}
+					excludedRunIds={hideExcluded ? excludedRunIds : []}
+					onOpenRunDetail={onOpenRunDetail}
+				/>
+			) : null}
 
 			<LayerCard className="w-full">
 				<LayerCard.Header divided>

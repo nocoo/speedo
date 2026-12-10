@@ -1,0 +1,591 @@
+import type {
+	DatasetCatalogEntry,
+	EvalMode,
+	ProviderDescriptor,
+	RunSummaryItem,
+	SliceExtMetrics,
+} from '@speedo/shared'
+import { evaluateRedlines } from './leaderboard-compare.state.ts'
+import { resolveModelIdentity } from './model-identity.state.ts'
+import { type DualTrackModelScorecard, computeModelScorecard } from './model-scorecard.state.ts'
+import { formatRunTimestamp, getRunSwatch } from './run-identity.state.ts'
+
+export type HeatmapMetricMode = 'norm_mer' | 'score5' | 'speed'
+
+export interface HeatmapCell {
+	status: 'measured' | 'missing'
+	datasetId: string
+	providerId: string
+	runId: string | null
+	rawValue: number | null
+	displayValue: string
+	subLabel: string | null
+	heat: number | null
+	redlinePassed: boolean
+	sampleCount: number
+}
+
+export interface HeatmapModelRow {
+	providerId: string
+	canonicalName: string
+	vendorId: string
+	vendorName: string
+	measuredCount: number
+	avgSortScore: number
+	cells: Record<string, HeatmapCell>
+}
+
+export interface ModelSuiteHeatmapData {
+	trackMode: EvalMode
+	metric: HeatmapMetricMode
+	suites: DatasetCatalogEntry[]
+	rows: HeatmapModelRow[]
+	measuredCells: number
+	totalCells: number
+}
+
+function pickBestRunForCell(
+	candidates: readonly RunSummaryItem[],
+	metric: HeatmapMetricMode,
+	trackMode: EvalMode,
+): { run: RunSummaryItem; value: number | null; display: string; sub: string | null } | null {
+	if (candidates.length === 0) return null
+	const scored = candidates.map((item) => {
+		const ov = item.overall
+		if (metric === 'norm_mer') {
+			const val = ov?.normMer !== null && ov?.normMer !== undefined ? ov.normMer * 100 : null
+			return {
+				run: item,
+				value: val,
+				display: val !== null ? `${val.toFixed(1)}%` : '—',
+				sub: ov?.sampleCount ? `${ov.sampleCount}c` : null,
+				higherBetter: false,
+			}
+		}
+		if (metric === 'score5') {
+			const sc = computeModelScorecard([item], trackMode)
+			const val = sc.overallScore5
+			return {
+				run: item,
+				value: val,
+				display: val !== null ? val.toFixed(2) : '—',
+				sub:
+					ov?.normMer !== null && ov?.normMer !== undefined
+						? `${(ov.normMer * 100).toFixed(1)}%`
+						: null,
+				higherBetter: true,
+			}
+		}
+		// metric === 'speed'
+		if (trackMode === 'streaming') {
+			const lat = ov?.stableLatencyP90Ms ?? ov?.endpointP95Ms ?? ov?.ttftP50Ms ?? null
+			return {
+				run: item,
+				value: lat,
+				display: lat !== null ? `${Math.round(lat)}ms` : '—',
+				sub:
+					ov?.ttftP50Ms !== null && ov?.ttftP50Ms !== undefined
+						? `TTFT ${Math.round(ov.ttftP50Ms)}`
+						: null,
+				higherBetter: false,
+			}
+		}
+		const rtfx = ov?.rtfxThroughput ?? ov?.rtfxSampleP50 ?? null
+		return {
+			run: item,
+			value: rtfx,
+			display: rtfx !== null ? `${rtfx.toFixed(1)}x` : '—',
+			sub:
+				ov?.normMer !== null && ov?.normMer !== undefined
+					? `${(ov.normMer * 100).toFixed(1)}%`
+					: null,
+			higherBetter: true,
+		}
+	})
+
+	const withVal = scored.filter((s) => s.value !== null)
+	if (withVal.length === 0) {
+		const latest = [...candidates].sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))[0]
+		return latest ? { run: latest, value: null, display: '—', sub: null } : null
+	}
+	withVal.sort((a, b) => {
+		const av = a.value as number
+		const bv = b.value as number
+		return a.higherBetter ? bv - av : av - bv
+	})
+	const best = withVal[0]
+	return best ? { run: best.run, value: best.value, display: best.display, sub: best.sub } : null
+}
+
+export function buildModelSuiteHeatmap(
+	providers: readonly ProviderDescriptor[],
+	datasets: readonly DatasetCatalogEntry[],
+	runs: readonly RunSummaryItem[],
+	excludedRunIds: readonly string[],
+	trackMode: EvalMode,
+	metric: HeatmapMetricMode,
+): ModelSuiteHeatmapData {
+	const excluded = new Set(excludedRunIds)
+	const eligibleRuns = runs.filter(
+		(r) =>
+			r.run.mode === trackMode &&
+			!excluded.has(r.run.runId) &&
+			r.run.status !== 'failed' &&
+			r.run.status !== 'running',
+	)
+	const providerIds = new Set<string>()
+	for (const p of providers) {
+		if (trackMode === 'batch' ? p.capabilities.supportsBatch : p.capabilities.supportsStreaming) {
+			providerIds.add(p.providerId)
+		}
+	}
+	for (const r of eligibleRuns) providerIds.add(r.run.providerId)
+
+	const suites = [...datasets]
+	const higherBetter = metric === 'score5' || (metric === 'speed' && trackMode === 'batch')
+
+	// First pass: pick best run per (provider, suite)
+	const rawMatrix = new Map<
+		string,
+		Map<string, { run: RunSummaryItem; value: number | null; display: string; sub: string | null }>
+	>()
+	for (const pid of providerIds) {
+		const rowMap = new Map<
+			string,
+			{ run: RunSummaryItem; value: number | null; display: string; sub: string | null }
+		>()
+		for (const ds of suites) {
+			const cands = eligibleRuns.filter(
+				(r) => r.run.providerId === pid && r.run.datasetId === ds.datasetId,
+			)
+			const picked = pickBestRunForCell(cands, metric, trackMode)
+			if (picked) rowMap.set(ds.datasetId, picked)
+		}
+		rawMatrix.set(pid, rowMap)
+	}
+
+	// Second pass: compute per-suite min/max to normalize heat in [0 = best, 1 = worst]
+	const suiteRanges = new Map<string, { min: number; max: number }>()
+	for (const ds of suites) {
+		const vals: number[] = []
+		for (const rowMap of rawMatrix.values()) {
+			const entry = rowMap.get(ds.datasetId)
+			if (entry && entry.value !== null) vals.push(entry.value)
+		}
+		if (vals.length > 0) {
+			suiteRanges.set(ds.datasetId, { min: Math.min(...vals), max: Math.max(...vals) })
+		}
+	}
+
+	let measuredCells = 0
+	const rows: HeatmapModelRow[] = []
+	for (const pid of providerIds) {
+		const identity = resolveModelIdentity(pid, providers)
+		const rowMap = rawMatrix.get(pid) ?? new Map()
+		const cells: Record<string, HeatmapCell> = {}
+		let measuredCount = 0
+		const heatVals: number[] = []
+
+		for (const ds of suites) {
+			const picked = rowMap.get(ds.datasetId)
+			if (!picked) {
+				cells[ds.datasetId] = {
+					status: 'missing',
+					datasetId: ds.datasetId,
+					providerId: pid,
+					runId: null,
+					rawValue: null,
+					displayValue: '—',
+					subLabel: null,
+					heat: null,
+					redlinePassed: true,
+					sampleCount: 0,
+				}
+				continue
+			}
+			measuredCount++
+			measuredCells++
+			const range = suiteRanges.get(ds.datasetId)
+			let heat: number | null = null
+			if (picked.value !== null && range) {
+				const span = range.max - range.min
+				if (span <= 0) {
+					heat = 0.15
+				} else {
+					const norm = (picked.value - range.min) / span
+					heat = Number((higherBetter ? 1 - norm : norm).toFixed(3))
+				}
+				heatVals.push(heat)
+			}
+			const redline = evaluateRedlines(picked.run, picked.run.overall)
+			cells[ds.datasetId] = {
+				status: 'measured',
+				datasetId: ds.datasetId,
+				providerId: pid,
+				runId: picked.run.run.runId,
+				rawValue: picked.value,
+				displayValue: picked.display,
+				subLabel: picked.sub,
+				heat,
+				redlinePassed: redline.passed,
+				sampleCount: picked.run.overall?.sampleCount ?? picked.run.run.selectedSampleCount,
+			}
+		}
+
+		const avgSortScore =
+			heatVals.length > 0
+				? heatVals.reduce((a, b) => a + b, 0) / heatVals.length
+				: Number.POSITIVE_INFINITY
+		rows.push({
+			providerId: pid,
+			canonicalName: identity.canonicalName,
+			vendorId: identity.vendorId,
+			vendorName: identity.vendorName,
+			measuredCount,
+			avgSortScore,
+			cells,
+		})
+	}
+
+	rows.sort((a, b) => {
+		if (a.measuredCount === 0 && b.measuredCount > 0) return 1
+		if (b.measuredCount === 0 && a.measuredCount > 0) return -1
+		if (a.avgSortScore !== b.avgSortScore) return a.avgSortScore - b.avgSortScore
+		return b.measuredCount - a.measuredCount
+	})
+
+	return {
+		trackMode,
+		metric,
+		suites,
+		rows,
+		measuredCells,
+		totalCells: rows.length * suites.length,
+	}
+}
+
+export interface StreamingTrianglePoint {
+	runId: string
+	providerId: string
+	canonicalName: string
+	vendorId: string
+	vendorName: string
+	datasetId: string
+	timestamp: string
+	color: string
+	latencyMs: number
+	latencySource: 'stable_p90' | 'endpoint_p95' | 'ttft_p50'
+	normMerPct: number
+	semanticNePct: number
+	formatChurnPct: number
+	bubbleSize: number
+	vadMode: string
+	pareto: boolean
+	redlinePassed: boolean
+}
+
+export function buildStreamingTrianglePoints(
+	runs: readonly RunSummaryItem[],
+	providers: readonly ProviderDescriptor[],
+	excludedRunIds: readonly string[],
+): StreamingTrianglePoint[] {
+	const excluded = new Set(excludedRunIds)
+	const streamRuns = runs.filter(
+		(r) =>
+			r.run.mode === 'streaming' &&
+			!excluded.has(r.run.runId) &&
+			r.run.status !== 'failed' &&
+			r.run.status !== 'running',
+	)
+
+	const points: StreamingTrianglePoint[] = []
+	for (const item of streamRuns) {
+		const ov = item.overall
+		if (!ov || ov.normMer === null) continue
+		let latencyMs: number | null = null
+		let latencySource: StreamingTrianglePoint['latencySource'] = 'stable_p90'
+		if (ov.stableLatencyP90Ms !== null) {
+			latencyMs = ov.stableLatencyP90Ms
+			latencySource = 'stable_p90'
+		} else if (ov.endpointP95Ms !== null) {
+			latencyMs = ov.endpointP95Ms
+			latencySource = 'endpoint_p95'
+		} else if (ov.ttftP50Ms !== null) {
+			latencyMs = ov.ttftP50Ms
+			latencySource = 'ttft_p50'
+		}
+		if (latencyMs === null) continue
+
+		const identity = resolveModelIdentity(item.run.providerId, providers)
+		const semanticNePct = Number(((ov.neNormalizedMean ?? 0) * 100).toFixed(2))
+		const formattedNePct = Number(((ov.neFormattedMean ?? 0) * 100).toFixed(2))
+		const formatChurnPct = Number(Math.max(0, formattedNePct - semanticNePct).toFixed(2))
+		const redline = evaluateRedlines(item, ov)
+		// Higher flicker -> larger bubble radius to highlight instability visually
+		const bubbleSize = Math.round(180 + Math.min(40, semanticNePct) * 14)
+
+		points.push({
+			runId: item.run.runId,
+			providerId: item.run.providerId,
+			canonicalName: identity.canonicalName,
+			vendorId: identity.vendorId,
+			vendorName: identity.vendorName,
+			datasetId: item.run.datasetId,
+			timestamp: formatRunTimestamp(item.run.startedAt),
+			color: getRunSwatch(item.run.runId).cssColor,
+			latencyMs: Number(latencyMs.toFixed(1)),
+			latencySource,
+			normMerPct: Number((ov.normMer * 100).toFixed(2)),
+			semanticNePct,
+			formatChurnPct,
+			bubbleSize,
+			vadMode: item.run.invokeConfig.vadMode ?? 'client_rms',
+			pareto: false,
+			redlinePassed: redline.passed,
+		})
+	}
+
+	// Mark Pareto-optimal points (minimizing latencyMs, normMerPct, and semanticNePct)
+	for (let i = 0; i < points.length; i++) {
+		const p = points[i]
+		if (!p) continue
+		let dominated = false
+		for (let j = 0; j < points.length; j++) {
+			if (i === j) continue
+			const q = points[j]
+			if (!q) continue
+			const allLeq =
+				q.latencyMs <= p.latencyMs &&
+				q.normMerPct <= p.normMerPct &&
+				q.semanticNePct <= p.semanticNePct
+			const strict =
+				q.latencyMs < p.latencyMs ||
+				q.normMerPct < p.normMerPct ||
+				q.semanticNePct < p.semanticNePct
+			if (allLeq && strict) {
+				dominated = true
+				break
+			}
+		}
+		p.pareto = !dominated
+	}
+
+	return points
+}
+
+export type DiagnosticTone = 'success' | 'info' | 'warning' | 'danger' | 'neutral'
+
+export interface SpecialistMetricCard {
+	id: string
+	label: string
+	value: string
+	subLabel: string
+	tone: DiagnosticTone
+	tooltip: string
+}
+
+export function buildSpecialistMetricsCards(
+	ext: SliceExtMetrics | null | undefined,
+): SpecialistMetricCard[] {
+	if (!ext) return []
+	const cards: SpecialistMetricCard[] = []
+
+	if (ext.bWer !== undefined && ext.bWer !== null) {
+		const pct = ext.bWer * 100
+		cards.push({
+			id: 'bwer',
+			label: 'Biased WER',
+			value: `${pct.toFixed(1)}%`,
+			subLabel: 'Hotword / Entity tokens',
+			tone: pct <= 5 ? 'success' : pct <= 12 ? 'warning' : 'danger',
+			tooltip: '仅在热词/命名实体词元上统计的错误率（B-WER，越低说明热词引导越精准）',
+		})
+	}
+	if (ext.uWer !== undefined && ext.uWer !== null) {
+		const pct = ext.uWer * 100
+		cards.push({
+			id: 'uwer',
+			label: 'Unbiased WER',
+			value: `${pct.toFixed(1)}%`,
+			subLabel: 'Non-entity tokens',
+			tone: pct <= 6 ? 'success' : pct <= 14 ? 'warning' : 'danger',
+			tooltip: '非热词普通词元的错误率（U-WER），用于监测热词偏置是否引发误触发退化',
+		})
+	}
+	if (ext.punctF1 !== undefined && ext.punctF1 !== null) {
+		const pct = ext.punctF1 * 100
+		cards.push({
+			id: 'punctF1',
+			label: 'Punctuation F1',
+			value: `${pct.toFixed(1)}%`,
+			subLabel: 'Clause & sentence marks',
+			tone: pct >= 85 ? 'success' : pct >= 70 ? 'info' : 'warning',
+			tooltip: '基于真值格式化文本统计的标点符号 F1 分数（越高越好）',
+		})
+	}
+	if (ext.itnFspr !== undefined && ext.itnFspr !== null) {
+		const pct = ext.itnFspr * 100
+		cards.push({
+			id: 'itnFspr',
+			label: 'ITN FSPR',
+			value: `${pct.toFixed(1)}%`,
+			subLabel: 'Numbers / currency / dates',
+			tone: pct >= 90 ? 'success' : pct >= 75 ? 'info' : 'warning',
+			tooltip: 'ITN 格式化保留率：货币、日期、百分比与数字规范输出命中比例',
+		})
+	}
+	if (ext.wbeMaeMs !== undefined && ext.wbeMaeMs !== null) {
+		cards.push({
+			id: 'wbeMae',
+			label: 'Boundary MAE',
+			value: `${ext.wbeMaeMs.toFixed(1)}ms`,
+			subLabel: 'Word timestamp error',
+			tone: ext.wbeMaeMs <= 35 ? 'success' : ext.wbeMaeMs <= 75 ? 'info' : 'warning',
+			tooltip: '模型返回词级时间戳相对 MFA 真值的起止边界平均绝对误差 (WBE MAE, ms)',
+		})
+	}
+	if (ext.wtsF1_50ms !== undefined && ext.wtsF1_50ms !== null) {
+		const f50 = ext.wtsF1_50ms * 100
+		const f20 =
+			ext.wtsF1_20ms !== undefined && ext.wtsF1_20ms !== null ? ext.wtsF1_20ms * 100 : null
+		const f100 =
+			ext.wtsF1_100ms !== undefined && ext.wtsF1_100ms !== null ? ext.wtsF1_100ms * 100 : null
+		cards.push({
+			id: 'wtsF1',
+			label: 'Timestamp F1',
+			value: `${f50.toFixed(1)}%`,
+			subLabel:
+				f20 !== null && f100 !== null
+					? `±50ms · 20ms ${f20.toFixed(0)}% · 100ms ${f100.toFixed(0)}%`
+					: '±50ms tolerance',
+			tone: f50 >= 85 ? 'success' : f50 >= 65 ? 'info' : 'warning',
+			tooltip: '词级时间戳命中 F1（WTS F1，±20ms / ±50ms / ±100ms 容差窗口）',
+		})
+	}
+	if (ext.longformMerDegradation !== undefined && ext.longformMerDegradation !== null) {
+		const degPct = ext.longformMerDegradation * 100
+		cards.push({
+			id: 'longformDeg',
+			label: 'Longform MER Δ',
+			value: `${degPct >= 0 ? '+' : ''}${degPct.toFixed(1)}%`,
+			subLabel: '≥60s vs <30s clips',
+			tone: degPct <= 2 ? 'success' : degPct <= 5 ? 'warning' : 'danger',
+			tooltip: '长音频 (≥60s) 相对短音频 (<30s) 的 Norm MER 退化幅度（越接近 0% 越稳健）',
+		})
+	}
+	if (ext.cpWer !== undefined && ext.cpWer !== null) {
+		const cp = ext.cpWer * 100
+		const tcp = ext.tcpWer !== undefined && ext.tcpWer !== null ? ext.tcpWer * 100 : null
+		cards.push({
+			id: 'cpWer',
+			label: 'Meeting cpWER / tcpWER',
+			value: tcp !== null ? `${cp.toFixed(1)}% / ${tcp.toFixed(1)}%` : `${cp.toFixed(1)}%`,
+			subLabel: 'Multi-speaker diarization',
+			tone: cp <= 12 ? 'success' : cp <= 22 ? 'warning' : 'danger',
+			tooltip: '多说话人会议场景的排列不变 cpWER 与时间约束 tcpWER',
+		})
+	}
+
+	return cards
+}
+
+export interface DualTrackGapBarDatum {
+	id: string
+	axis: string
+	batchScore: number
+	streamingScore: number
+	delta: number
+}
+
+export function buildDualTrackGapBars(dual: DualTrackModelScorecard): DualTrackGapBarDatum[] {
+	if (!dual.batch || !dual.streaming) return []
+	const streamById = new Map(dual.streaming.dimensions.map((d) => [d.id, d]))
+	const bars: DualTrackGapBarDatum[] = []
+	for (const bDim of dual.batch.dimensions) {
+		const sDim = streamById.get(bDim.id)
+		if (!sDim || bDim.score5 === null || sDim.score5 === null) continue
+		bars.push({
+			id: bDim.id,
+			axis: bDim.shortLabel,
+			batchScore: Number(bDim.score5.toFixed(2)),
+			streamingScore: Number(sDim.score5.toFixed(2)),
+			delta: Number((sDim.score5 - bDim.score5).toFixed(2)),
+		})
+	}
+	return bars
+}
+
+export interface SuiteDiscriminationRow {
+	sliceName: string
+	sampleCount: number
+	modelCount: number
+	meanMerPct: number
+	minMerPct: number
+	maxMerPct: number
+	spreadPct: number
+	discrimination: 'high' | 'medium' | 'low'
+}
+
+export function buildSuiteDiscriminationData(
+	datasetId: string,
+	runs: readonly RunSummaryItem[],
+	excludedRunIds: readonly string[],
+): SuiteDiscriminationRow[] {
+	const excluded = new Set(excludedRunIds)
+	const suiteRuns = runs.filter(
+		(r) =>
+			r.run.datasetId === datasetId &&
+			!excluded.has(r.run.runId) &&
+			r.run.status !== 'failed' &&
+			r.run.status !== 'running',
+	)
+	if (suiteRuns.length === 0) return []
+
+	// Keep best MER per (sliceName, providerId) so repeated runs of one model don't skew spread
+	const bySlice = new Map<string, { sampleCount: number; byModel: Map<string, number> }>()
+	for (const item of suiteRuns) {
+		for (const sl of item.slices) {
+			if (!sl.sliceKey.startsWith('slice:') || sl.normMer === null) continue
+			const sliceName = sl.sliceKey.slice('slice:'.length)
+			let entry = bySlice.get(sliceName)
+			if (!entry) {
+				entry = { sampleCount: sl.sampleCount, byModel: new Map() }
+				bySlice.set(sliceName, entry)
+			}
+			entry.sampleCount = Math.max(entry.sampleCount, sl.sampleCount)
+			const pct = sl.normMer * 100
+			const prev = entry.byModel.get(item.run.providerId)
+			if (prev === undefined || pct < prev) {
+				entry.byModel.set(item.run.providerId, pct)
+			}
+		}
+	}
+
+	const rows: SuiteDiscriminationRow[] = []
+	for (const [sliceName, info] of bySlice) {
+		const vals = [...info.byModel.values()]
+		if (vals.length === 0) continue
+		const minMer = Math.min(...vals)
+		const maxMer = Math.max(...vals)
+		const meanMer = vals.reduce((a, b) => a + b, 0) / vals.length
+		const spread = maxMer - minMer
+		const discrimination: SuiteDiscriminationRow['discrimination'] =
+			spread >= 8 ? 'high' : spread >= 3 ? 'medium' : 'low'
+		rows.push({
+			sliceName,
+			sampleCount: info.sampleCount,
+			modelCount: vals.length,
+			meanMerPct: Number(meanMer.toFixed(2)),
+			minMerPct: Number(minMer.toFixed(2)),
+			maxMerPct: Number(maxMer.toFixed(2)),
+			spreadPct: Number(spread.toFixed(2)),
+			discrimination,
+		})
+	}
+
+	rows.sort((a, b) => {
+		if (b.spreadPct !== a.spreadPct) return b.spreadPct - a.spreadPct
+		return b.meanMerPct - a.meanMerPct
+	})
+	return rows
+}

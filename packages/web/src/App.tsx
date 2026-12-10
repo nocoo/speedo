@@ -632,6 +632,7 @@ export function App() {
 					<LeaderboardView
 						runs={overview.runs}
 						providers={overview.providers}
+						datasets={overview.datasets}
 						excludedRunIds={overview.excludedRunIds}
 						initialTrack={nav.track}
 						initialDatasetId={nav.datasetId}
@@ -645,6 +646,7 @@ export function App() {
 								{ drillDown: true },
 							)
 						}
+						onLaunchEval={(datasetId) => navigate({ view: 'runs', datasetId })}
 					/>
 				)
 			case 'replay': {
