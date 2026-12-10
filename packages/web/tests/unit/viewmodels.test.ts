@@ -103,8 +103,8 @@ import {
 	WORKSPACE_GROUPS,
 	WORKSPACE_LABELS,
 	buildWorkspaceHeaderTrail,
-	parseNavigationSearch,
-	serializeNavigationSearch,
+	parseNavigationLocation,
+	serializeNavigationUrl,
 } from '../../src/viewmodels/navigation.state.ts'
 import {
 	buildInteractiveDiffTokens,
@@ -256,15 +256,51 @@ function runSummaryFixture(
 }
 
 describe('Navigation & Cases ViewModels', () => {
-	test('round-trips deep link query state and builds hierarchical workspace breadcrumbs', () => {
-		const encoded = serializeNavigationSearch({
+	test('round-trips deep link path state and builds hierarchical workspace breadcrumbs', () => {
+		const encoded = serializeNavigationUrl({
 			view: 'replay',
 			runId: 'r1',
 			sampleId: 's1',
 		})
-		const parsed = parseNavigationSearch(encoded)
+		expect(encoded).toBe('/replay?runId=r1&sampleId=s1')
+		const parsed = parseNavigationLocation(encoded)
 		expect(parsed).toEqual({ view: 'replay', runId: 'r1', sampleId: 's1' })
-		expect(parseNavigationSearch('?view=invalid').view).toBe('replay')
+		expect(parseNavigationLocation('/').view).toBe('replay')
+		expect(parseNavigationLocation('/invalid').view).toBe('replay')
+		expect(parseNavigationLocation('/cases/smoke-v1.0', '?sampleId=s1')).toEqual({
+			view: 'cases',
+			datasetId: 'smoke-v1.0',
+			sampleId: 's1',
+		})
+		expect(parseNavigationLocation('/models/qwen3%20asr')).toEqual({
+			view: 'models',
+			modelId: 'qwen3 asr',
+		})
+		expect(parseNavigationLocation('/models/%E0%A4%A')).toEqual({
+			view: 'models',
+			modelId: '%E0%A4%A',
+		})
+		expect(
+			serializeNavigationUrl({
+				view: 'cases',
+				datasetId: 'smoke-v1.0',
+				sampleId: 's1',
+			}),
+		).toBe('/cases/smoke-v1.0?sampleId=s1')
+		expect(
+			serializeNavigationUrl({
+				view: 'replay',
+				datasetId: 'smoke-v1.0',
+				modelId: 'qwen3-asr',
+				groupId: 'g1',
+				runId: 'r1',
+				compareRunId: 'r2',
+				sampleId: 's1',
+				evalId: 'e1',
+			}),
+		).toBe(
+			'/replay?modelId=qwen3-asr&datasetId=smoke-v1.0&groupId=g1&runId=r1&compareRunId=r2&sampleId=s1&evalId=e1',
+		)
 
 		expect(WORKSPACE_GROUPS).toEqual({
 			suites: 'Workbench',
@@ -297,7 +333,7 @@ describe('Navigation & Cases ViewModels', () => {
 				modelDisplayName: 'MAI-Transcribe-2.5',
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '?view=models' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '/models' }],
 			title: 'MAI-Transcribe-2.5',
 		})
 		expect(
@@ -306,7 +342,7 @@ describe('Navigation & Cases ViewModels', () => {
 				modelDisplayName: '   ',
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '?view=models' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '/models' }],
 			title: 'local-whisper-http',
 		})
 		expect(
@@ -324,7 +360,7 @@ describe('Navigation & Cases ViewModels', () => {
 				runsStage: 'plan',
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '?view=runs' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '/runs' }],
 			title: 'Execution Plan',
 		})
 		expect(
@@ -332,7 +368,7 @@ describe('Navigation & Cases ViewModels', () => {
 				nav: { view: 'run-progress', runId: 'run_1' },
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '?view=runs' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '/runs' }],
 			title: 'Run Progress',
 		})
 	})
@@ -984,7 +1020,7 @@ describe('Leaderboard, Compare, Replay & LiveRuns ViewModels', () => {
 		expect(hydrated[0]?.index).toBe(1)
 		expect(hydrated[0]?.previewText).toBe('Hello Speedo world.')
 
-		expect(parseNavigationSearch('?view=run-progress').view).toBe('run-progress')
+		expect(parseNavigationLocation('/run-progress').view).toBe('run-progress')
 		expect(WORKSPACE_LABELS['run-progress']).toBe('Run Progress')
 	})
 })
@@ -1121,7 +1157,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 	})
 
 	test('aggregates Case Suites rows, stats, charts, filters, and navigation route', () => {
-		expect(parseNavigationSearch('?view=suites').view).toBe('suites')
+		expect(parseNavigationLocation('/suites').view).toBe('suites')
 		expect(WORKSPACE_LABELS.suites).toBe('Suites')
 		expect(formatHoursCompact(0)).toBe('0s')
 		expect(formatHoursCompact(45_000)).toBe('45.0s')
@@ -2001,7 +2037,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 	})
 
 	test('aggregates multi-vendor model catalog, benchmarks, facets, filters, and sort orders', () => {
-		expect(parseNavigationSearch('?view=models').view).toBe('models')
+		expect(parseNavigationLocation('/models').view).toBe('models')
 		expect(WORKSPACE_LABELS.models).toBe('Models')
 
 		const mkProvider = (
@@ -2220,12 +2256,12 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(fallbackIdentity.vendorId).toBe('deepgram')
 		expect(fallbackIdentity.canonicalName).toBe('deepgram-nova-2')
 
-		expect(parseNavigationSearch('?view=models&modelId=azure-mai-2.5')).toEqual({
+		expect(parseNavigationLocation('/models/azure-mai-2.5')).toEqual({
 			view: 'models',
 			modelId: 'azure-mai-2.5',
 		})
-		expect(serializeNavigationSearch({ view: 'models', modelId: 'azure-mai-2.5' })).toBe(
-			'?view=models&modelId=azure-mai-2.5',
+		expect(serializeNavigationUrl({ view: 'models', modelId: 'azure-mai-2.5' })).toBe(
+			'/models/azure-mai-2.5',
 		)
 	})
 

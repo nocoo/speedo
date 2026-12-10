@@ -11,7 +11,7 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=replay')
+		await page.goto('/replay')
 		await expect(page.getByRole('tab', { name: 'Leaderboard' })).toBeVisible()
 		await expect(page.getByText('Batch Frontier & Multi-Dimensional Error Anatomy')).toBeVisible()
 
@@ -44,7 +44,7 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=replay')
+		await page.goto('/replay')
 		await page.getByRole('tab', { name: 'Compare' }).click()
 		await expect(page.getByText(/Comparability Guard: PASS/i)).toBeVisible()
 		await expect(page.getByText(/95% Bootstrap CI/i)).toBeVisible()
@@ -61,7 +61,7 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=replay')
+		await page.goto('/replay')
 		await page.getByRole('tab', { name: 'Replay' }).click()
 		await page.locator('button[role="combobox"]').first().click()
 		await page
@@ -93,7 +93,7 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=runs')
+		await page.goto('/runs')
 		await page.getByRole('button', { name: 'Details', exact: true }).first().click()
 
 		await expect(page.getByRole('tab', { name: 'Run Detail', exact: true })).toHaveAttribute(

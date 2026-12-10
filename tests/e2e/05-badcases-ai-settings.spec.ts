@@ -11,7 +11,7 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=bad-cases')
+		await page.goto('/bad-cases')
 		await expect(
 			page.getByRole('heading', { name: 'Bad Cases', exact: true }).first(),
 		).toBeVisible()
@@ -38,7 +38,7 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=ai-reports')
+		await page.goto('/ai-reports')
 		await expect(
 			page.getByRole('heading', { name: 'AI Reports', exact: true }).first(),
 		).toBeVisible()
@@ -68,7 +68,7 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=models')
+		await page.goto('/models')
 		await expect(page.getByRole('heading', { name: 'Models', exact: true }).first()).toBeVisible()
 		await expect(page.getByText('Registered Models').first()).toBeVisible()
 		await expect(page.getByText('MAI-Transcribe-2.5', { exact: true }).first()).toBeVisible()
@@ -111,8 +111,9 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await page.keyboard.press('Escape')
 		await expect(page.getByRole('dialog')).toHaveCount(0)
 
-		// Open Speedo Mock ASR detail page and verify hierarchical breadcrumbs + leading Back button
+		// Open Speedo Mock ASR detail page and verify clean URL + breadcrumbs + leading Back button
 		await page.getByRole('button', { name: 'Speedo Mock ASR', exact: true }).first().click()
+		await expect(page).toHaveURL(/\/models\/mock$/)
 		await expect(page.getByRole('heading', { name: /Speedo Mock ASR/i }).first()).toBeVisible()
 		const modelBreadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
 		await expect(modelBreadcrumbs).toContainText('Workbench')
@@ -130,19 +131,26 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await expect(page.getByText(/Excluded$/).first()).toBeVisible()
 
 		await page.reload()
+		await expect(page).toHaveURL(/\/models\/mock$/)
 		await expect(page.getByText('Excluded (1)').first()).toBeVisible()
 		await page.getByRole('button', { name: 'Include All', exact: true }).click()
 		await expect(page.getByText('Excluded (0)').first()).toBeVisible()
 
+		await page
+			.getByRole('navigation', { name: 'Breadcrumb' })
+			.getByRole('link', { name: 'Models' })
+			.click()
+		await expect(page).toHaveURL(/\/models$/)
+
 		// Hover popup Model Card on Eval Runs page and click through to Model Detail
-		await page.goto('/?view=runs')
+		await page.goto('/runs')
 		const mockChip = page.getByRole('button', { name: /Speedo Mock ASR/i }).first()
 		await expect(mockChip).toBeVisible()
 		await mockChip.hover()
 		const openModelBtn = page.getByRole('button', { name: /View Model Details/i }).first()
 		await expect(openModelBtn).toBeVisible()
 		await openModelBtn.click()
-		await expect(page).toHaveURL(/view=models&modelId=mock/)
+		await expect(page).toHaveURL(/\/models\/mock$/)
 		await expect(page.getByRole('heading', { name: /Speedo Mock ASR/i }).first()).toBeVisible()
 
 		// Clicking ancestor breadcrumb link navigates via SPA back to Models catalog
@@ -150,7 +158,7 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 			.getByRole('navigation', { name: 'Breadcrumb' })
 			.getByRole('link', { name: 'Models' })
 			.click()
-		await expect(page).toHaveURL(/view=models$/)
+		await expect(page).toHaveURL(/\/models$/)
 		await expect(page.getByRole('heading', { name: 'Models', exact: true }).first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
@@ -162,7 +170,7 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=settings')
+		await page.goto('/settings')
 		await expect(page.getByRole('heading', { name: 'Settings', exact: true }).first()).toBeVisible()
 		await expect(
 			page.locator('main').getByRole('button', { name: 'Rescore All', exact: true }),

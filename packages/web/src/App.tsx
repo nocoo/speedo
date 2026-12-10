@@ -24,8 +24,8 @@ import {
 	type NavigationState,
 	type WorkspaceRoute,
 	buildWorkspaceHeaderTrail,
-	parseNavigationSearch,
-	serializeNavigationSearch,
+	parseNavigationLocation,
+	serializeNavigationUrl,
 } from './viewmodels/navigation.state.ts'
 import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.state.ts'
 import { AiReportsView } from './views/AiReportsView.tsx'
@@ -41,7 +41,7 @@ import { SuitesView } from './views/SuitesView.tsx'
 
 export function App() {
 	const [nav, setNav] = useState<NavigationState>(() =>
-		parseNavigationSearch(window.location.search),
+		parseNavigationLocation(window.location.pathname, window.location.search),
 	)
 	const [collapsed, setCollapsed] = useState(false)
 	const [overview, setOverview] = useState<OverviewResponse | null>(null)
@@ -61,9 +61,10 @@ export function App() {
 	const navigate = useCallback((next: NavigationState) => {
 		setRunsStage('configure')
 		setNav(next)
-		const nextQuery = serializeNavigationSearch(next)
-		if (window.location.search !== nextQuery) {
-			window.history.pushState(null, '', nextQuery)
+		const nextUrl = serializeNavigationUrl(next)
+		const currentUrl = `${window.location.pathname}${window.location.search}`
+		if (currentUrl !== nextUrl) {
+			window.history.pushState(null, '', nextUrl)
 		}
 	}, [])
 
@@ -100,12 +101,12 @@ export function App() {
 								event.ctrlKey ||
 								event.shiftKey ||
 								target === '_blank' ||
-								!href.startsWith('?')
+								!(href.startsWith('/') && !href.startsWith('//'))
 							) {
 								return
 							}
 							event.preventDefault()
-							navigateRef.current(parseNavigationSearch(href))
+							navigateRef.current(parseNavigationLocation(href))
 						}}
 					>
 						{children}
@@ -131,9 +132,18 @@ export function App() {
 	}, [loadOverview])
 
 	useEffect(() => {
+		if (window.location.pathname === '/') {
+			const canonical = serializeNavigationUrl(
+				parseNavigationLocation(window.location.pathname, window.location.search),
+			)
+			window.history.replaceState(null, '', canonical)
+		}
+	}, [])
+
+	useEffect(() => {
 		const onPopState = () => {
 			setRunsStage('configure')
-			setNav(parseNavigationSearch(window.location.search))
+			setNav(parseNavigationLocation(window.location.pathname, window.location.search))
 		}
 		window.addEventListener('popstate', onPopState)
 		return () => window.removeEventListener('popstate', onPopState)

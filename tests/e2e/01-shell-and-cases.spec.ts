@@ -9,7 +9,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=cases')
+		await page.goto('/cases')
 		await expect(page.getByRole('heading', { name: 'Cases', exact: true }).first()).toBeVisible()
 		await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Workbench')
 		// ContentIsland fills the full width without a centered 1440px cap
@@ -110,7 +110,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=suites')
+		await page.goto('/suites')
 		await expect(page.getByRole('heading', { name: 'Suites', exact: true }).first()).toBeVisible()
 		await expect(page.locator('.recharts-responsive-container').first()).toBeVisible()
 
@@ -154,7 +154,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/?view=cases')
+		await page.goto('/cases')
 		await page.getByRole('button', { name: 'entity_and_itn 2' }).click()
 		await expect(page.getByText('ent_02').first()).toBeVisible()
 		await page.getByRole('button', { name: 'Reset', exact: true }).click()

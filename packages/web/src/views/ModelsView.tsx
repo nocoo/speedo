@@ -210,20 +210,19 @@ export function ModelsView({
 			id: 'model',
 			header: 'Model · Vendor',
 			accessor: (e) => (
-				<div className="flex items-start gap-2.5">
+				<div className="flex items-center gap-2.5">
 					<VendorLogo
 						vendorId={e.provider.integration.vendorId}
 						vendorName={e.provider.integration.vendorName}
-						size={20}
-						className="mt-0.5"
+						size={22}
 					/>
-					<div className="min-w-0 space-y-1">
+					<div className="min-w-0 flex flex-col gap-0.5">
 						<div className="flex flex-wrap items-center gap-1.5">
 							<Button
 								type="button"
 								size="sm"
-								variant="ghost"
-								className="h-auto p-0 font-semibold hover:bg-transparent hover:underline"
+								variant="link"
+								className="h-auto min-h-0 p-0 font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
 								onClick={() => onSelectModelPage(e.provider.providerId)}
 							>
 								{e.provider.displayName}
@@ -587,36 +586,33 @@ export function ModelsView({
 												: undefined
 										}
 									>
-										<LayerCard.Header divided>
-											<div className="flex min-w-0 items-start gap-2.5">
-												<VendorLogo
-													vendorId={provider.integration.vendorId}
-													vendorName={provider.integration.vendorName}
-													size={28}
-													className="mt-0.5"
-												/>
-												<div className="min-w-0 space-y-1">
-													<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-														<span className="truncate font-medium">
-															{provider.integration.vendorName}
-														</span>
-														<span>·</span>
+										<LayerCard.Header divided className="items-center gap-3 px-4 py-3.5">
+											<div className="flex min-w-0 flex-1 items-center gap-3">
+												<div className="flex size-9 shrink-0 items-center justify-center rounded-basalt-md border border-basalt-border/60 bg-basalt-background/60">
+													<VendorLogo
+														vendorId={provider.integration.vendorId}
+														vendorName={provider.integration.vendorName}
+														size={22}
+													/>
+												</div>
+												<div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+													<div className="truncate text-[11px] leading-tight text-basalt-muted-foreground">
+														<span className="font-medium">{provider.integration.vendorName}</span>
+														<span className="mx-1 opacity-60">·</span>
 														<span>{provider.integration.family}</span>
 													</div>
-													<div className="flex items-center gap-2">
-														<Button
-															type="button"
-															size="sm"
-															variant="ghost"
-															className="h-auto p-0 text-left text-basalt-base font-semibold hover:bg-transparent hover:underline"
-															onClick={() => onSelectModelPage(provider.providerId)}
-														>
-															<span className="truncate">{provider.displayName}</span>
-														</Button>
-													</div>
+													<Button
+														type="button"
+														size="sm"
+														variant="link"
+														className="h-auto min-h-0 max-w-full justify-start p-0 text-left text-basalt-base font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
+														onClick={() => onSelectModelPage(provider.providerId)}
+													>
+														<span className="truncate">{provider.displayName}</span>
+													</Button>
 												</div>
 											</div>
-											<div className="flex shrink-0 items-center gap-1.5">
+											<div className="flex shrink-0 items-center">
 												<InfoBadge
 													tone={
 														pr

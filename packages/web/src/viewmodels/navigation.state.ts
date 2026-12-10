@@ -82,7 +82,7 @@ export function buildWorkspaceHeaderTrail(input: {
 		return {
 			breadcrumbs: [
 				{ label: WORKSPACE_GROUPS.models },
-				{ label: WORKSPACE_LABELS.models, href: serializeNavigationSearch({ view: 'models' }) },
+				{ label: WORKSPACE_LABELS.models, href: serializeNavigationUrl({ view: 'models' }) },
 			],
 			title: modelDisplayName?.trim() || nav.modelId,
 		}
@@ -91,7 +91,7 @@ export function buildWorkspaceHeaderTrail(input: {
 		return {
 			breadcrumbs: [
 				{ label: WORKSPACE_GROUPS.runs },
-				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationSearch({ view: 'runs' }) },
+				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationUrl({ view: 'runs' }) },
 			],
 			title: 'Execution Plan',
 		}
@@ -100,7 +100,7 @@ export function buildWorkspaceHeaderTrail(input: {
 		return {
 			breadcrumbs: [
 				{ label: WORKSPACE_GROUPS.runs },
-				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationSearch({ view: 'runs' }) },
+				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationUrl({ view: 'runs' }) },
 			],
 			title: WORKSPACE_LABELS['run-progress'],
 		}
@@ -111,33 +111,77 @@ export function buildWorkspaceHeaderTrail(input: {
 	}
 }
 
-export function parseNavigationSearch(search: string): NavigationState {
-	const params = new URLSearchParams(search)
-	const rawView = params.get('view') as WorkspaceRoute | null
-	const view: WorkspaceRoute = rawView && VALID_VIEWS.has(rawView) ? rawView : 'replay'
-	return {
-		view,
-		...(params.get('datasetId') ? { datasetId: params.get('datasetId') ?? undefined } : {}),
-		...(params.get('modelId') ? { modelId: params.get('modelId') ?? undefined } : {}),
-		...(params.get('groupId') ? { groupId: params.get('groupId') ?? undefined } : {}),
-		...(params.get('runId') ? { runId: params.get('runId') ?? undefined } : {}),
-		...(params.get('compareRunId')
-			? { compareRunId: params.get('compareRunId') ?? undefined }
-			: {}),
-		...(params.get('sampleId') ? { sampleId: params.get('sampleId') ?? undefined } : {}),
-		...(params.get('evalId') ? { evalId: params.get('evalId') ?? undefined } : {}),
+function safeDecodeSegment(segment: string | undefined): string | undefined {
+	if (!segment) return undefined
+	try {
+		return decodeURIComponent(segment)
+	} catch {
+		return segment
 	}
 }
 
-export function serializeNavigationSearch(nav: NavigationState): string {
+export function parseNavigationLocation(pathnameOrUrl: string, search?: string): NavigationState {
+	let rawPath = pathnameOrUrl
+	let rawSearch = search ?? ''
+	if (search === undefined) {
+		const qIdx = pathnameOrUrl.indexOf('?')
+		if (qIdx >= 0) {
+			rawPath = pathnameOrUrl.slice(0, qIdx)
+			rawSearch = pathnameOrUrl.slice(qIdx)
+		}
+	}
+
+	const segments = rawPath
+		.replace(/^\/+|\/+$/g, '')
+		.split('/')
+		.filter(Boolean)
+	const seg0 = segments[0] as WorkspaceRoute | undefined
+	const view: WorkspaceRoute = seg0 && VALID_VIEWS.has(seg0) ? seg0 : 'replay'
+	const seg1 = safeDecodeSegment(segments[1])
+
+	const params = new URLSearchParams(rawSearch)
+	const datasetId = (view === 'cases' ? seg1 : undefined) ?? (params.get('datasetId') || undefined)
+	const modelId = (view === 'models' ? seg1 : undefined) ?? (params.get('modelId') || undefined)
+	const groupId = params.get('groupId') || undefined
+	const runId = params.get('runId') || undefined
+	const compareRunId = params.get('compareRunId') || undefined
+	const sampleId = params.get('sampleId') || undefined
+	const evalId = params.get('evalId') || undefined
+
+	return {
+		view,
+		...(datasetId ? { datasetId } : {}),
+		...(modelId ? { modelId } : {}),
+		...(groupId ? { groupId } : {}),
+		...(runId ? { runId } : {}),
+		...(compareRunId ? { compareRunId } : {}),
+		...(sampleId ? { sampleId } : {}),
+		...(evalId ? { evalId } : {}),
+	}
+}
+
+export function serializeNavigationUrl(nav: NavigationState): string {
+	let pathname = `/${nav.view}`
 	const params = new URLSearchParams()
-	params.set('view', nav.view)
-	if (nav.datasetId) params.set('datasetId', nav.datasetId)
-	if (nav.modelId) params.set('modelId', nav.modelId)
+
+	if (nav.view === 'models' && nav.modelId) {
+		pathname = `/models/${encodeURIComponent(nav.modelId)}`
+	} else if (nav.modelId) {
+		params.set('modelId', nav.modelId)
+	}
+
+	if (nav.view === 'cases' && nav.datasetId) {
+		pathname = `/cases/${encodeURIComponent(nav.datasetId)}`
+	} else if (nav.datasetId) {
+		params.set('datasetId', nav.datasetId)
+	}
+
 	if (nav.groupId) params.set('groupId', nav.groupId)
 	if (nav.runId) params.set('runId', nav.runId)
 	if (nav.compareRunId) params.set('compareRunId', nav.compareRunId)
 	if (nav.sampleId) params.set('sampleId', nav.sampleId)
 	if (nav.evalId) params.set('evalId', nav.evalId)
-	return `?${params.toString()}`
+
+	const query = params.toString()
+	return query ? `${pathname}?${query}` : pathname
 }
