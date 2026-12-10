@@ -1798,7 +1798,9 @@ export function ReplayCompareView({
 															<PolarRadiusAxis
 																angle={30}
 																domain={[0, 5]}
-																tick={{ fill: chartAxis, fontSize: 10 }}
+																tickCount={6}
+																axisLine={false}
+																tick={false}
 															/>
 															<Radar
 																name={

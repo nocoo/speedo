@@ -290,7 +290,7 @@ export function ModelScorecardSection({
 											domain={[0, 5]}
 											tickCount={6}
 											axisLine={false}
-											tick={{ fill: chartAxis, fontSize: 10 }}
+											tick={false}
 										/>
 										<Radar
 											name={entry.provider.displayName}
