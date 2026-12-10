@@ -19,6 +19,8 @@ export interface WorkspacePageHeaderProps {
 	className?: string
 }
 
+const PAGE_HEADER_SUBTITLE_CLASS = '[&>div>div>p]:max-w-none'
+
 export function WorkspacePageHeader({
 	title,
 	description,
@@ -34,7 +36,9 @@ export function WorkspacePageHeader({
 				description={description}
 				actions={actions}
 				filters={filters}
-				className={className}
+				className={
+					className ? `${PAGE_HEADER_SUBTITLE_CLASS} ${className}` : PAGE_HEADER_SUBTITLE_CLASS
+				}
 			/>
 		)
 	}
@@ -58,7 +62,11 @@ export function WorkspacePageHeader({
 				<TooltipContent side="bottom">{back.label}</TooltipContent>
 			</Tooltip>
 			<PageHeader
-				className={className ? `min-w-0 flex-1 ${className}` : 'min-w-0 flex-1'}
+				className={
+					className
+						? `min-w-0 flex-1 ${PAGE_HEADER_SUBTITLE_CLASS} ${className}`
+						: `min-w-0 flex-1 ${PAGE_HEADER_SUBTITLE_CLASS}`
+				}
 				title={title}
 				description={description}
 				actions={actions}
