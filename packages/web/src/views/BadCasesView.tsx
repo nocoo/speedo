@@ -4,7 +4,6 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Progress } from '@nocoo/basalt/components/progress'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
@@ -34,6 +33,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { fetchBadCases, saveSampleAudit } from '../services/api-client.ts'
 import {
 	AUDIT_TAG_OPTIONS,
@@ -327,9 +327,10 @@ export function BadCasesView({
 	]
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
 				title="Bad Cases"
+				description="Ranked failure analysis by MER, edit mix, named entities, and latency regressions."
 				actions={
 					<Select value={runId} onValueChange={setRunId}>
 						<SelectTrigger className="w-[380px] max-w-full">

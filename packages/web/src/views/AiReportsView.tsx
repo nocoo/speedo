@@ -1,7 +1,6 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
@@ -24,6 +23,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { triggerAiEvaluation } from '../services/api-client.ts'
 import {
 	describeRootCauseCategoryTooltip,
@@ -108,9 +108,21 @@ export function AiReportsView({
 			: (activeEval?.structured?.recommendedRunId ?? runs[0]?.run.runId ?? '')
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
 				title="AI Reports"
+				description="LLM-assisted qualitative run and group evaluations with structured error taxonomy and recommendations."
+				actions={
+					<Button
+						type="button"
+						size="sm"
+						disabled={evaluating || !targetId}
+						onClick={handleEvaluate}
+					>
+						<Sparkles className="mr-1.5 size-3.5" />
+						{evaluating ? 'Analyzing...' : 'Run AI Judge'}
+					</Button>
+				}
 				filters={
 					<div className="flex w-full flex-wrap items-center gap-2.5">
 						<ToggleGroup
@@ -144,11 +156,6 @@ export function AiReportsView({
 										))}
 							</SelectContent>
 						</Select>
-
-						<Button type="button" disabled={evaluating || !targetId} onClick={handleEvaluate}>
-							<Sparkles className="mr-1.5 size-4" />
-							{evaluating ? 'Analyzing...' : 'Run AI Judge'}
-						</Button>
 					</div>
 				}
 			/>

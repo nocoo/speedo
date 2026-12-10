@@ -18,7 +18,6 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { Textarea } from '@nocoo/basalt/components/textarea'
@@ -44,6 +43,7 @@ import {
 	MerBadge,
 	MetricPill,
 } from '../components/MetricBadges.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { saveDatasetNote } from '../services/api-client.ts'
 import {
 	describeLanguageTooltip,
@@ -360,8 +360,8 @@ export function SuitesView({
 	]
 
 	return (
-		<div className="space-y-basalt-layout-lg">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
 				title="Suites"
 				description="Local suite inventory, cross-suite analytics, slice taxonomy, and persistent suite notes."
 				actions={

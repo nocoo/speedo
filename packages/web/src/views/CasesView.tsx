@@ -3,7 +3,6 @@ import { Code } from '@nocoo/basalt/components/code'
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
@@ -31,6 +30,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { fetchDatasetDetail } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
@@ -258,9 +258,10 @@ export function CasesView({
 	}, [selectedSample])
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
 				title="Cases"
+				description="Read-only case explorer with audio playback, forced-alignment timelines, and slice filtering."
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<Select

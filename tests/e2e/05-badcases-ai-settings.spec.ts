@@ -94,9 +94,13 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await page.keyboard.press('Escape')
 		await expect(page.getByRole('dialog')).toHaveCount(0)
 
-		// Open Speedo Mock ASR detail page and persist run exclusion toggle
+		// Open Speedo Mock ASR detail page and verify hierarchical breadcrumbs + leading Back button
 		await page.getByRole('button', { name: 'Speedo Mock ASR', exact: true }).first().click()
 		await expect(page.getByRole('heading', { name: /Speedo Mock ASR/i }).first()).toBeVisible()
+		const modelBreadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
+		await expect(modelBreadcrumbs).toContainText('Workbench')
+		await expect(modelBreadcrumbs.getByRole('link', { name: 'Models' })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Back to Models', exact: true })).toBeVisible()
 		await expect(page.getByText('8-Axis Performance Radar (0–5)').first()).toBeVisible()
 		await expect(page.getByText('8-Dimension Performance Metrics').first()).toBeVisible()
 		await expect(page.getByText('Unexpected Behavior Analysis').first()).toBeVisible()
@@ -123,6 +127,14 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await openModelBtn.click()
 		await expect(page).toHaveURL(/view=models&modelId=mock/)
 		await expect(page.getByRole('heading', { name: /Speedo Mock ASR/i }).first()).toBeVisible()
+
+		// Clicking ancestor breadcrumb link navigates via SPA back to Models catalog
+		await page
+			.getByRole('navigation', { name: 'Breadcrumb' })
+			.getByRole('link', { name: 'Models' })
+			.click()
+		await expect(page).toHaveURL(/view=models$/)
+		await expect(page.getByRole('heading', { name: 'Models', exact: true }).first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

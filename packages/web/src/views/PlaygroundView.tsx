@@ -3,7 +3,6 @@ import { Checkbox } from '@nocoo/basalt/components/checkbox'
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Mic, Play, Square } from '@nocoo/basalt/icons'
@@ -24,6 +23,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import {
 	fetchDatasetDetail,
 	runPlaygroundAudio,
@@ -238,8 +238,11 @@ export function PlaygroundView({
 	const selectedCase = samples.find((s) => s.sampleId === sampleId) ?? null
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader title="Playground" />
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
+				title="Playground"
+				description="Interactive single-utterance transcription sandbox for suite cases, WAV uploads, and mic captures."
+			/>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 				<LayerCard className="xl:col-span-5">

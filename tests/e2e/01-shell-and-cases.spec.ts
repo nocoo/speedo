@@ -11,6 +11,9 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 
 		await page.goto('/?view=cases')
 		await expect(page.getByRole('heading', { name: 'Cases', exact: true }).first()).toBeVisible()
+		await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Workbench')
+		// ContentIsland fills the full width without a centered 1440px cap
+		await expect(page.locator('[data-basalt-island] .max-w-\\[1440px\\]')).toHaveCount(0)
 		await expect(page.getByText('mfa_01').first()).toBeVisible()
 
 		const githubLink = page.getByRole('link', { name: /GitHub repository/i })

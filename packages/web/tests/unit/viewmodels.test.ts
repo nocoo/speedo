@@ -98,7 +98,9 @@ import {
 	filterAndSortModels,
 } from '../../src/viewmodels/models.state.ts'
 import {
+	WORKSPACE_GROUPS,
 	WORKSPACE_LABELS,
+	buildWorkspaceHeaderTrail,
 	parseNavigationSearch,
 	serializeNavigationSearch,
 } from '../../src/viewmodels/navigation.state.ts'
@@ -249,7 +251,7 @@ function runSummaryFixture(
 }
 
 describe('Navigation & Cases ViewModels', () => {
-	test('round-trips deep link query state', () => {
+	test('round-trips deep link query state and builds hierarchical workspace breadcrumbs', () => {
 		const encoded = serializeNavigationSearch({
 			view: 'replay',
 			runId: 'r1',
@@ -258,6 +260,76 @@ describe('Navigation & Cases ViewModels', () => {
 		const parsed = parseNavigationSearch(encoded)
 		expect(parsed).toEqual({ view: 'replay', runId: 'r1', sampleId: 's1' })
 		expect(parseNavigationSearch('?view=invalid').view).toBe('replay')
+
+		expect(WORKSPACE_GROUPS).toEqual({
+			suites: 'Workbench',
+			cases: 'Workbench',
+			models: 'Workbench',
+			playground: 'Workbench',
+			runs: 'Workbench',
+			'run-progress': 'Workbench',
+			replay: 'Diagnostics',
+			'bad-cases': 'Diagnostics',
+			'ai-reports': 'Diagnostics',
+			settings: 'System',
+		})
+
+		expect(buildWorkspaceHeaderTrail({ nav: { view: 'suites' } })).toEqual({
+			breadcrumbs: [{ label: 'Workbench' }],
+			title: 'Suites',
+		})
+		expect(buildWorkspaceHeaderTrail({ nav: { view: 'replay' } })).toEqual({
+			breadcrumbs: [{ label: 'Diagnostics' }],
+			title: 'Replay & Compare',
+		})
+		expect(buildWorkspaceHeaderTrail({ nav: { view: 'settings' } })).toEqual({
+			breadcrumbs: [{ label: 'System' }],
+			title: 'Settings',
+		})
+		expect(
+			buildWorkspaceHeaderTrail({
+				nav: { view: 'models', modelId: 'azure-mai-2.5' },
+				modelDisplayName: 'MAI-Transcribe-2.5',
+			}),
+		).toEqual({
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '?view=models' }],
+			title: 'MAI-Transcribe-2.5',
+		})
+		expect(
+			buildWorkspaceHeaderTrail({
+				nav: { view: 'models', modelId: 'local-whisper-http' },
+				modelDisplayName: '   ',
+			}),
+		).toEqual({
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '?view=models' }],
+			title: 'local-whisper-http',
+		})
+		expect(
+			buildWorkspaceHeaderTrail({
+				nav: { view: 'runs' },
+				runsStage: 'configure',
+			}),
+		).toEqual({
+			breadcrumbs: [{ label: 'Workbench' }],
+			title: 'Eval Runs',
+		})
+		expect(
+			buildWorkspaceHeaderTrail({
+				nav: { view: 'runs' },
+				runsStage: 'plan',
+			}),
+		).toEqual({
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '?view=runs' }],
+			title: 'Execution Plan',
+		})
+		expect(
+			buildWorkspaceHeaderTrail({
+				nav: { view: 'run-progress', runId: 'run_1' },
+			}),
+		).toEqual({
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '?view=runs' }],
+			title: 'Run Progress',
+		})
 	})
 
 	test('builds hierarchy tree, filters cases, and converts filter to selector', () => {

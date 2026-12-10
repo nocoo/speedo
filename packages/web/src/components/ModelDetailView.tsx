@@ -3,13 +3,12 @@ import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { Activity, ArrowLeft, Play } from '@nocoo/basalt/icons'
+import { Activity, Play } from '@nocoo/basalt/icons'
 import type {
 	DatasetCatalogEntry,
 	EvalMode,
@@ -40,6 +39,7 @@ import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBa
 import { ModelInspectorPanel } from './ModelInspectorPanel.tsx'
 import { ModelScorecardSection } from './ModelScorecardSection.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
+import { WorkspacePageHeader } from './WorkspacePageHeader.tsx'
 
 export function ModelDetailView({
 	entry,
@@ -361,8 +361,9 @@ export function ModelDetailView({
 	]
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
+				back={{ label: 'Back to Models', onClick: onBack }}
 				title={
 					<span className="inline-flex items-center gap-2.5">
 						<VendorLogo
@@ -376,10 +377,6 @@ export function ModelDetailView({
 				description={`${integration.vendorName} · ${integration.family} · ${provider.providerId} · ${pricing.unitLabel}`}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
-						<Button type="button" size="sm" variant="outline" onClick={onBack}>
-							<ArrowLeft className="mr-1.5 size-3.5" />
-							Back to Models
-						</Button>
 						<Button
 							type="button"
 							size="sm"

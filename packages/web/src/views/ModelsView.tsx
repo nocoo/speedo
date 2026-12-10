@@ -3,7 +3,6 @@ import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import {
 	Sheet,
 	SheetContent,
@@ -34,6 +33,7 @@ import {
 	SelectValue,
 } from '../components/Select.tsx'
 import { VendorLogo } from '../components/VendorLogo.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import {
 	fetchSettings,
 	probeProvider,
@@ -363,10 +363,10 @@ export function ModelsView({
 	}
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
 				title="Models"
-				description="Multi-vendor ASR model catalog, pricing, capabilities, observed benchmarks, scoped integration setup, and in-place testing."
+				description="Multi-vendor ASR model catalog, hourly pricing, capabilities, benchmarks, and integration setup."
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<Button type="button" size="sm" variant="outline" onClick={handleSyncRoso}>
@@ -573,7 +573,7 @@ export function ModelsView({
 					</LayerCard>
 				) : (
 					<>
-						<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2 xl:grid-cols-3">
+						<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
 							{pagedCards.map((entry) => {
 								const { provider } = entry
 								const isInspected = inspectedEntry?.provider.providerId === provider.providerId

@@ -18,7 +18,6 @@ import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { Field } from '@nocoo/basalt/components/field'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Slider } from '@nocoo/basalt/components/slider'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
@@ -81,6 +80,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { compareRuns, fetchRunSamples, fetchSampleTrace } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
@@ -1062,9 +1062,10 @@ export function ReplayCompareView({
 	const inspectSampleIdx = runSamples.findIndex((s) => s.sample.sampleId === inspectSampleId)
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
 				title="Replay & Compare"
+				description="Leaderboard rankings, run scorecards, side-by-side diffs, and frame-level streaming trace replay."
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<ToggleGroup

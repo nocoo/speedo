@@ -2,9 +2,10 @@ import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { Toaster, toast } from '@nocoo/basalt/components/toast'
 import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
+import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
 import type { DatasetRunSelector, EvalMode, OverviewResponse } from '@speedo/shared'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type AnchorHTMLAttributes, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppFrame } from './components/AppFrame.tsx'
 import { ModelCatalogProvider } from './components/ModelCatalogContext.tsx'
 import {
@@ -22,6 +23,7 @@ import { buildModelCatalogEntries } from './viewmodels/models.state.ts'
 import {
 	type NavigationState,
 	type WorkspaceRoute,
+	buildWorkspaceHeaderTrail,
 	parseNavigationSearch,
 	serializeNavigationSearch,
 } from './viewmodels/navigation.state.ts'
@@ -53,14 +55,64 @@ export function App() {
 	} | null>(null)
 	const [pendingAiScope, setPendingAiScope] = useState<'run' | 'group' | undefined>(undefined)
 	const [pendingAiTarget, setPendingAiTarget] = useState<string | undefined>(undefined)
+	const [runsStage, setRunsStage] = useState<'configure' | 'plan'>('configure')
 
 	const navigate = useCallback((next: NavigationState) => {
+		setRunsStage('configure')
 		setNav(next)
 		const nextQuery = serializeNavigationSearch(next)
 		if (window.location.search !== nextQuery) {
 			window.history.pushState(null, '', nextQuery)
 		}
 	}, [])
+
+	const navigateRef = useRef(navigate)
+	navigateRef.current = navigate
+
+	const SpaLink = useMemo<LinkComponent>(
+		() =>
+			function SpeedoSpaLink({
+				href,
+				className,
+				children,
+				onClick,
+				target,
+				...rest
+			}: {
+				href: string
+				className?: string
+				children?: React.ReactNode
+			} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'className' | 'children'>) {
+				return (
+					<a
+						{...rest}
+						href={href}
+						target={target}
+						className={className}
+						onClick={(event) => {
+							onClick?.(event)
+							if (
+								event.defaultPrevented ||
+								event.button !== 0 ||
+								event.metaKey ||
+								event.altKey ||
+								event.ctrlKey ||
+								event.shiftKey ||
+								target === '_blank' ||
+								!href.startsWith('?')
+							) {
+								return
+							}
+							event.preventDefault()
+							navigateRef.current(parseNavigationSearch(href))
+						}}
+					>
+						{children}
+					</a>
+				)
+			},
+		[],
+	)
 
 	const loadOverview = useCallback(async () => {
 		try {
@@ -78,7 +130,10 @@ export function App() {
 	}, [loadOverview])
 
 	useEffect(() => {
-		const onPopState = () => setNav(parseNavigationSearch(window.location.search))
+		const onPopState = () => {
+			setRunsStage('configure')
+			setNav(parseNavigationSearch(window.location.search))
+		}
 		window.addEventListener('popstate', onPopState)
 		return () => window.removeEventListener('popstate', onPopState)
 	}, [])
@@ -117,6 +172,26 @@ export function App() {
 				: [],
 		[overview],
 	)
+
+	const activeModelName = useMemo(() => {
+		if (nav.view !== 'models' || !nav.modelId) return null
+		return (
+			modelEntries.find((entry) => entry.provider.providerId === nav.modelId)?.provider
+				.displayName ?? null
+		)
+	}, [modelEntries, nav.modelId, nav.view])
+
+	const headerTrail = useMemo(
+		() =>
+			buildWorkspaceHeaderTrail({
+				nav,
+				runsStage: nav.view === 'runs' ? runsStage : 'configure',
+				modelDisplayName: activeModelName,
+			}),
+		[activeModelName, nav, runsStage],
+	)
+
+	const scrollResetKey = `${nav.view}:${nav.modelId ?? ''}:${nav.view === 'runs' ? runsStage : 'configure'}`
 
 	const handleToggleExcludeRun = useCallback(async (runId: string, excluded: boolean) => {
 		setTogglingRunId(runId)
@@ -242,6 +317,8 @@ export function App() {
 						runs={overview.runs}
 						groups={overview.groups}
 						liveState={liveState}
+						stage={runsStage}
+						onStageChange={setRunsStage}
 						initialSelector={pendingSelector}
 						initialProviderSpec={pendingProviderSpec}
 						onOpenReplay={(runId) => navigate({ view: 'replay', runId })}
@@ -356,28 +433,33 @@ export function App() {
 		<ThemeProvider defaultTheme="system">
 			<AccentProvider defaultAccent="primary">
 				<TooltipProvider delayDuration={200}>
-					<Toaster />
-					<ModelCatalogProvider
-						entries={modelEntries}
-						providers={overview?.providers ?? []}
-						onOpenModel={(modelId) => navigate({ view: 'models', modelId })}
-					>
-						<AppFrame
-							activeRoute={nav.view}
-							onNavigate={(view: WorkspaceRoute) => navigate({ view })}
-							collapsed={collapsed}
-							onCollapsedChange={setCollapsed}
-							liveState={liveState}
-							totalDatasets={overview?.datasets.length ?? 0}
-							totalModels={overview?.providers.length ?? 0}
-							totalRuns={overview?.runs.length ?? 0}
-							normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
-							rescoring={rescoring}
-							onRescoreAll={handleRescoreAll}
+					<LinkProvider render={SpaLink}>
+						<Toaster />
+						<ModelCatalogProvider
+							entries={modelEntries}
+							providers={overview?.providers ?? []}
+							onOpenModel={(modelId) => navigate({ view: 'models', modelId })}
 						>
-							{renderBody()}
-						</AppFrame>
-					</ModelCatalogProvider>
+							<AppFrame
+								activeRoute={nav.view}
+								breadcrumbs={headerTrail.breadcrumbs}
+								headerTitle={headerTrail.title}
+								scrollResetKey={scrollResetKey}
+								onNavigate={(view: WorkspaceRoute) => navigate({ view })}
+								collapsed={collapsed}
+								onCollapsedChange={setCollapsed}
+								liveState={liveState}
+								totalDatasets={overview?.datasets.length ?? 0}
+								totalModels={overview?.providers.length ?? 0}
+								totalRuns={overview?.runs.length ?? 0}
+								normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
+								rescoring={rescoring}
+								onRescoreAll={handleRescoreAll}
+							>
+								{renderBody()}
+							</AppFrame>
+						</ModelCatalogProvider>
+					</LinkProvider>
 				</TooltipProvider>
 			</AccentProvider>
 		</ThemeProvider>

@@ -3,11 +3,10 @@ import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { AlertTriangle, ArrowLeft, CheckCircle2, Info, Play } from '@nocoo/basalt/icons'
+import { AlertTriangle, CheckCircle2, Info, Play } from '@nocoo/basalt/icons'
 import { useMemo, useState } from 'react'
 import {
 	describeLanguageTooltip,
@@ -28,6 +27,7 @@ import {
 } from '../viewmodels/run-plan.state.ts'
 import { CountPill, InfoBadge, InfoTooltip, MetricPill } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
+import { WorkspacePageHeader } from './WorkspacePageHeader.tsx'
 
 export function RunPlanReview({
 	plan,
@@ -163,8 +163,9 @@ export function RunPlanReview({
 	]
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
+				back={{ label: 'Back to Edit', onClick: onBack, disabled: launching }}
 				title="Execution Plan"
 				description={
 					plan.isGroup
@@ -172,26 +173,21 @@ export function RunPlanReview({
 						: `${plan.suiteName} · ${plan.matchedCount} cases · ${plan.specEstimates[0] ? resolveCanonicalModelName(plan.specEstimates[0].providerId) : ''}`
 				}
 				actions={
-					<div className="flex flex-wrap items-center gap-2">
-						<Button type="button" size="sm" variant="outline" onClick={onBack} disabled={launching}>
-							<ArrowLeft className="mr-1.5 size-3.5" />
-							Back to Edit
-						</Button>
-						<Button
-							type="button"
-							disabled={launching || activeRunLocked || !plan.canConfirm}
-							onClick={onConfirm}
-						>
-							<Play className="mr-1.5 size-4" />
-							{activeRunLocked
-								? 'Run Active...'
-								: launching
-									? 'Starting...'
-									: plan.isGroup
-										? `Confirm & Start Group (${plan.specEstimates.length})`
-										: 'Confirm & Start Run'}
-						</Button>
-					</div>
+					<Button
+						type="button"
+						size="sm"
+						disabled={launching || activeRunLocked || !plan.canConfirm}
+						onClick={onConfirm}
+					>
+						<Play className="mr-1.5 size-3.5" />
+						{activeRunLocked
+							? 'Run Active...'
+							: launching
+								? 'Starting...'
+								: plan.isGroup
+									? `Confirm & Start Group (${plan.specEstimates.length})`
+									: 'Confirm & Start Run'}
+					</Button>
 				}
 			/>
 

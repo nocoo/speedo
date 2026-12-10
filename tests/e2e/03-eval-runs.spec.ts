@@ -34,6 +34,10 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		await expect(
 			page.getByRole('heading', { name: 'Execution Plan', exact: true }).first(),
 		).toBeVisible()
+		const planBreadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
+		await expect(planBreadcrumbs).toContainText('Workbench')
+		await expect(planBreadcrumbs.getByRole('link', { name: 'Eval Runs' })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Back to Edit', exact: true })).toBeVisible()
 		await expect(page.getByText('Estimated Cost').first()).toBeVisible()
 		await expect(page.getByText('Included Cases').first()).toBeVisible()
 		await expect(page.locator('table[aria-label="Execution plan models"] tbody tr')).toHaveCount(1)
@@ -41,6 +45,9 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		await page.getByRole('button', { name: 'Confirm & Start Run', exact: true }).click()
 		await expect(
 			page.getByRole('heading', { name: 'Run Progress', exact: true }).first(),
+		).toBeVisible()
+		await expect(
+			page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Eval Runs' }),
 		).toBeVisible()
 		await expect(page.getByText('Completed Cases').first()).toBeVisible()
 		await expect(

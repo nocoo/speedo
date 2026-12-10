@@ -29,13 +29,13 @@ import {
 	Settings,
 	Sparkles,
 } from '@nocoo/basalt/icons'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import {
 	describeLoopLagTooltip,
 	describeNormalizerTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { type LiveExecutionState, classifyLoopLagHealth } from '../viewmodels/live-runs.state.ts'
-import { WORKSPACE_LABELS, type WorkspaceRoute } from '../viewmodels/navigation.state.ts'
+import type { WorkspaceBreadcrumbItem, WorkspaceRoute } from '../viewmodels/navigation.state.ts'
 import { CountPill, InfoBadge } from './MetricBadges.tsx'
 
 const NAV_ITEMS: Array<{
@@ -57,6 +57,9 @@ const NAV_ITEMS: Array<{
 
 export function AppFrame({
 	activeRoute,
+	breadcrumbs,
+	headerTitle,
+	scrollResetKey,
 	onNavigate,
 	collapsed,
 	onCollapsedChange,
@@ -70,6 +73,9 @@ export function AppFrame({
 	children,
 }: {
 	activeRoute: WorkspaceRoute
+	breadcrumbs: readonly WorkspaceBreadcrumbItem[]
+	headerTitle: string
+	scrollResetKey: string
 	onNavigate: (route: WorkspaceRoute) => void
 	collapsed: boolean
 	onCollapsedChange: (next: boolean) => void
@@ -82,6 +88,12 @@ export function AppFrame({
 	onRescoreAll: () => void
 	children: ReactNode
 }) {
+	const islandWrapRef = useRef<HTMLDivElement>(null)
+
+	useEffect(() => {
+		if (!scrollResetKey) return
+		islandWrapRef.current?.querySelector<HTMLElement>('[data-basalt-island]')?.scrollTo({ top: 0 })
+	}, [scrollResetKey])
 	const lagHealth = classifyLoopLagHealth(liveState.loopLagP99Ms)
 	const lagTone =
 		lagHealth === 'saturated'
@@ -138,7 +150,7 @@ export function AppFrame({
 
 	return (
 		<SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>
-			<AppShell layout="workspace">
+			<AppShell layout="workspace" className="relative">
 				<AppSkipLink>Skip to main content</AppSkipLink>
 				<Sidebar collapsed={collapsed}>
 					<SidebarHeader>
@@ -188,8 +200,8 @@ export function AppFrame({
 				</Sidebar>
 				<AppMain>
 					<AppHeader
-						breadcrumbs={[{ label: 'Speedo' }]}
-						title={WORKSPACE_LABELS[activeRoute]}
+						breadcrumbs={[...breadcrumbs]}
+						title={headerTitle}
 						actions={
 							<div className="flex items-center gap-2">
 								{liveState.activeRunId ? (
@@ -240,10 +252,11 @@ export function AppFrame({
 							</div>
 						}
 					/>
-					<div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
-						<ContentIsland>
-							<div className="mx-auto max-w-[1440px] space-y-basalt-layout-lg">{children}</div>
-						</ContentIsland>
+					<div
+						ref={islandWrapRef}
+						className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm"
+					>
+						<ContentIsland>{children}</ContentIsland>
 					</div>
 				</AppMain>
 			</AppShell>

@@ -6,7 +6,6 @@ import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { MultiSelect, type MultiSelectOption } from '@nocoo/basalt/components/multi-select'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Progress } from '@nocoo/basalt/components/progress'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
@@ -38,6 +37,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import {
 	groupExistingRuns,
 	launchEvalGroup,
@@ -77,6 +77,8 @@ export function LiveRunsView({
 	runs,
 	groups,
 	liveState,
+	stage: controlledStage,
+	onStageChange,
 	initialSelector,
 	initialProviderSpec,
 	onOpenReplay,
@@ -91,6 +93,8 @@ export function LiveRunsView({
 	runs: readonly RunSummaryItem[]
 	groups: readonly EvalGroupRecord[]
 	liveState: LiveExecutionState
+	stage?: 'configure' | 'plan'
+	onStageChange?: (next: 'configure' | 'plan') => void
 	initialSelector?: DatasetRunSelector | null
 	initialProviderSpec?: { providerId: string; mode: EvalMode } | null
 	onOpenReplay: (runId: string) => void
@@ -144,7 +148,12 @@ export function LiveRunsView({
 	const [addMode, setAddMode] = useState<EvalMode>('batch')
 	const [addProviderId, setAddProviderId] = useState<string>(providers[0]?.providerId ?? 'mock')
 	const [preview, setPreview] = useState<SelectorPreviewResponse | null>(null)
-	const [stage, setStage] = useState<'configure' | 'plan'>('configure')
+	const [internalStage, setInternalStage] = useState<'configure' | 'plan'>('configure')
+	const stage = controlledStage ?? internalStage
+	const setStage = (next: 'configure' | 'plan') => {
+		setInternalStage(next)
+		onStageChange?.(next)
+	}
 	const [launching, setLaunching] = useState(false)
 	const [selectedRunIds, setSelectedRunIds] = useState<string[]>([])
 
@@ -484,8 +493,11 @@ export function LiveRunsView({
 		liveState.phase === 'running' || liveState.phase === 'starting' || liveState.feed.length > 0
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader title="Eval Runs" />
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
+				title="Eval Runs"
+				description="Configure suites, slices, and model tracks to launch single runs or multi-model evaluation groups."
+			/>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 				<LayerCard className="xl:col-span-4">

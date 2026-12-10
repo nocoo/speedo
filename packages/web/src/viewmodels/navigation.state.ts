@@ -34,6 +34,18 @@ const VALID_VIEWS = new Set<WorkspaceRoute>([
 	'settings',
 ])
 
+export type WorkspaceGroupLabel = 'Workbench' | 'Diagnostics' | 'System'
+
+export interface WorkspaceBreadcrumbItem {
+	label: string
+	href?: string
+}
+
+export interface WorkspaceHeaderTrail {
+	breadcrumbs: WorkspaceBreadcrumbItem[]
+	title: string
+}
+
 export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
 	suites: 'Suites',
 	cases: 'Cases',
@@ -45,6 +57,58 @@ export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
 	'bad-cases': 'Bad Cases',
 	'ai-reports': 'AI Reports',
 	settings: 'Settings',
+}
+
+export const WORKSPACE_GROUPS: Record<WorkspaceRoute, WorkspaceGroupLabel> = {
+	suites: 'Workbench',
+	cases: 'Workbench',
+	models: 'Workbench',
+	playground: 'Workbench',
+	runs: 'Workbench',
+	'run-progress': 'Workbench',
+	replay: 'Diagnostics',
+	'bad-cases': 'Diagnostics',
+	'ai-reports': 'Diagnostics',
+	settings: 'System',
+}
+
+export function buildWorkspaceHeaderTrail(input: {
+	nav: NavigationState
+	runsStage?: 'configure' | 'plan'
+	modelDisplayName?: string | null
+}): WorkspaceHeaderTrail {
+	const { nav, runsStage, modelDisplayName } = input
+	if (nav.view === 'models' && nav.modelId) {
+		return {
+			breadcrumbs: [
+				{ label: WORKSPACE_GROUPS.models },
+				{ label: WORKSPACE_LABELS.models, href: serializeNavigationSearch({ view: 'models' }) },
+			],
+			title: modelDisplayName?.trim() || nav.modelId,
+		}
+	}
+	if (nav.view === 'runs' && runsStage === 'plan') {
+		return {
+			breadcrumbs: [
+				{ label: WORKSPACE_GROUPS.runs },
+				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationSearch({ view: 'runs' }) },
+			],
+			title: 'Execution Plan',
+		}
+	}
+	if (nav.view === 'run-progress') {
+		return {
+			breadcrumbs: [
+				{ label: WORKSPACE_GROUPS.runs },
+				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationSearch({ view: 'runs' }) },
+			],
+			title: WORKSPACE_LABELS['run-progress'],
+		}
+	}
+	return {
+		breadcrumbs: [{ label: WORKSPACE_GROUPS[nav.view] }],
+		title: WORKSPACE_LABELS[nav.view],
+	}
 }
 
 export function parseNavigationSearch(search: string): NavigationState {

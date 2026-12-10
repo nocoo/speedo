@@ -4,12 +4,12 @@ import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Cpu, RefreshCw, Save } from '@nocoo/basalt/icons'
 import type { ProviderDescriptor, ProviderProbeResult } from '@speedo/shared'
 import { useCallback, useEffect, useState } from 'react'
 import { CountPill, InfoBadge } from '../components/MetricBadges.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import {
 	fetchSettings,
 	probeProvider,
@@ -97,10 +97,10 @@ export function SettingsView({
 	const vendorCount = new Set(providers.map((p) => p.integration.vendorId)).size
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
 				title="Settings"
-				description="System AI Judge gateway, local database storage, and cross-tool configuration sync. ASR model endpoints and credentials live in Models."
+				description="AI Judge gateway, local SQLite storage, and cross-tool configuration sync."
 				actions={
 					<div className="flex items-center gap-2">
 						<Button type="button" size="sm" variant="outline" onClick={handleSyncRoso}>

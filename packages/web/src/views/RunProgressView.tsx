@@ -2,7 +2,6 @@ import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Progress } from '@nocoo/basalt/components/progress'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
@@ -10,7 +9,6 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import {
 	Activity,
 	AlertTriangle,
-	ArrowLeft,
 	CheckCircle2,
 	Clock,
 	FileWarning,
@@ -28,6 +26,7 @@ import {
 	RunBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { fetchRunSamples } from '../services/api-client.ts'
 import {
 	describeCallStatusTooltip,
@@ -208,8 +207,9 @@ export function RunProgressView({
 	const firstActive = effectiveState.activeSamples[0] ?? null
 
 	return (
-		<div className="space-y-basalt-layout">
-			<PageHeader
+		<div className="w-full space-y-basalt-layout-lg">
+			<WorkspacePageHeader
+				back={{ label: 'Back to Eval Runs', onClick: onBackToRuns }}
 				title="Run Progress"
 				description={
 					subtitleParts.length > 0
@@ -244,10 +244,6 @@ export function RunProgressView({
 								? `${effectiveState.loopLagP99Ms.toFixed(1)}ms`
 								: 'idle'}
 						</InfoBadge>
-						<Button type="button" size="sm" variant="outline" onClick={onBackToRuns}>
-							<ArrowLeft className="mr-1.5 size-3.5" />
-							Back to Eval Runs
-						</Button>
 						{isFinished && targetRunId ? (
 							<>
 								<Button
