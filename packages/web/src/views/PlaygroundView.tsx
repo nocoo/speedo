@@ -23,7 +23,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
-import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import {
+	type WorkspacePageBackAction,
+	WorkspacePageHeader,
+} from '../components/WorkspacePageHeader.tsx'
 import {
 	fetchDatasetDetail,
 	runPlaygroundAudio,
@@ -31,6 +34,12 @@ import {
 } from '../services/api-client.ts'
 import { playFullAudioUrl, stopAudioPlayback } from '../services/audio-clip-player.ts'
 import { type MicRecordingHandle, startMicWavRecording } from '../services/mic-recorder.ts'
+import {
+	formatCallStatusLabel,
+	formatEvalModeLabel,
+	formatSourceKindLabel,
+	getCallStatusTone,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeCallStatusTooltip,
 	describeModeTooltip,
@@ -45,6 +54,7 @@ export function PlaygroundView({
 	sessions,
 	initialDatasetId,
 	initialSampleId,
+	back,
 	onSessionCreated,
 }: {
 	datasets: readonly DatasetCatalogEntry[]
@@ -52,6 +62,7 @@ export function PlaygroundView({
 	sessions: readonly PlaygroundSessionRecord[]
 	initialDatasetId?: string
 	initialSampleId?: string
+	back?: WorkspacePageBackAction
 	onSessionCreated: (session: PlaygroundSessionRecord) => void
 }) {
 	const [inputTab, setInputTab] = useState<'dataset_sample' | 'upload_wav' | 'mic_recording'>(
@@ -240,6 +251,7 @@ export function PlaygroundView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
+				back={back}
 				title="Playground"
 				description="Interactive single-utterance transcription sandbox for suite cases, WAV uploads, and mic captures."
 			/>
@@ -373,7 +385,7 @@ export function PlaygroundView({
 													variant="outline"
 													tooltip={describeModeTooltip(choice.spec.mode)}
 												>
-													{choice.spec.mode}
+													{formatEvalModeLabel(choice.spec.mode)}
 												</InfoBadge>
 												<InfoBadge
 													tone={choice.configured ? 'success' : 'warning'}
@@ -385,7 +397,7 @@ export function PlaygroundView({
 															: '该模型尚未配置凭据或接口地址，请先在 Settings 页面配置'
 													}
 												>
-													{choice.configured ? 'Ready' : 'Config'}
+													{choice.configured ? 'Ready' : 'Setup'}
 												</InfoBadge>
 											</div>
 										</div>
@@ -427,7 +439,7 @@ export function PlaygroundView({
 										variant="soft"
 										tooltip={describeSourceKindTooltip(activeSession.sourceKind)}
 									>
-										{activeSession.sourceKind}
+										{formatSourceKindLabel(activeSession.sourceKind)}
 									</InfoBadge>
 									<MetricPill
 										value={`${(activeSession.durationMs / 1000).toFixed(2)}s`}
@@ -483,13 +495,13 @@ export function PlaygroundView({
 											<div className="flex items-start justify-between gap-2">
 												<ModelChip providerId={out.providerId} size="md" />
 												<InfoBadge
-													tone={out.callStatus === 'ok' ? 'success' : 'danger'}
+													tone={getCallStatusTone(out.callStatus)}
 													variant="soft"
 													dot
 													className="shrink-0 whitespace-nowrap"
 													tooltip={`${describeModeTooltip(out.mode)} · ${describeCallStatusTooltip(out.callStatus)}`}
 												>
-													{out.mode} · {out.callStatus}
+													{formatEvalModeLabel(out.mode)} · {formatCallStatusLabel(out.callStatus)}
 												</InfoBadge>
 											</div>
 											<div className="flex flex-wrap items-center gap-1.5">

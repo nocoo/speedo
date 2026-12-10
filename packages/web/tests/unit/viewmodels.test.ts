@@ -14,6 +14,23 @@ import {
 	formatAuditTagLabel,
 } from '../../src/viewmodels/bad-cases.state.ts'
 import {
+	formatCallStatusLabel,
+	formatEvalModeLabel,
+	formatEvalScopeLabel,
+	formatKeySourceLabel,
+	formatLanguageBadgeLabel,
+	formatLocationLabel,
+	formatModelTagLabel,
+	formatRootCauseCategoryLabel,
+	formatRunStatusLabel,
+	formatSeverityLabel,
+	formatSourceKindLabel,
+	formatStreamEventLabel,
+	formatVerdictLabel,
+	getCallStatusTone,
+	getRunStatusTone,
+} from '../../src/viewmodels/badge-format.state.ts'
+import {
 	describeAuditTagTooltip,
 	describeCallStatusTooltip,
 	describeCerModeTooltip,
@@ -104,7 +121,11 @@ import {
 	WORKSPACE_GROUPS,
 	WORKSPACE_LABELS,
 	buildWorkspaceHeaderTrail,
+	describeReturnTargetLabel,
+	parseHistoryState,
 	parseNavigationLocation,
+	resolveBackNavigation,
+	resolveReplayTab,
 	serializeNavigationUrl,
 } from '../../src/viewmodels/navigation.state.ts'
 import {
@@ -2594,5 +2615,204 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(runningSnap.statusLabel).toBe('RUNNING')
 		expect(runningSnap.activeProgressPct).toBe(25)
 		expect(runningSnap.lagHealth).toBe('healthy')
+	})
+
+	test('badge-format standardizes status, mode, location, language, verdict, and tag labels', () => {
+		expect(formatRunStatusLabel('completed')).toBe('Completed')
+		expect(formatRunStatusLabel('running')).toBe('Running')
+		expect(formatRunStatusLabel('pending')).toBe('Pending')
+		expect(formatRunStatusLabel('starting')).toBe('Starting')
+		expect(formatRunStatusLabel('failed')).toBe('Failed')
+		expect(formatRunStatusLabel('harness_saturated')).toBe('Harness Saturated')
+		expect(formatRunStatusLabel('idle')).toBe('Idle')
+		expect(formatRunStatusLabel('custom_stage')).toBe('Custom Stage')
+		expect(formatRunStatusLabel('   ')).toBe('')
+
+		expect(getRunStatusTone('completed')).toBe('success')
+		expect(getRunStatusTone('running')).toBe('info')
+		expect(getRunStatusTone('starting')).toBe('info')
+		expect(getRunStatusTone('harness_saturated')).toBe('warning')
+		expect(getRunStatusTone('failed')).toBe('danger')
+		expect(getRunStatusTone('idle')).toBe('neutral')
+
+		expect(formatCallStatusLabel('ok')).toBe('OK')
+		expect(formatCallStatusLabel('empty')).toBe('Empty')
+		expect(formatCallStatusLabel('timeout')).toBe('Timeout')
+		expect(formatCallStatusLabel('error')).toBe('Error')
+		expect(formatCallStatusLabel('aborted_http')).toBe('Aborted HTTP')
+
+		expect(getCallStatusTone('ok')).toBe('success')
+		expect(getCallStatusTone('empty')).toBe('warning')
+		expect(getCallStatusTone('timeout')).toBe('danger')
+		expect(getCallStatusTone('error')).toBe('danger')
+		expect(getCallStatusTone('unknown')).toBe('neutral')
+
+		expect(formatEvalModeLabel('streaming')).toBe('Streaming')
+		expect(formatEvalModeLabel('stream')).toBe('Streaming')
+		expect(formatEvalModeLabel('batch')).toBe('Batch')
+		expect(formatEvalModeLabel('realtime_ws')).toBe('Realtime WS')
+
+		expect(formatLocationLabel('local')).toBe('Local')
+		expect(formatLocationLabel('cloud')).toBe('Cloud')
+		expect(formatLocationLabel('edge')).toBe('Edge')
+
+		expect(formatLanguageBadgeLabel('en')).toBe('EN')
+		expect(formatLanguageBadgeLabel('zh-en')).toBe('ZH-EN')
+		expect(formatLanguageBadgeLabel('none')).toBe('Non-Speech')
+		expect(formatLanguageBadgeLabel('en', true)).toBe('Non-Speech')
+
+		expect(formatSourceKindLabel('dataset_sample')).toBe('Suite Case')
+		expect(formatSourceKindLabel('upload_wav')).toBe('WAV Upload')
+		expect(formatSourceKindLabel('mic_recording')).toBe('Mic Recording')
+		expect(formatSourceKindLabel('live_pcm')).toBe('Live Pcm')
+
+		expect(formatVerdictLabel('pass')).toBe('Pass')
+		expect(formatVerdictLabel('conditional')).toBe('Conditional')
+		expect(formatVerdictLabel('fail')).toBe('Fail')
+		expect(formatVerdictLabel('comparative')).toBe('Comparative')
+		expect(formatVerdictLabel('statistically_better')).toBe('Statistically Better')
+		expect(formatVerdictLabel('statistically_worse')).toBe('Statistically Worse')
+		expect(formatVerdictLabel('not_significant')).toBe('Not Significant')
+		expect(formatVerdictLabel('win')).toBe('Win')
+		expect(formatVerdictLabel('tie')).toBe('Tie')
+		expect(formatVerdictLabel('loss')).toBe('Loss')
+		expect(formatVerdictLabel('completed')).toBe('Completed')
+
+		expect(formatSeverityLabel('high')).toBe('High')
+		expect(formatSeverityLabel('medium')).toBe('Medium')
+		expect(formatSeverityLabel('low')).toBe('Low')
+		expect(formatSeverityLabel('critical')).toBe('Critical')
+
+		expect(formatEvalScopeLabel('run')).toBe('Run')
+		expect(formatEvalScopeLabel('group')).toBe('Group')
+		expect(formatEvalScopeLabel('suite')).toBe('Suite')
+
+		expect(formatStreamEventLabel('partial')).toBe('Partial')
+		expect(formatStreamEventLabel('final')).toBe('Final')
+		expect(formatStreamEventLabel('endpoint')).toBe('Endpoint')
+		expect(formatStreamEventLabel('error')).toBe('Error')
+		expect(formatStreamEventLabel('heartbeat')).toBe('Heartbeat')
+
+		expect(formatKeySourceLabel(undefined)).toBe('Not Set')
+		expect(formatKeySourceLabel('none')).toBe('Not Set')
+		expect(formatKeySourceLabel('magpie')).toBe('Magpie')
+		expect(formatKeySourceLabel('env')).toBe('Env')
+		expect(formatKeySourceLabel('settings')).toBe('Settings')
+		expect(formatKeySourceLabel('vault_token')).toBe('Vault Token')
+
+		expect(formatRootCauseCategoryLabel('acoustic')).toBe('Acoustic')
+		expect(formatRootCauseCategoryLabel('codeswitch')).toBe('Code-Switch')
+		expect(formatRootCauseCategoryLabel('entity_hotword')).toBe('Entity & Hotword')
+		expect(formatRootCauseCategoryLabel('itn_punctuation')).toBe('ITN & Punctuation')
+		expect(formatRootCauseCategoryLabel('streaming_endpoint')).toBe('Streaming Endpoint')
+		expect(formatRootCauseCategoryLabel('guardrail')).toBe('Guardrail')
+		expect(formatRootCauseCategoryLabel('network_jitter')).toBe('Network Jitter')
+
+		expect(formatModelTagLabel('word-timestamps')).toBe('Word Timestamps')
+		expect(formatModelTagLabel('mlx')).toBe('MLX')
+	})
+
+	test('navigation helpers serialize sub-view tabs/tracks and resolve contextual back navigation', () => {
+		const subUrl = serializeNavigationUrl({
+			view: 'leaderboard',
+			track: 'streaming',
+			datasetId: 'smoke-v1.0',
+		})
+		expect(subUrl).toBe('/leaderboard?datasetId=smoke-v1.0&track=streaming')
+		expect(parseNavigationLocation(subUrl)).toEqual({
+			view: 'leaderboard',
+			datasetId: 'smoke-v1.0',
+			track: 'streaming',
+		})
+
+		const planUrl = serializeNavigationUrl({ view: 'runs', stage: 'plan' })
+		expect(planUrl).toBe('/runs?stage=plan')
+		expect(parseNavigationLocation(planUrl)).toEqual({ view: 'runs', stage: 'plan' })
+
+		expect(resolveReplayTab({ view: 'replay', tab: 'detail', runId: 'r1' })).toBe('detail')
+		expect(resolveReplayTab({ view: 'replay', tab: 'replay', runId: 'r1' })).toBe('replay')
+		expect(resolveReplayTab({ view: 'replay', sampleId: 's1' })).toBe('replay')
+		expect(resolveReplayTab({ view: 'replay', runId: 'r1', compareRunId: 'r2' })).toBe('compare')
+		expect(resolveReplayTab({ view: 'replay', runId: 'r1' })).toBe('detail')
+		expect(resolveReplayTab({ view: 'replay' })).toBe('compare')
+
+		expect(
+			buildWorkspaceHeaderTrail({
+				nav: { view: 'replay', tab: 'detail', runId: 'r1' },
+				runDisplayLabel: 'MAI-Transcribe-2.5 · 12-09 07:12',
+			}),
+		).toEqual({
+			breadcrumbs: [{ label: 'Diagnostics' }, { label: 'Replay & Compare', href: '/replay' }],
+			title: 'MAI-Transcribe-2.5 · 12-09 07:12',
+		})
+
+		expect(
+			buildWorkspaceHeaderTrail({
+				nav: { view: 'replay', tab: 'replay', runId: 'r1', sampleId: 'mfa_01' },
+			}),
+		).toEqual({
+			breadcrumbs: [
+				{ label: 'Diagnostics' },
+				{ label: 'Replay & Compare', href: '/replay' },
+				{ label: 'Run Detail', href: '/replay?runId=r1&tab=detail' },
+			],
+			title: 'mfa_01',
+		})
+
+		expect(
+			describeReturnTargetLabel(
+				{ view: 'models', modelId: 'azure-mai-2.5' },
+				{ modelDisplayName: 'MAI-Transcribe-2.5' },
+			),
+		).toBe('MAI-Transcribe-2.5')
+		expect(describeReturnTargetLabel({ view: 'runs', stage: 'plan' })).toBe('Execution Plan')
+		expect(describeReturnTargetLabel({ view: 'replay', tab: 'detail', runId: 'r1' })).toBe(
+			'Run Detail',
+		)
+		expect(describeReturnTargetLabel({ view: 'replay', tab: 'replay', runId: 'r1' })).toBe(
+			'Case Replay',
+		)
+		expect(describeReturnTargetLabel({ view: 'leaderboard' })).toBe('Leaderboard')
+
+		expect(parseHistoryState(null)).toBeNull()
+		expect(parseHistoryState({ entryId: 'bad', canGoBack: true })).toBeNull()
+		const validState = parseHistoryState({
+			entryId: 4,
+			canGoBack: true,
+			returnTo: { url: '/suites?datasetId=smoke-v1.0', label: 'Suites', view: 'suites' },
+		})
+		expect(validState).toEqual({
+			entryId: 4,
+			canGoBack: true,
+			returnTo: { url: '/suites?datasetId=smoke-v1.0', label: 'Suites', view: 'suites' },
+		})
+
+		expect(
+			resolveBackNavigation({
+				historyState: validState,
+				fallback: { label: 'Back to Eval Runs', target: { view: 'runs' } },
+			}),
+		).toEqual({
+			label: 'Back to Suites',
+			useBrowserBack: true,
+			fallbackTarget: { view: 'suites', datasetId: 'smoke-v1.0' },
+		})
+
+		expect(
+			resolveBackNavigation({
+				historyState: { entryId: 1, canGoBack: false },
+				fallback: { label: 'Back to Eval Runs', target: { view: 'runs' } },
+			}),
+		).toEqual({
+			label: 'Back to Eval Runs',
+			useBrowserBack: false,
+			fallbackTarget: { view: 'runs' },
+		})
+
+		expect(
+			resolveBackNavigation({
+				historyState: { entryId: 1, canGoBack: false },
+			}),
+		).toBeNull()
 	})
 })

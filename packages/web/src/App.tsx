@@ -6,8 +6,9 @@ import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
 import type { DatasetRunSelector, EvalMode, OverviewResponse } from '@speedo/shared'
 import { type AnchorHTMLAttributes, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppFrame } from './components/AppFrame.tsx'
+import { AppFrame, type AppScrollIntent } from './components/AppFrame.tsx'
 import { ModelCatalogProvider } from './components/ModelCatalogContext.tsx'
+import type { WorkspacePageBackAction } from './components/WorkspacePageHeader.tsx'
 import {
 	fetchOverview,
 	setRunExcludedFromModelStats,
@@ -19,14 +20,21 @@ import {
 	markLaunchPending,
 	reduceLiveExecutionEvent,
 } from './viewmodels/live-runs.state.ts'
+import { resolveCanonicalModelName } from './viewmodels/model-identity.state.ts'
 import { buildModelCatalogEntries } from './viewmodels/models.state.ts'
 import {
 	type NavigationState,
+	type SpeedoHistoryState,
 	type WorkspaceRoute,
 	buildWorkspaceHeaderTrail,
+	describeReturnTargetLabel,
+	parseHistoryState,
 	parseNavigationLocation,
+	resolveBackNavigation,
+	resolveReplayTab,
 	serializeNavigationUrl,
 } from './viewmodels/navigation.state.ts'
+import { formatRunTimestamp } from './viewmodels/run-identity.state.ts'
 import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.state.ts'
 import { AiReportsView } from './views/AiReportsView.tsx'
 import { BadCasesView } from './views/BadCasesView.tsx'
@@ -44,6 +52,10 @@ export function App() {
 	const [nav, setNav] = useState<NavigationState>(() =>
 		parseNavigationLocation(window.location.pathname, window.location.search),
 	)
+	const [historyState, setHistoryState] = useState<SpeedoHistoryState>(
+		() => parseHistoryState(window.history.state) ?? { entryId: 1, canGoBack: false },
+	)
+	const [scrollIntent, setScrollIntent] = useState<AppScrollIntent>({ seq: 0, mode: 'top' })
 	const [collapsed, setCollapsed] = useState(false)
 	const [overview, setOverview] = useState<OverviewResponse | null>(null)
 	const [loading, setLoading] = useState(true)
@@ -55,19 +67,113 @@ export function App() {
 		providerId: string
 		mode: EvalMode
 	} | null>(null)
-	const [pendingAiScope, setPendingAiScope] = useState<'run' | 'group' | undefined>(undefined)
-	const [pendingAiTarget, setPendingAiTarget] = useState<string | undefined>(undefined)
-	const [runsStage, setRunsStage] = useState<'configure' | 'plan'>('configure')
 
-	const navigate = useCallback((next: NavigationState) => {
-		setRunsStage('configure')
-		setNav(next)
-		const nextUrl = serializeNavigationUrl(next)
-		const currentUrl = `${window.location.pathname}${window.location.search}`
-		if (currentUrl !== nextUrl) {
-			window.history.pushState(null, '', nextUrl)
-		}
+	const navRef = useRef(nav)
+	navRef.current = nav
+	const historyStateRef = useRef(historyState)
+	historyStateRef.current = historyState
+	const nextEntryIdRef = useRef(Math.max(2, historyState.entryId + 1))
+	const scrollPositionsRef = useRef(new Map<number, number>())
+	const islandElRef = useRef<HTMLElement | null>(null)
+	const activeModelNameRef = useRef<string | null>(null)
+
+	const handleIslandElement = useCallback((el: HTMLElement | null) => {
+		islandElRef.current = el
 	}, [])
+
+	const navigate = useCallback(
+		(
+			next: NavigationState,
+			opts?: { drillDown?: boolean; replace?: boolean; preserveReturnTo?: boolean },
+		) => {
+			const nextUrl = serializeNavigationUrl(next)
+			const currentUrl = `${window.location.pathname}${window.location.search}`
+
+			if (opts?.replace) {
+				const prevState = historyStateRef.current
+				const nextState: SpeedoHistoryState = opts.preserveReturnTo
+					? prevState
+					: { entryId: prevState.entryId, canGoBack: prevState.canGoBack }
+				if (currentUrl !== nextUrl || !opts.preserveReturnTo) {
+					window.history.replaceState(nextState, '', nextUrl)
+				}
+				historyStateRef.current = nextState
+				navRef.current = next
+				setHistoryState(nextState)
+				setNav(next)
+				return
+			}
+
+			const prevEntryId = historyStateRef.current.entryId
+			scrollPositionsRef.current.set(prevEntryId, islandElRef.current?.scrollTop ?? 0)
+
+			if (currentUrl === nextUrl) {
+				navRef.current = next
+				setNav(next)
+				setScrollIntent((prev) => ({ seq: prev.seq + 1, mode: 'top' }))
+				return
+			}
+
+			const entryId = nextEntryIdRef.current++
+			const returnTo = opts?.drillDown
+				? {
+						url: currentUrl,
+						label: describeReturnTargetLabel(navRef.current, {
+							modelDisplayName: activeModelNameRef.current,
+						}),
+						view: navRef.current.view,
+					}
+				: undefined
+			const nextState: SpeedoHistoryState = {
+				entryId,
+				canGoBack: true,
+				...(returnTo ? { returnTo } : {}),
+			}
+			window.history.pushState(nextState, '', nextUrl)
+			historyStateRef.current = nextState
+			navRef.current = next
+			setHistoryState(nextState)
+			setNav(next)
+			setScrollIntent((prev) => ({ seq: prev.seq + 1, mode: 'top' }))
+		},
+		[],
+	)
+
+	const syncUrl = useCallback(
+		(next: NavigationState) => {
+			navigate(next, { replace: true, preserveReturnTo: true })
+		},
+		[navigate],
+	)
+
+	const makeBackAction = useCallback(
+		(
+			fallback?: { label: string; target: NavigationState },
+			labelOverride?: string,
+		): WorkspacePageBackAction | undefined => {
+			const resolved = resolveBackNavigation({
+				historyState,
+				fallback,
+				labelOverride,
+			})
+			if (!resolved) return undefined
+			return {
+				label: resolved.label,
+				onClick: () => {
+					if (resolved.useBrowserBack) {
+						scrollPositionsRef.current.set(
+							historyStateRef.current.entryId,
+							islandElRef.current?.scrollTop ?? 0,
+						)
+						window.history.back()
+					} else {
+						navigate(resolved.fallbackTarget)
+					}
+				},
+			}
+		},
+		[historyState, navigate],
+	)
 
 	const navigateRef = useRef(navigate)
 	navigateRef.current = navigate
@@ -133,18 +239,39 @@ export function App() {
 	}, [loadOverview])
 
 	useEffect(() => {
-		if (window.location.pathname === '/') {
-			const canonical = serializeNavigationUrl(
-				parseNavigationLocation(window.location.pathname, window.location.search),
+		const initialParsed = parseNavigationLocation(window.location.pathname, window.location.search)
+		const canonical = serializeNavigationUrl(initialParsed)
+		const currentUrl = `${window.location.pathname}${window.location.search}`
+		const parsedState = parseHistoryState(window.history.state)
+		const initialState = parsedState ?? historyStateRef.current
+		if (window.location.pathname === '/' || !parsedState || currentUrl !== canonical) {
+			window.history.replaceState(
+				initialState,
+				'',
+				window.location.pathname === '/' ? canonical : currentUrl,
 			)
-			window.history.replaceState(null, '', canonical)
 		}
+		historyStateRef.current = initialState
+		setHistoryState(initialState)
 	}, [])
 
 	useEffect(() => {
-		const onPopState = () => {
-			setRunsStage('configure')
-			setNav(parseNavigationLocation(window.location.pathname, window.location.search))
+		const onPopState = (event: PopStateEvent) => {
+			scrollPositionsRef.current.set(
+				historyStateRef.current.entryId,
+				islandElRef.current?.scrollTop ?? 0,
+			)
+			const nextNav = parseNavigationLocation(window.location.pathname, window.location.search)
+			const restoredState = parseHistoryState(event.state) ?? {
+				entryId: nextEntryIdRef.current++,
+				canGoBack: false,
+			}
+			const savedTop = scrollPositionsRef.current.get(restoredState.entryId) ?? 0
+			historyStateRef.current = restoredState
+			navRef.current = nextNav
+			setHistoryState(restoredState)
+			setNav(nextNav)
+			setScrollIntent((prev) => ({ seq: prev.seq + 1, mode: 'restore', top: savedTop }))
 		}
 		window.addEventListener('popstate', onPopState)
 		return () => window.removeEventListener('popstate', onPopState)
@@ -192,23 +319,30 @@ export function App() {
 				.displayName ?? null
 		)
 	}, [modelEntries, nav.modelId, nav.view])
+	activeModelNameRef.current = activeModelName
+
+	const activeRunDisplayLabel = useMemo(() => {
+		if (nav.view !== 'replay' || !nav.runId || !overview) return null
+		const summary = overview.runs.find((r) => r.run.runId === nav.runId)
+		if (!summary) return null
+		return `${resolveCanonicalModelName(summary.run.providerId)} · ${formatRunTimestamp(summary.run.startedAt, summary.run.runId)}`
+	}, [nav.runId, nav.view, overview])
 
 	const headerTrail = useMemo(
 		() =>
 			buildWorkspaceHeaderTrail({
 				nav,
-				runsStage: nav.view === 'runs' ? runsStage : 'configure',
+				runsStage: nav.view === 'runs' && nav.stage === 'plan' ? 'plan' : 'configure',
 				modelDisplayName: activeModelName,
+				runDisplayLabel: activeRunDisplayLabel,
 			}),
-		[activeModelName, nav, runsStage],
+		[activeModelName, activeRunDisplayLabel, nav],
 	)
 
 	const telemetry = useMemo(
 		() => buildSidebarTelemetrySnapshot(overview, liveState),
 		[overview, liveState],
 	)
-
-	const scrollResetKey = `${nav.view}:${nav.modelId ?? ''}:${nav.view === 'runs' ? runsStage : 'configure'}`
 
 	const handleToggleExcludeRun = useCallback(async (runId: string, excluded: boolean) => {
 		setTogglingRunId(runId)
@@ -245,6 +379,9 @@ export function App() {
 		}
 	}, [])
 
+	const drillReturnBack =
+		historyState.returnTo && historyState.returnTo.view !== nav.view ? makeBackAction() : undefined
+
 	const renderBody = () => {
 		if (loading || !overview) {
 			return (
@@ -261,14 +398,28 @@ export function App() {
 						datasets={overview.datasets}
 						runs={overview.runs}
 						initialDatasetId={nav.datasetId}
-						onBrowseCases={(datasetId) => navigate({ view: 'cases', datasetId })}
+						initialTab={nav.tab}
+						onSyncUrl={syncUrl}
+						onBrowseCases={(datasetId) =>
+							navigate({ view: 'cases', datasetId }, { drillDown: true })
+						}
 						onLaunchRun={(datasetId) => {
 							setPendingSelector({ datasetId, fixtureMode: 'include' })
-							navigate({ view: 'runs', datasetId })
+							navigate({ view: 'runs', datasetId }, { drillDown: true })
 						}}
-						onOpenRunDetail={(runId) => navigate({ view: 'replay', runId })}
+						onOpenRunDetail={(runId) =>
+							navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
+						}
 						onOpenCompare={(baselineRunId, candidateRunId) =>
-							navigate({ view: 'replay', runId: baselineRunId, compareRunId: candidateRunId })
+							navigate(
+								{
+									view: 'replay',
+									tab: 'compare',
+									runId: baselineRunId,
+									compareRunId: candidateRunId,
+								},
+								{ drillDown: true },
+							)
 						}
 						onNoteSaved={() => {
 							void loadOverview()
@@ -281,42 +432,58 @@ export function App() {
 						datasets={overview.datasets}
 						initialDatasetId={nav.datasetId}
 						initialSampleId={nav.sampleId}
+						back={drillReturnBack}
+						onSyncUrl={syncUrl}
 						onTestInPlayground={(datasetId, sampleId) =>
-							navigate({ view: 'playground', datasetId, sampleId })
+							navigate({ view: 'playground', datasetId, sampleId }, { drillDown: true })
 						}
 						onLaunchSelector={(selector) => {
 							setPendingSelector(selector)
-							navigate({ view: 'runs', datasetId: selector.datasetId })
+							navigate({ view: 'runs', datasetId: selector.datasetId }, { drillDown: true })
 						}}
 					/>
 				)
-			case 'models':
+			case 'models': {
+				const modelDetailBack = makeBackAction({
+					label: 'Back to Models',
+					target: { view: 'models' },
+				})
 				return (
 					<ModelsView
 						entries={modelEntries}
 						excludedRunIds={overview.excludedRunIds}
 						datasets={overview.datasets}
 						initialModelId={nav.modelId}
+						initialTab={nav.tab}
+						detailBack={modelDetailBack}
 						togglingRunId={togglingRunId}
+						onSyncUrl={syncUrl}
 						onSettingsChanged={() => {
 							void loadOverview()
 						}}
-						onSelectModelPage={(modelId) =>
-							navigate(modelId ? { view: 'models', modelId } : { view: 'models' })
-						}
+						onSelectModelPage={(modelId) => {
+							if (modelId) {
+								navigate({ view: 'models', modelId }, { drillDown: true })
+							} else {
+								modelDetailBack?.onClick()
+							}
+						}}
 						onToggleExcludeRun={(runId, excluded) => {
 							void handleToggleExcludeRun(runId, excluded)
 						}}
 						onIncludeAllRuns={(runIds) => {
 							void handleIncludeAllRuns(runIds)
 						}}
-						onOpenRunDetail={(runId) => navigate({ view: 'replay', runId })}
+						onOpenRunDetail={(runId) =>
+							navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
+						}
 						onLaunchWithModel={(providerId, mode) => {
 							setPendingProviderSpec({ providerId, mode })
-							navigate({ view: 'runs' })
+							navigate({ view: 'runs' }, { drillDown: true })
 						}}
 					/>
 				)
+			}
 			case 'playground':
 				return (
 					<PlaygroundView
@@ -325,12 +492,17 @@ export function App() {
 						sessions={overview.playgroundSessions}
 						initialDatasetId={nav.datasetId}
 						initialSampleId={nav.sampleId}
+						back={drillReturnBack}
 						onSessionCreated={() => {
 							void loadOverview()
 						}}
 					/>
 				)
-			case 'runs':
+			case 'runs': {
+				const planBack = makeBackAction(
+					{ label: 'Back to Edit', target: { view: 'runs' } },
+					'Back to Edit',
+				)
 				return (
 					<LiveRunsView
 						datasets={overview.datasets}
@@ -338,115 +510,192 @@ export function App() {
 						runs={overview.runs}
 						groups={overview.groups}
 						liveState={liveState}
-						stage={runsStage}
-						onStageChange={setRunsStage}
+						stage={nav.stage === 'plan' ? 'plan' : 'configure'}
+						onStageChange={(nextStage) => {
+							if (nextStage === 'plan') {
+								navigate({ view: 'runs', stage: 'plan' }, { drillDown: true })
+							} else {
+								planBack?.onClick()
+							}
+						}}
 						initialSelector={pendingSelector}
 						initialProviderSpec={pendingProviderSpec}
-						onOpenReplay={(runId) => navigate({ view: 'replay', runId })}
-						onOpenCompare={(baselineRunId, candidateRunId) =>
-							navigate({ view: 'replay', runId: baselineRunId, compareRunId: candidateRunId })
+						onOpenReplay={(runId) =>
+							navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
 						}
-						onOpenAiEval={(scope, targetId) => {
-							setPendingAiScope(scope)
-							setPendingAiTarget(targetId)
-							navigate({
-								view: 'ai-reports',
-								...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
-							})
-						}}
+						onOpenCompare={(baselineRunId, candidateRunId) =>
+							navigate(
+								{
+									view: 'replay',
+									tab: 'compare',
+									runId: baselineRunId,
+									compareRunId: candidateRunId,
+								},
+								{ drillDown: true },
+							)
+						}
+						onOpenAiEval={(scope, targetId) =>
+							navigate(
+								{
+									view: 'ai-reports',
+									...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
+								},
+								{ drillDown: true },
+							)
+						}
 						onRefreshOverview={() => {
 							void loadOverview()
 						}}
 						onLaunchStarted={(pending) => {
 							setLiveState((prev) => markLaunchPending(prev, pending))
-							navigate({
-								view: 'run-progress',
-								...(pending.groupId ? { groupId: pending.groupId } : {}),
-							})
+							navigate(
+								{
+									view: 'run-progress',
+									...(pending.groupId ? { groupId: pending.groupId } : {}),
+								},
+								{ replace: true, preserveReturnTo: true },
+							)
 						}}
 						onOpenProgress={() =>
-							navigate({
-								view: 'run-progress',
-								...(liveState.activeRunId || liveState.lastRunId
-									? { runId: liveState.activeRunId ?? liveState.lastRunId ?? undefined }
-									: {}),
-							})
+							navigate(
+								{
+									view: 'run-progress',
+									...(liveState.activeRunId || liveState.lastRunId
+										? { runId: liveState.activeRunId ?? liveState.lastRunId ?? undefined }
+										: {}),
+								},
+								{ drillDown: true },
+							)
 						}
 					/>
 				)
-			case 'run-progress':
+			}
+			case 'run-progress': {
+				const progressBack = makeBackAction({
+					label: 'Back to Eval Runs',
+					target: { view: 'runs' },
+				})
 				return (
 					<RunProgressView
 						liveState={liveState}
 						runs={overview.runs}
 						initialRunId={nav.runId}
-						onBackToRuns={() => navigate({ view: 'runs' })}
+						back={progressBack}
+						onBackToRuns={() => progressBack?.onClick()}
 						onOpenReplay={(runId, sampleId) =>
-							navigate({ view: 'replay', runId, ...(sampleId ? { sampleId } : {}) })
+							navigate(
+								{
+									view: 'replay',
+									tab: sampleId ? 'replay' : 'detail',
+									runId,
+									...(sampleId ? { sampleId } : {}),
+								},
+								{ drillDown: true },
+							)
 						}
-						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId })}
-						onOpenAiEval={(scope, targetId) => {
-							setPendingAiScope(scope)
-							setPendingAiTarget(targetId)
-							navigate({
-								view: 'ai-reports',
-								...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
-							})
-						}}
+						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId }, { drillDown: true })}
+						onOpenAiEval={(scope, targetId) =>
+							navigate(
+								{
+									view: 'ai-reports',
+									...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
+								},
+								{ drillDown: true },
+							)
+						}
 					/>
 				)
+			}
 			case 'leaderboard':
 				return (
 					<LeaderboardView
 						runs={overview.runs}
 						providers={overview.providers}
 						excludedRunIds={overview.excludedRunIds}
-						onOpenRunDetail={(runId) => navigate({ view: 'replay', runId })}
-						onOpenReplay={(runId) => navigate({ view: 'replay', runId, sampleId: '__first__' })}
+						initialTrack={nav.track}
+						initialDatasetId={nav.datasetId}
+						onSyncUrl={syncUrl}
+						onOpenRunDetail={(runId) =>
+							navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
+						}
+						onOpenReplay={(runId) =>
+							navigate(
+								{ view: 'replay', tab: 'replay', runId, sampleId: '__first__' },
+								{ drillDown: true },
+							)
+						}
 					/>
 				)
-			case 'replay':
+			case 'replay': {
+				const replayTab = resolveReplayTab(nav)
+				const replayBack = makeBackAction(
+					replayTab === 'detail'
+						? { label: 'Back to Eval Runs', target: { view: 'runs' } }
+						: replayTab === 'replay' && nav.runId
+							? {
+									label: 'Back to Run Detail',
+									target: { view: 'replay', tab: 'detail', runId: nav.runId },
+								}
+							: undefined,
+				)
 				return (
 					<ReplayCompareView
 						runs={overview.runs}
+						initialTab={replayTab}
 						initialRunId={nav.runId}
 						initialCompareRunId={nav.compareRunId}
 						initialSampleId={nav.sampleId}
+						back={replayBack}
+						onSyncUrl={syncUrl}
+						onDrillDown={(nextNav) => navigate(nextNav, { drillDown: true })}
 						onOpenLeaderboard={() => navigate({ view: 'leaderboard' })}
-						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId })}
-						onOpenAiEval={(scope, targetId) => {
-							setPendingAiScope(scope)
-							setPendingAiTarget(targetId)
-							navigate({
-								view: 'ai-reports',
-								...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
-							})
-						}}
+						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId }, { drillDown: true })}
+						onOpenAiEval={(scope, targetId) =>
+							navigate(
+								{
+									view: 'ai-reports',
+									...(scope === 'group' ? { groupId: targetId } : { runId: targetId }),
+								},
+								{ drillDown: true },
+							)
+						}
 					/>
 				)
+			}
 			case 'bad-cases':
 				return (
 					<BadCasesView
 						runs={overview.runs}
 						initialRunId={nav.runId}
-						onReplaySample={(runId, sampleId) => navigate({ view: 'replay', runId, sampleId })}
+						back={drillReturnBack}
+						onSyncUrl={syncUrl}
+						onReplaySample={(runId, sampleId) =>
+							navigate({ view: 'replay', tab: 'replay', runId, sampleId }, { drillDown: true })
+						}
 					/>
 				)
-			case 'ai-reports':
+			case 'ai-reports': {
+				const aiScope = nav.groupId ? 'group' : nav.runId ? 'run' : undefined
 				return (
 					<AiReportsView
 						runs={overview.runs}
 						groups={overview.groups}
 						evaluations={overview.aiEvaluations}
 						aiDeltaText={liveState.aiDeltaText}
-						initialScope={pendingAiScope}
-						initialTargetId={pendingAiTarget ?? nav.groupId ?? nav.runId}
+						initialScope={aiScope}
+						initialTargetId={nav.groupId ?? nav.runId}
+						initialEvalId={nav.evalId}
+						back={drillReturnBack}
+						onSyncUrl={syncUrl}
 						onEvaluationSaved={() => {
 							void loadOverview()
 						}}
-						onReplaySample={(runId, sampleId) => navigate({ view: 'replay', runId, sampleId })}
+						onReplaySample={(runId, sampleId) =>
+							navigate({ view: 'replay', tab: 'replay', runId, sampleId }, { drillDown: true })
+						}
 					/>
 				)
+			}
 			case 'settings':
 				return (
 					<SettingsView
@@ -472,15 +721,18 @@ export function App() {
 						<ModelCatalogProvider
 							entries={modelEntries}
 							providers={overview?.providers ?? []}
-							onOpenModel={(modelId) => navigate({ view: 'models', modelId })}
+							onOpenModel={(modelId) => navigate({ view: 'models', modelId }, { drillDown: true })}
 						>
 							<AppFrame
 								activeRoute={nav.view}
 								breadcrumbs={headerTrail.breadcrumbs}
 								headerTitle={headerTrail.title}
-								scrollResetKey={scrollResetKey}
+								scrollIntent={scrollIntent}
+								onIslandElement={handleIslandElement}
 								onNavigate={(view: WorkspaceRoute) => navigate({ view })}
-								onOpenRun={(runId) => navigate({ view: 'replay', runId })}
+								onOpenRun={(runId) =>
+									navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
+								}
 								collapsed={collapsed}
 								onCollapsedChange={setCollapsed}
 								telemetry={telemetry}

@@ -77,13 +77,21 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
-import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import {
+	type WorkspacePageBackAction,
+	WorkspacePageHeader,
+} from '../components/WorkspacePageHeader.tsx'
 import { compareRuns, fetchRunSamples, fetchSampleTrace } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
+import {
+	formatLanguageBadgeLabel,
+	formatStreamEventLabel,
+	formatVerdictLabel,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeComparabilityTooltip,
 	describeDisclosureTooltip,
@@ -101,6 +109,7 @@ import {
 	pickDefaultComparablePair,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
+import type { NavigationState, ReplayTab } from '../viewmodels/navigation.state.ts'
 import { computeStreamTimelineState } from '../viewmodels/replay-inspector.state.ts'
 
 interface SliceCompareDatum {
@@ -171,29 +180,38 @@ function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
 
 export function ReplayCompareView({
 	runs,
+	initialTab,
 	initialRunId,
 	initialCompareRunId,
 	initialSampleId,
+	back,
+	onSyncUrl,
+	onDrillDown,
 	onOpenLeaderboard,
 	onOpenBadCases,
 	onOpenAiEval,
 }: {
 	runs: readonly RunSummaryItem[]
+	initialTab?: ReplayTab
 	initialRunId?: string
 	initialCompareRunId?: string
 	initialSampleId?: string
+	back?: WorkspacePageBackAction
+	onSyncUrl: (next: NavigationState) => void
+	onDrillDown: (next: NavigationState) => void
 	onOpenLeaderboard?: () => void
 	onOpenBadCases: (runId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 }) {
-	const [tab, setTab] = useState<'detail' | 'compare' | 'replay'>(
-		initialSampleId
-			? 'replay'
-			: initialCompareRunId
-				? 'compare'
-				: initialRunId
-					? 'detail'
-					: 'compare',
+	const [tab, setTab] = useState<ReplayTab>(
+		initialTab ??
+			(initialSampleId
+				? 'replay'
+				: initialCompareRunId
+					? 'compare'
+					: initialRunId
+						? 'detail'
+						: 'compare'),
 	)
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
 
@@ -221,17 +239,53 @@ export function ReplayCompareView({
 
 	useEffect(() => {
 		if (initialRunId) setInspectRunId(initialRunId)
+		if (initialTab) setTab(initialTab)
 		if (initialCompareRunId) {
 			if (initialRunId) setBaselineRunId(initialRunId)
 			setCandidateRunId(initialCompareRunId)
-			setTab('compare')
+			if (!initialTab) setTab('compare')
 		} else if (initialSampleId) {
 			if (initialSampleId !== '__first__') setInspectSampleId(initialSampleId)
-			setTab('replay')
-		} else if (initialRunId) {
+			if (!initialTab) setTab('replay')
+		} else if (initialRunId && !initialTab) {
 			setTab('detail')
 		}
-	}, [initialRunId, initialCompareRunId, initialSampleId])
+	}, [initialTab, initialRunId, initialCompareRunId, initialSampleId])
+
+	const buildNavForTab = (
+		targetTab: ReplayTab,
+		overrides?: {
+			runId?: string
+			compareRunId?: string
+			sampleId?: string
+		},
+	): NavigationState => {
+		if (targetTab === 'compare') {
+			const baseId = overrides?.runId ?? baselineRunId
+			const candId = overrides?.compareRunId ?? candidateRunId
+			return {
+				view: 'replay',
+				tab: 'compare',
+				...(baseId ? { runId: baseId } : {}),
+				...(candId ? { compareRunId: candId } : {}),
+			}
+		}
+		const rId = overrides?.runId ?? inspectRunId
+		if (targetTab === 'detail') {
+			return {
+				view: 'replay',
+				tab: 'detail',
+				...(rId ? { runId: rId } : {}),
+			}
+		}
+		const sId = overrides?.sampleId ?? inspectSampleId
+		return {
+			view: 'replay',
+			tab: 'replay',
+			...(rId ? { runId: rId } : {}),
+			...(sId ? { sampleId: sId } : {}),
+		}
+	}
 
 	useEffect(() => {
 		if (!baselineRunId && defaultPair) setBaselineRunId(defaultPair.baselineRunId)
@@ -415,7 +469,7 @@ export function ReplayCompareView({
 					className="tabular-nums"
 					tooltip={describeVerdictTooltip(o.verdict)}
 				>
-					{o.verdict.toUpperCase()} ({(o.deltaErr * 100).toFixed(1)}%)
+					{formatVerdictLabel(o.verdict)} ({(o.deltaErr * 100).toFixed(1)}%)
 				</InfoBadge>
 			),
 		},
@@ -432,6 +486,7 @@ export function ReplayCompareView({
 						setInspectRunId(candidateRunId)
 						setInspectSampleId(o.sampleId)
 						setTab('replay')
+						onDrillDown(buildNavForTab('replay', { runId: candidateRunId, sampleId: o.sampleId }))
 					}}
 				>
 					Replay
@@ -468,6 +523,7 @@ export function ReplayCompareView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
+				back={back}
 				title="Replay & Compare"
 				description="Run scorecards, side-by-side statistical diffs, and frame-level streaming trace replay."
 				actions={
@@ -503,7 +559,14 @@ export function ReplayCompareView({
 				}
 			/>
 
-			<Tabs value={tab} onValueChange={(v) => setTab(v as 'detail' | 'compare' | 'replay')}>
+			<Tabs
+				value={tab}
+				onValueChange={(v) => {
+					const nextTab = v as ReplayTab
+					setTab(nextTab)
+					onSyncUrl(buildNavForTab(nextTab))
+				}}
+			>
 				<TabsList>
 					<TabsTrigger value="compare">Compare</TabsTrigger>
 					<TabsTrigger value="detail">Run Detail</TabsTrigger>
@@ -517,15 +580,20 @@ export function ReplayCompareView({
 						selectedRun={inspectRunSummary}
 						runSamples={runSamples}
 						loadingSamples={loadingSamples}
-						onSelectRun={setInspectRunId}
+						onSelectRun={(nextRunId) => {
+							setInspectRunId(nextRunId)
+							onSyncUrl(buildNavForTab('detail', { runId: nextRunId }))
+						}}
 						onReplayCase={(sampleId) => {
 							setInspectSampleId(sampleId)
 							setTab('replay')
+							onDrillDown(buildNavForTab('replay', { runId: inspectRunId, sampleId }))
 						}}
 						onCompareWith={(baseId, candId) => {
 							setBaselineRunId(baseId)
 							setCandidateRunId(candId)
 							setTab('compare')
+							onDrillDown(buildNavForTab('compare', { runId: baseId, compareRunId: candId }))
 						}}
 						onOpenBadCases={onOpenBadCases}
 						onOpenAiEval={onOpenAiEval}
@@ -535,7 +603,13 @@ export function ReplayCompareView({
 				<TabsContent value="compare" className="space-y-basalt-layout pt-3">
 					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
 						<Field label="Baseline">
-							<Select value={baselineRunId} onValueChange={setBaselineRunId}>
+							<Select
+								value={baselineRunId}
+								onValueChange={(nextBase) => {
+									setBaselineRunId(nextBase)
+									onSyncUrl(buildNavForTab('compare', { runId: nextBase }))
+								}}
+							>
 								<SelectTrigger className="[&>span]:truncate">
 									<SelectValue placeholder="Baseline" />
 								</SelectTrigger>
@@ -556,13 +630,25 @@ export function ReplayCompareView({
 							onClick={() => {
 								setBaselineRunId(candidateRunId)
 								setCandidateRunId(baselineRunId)
+								onSyncUrl(
+									buildNavForTab('compare', {
+										runId: candidateRunId,
+										compareRunId: baselineRunId,
+									}),
+								)
 							}}
 							className="justify-self-center"
 						>
 							<ArrowLeftRight className="size-4" />
 						</Button>
 						<Field label="Candidate">
-							<Select value={candidateRunId} onValueChange={setCandidateRunId}>
+							<Select
+								value={candidateRunId}
+								onValueChange={(nextCand) => {
+									setCandidateRunId(nextCand)
+									onSyncUrl(buildNavForTab('compare', { compareRunId: nextCand }))
+								}}
+							>
 								<SelectTrigger className="[&>span]:truncate">
 									<SelectValue placeholder="Candidate" />
 								</SelectTrigger>
@@ -591,7 +677,7 @@ export function ReplayCompareView({
 										)}
 									>
 										{compareResult.guard.comparable
-											? 'Comparability Guard: PASS'
+											? 'Comparability Guard: Pass'
 											: (compareResult.guard.hardBlocks[0] ?? 'Not Comparable')}
 									</InfoBadge>
 									{compareResult.guard.disclosures.map((d) => (
@@ -608,6 +694,7 @@ export function ReplayCompareView({
 										onClick={() => {
 											setInspectRunId(baselineRunId)
 											setTab('detail')
+											onDrillDown(buildNavForTab('detail', { runId: baselineRunId }))
 										}}
 									>
 										Baseline Detail
@@ -619,6 +706,7 @@ export function ReplayCompareView({
 										onClick={() => {
 											setInspectRunId(candidateRunId)
 											setTab('detail')
+											onDrillDown(buildNavForTab('detail', { runId: candidateRunId }))
 										}}
 									>
 										Candidate Detail
@@ -644,7 +732,7 @@ export function ReplayCompareView({
 												dot
 												tooltip={describeVerdictTooltip(compareResult.overall.verdict)}
 											>
-												{compareResult.overall.verdict.replace(/_/g, ' ').toUpperCase()}
+												{formatVerdictLabel(compareResult.overall.verdict)}
 											</InfoBadge>
 										}
 									/>
@@ -879,7 +967,13 @@ export function ReplayCompareView({
 						<div className="flex items-end gap-2">
 							<div className="min-w-0 flex-1">
 								<Field label="Run">
-									<Select value={inspectRunId} onValueChange={setInspectRunId}>
+									<Select
+										value={inspectRunId}
+										onValueChange={(nextRunId) => {
+											setInspectRunId(nextRunId)
+											onSyncUrl(buildNavForTab('replay', { runId: nextRunId }))
+										}}
+									>
 										<SelectTrigger>
 											<SelectValue placeholder="Select Run" />
 										</SelectTrigger>
@@ -899,7 +993,10 @@ export function ReplayCompareView({
 									size="sm"
 									variant="outline"
 									className="shrink-0"
-									onClick={() => setTab('detail')}
+									onClick={() => {
+										setTab('detail')
+										onDrillDown(buildNavForTab('detail', { runId: inspectRunId }))
+									}}
 								>
 									Run Detail
 								</Button>
@@ -908,7 +1005,13 @@ export function ReplayCompareView({
 						<div className="flex items-end gap-2">
 							<div className="min-w-0 flex-1">
 								<Field label="Case">
-									<Select value={inspectSampleId} onValueChange={setInspectSampleId}>
+									<Select
+										value={inspectSampleId}
+										onValueChange={(nextSampleId) => {
+											setInspectSampleId(nextSampleId)
+											onSyncUrl(buildNavForTab('replay', { sampleId: nextSampleId }))
+										}}
+									>
 										<SelectTrigger className="[&>span]:truncate">
 											<SelectValue placeholder="Select case" />
 										</SelectTrigger>
@@ -936,7 +1039,10 @@ export function ReplayCompareView({
 									disabled={inspectSampleIdx <= 0}
 									onClick={() => {
 										const prev = runSamples[inspectSampleIdx - 1]
-										if (prev) setInspectSampleId(prev.sample.sampleId)
+										if (prev) {
+											setInspectSampleId(prev.sample.sampleId)
+											onSyncUrl(buildNavForTab('replay', { sampleId: prev.sample.sampleId }))
+										}
 									}}
 								>
 									<ChevronLeft className="size-4" />
@@ -949,7 +1055,10 @@ export function ReplayCompareView({
 									disabled={inspectSampleIdx < 0 || inspectSampleIdx >= runSamples.length - 1}
 									onClick={() => {
 										const next = runSamples[inspectSampleIdx + 1]
-										if (next) setInspectSampleId(next.sample.sampleId)
+										if (next) {
+											setInspectSampleId(next.sample.sampleId)
+											onSyncUrl(buildNavForTab('replay', { sampleId: next.sample.sampleId }))
+										}
 									}}
 								>
 									<ChevronRight className="size-4" />
@@ -970,14 +1079,19 @@ export function ReplayCompareView({
 												<TagBadge name={activeDetail.sample.tags.slice} size="sm" />
 											</InfoTooltip>
 											<InfoBadge
-												tone="neutral"
+												tone={
+													activeDetail.sample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'
+												}
 												variant="outline"
 												tooltip={describeLanguageTooltip(
 													activeDetail.sample.groundTruth.language,
 													activeDetail.sample.groundTruth.isNonSpeechFixture,
 												)}
 											>
-												{activeDetail.sample.groundTruth.language}
+												{formatLanguageBadgeLabel(
+													activeDetail.sample.groundTruth.language,
+													activeDetail.sample.groundTruth.isNonSpeechFixture,
+												)}
 											</InfoBadge>
 											<MerBadge rate={activeDetail.score.normErrorRate} prefix="Norm" />
 											<MerBadge
@@ -1162,7 +1276,7 @@ export function ReplayCompareView({
 														dot
 														tooltip={describeStreamEventTypeTooltip(streamTimeline.lastEventType)}
 													>
-														{streamTimeline.lastEventType}
+														{formatStreamEventLabel(streamTimeline.lastEventType)}
 													</InfoBadge>
 												) : null}
 											</div>

@@ -26,8 +26,19 @@ import {
 	RunBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
-import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import {
+	type WorkspacePageBackAction,
+	WorkspacePageHeader,
+} from '../components/WorkspacePageHeader.tsx'
 import { fetchRunSamples } from '../services/api-client.ts'
+import {
+	formatCallStatusLabel,
+	formatEvalModeLabel,
+	formatLanguageBadgeLabel,
+	formatRunStatusLabel,
+	getCallStatusTone,
+	getRunStatusTone,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeCallStatusTooltip,
 	describeLanguageTooltip,
@@ -51,6 +62,7 @@ export function RunProgressView({
 	liveState,
 	runs,
 	initialRunId,
+	back,
 	onBackToRuns,
 	onOpenReplay,
 	onOpenBadCases,
@@ -59,6 +71,7 @@ export function RunProgressView({
 	liveState: LiveExecutionState
 	runs: readonly RunSummaryItem[]
 	initialRunId?: string
+	back?: WorkspacePageBackAction
 	onBackToRuns: () => void
 	onOpenReplay: (runId: string, sampleId?: string) => void
 	onOpenBadCases: (runId: string) => void
@@ -170,25 +183,8 @@ export function RunProgressView({
 	const isFailed = effectiveState.phase === 'failed'
 	const isFinished = isCompleted || isFailed
 
-	const phaseTone =
-		effectiveState.phase === 'completed'
-			? 'success'
-			: effectiveState.phase === 'failed'
-				? 'danger'
-				: isLiveRunning
-					? 'info'
-					: 'neutral'
-
-	const phaseLabel =
-		effectiveState.phase === 'starting'
-			? 'Starting'
-			: effectiveState.phase === 'running'
-				? 'Running'
-				: effectiveState.phase === 'completed'
-					? 'Completed'
-					: effectiveState.phase === 'failed'
-						? 'Failed'
-						: 'Idle'
+	const phaseTone = getRunStatusTone(effectiveState.phase)
+	const phaseLabel = formatRunStatusLabel(effectiveState.phase)
 
 	const subtitleParts: string[] = []
 	if (effectiveState.activeGroupName) subtitleParts.push(effectiveState.activeGroupName)
@@ -209,7 +205,7 @@ export function RunProgressView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				back={{ label: 'Back to Eval Runs', onClick: onBackToRuns }}
+				back={back ?? { label: 'Back to Eval Runs', onClick: onBackToRuns }}
 				title="Run Progress"
 				description={
 					subtitleParts.length > 0
@@ -242,7 +238,7 @@ export function RunProgressView({
 							Lag P99:{' '}
 							{effectiveState.loopLagP99Ms !== null
 								? `${effectiveState.loopLagP99Ms.toFixed(1)}ms`
-								: 'idle'}
+								: 'Idle'}
 						</InfoBadge>
 						{isFinished && targetRunId ? (
 							<>
@@ -378,7 +374,7 @@ export function RunProgressView({
 								variant="soft"
 								tooltip={describeModeTooltip(effectiveState.mode)}
 							>
-								{effectiveState.mode}
+								{formatEvalModeLabel(effectiveState.mode)}
 							</InfoBadge>
 						) : null}
 						{effectiveState.total > 0 ? (
@@ -415,27 +411,15 @@ export function RunProgressView({
 												variant="soft"
 												tooltip={describeModeTooltip(step.mode)}
 											>
-												{step.mode}
+												{formatEvalModeLabel(step.mode)}
 											</InfoBadge>
 										</div>
 										<div className="flex shrink-0 items-center gap-1.5">
 											<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 												{step.completed}/{step.total}
 											</span>
-											<InfoBadge
-												tone={
-													step.status === 'completed'
-														? 'success'
-														: step.status === 'running'
-															? 'info'
-															: step.status === 'failed'
-																? 'danger'
-																: 'neutral'
-												}
-												variant="soft"
-												dot
-											>
-												{step.status}
+											<InfoBadge tone={getRunStatusTone(step.status)} variant="soft" dot>
+												{formatRunStatusLabel(step.status)}
 											</InfoBadge>
 										</div>
 									</div>
@@ -487,7 +471,7 @@ export function RunProgressView({
 														variant="outline"
 														tooltip={describeLanguageTooltip(active.language)}
 													>
-														{active.language}
+														{formatLanguageBadgeLabel(active.language)}
 													</InfoBadge>
 												</div>
 												<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -600,17 +584,17 @@ export function RunProgressView({
 											variant="outline"
 											tooltip={describeLanguageTooltip(item.language)}
 										>
-											{item.language}
+											{formatLanguageBadgeLabel(item.language)}
 										</InfoBadge>
 									</div>
 									<div className="flex flex-wrap items-center gap-1.5">
 										<InfoBadge
-											tone={item.callStatus === 'ok' ? 'success' : 'danger'}
+											tone={getCallStatusTone(item.callStatus)}
 											variant="soft"
 											dot
 											tooltip={describeCallStatusTooltip(item.callStatus)}
 										>
-											{item.callStatus}
+											{formatCallStatusLabel(item.callStatus)}
 										</InfoBadge>
 										{item.normErrorRate !== null ? (
 											<MerBadge rate={item.normErrorRate} prefix="Norm" />

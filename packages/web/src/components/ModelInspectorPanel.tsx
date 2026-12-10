@@ -20,6 +20,14 @@ import type {
 import { useEffect, useState } from 'react'
 import { fetchDatasetDetail, runPlaygroundCase } from '../services/api-client.ts'
 import {
+	formatCallStatusLabel,
+	formatKeySourceLabel,
+	formatLanguageBadgeLabel,
+	formatLocationLabel,
+	formatModelTagLabel,
+	getCallStatusTone,
+} from '../viewmodels/badge-format.state.ts'
+import {
 	describeCallStatusTooltip,
 	describeKeySourceTooltip,
 	describeLanguageTooltip,
@@ -375,8 +383,8 @@ export function ModelInspectorPanel({
 										)}
 									>
 										{settings?.gemini.hasApiKey
-											? `Source: ${settings.gemini.keySource}`
-											: 'Not set'}
+											? `Source: ${formatKeySourceLabel(settings.gemini.keySource)}`
+											: 'Not Set'}
 									</InfoBadge>
 								</span>
 							}
@@ -553,12 +561,12 @@ export function ModelInspectorPanel({
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							<div className="flex flex-wrap items-center gap-1.5">
 								<InfoBadge
-									tone={quickOutput.callStatus === 'ok' ? 'success' : 'danger'}
+									tone={getCallStatusTone(quickOutput.callStatus)}
 									variant="soft"
 									dot
 									tooltip={describeCallStatusTooltip(quickOutput.callStatus)}
 								>
-									{quickOutput.callStatus}
+									{formatCallStatusLabel(quickOutput.callStatus)}
 								</InfoBadge>
 								<MerBadge rate={quickOutput.normErrorRate} prefix="Norm" />
 								<MetricPill value={`${Math.round(quickOutput.wallElapsedMs)}ms`} />
@@ -666,7 +674,7 @@ export function ModelInspectorPanel({
 								capabilities.supportsStreaming,
 							)}
 						>
-							Stream {capabilities.supportsStreaming ? 'Yes' : 'No'}
+							Streaming {capabilities.supportsStreaming ? 'Yes' : 'No'}
 						</InfoBadge>
 						<InfoBadge
 							tone={capabilities.supportsPartials ? 'info' : 'neutral'}
@@ -788,7 +796,7 @@ export function ModelInspectorPanel({
 									variant="outline"
 									tooltip={describeLanguageTooltip(lang, lang === 'none')}
 								>
-									{lang}
+									{formatLanguageBadgeLabel(lang, lang === 'none')}
 								</InfoBadge>
 							))}
 						</div>
@@ -799,7 +807,7 @@ export function ModelInspectorPanel({
 						</div>
 						<div className="flex flex-wrap gap-1">
 							{provider.tags.map((tag) => (
-								<TagBadge key={tag} name={tag} size="sm" />
+								<TagBadge key={tag} name={formatModelTagLabel(tag)} size="sm" />
 							))}
 						</div>
 					</div>
@@ -842,7 +850,7 @@ export function ModelInspectorPanel({
 							variant="outline"
 							tooltip={describeLocationTooltip(provider.location)}
 						>
-							{provider.location}
+							{formatLocationLabel(provider.location)}
 						</InfoBadge>
 						<InfoBadge
 							tone={provider.configured ? 'success' : 'warning'}

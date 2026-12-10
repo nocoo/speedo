@@ -30,13 +30,17 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
-import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import {
+	type WorkspacePageBackAction,
+	WorkspacePageHeader,
+} from '../components/WorkspacePageHeader.tsx'
 import { fetchDatasetDetail } from '../services/api-client.ts'
 import {
 	playFullAudioUrl,
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
+import { formatLanguageBadgeLabel } from '../viewmodels/badge-format.state.ts'
 import {
 	describeLanguageTooltip,
 	describeMfaTooltip,
@@ -50,6 +54,7 @@ import {
 	filterDatasetCases,
 	formatDurationCompact,
 } from '../viewmodels/cases.state.ts'
+import type { NavigationState } from '../viewmodels/navigation.state.ts'
 
 const PAGE_SIZE = CASES_DEFAULT_PAGE_SIZE
 
@@ -57,12 +62,16 @@ export function CasesView({
 	datasets,
 	initialDatasetId,
 	initialSampleId,
+	back,
+	onSyncUrl,
 	onTestInPlayground,
 	onLaunchSelector,
 }: {
 	datasets: readonly DatasetCatalogEntry[]
 	initialDatasetId?: string
 	initialSampleId?: string
+	back?: WorkspacePageBackAction
+	onSyncUrl: (next: NavigationState) => void
 	onTestInPlayground: (datasetId: string, sampleId: string) => void
 	onLaunchSelector: (selector: DatasetRunSelector) => void
 }) {
@@ -87,6 +96,12 @@ export function CasesView({
 			setPage(1)
 		}
 	}, [initialDatasetId, filter.datasetId])
+
+	useEffect(() => {
+		if (initialSampleId) {
+			setSelectedSampleId(initialSampleId)
+		}
+	}, [initialSampleId])
 
 	useEffect(() => {
 		let cancelled = false
@@ -191,6 +206,7 @@ export function CasesView({
 		if (!next) return
 		setSelectedSampleId(next.sampleId)
 		setPage(Math.floor(idx / PAGE_SIZE) + 1)
+		onSyncUrl({ view: 'cases', datasetId: filter.datasetId, sampleId: next.sampleId })
 	}
 
 	const handleStopAudio = () => {
@@ -260,6 +276,7 @@ export function CasesView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
+				back={back}
 				title="Cases"
 				description="Read-only case explorer with audio playback, forced-alignment timelines, and slice filtering."
 				actions={
@@ -269,6 +286,7 @@ export function CasesView({
 							onValueChange={(val) => {
 								setFilter(defaultCasesFilter(val))
 								setPage(1)
+								onSyncUrl({ view: 'cases', datasetId: val })
 							}}
 						>
 							<SelectTrigger className="w-[280px] sm:w-[300px]">
@@ -520,7 +538,14 @@ export function CasesView({
 										</Button>
 										<button
 											type="button"
-											onClick={() => setSelectedSampleId(row.sampleId)}
+											onClick={() => {
+												setSelectedSampleId(row.sampleId)
+												onSyncUrl({
+													view: 'cases',
+													datasetId: filter.datasetId,
+													sampleId: row.sampleId,
+												})
+											}}
 											className="min-w-0 flex-1 text-left"
 										>
 											<div className="line-clamp-1 text-basalt-base font-medium">
@@ -546,7 +571,10 @@ export function CasesView({
 															row.groundTruth.isNonSpeechFixture,
 														)}
 													>
-														{row.groundTruth.language}
+														{formatLanguageBadgeLabel(
+															row.groundTruth.language,
+															row.groundTruth.isNonSpeechFixture,
+														)}
 													</InfoBadge>
 												</div>
 												<span className="shrink-0 text-basalt-sm text-basalt-muted-foreground tabular-nums">
@@ -606,7 +634,10 @@ export function CasesView({
 													selectedSample.groundTruth.isNonSpeechFixture,
 												)}
 											>
-												{selectedSample.groundTruth.language}
+												{formatLanguageBadgeLabel(
+													selectedSample.groundTruth.language,
+													selectedSample.groundTruth.isNonSpeechFixture,
+												)}
 											</InfoBadge>
 											<MetricPill
 												value={`${(selectedSample.audio.durationMs / 1000).toFixed(2)}s`}

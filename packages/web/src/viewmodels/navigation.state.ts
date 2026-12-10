@@ -1,3 +1,5 @@
+import type { EvalMode } from '@speedo/shared'
+
 export type WorkspaceRoute =
 	| 'suites'
 	| 'cases'
@@ -11,6 +13,8 @@ export type WorkspaceRoute =
 	| 'ai-reports'
 	| 'settings'
 
+export type ReplayTab = 'compare' | 'detail' | 'replay'
+
 export interface NavigationState {
 	view: WorkspaceRoute
 	datasetId?: string
@@ -20,6 +24,27 @@ export interface NavigationState {
 	compareRunId?: string
 	sampleId?: string
 	evalId?: string
+	tab?: string
+	stage?: 'plan'
+	track?: EvalMode
+}
+
+export interface ReturnTarget {
+	url: string
+	label: string
+	view: WorkspaceRoute
+}
+
+export interface SpeedoHistoryState {
+	entryId: number
+	canGoBack: boolean
+	returnTo?: ReturnTarget
+}
+
+export interface ResolvedBackAction {
+	label: string
+	useBrowserBack: boolean
+	fallbackTarget: NavigationState
 }
 
 const VALID_VIEWS = new Set<WorkspaceRoute>([
@@ -76,12 +101,100 @@ export const WORKSPACE_GROUPS: Record<WorkspaceRoute, WorkspaceGroupLabel> = {
 	settings: 'System',
 }
 
+export function resolveReplayTab(
+	nav: Pick<NavigationState, 'tab' | 'sampleId' | 'compareRunId' | 'runId'> & {
+		view?: WorkspaceRoute
+	},
+): ReplayTab {
+	if (nav.tab === 'detail' || nav.tab === 'compare' || nav.tab === 'replay') {
+		return nav.tab
+	}
+	if (nav.sampleId) return 'replay'
+	if (nav.compareRunId) return 'compare'
+	if (nav.runId) return 'detail'
+	return 'compare'
+}
+
+export function describeReturnTargetLabel(
+	nav: NavigationState,
+	context?: { modelDisplayName?: string | null },
+): string {
+	if (nav.view === 'models' && nav.modelId) {
+		return context?.modelDisplayName?.trim() || nav.modelId
+	}
+	if (nav.view === 'runs' && nav.stage === 'plan') {
+		return 'Execution Plan'
+	}
+	if (nav.view === 'replay' && nav.runId) {
+		const replayTab = resolveReplayTab(nav)
+		if (replayTab === 'detail') return 'Run Detail'
+		if (replayTab === 'replay') return 'Case Replay'
+	}
+	return WORKSPACE_LABELS[nav.view]
+}
+
+export function parseHistoryState(raw: unknown): SpeedoHistoryState | null {
+	if (!raw || typeof raw !== 'object') return null
+	const obj = raw as Record<string, unknown>
+	const entryId = obj.entryId
+	const canGoBack = obj.canGoBack
+	if (typeof entryId !== 'number' || !Number.isFinite(entryId) || typeof canGoBack !== 'boolean') {
+		return null
+	}
+	const rawReturn = obj.returnTo
+	let returnTo: ReturnTarget | undefined
+	if (rawReturn && typeof rawReturn === 'object') {
+		const ret = rawReturn as Record<string, unknown>
+		if (
+			typeof ret.url === 'string' &&
+			typeof ret.label === 'string' &&
+			typeof ret.view === 'string' &&
+			VALID_VIEWS.has(ret.view as WorkspaceRoute)
+		) {
+			returnTo = {
+				url: ret.url,
+				label: ret.label,
+				view: ret.view as WorkspaceRoute,
+			}
+		}
+	}
+	return {
+		entryId,
+		canGoBack,
+		...(returnTo ? { returnTo } : {}),
+	}
+}
+
+export function resolveBackNavigation(input: {
+	historyState: SpeedoHistoryState | null
+	fallback?: { label: string; target: NavigationState }
+	labelOverride?: string
+}): ResolvedBackAction | null {
+	const { historyState, fallback, labelOverride } = input
+	if (historyState?.returnTo) {
+		return {
+			label: labelOverride ?? `Back to ${historyState.returnTo.label}`,
+			useBrowserBack: historyState.canGoBack,
+			fallbackTarget: parseNavigationLocation(historyState.returnTo.url),
+		}
+	}
+	if (fallback) {
+		return {
+			label: labelOverride ?? fallback.label,
+			useBrowserBack: false,
+			fallbackTarget: fallback.target,
+		}
+	}
+	return null
+}
+
 export function buildWorkspaceHeaderTrail(input: {
 	nav: NavigationState
 	runsStage?: 'configure' | 'plan'
 	modelDisplayName?: string | null
+	runDisplayLabel?: string | null
 }): WorkspaceHeaderTrail {
-	const { nav, runsStage, modelDisplayName } = input
+	const { nav, runsStage, modelDisplayName, runDisplayLabel } = input
 	if (nav.view === 'models' && nav.modelId) {
 		return {
 			breadcrumbs: [
@@ -91,7 +204,7 @@ export function buildWorkspaceHeaderTrail(input: {
 			title: modelDisplayName?.trim() || nav.modelId,
 		}
 	}
-	if (nav.view === 'runs' && runsStage === 'plan') {
+	if (nav.view === 'runs' && (nav.stage === 'plan' || runsStage === 'plan')) {
 		return {
 			breadcrumbs: [
 				{ label: WORKSPACE_GROUPS.runs },
@@ -107,6 +220,31 @@ export function buildWorkspaceHeaderTrail(input: {
 				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationUrl({ view: 'runs' }) },
 			],
 			title: WORKSPACE_LABELS['run-progress'],
+		}
+	}
+	if (nav.view === 'replay') {
+		const replayTab = resolveReplayTab(nav)
+		if (replayTab === 'detail' && nav.runId) {
+			return {
+				breadcrumbs: [
+					{ label: WORKSPACE_GROUPS.replay },
+					{ label: WORKSPACE_LABELS.replay, href: serializeNavigationUrl({ view: 'replay' }) },
+				],
+				title: runDisplayLabel?.trim() || 'Run Detail',
+			}
+		}
+		if (replayTab === 'replay' && nav.runId) {
+			return {
+				breadcrumbs: [
+					{ label: WORKSPACE_GROUPS.replay },
+					{ label: WORKSPACE_LABELS.replay, href: serializeNavigationUrl({ view: 'replay' }) },
+					{
+						label: 'Run Detail',
+						href: serializeNavigationUrl({ view: 'replay', tab: 'detail', runId: nav.runId }),
+					},
+				],
+				title: nav.sampleId && nav.sampleId !== '__first__' ? nav.sampleId : 'Case Replay',
+			}
 		}
 	}
 	return {
@@ -151,6 +289,12 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 	const compareRunId = params.get('compareRunId') || undefined
 	const sampleId = params.get('sampleId') || undefined
 	const evalId = params.get('evalId') || undefined
+	const tab = params.get('tab') || undefined
+	const rawStage = params.get('stage')
+	const stage = rawStage === 'plan' ? 'plan' : undefined
+	const rawTrack = params.get('track')
+	const track: EvalMode | undefined =
+		rawTrack === 'batch' || rawTrack === 'streaming' ? rawTrack : undefined
 
 	return {
 		view,
@@ -161,6 +305,9 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 		...(compareRunId ? { compareRunId } : {}),
 		...(sampleId ? { sampleId } : {}),
 		...(evalId ? { evalId } : {}),
+		...(tab ? { tab } : {}),
+		...(stage ? { stage } : {}),
+		...(track ? { track } : {}),
 	}
 }
 
@@ -185,6 +332,9 @@ export function serializeNavigationUrl(nav: NavigationState): string {
 	if (nav.compareRunId) params.set('compareRunId', nav.compareRunId)
 	if (nav.sampleId) params.set('sampleId', nav.sampleId)
 	if (nav.evalId) params.set('evalId', nav.evalId)
+	if (nav.tab) params.set('tab', nav.tab)
+	if (nav.stage === 'plan') params.set('stage', 'plan')
+	if (nav.track) params.set('track', nav.track)
 
 	const query = params.toString()
 	return query ? `${pathname}?${query}` : pathname

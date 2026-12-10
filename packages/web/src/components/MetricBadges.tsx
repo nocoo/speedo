@@ -8,6 +8,7 @@ import { Code } from '@nocoo/basalt/components/code'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import type { EvalRunRecord } from '@speedo/shared'
 import type { ReactNode } from 'react'
+import { formatEvalModeLabel } from '../viewmodels/badge-format.state.ts'
 import {
 	describeMerTooltip,
 	describeMetricLabelTooltip,
@@ -219,7 +220,7 @@ export function RunSelectOption({
 			<RunIdPill runId={run.runId} showTooltip={false} />
 			<ModelLabel providerId={run.providerId} size="sm" />
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
-				{run.mode === 'streaming' ? 'stream' : 'batch'}
+				{formatEvalModeLabel(run.mode)}
 				{hasHw ? ' +HW' : ''}
 			</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">

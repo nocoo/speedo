@@ -23,14 +23,24 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
-import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import {
+	type WorkspacePageBackAction,
+	WorkspacePageHeader,
+} from '../components/WorkspacePageHeader.tsx'
 import { triggerAiEvaluation } from '../services/api-client.ts'
+import {
+	formatEvalScopeLabel,
+	formatRootCauseCategoryLabel,
+	formatSeverityLabel,
+	formatVerdictLabel,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeRootCauseCategoryTooltip,
 	describeSeverityTooltip,
 	describeUnexpectedBehaviorTooltip,
 	describeVerdictTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
+import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 
 export function AiReportsView({
@@ -40,6 +50,9 @@ export function AiReportsView({
 	aiDeltaText,
 	initialScope,
 	initialTargetId,
+	initialEvalId,
+	back,
+	onSyncUrl,
 	onEvaluationSaved,
 	onReplaySample,
 }: {
@@ -49,6 +62,9 @@ export function AiReportsView({
 	aiDeltaText: string
 	initialScope?: 'run' | 'group'
 	initialTargetId?: string
+	initialEvalId?: string
+	back?: WorkspacePageBackAction
+	onSyncUrl: (next: NavigationState) => void
 	onEvaluationSaved: (evaluation: AiEvaluationRecord) => void
 	onReplaySample: (runId: string, sampleId: string) => void
 }) {
@@ -59,13 +75,28 @@ export function AiReportsView({
 		initialTargetId ??
 			(scope === 'group' ? (groups[0]?.groupId ?? '') : (runs[0]?.run.runId ?? '')),
 	)
-	const [selectedEvalId, setSelectedEvalId] = useState<string>(evaluations[0]?.evalId ?? '')
+	const [selectedEvalId, setSelectedEvalId] = useState<string>(
+		initialEvalId ?? evaluations[0]?.evalId ?? '',
+	)
 	const [evaluating, setEvaluating] = useState(false)
 
 	useEffect(() => {
 		if (initialScope) setScope(initialScope)
 		if (initialTargetId) setTargetId(initialTargetId)
-	}, [initialScope, initialTargetId])
+		if (initialEvalId) setSelectedEvalId(initialEvalId)
+	}, [initialScope, initialTargetId, initialEvalId])
+
+	const syncAiUrl = (nextScope: 'run' | 'group', nextTargetId: string, nextEvalId?: string) => {
+		onSyncUrl({
+			view: 'ai-reports',
+			...(nextTargetId
+				? nextScope === 'group'
+					? { groupId: nextTargetId }
+					: { runId: nextTargetId }
+				: {}),
+			...(nextEvalId ? { evalId: nextEvalId } : {}),
+		})
+	}
 
 	useEffect(() => {
 		if (scope === 'group' && groups.length > 0 && !groups.some((g) => g.groupId === targetId)) {
@@ -110,6 +141,7 @@ export function AiReportsView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
+				back={back}
 				title="AI Reports"
 				description="LLM-assisted qualitative run and group evaluations with structured error taxonomy and recommendations."
 				actions={
@@ -129,7 +161,13 @@ export function AiReportsView({
 							type="single"
 							value={scope}
 							onValueChange={(v) => {
-								if (v === 'run' || v === 'group') setScope(v)
+								if (v === 'run' || v === 'group') {
+									setScope(v)
+									const nextTarget =
+										v === 'group' ? (groups[0]?.groupId ?? '') : (runs[0]?.run.runId ?? '')
+									setTargetId(nextTarget)
+									syncAiUrl(v, nextTarget, selectedEvalId)
+								}
 							}}
 						>
 							<ToggleGroupItem value="run">Single Run</ToggleGroupItem>
@@ -138,7 +176,13 @@ export function AiReportsView({
 							</ToggleGroupItem>
 						</ToggleGroup>
 
-						<Select value={targetId} onValueChange={setTargetId}>
+						<Select
+							value={targetId}
+							onValueChange={(nextTarget) => {
+								setTargetId(nextTarget)
+								syncAiUrl(scope, nextTarget, selectedEvalId)
+							}}
+						>
 							<SelectTrigger className="min-w-[320px] flex-1">
 								<SelectValue placeholder="Select Run or Group" />
 							</SelectTrigger>
@@ -191,7 +235,10 @@ export function AiReportsView({
 									type="button"
 									variant={activeEval?.evalId === ev.evalId ? 'secondary' : 'outline'}
 									size="sm"
-									onClick={() => setSelectedEvalId(ev.evalId)}
+									onClick={() => {
+										setSelectedEvalId(ev.evalId)
+										syncAiUrl(scope, targetId, ev.evalId)
+									}}
 									className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
 								>
 									<div className="flex w-full items-center justify-between gap-2">
@@ -208,7 +255,8 @@ export function AiReportsView({
 											className="shrink-0 whitespace-nowrap"
 											tooltip={describeVerdictTooltip(ev.verdictLevel ?? ev.status)}
 										>
-											{ev.scope.toUpperCase()} · {ev.verdictLevel ?? ev.status}
+											{formatEvalScopeLabel(ev.scope)} ·{' '}
+											{formatVerdictLabel(ev.verdictLevel ?? ev.status)}
 										</InfoBadge>
 										<span className="shrink-0 whitespace-nowrap tabular-nums text-basalt-xs text-basalt-muted-foreground">
 											{formatRunTimestamp(ev.createdAt)}
@@ -260,7 +308,7 @@ export function AiReportsView({
 										variant="solid"
 										tooltip={describeVerdictTooltip(activeEval.structured.verdictLevel)}
 									>
-										{activeEval.structured.verdictLevel.toUpperCase()}
+										{formatVerdictLabel(activeEval.structured.verdictLevel)}
 									</InfoBadge>
 									{activeEval.structured.recommendedRunId ? (
 										<div className="flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
@@ -392,10 +440,10 @@ export function AiReportsView({
 													dot
 													tooltip={describeSeverityTooltip(rc.severity)}
 												>
-													{rc.severity.toUpperCase()}
+													{formatSeverityLabel(rc.severity)}
 												</InfoBadge>
 												<InfoTooltip tooltip={describeRootCauseCategoryTooltip(rc.category)}>
-													<TagBadge name={rc.category} size="sm" />
+													<TagBadge name={formatRootCauseCategoryLabel(rc.category)} size="sm" />
 												</InfoTooltip>
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">{rc.summary}</p>

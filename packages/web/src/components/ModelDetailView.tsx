@@ -16,7 +16,13 @@ import type {
 	RedactedAppSettings,
 	RunSummaryItem,
 } from '@speedo/shared'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+	formatEvalModeLabel,
+	formatLanguageBadgeLabel,
+	formatLocationLabel,
+	formatModelTagLabel,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeHotwordsTooltip,
 	describeLanguageTooltip,
@@ -34,12 +40,15 @@ import {
 	computeRunQualityScore5,
 	defaultModeForProvider,
 } from '../viewmodels/models.state.ts'
+import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { ModelInspectorPanel } from './ModelInspectorPanel.tsx'
 import { ModelScorecardSection } from './ModelScorecardSection.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
-import { WorkspacePageHeader } from './WorkspacePageHeader.tsx'
+import { type WorkspacePageBackAction, WorkspacePageHeader } from './WorkspacePageHeader.tsx'
+
+type ModelDetailTab = 'performance' | 'specs' | 'integration'
 
 export function ModelDetailView({
 	entry,
@@ -47,9 +56,12 @@ export function ModelDetailView({
 	excludedRunIds,
 	settings,
 	datasets,
+	initialTab,
 	probe,
 	probing,
 	togglingRunId,
+	back,
+	onSyncUrl,
 	onBack,
 	onProbe,
 	onToggleExcludeRun,
@@ -64,9 +76,12 @@ export function ModelDetailView({
 	excludedRunIds: readonly string[]
 	settings: RedactedAppSettings | null
 	datasets: readonly DatasetCatalogEntry[]
+	initialTab?: string
 	probe?: ProviderProbeResult
 	probing: boolean
 	togglingRunId: string | null
+	back?: WorkspacePageBackAction
+	onSyncUrl: (next: NavigationState) => void
 	onBack: () => void
 	onProbe: (providerId: string) => void
 	onToggleExcludeRun: (runId: string, excluded: boolean) => void
@@ -92,8 +107,14 @@ export function ModelDetailView({
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
 	onOpenRunDetail: (runId: string) => void
 }) {
-	const [tab, setTab] = useState<'performance' | 'specs' | 'integration'>('performance')
+	const [tab, setTab] = useState<ModelDetailTab>(
+		initialTab === 'specs' || initialTab === 'integration' ? initialTab : 'performance',
+	)
 	const [runFilter, setRunFilter] = useState<'all' | 'included' | 'excluded'>('all')
+
+	useEffect(() => {
+		setTab(initialTab === 'specs' || initialTab === 'integration' ? initialTab : 'performance')
+	}, [initialTab])
 
 	const { provider } = entry
 	const { integration, pricing, capabilities } = provider
@@ -248,7 +269,7 @@ export function ModelDetailView({
 						variant="soft"
 						tooltip={describeModeTooltip(r.run.mode)}
 					>
-						{r.run.mode === 'streaming' ? 'stream' : 'batch'}
+						{formatEvalModeLabel(r.run.mode)}
 					</InfoBadge>
 					{hasHotwordsConfig(r.run) ? (
 						<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
@@ -339,7 +360,7 @@ export function ModelDetailView({
 						dot
 						tooltip={describeRedlineGuardTooltip(guard.passed, guard.reasons)}
 					>
-						{guard.passed ? 'PASS' : (guard.reasons[0] ?? 'FAIL')}
+						{guard.passed ? 'Pass' : (guard.reasons[0] ?? 'Fail')}
 					</InfoBadge>
 				)
 			},
@@ -364,7 +385,7 @@ export function ModelDetailView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				back={{ label: 'Back to Models', onClick: onBack }}
+				back={back ?? { label: 'Back to Models', onClick: onBack }}
 				title={
 					<span className="inline-flex items-center gap-2.5">
 						<VendorLogo
@@ -463,7 +484,18 @@ export function ModelDetailView({
 				/>
 			</StatGrid>
 
-			<Tabs value={tab} onValueChange={(v) => setTab(v as 'performance' | 'specs' | 'integration')}>
+			<Tabs
+				value={tab}
+				onValueChange={(v) => {
+					const nextTab = v as ModelDetailTab
+					setTab(nextTab)
+					onSyncUrl({
+						view: 'models',
+						modelId: provider.providerId,
+						...(nextTab !== 'performance' ? { tab: nextTab } : {}),
+					})
+				}}
+			>
 				<TabsList>
 					<TabsTrigger value="performance">Performance & Runs</TabsTrigger>
 					<TabsTrigger value="specs">Model Card & Specs</TabsTrigger>
@@ -570,7 +602,7 @@ export function ModelDetailView({
 									variant="outline"
 									tooltip={describeLocationTooltip(provider.location)}
 								>
-									{provider.location}
+									{formatLocationLabel(provider.location)}
 								</InfoBadge>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
@@ -601,7 +633,7 @@ export function ModelDetailView({
 												capabilities.supportsStreaming,
 											)}
 										>
-											Stream {capabilities.supportsStreaming ? 'Yes' : 'No'}
+											Streaming {capabilities.supportsStreaming ? 'Yes' : 'No'}
 										</InfoBadge>
 										<InfoBadge
 											tone={capabilities.supportsPartials ? 'info' : 'neutral'}
@@ -651,7 +683,7 @@ export function ModelDetailView({
 													variant="outline"
 													tooltip={describeLanguageTooltip(lang, lang === 'none')}
 												>
-													{lang}
+													{formatLanguageBadgeLabel(lang, lang === 'none')}
 												</InfoBadge>
 											))}
 										</div>
@@ -662,7 +694,7 @@ export function ModelDetailView({
 										</div>
 										<div className="flex flex-wrap gap-1">
 											{provider.tags.map((tag) => (
-												<TagBadge key={tag} name={tag} size="sm" />
+												<TagBadge key={tag} name={formatModelTagLabel(tag)} size="sm" />
 											))}
 										</div>
 									</div>

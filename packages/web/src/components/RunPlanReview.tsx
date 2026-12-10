@@ -9,6 +9,11 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import { AlertTriangle, CheckCircle2, Info, Play } from '@nocoo/basalt/icons'
 import { useMemo, useState } from 'react'
 import {
+	formatEvalModeLabel,
+	formatLanguageBadgeLabel,
+	formatLocationLabel,
+} from '../viewmodels/badge-format.state.ts'
+import {
 	describeLanguageTooltip,
 	describeLocationTooltip,
 	describeMfaTooltip,
@@ -79,14 +84,14 @@ export function RunPlanReview({
 							variant="soft"
 							tooltip={describeModeTooltip(s.mode)}
 						>
-							{s.mode === 'streaming' ? 'stream' : 'batch'}
+							{formatEvalModeLabel(s.mode)}
 						</InfoBadge>
 						<InfoBadge
 							tone={s.location === 'local' ? 'success' : 'neutral'}
 							variant="outline"
 							tooltip={describeLocationTooltip(s.location)}
 						>
-							{s.location}
+							{formatLocationLabel(s.location)}
 						</InfoBadge>
 						{s.hotwordsCount > 0 ? (
 							<InfoBadge tone="info" variant="outline">
@@ -369,7 +374,7 @@ export function RunPlanReview({
 										variant="soft"
 										tooltip={describeLanguageTooltip(lang, lang === 'none')}
 									>
-										{lang}: {count}
+										{formatLanguageBadgeLabel(lang, lang === 'none')}: {count}
 									</InfoBadge>
 								))}
 							</div>
@@ -427,7 +432,7 @@ export function RunPlanReview({
 											variant="outline"
 											tooltip={describeLanguageTooltip(c.language, c.isNonSpeech)}
 										>
-											{c.isNonSpeech ? 'non-speech' : c.language}
+											{formatLanguageBadgeLabel(c.language, c.isNonSpeech)}
 										</InfoBadge>
 										{c.hasWordAlignments ? (
 											<InfoBadge tone="success" variant="soft" tooltip={describeMfaTooltip()}>

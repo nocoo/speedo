@@ -267,7 +267,7 @@ export function summarizeRunSelector(selector: DatasetRunSelector): string[] {
 		pills.push('MFA Aligned Only')
 	}
 	if (selector.fixtureMode && selector.fixtureMode !== 'include') {
-		pills.push(`Non-Speech: ${selector.fixtureMode}`)
+		pills.push(`Non-Speech: ${selector.fixtureMode === 'exclude' ? 'Exclude' : 'Only'}`)
 	}
 	if (selector.maxSamples !== undefined) {
 		pills.push(`Limit: ${selector.maxSamples}`)

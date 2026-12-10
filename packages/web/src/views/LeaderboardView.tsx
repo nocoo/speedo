@@ -20,7 +20,7 @@ import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { RotateCcw, ShieldCheck } from '@nocoo/basalt/icons'
 import type { EvalMode, ProviderDescriptor, RunSummaryItem } from '@speedo/shared'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
 	Bar,
 	BarChart,
@@ -67,6 +67,7 @@ import {
 	summarizeLeaderboardFilterOptions,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
+import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { formatRunTimestamp, getRunSwatch } from '../viewmodels/run-identity.state.ts'
 
 interface ParetoPointDatum {
@@ -348,7 +349,7 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				/>
 				<ChartTooltipRow
 					label="Redlines"
-					value={datum.redlinePassed ? 'PASS' : (datum.redlineReason ?? 'FAIL')}
+					value={datum.redlinePassed ? 'Pass' : (datum.redlineReason ?? 'Fail')}
 					color={datum.redlinePassed ? chart.jade : chart.crimson}
 				/>
 			</div>
@@ -437,18 +438,40 @@ export function LeaderboardView({
 	runs,
 	providers,
 	excludedRunIds,
+	initialTrack,
+	initialDatasetId,
+	onSyncUrl,
 	onOpenRunDetail,
 	onOpenReplay,
 }: {
 	runs: readonly RunSummaryItem[]
 	providers: readonly ProviderDescriptor[]
 	excludedRunIds: readonly string[]
+	initialTrack?: EvalMode
+	initialDatasetId?: string
+	onSyncUrl: (next: NavigationState) => void
 	onOpenRunDetail: (runId: string) => void
 	onOpenReplay: (runId: string) => void
 }) {
-	const [trackMode, setTrackMode] = useState<EvalMode>('batch')
+	const [trackMode, setTrackMode] = useState<EvalMode>(initialTrack ?? 'batch')
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
-	const [leaderboardDataset, setLeaderboardDataset] = useState<string>('all')
+	const [leaderboardDataset, setLeaderboardDataset] = useState<string>(initialDatasetId ?? 'all')
+
+	useEffect(() => {
+		setTrackMode(initialTrack ?? 'batch')
+	}, [initialTrack])
+
+	useEffect(() => {
+		setLeaderboardDataset(initialDatasetId ?? 'all')
+	}, [initialDatasetId])
+
+	const syncLeaderboardUrl = (nextTrack: EvalMode, nextDataset: string) => {
+		onSyncUrl({
+			view: 'leaderboard',
+			...(nextTrack === 'streaming' ? { track: 'streaming' } : {}),
+			...(nextDataset !== 'all' ? { datasetId: nextDataset } : {}),
+		})
+	}
 	const [selectedProviders, setSelectedProviders] = useState<string[]>([])
 	const [scope, setScope] = useState<LeaderboardScope>('all')
 	const [minSamples, setMinSamples] = useState<string>('0')
@@ -526,6 +549,7 @@ export function LeaderboardView({
 		setMinSamples('0')
 		setRedlineOnly(false)
 		setHideExcluded(false)
+		syncLeaderboardUrl(trackMode, 'all')
 	}
 
 	const toggleProviderFilter = (providerId: string) => {
@@ -789,7 +813,7 @@ export function LeaderboardView({
 					className="whitespace-nowrap"
 					tooltip={describeRedlineGuardTooltip(row.redline.passed, row.redline.reasons)}
 				>
-					{row.redline.passed ? 'PASS' : (row.redline.reasons[0] ?? 'FAIL')}
+					{row.redline.passed ? 'Pass' : (row.redline.reasons[0] ?? 'Fail')}
 				</InfoBadge>
 			),
 		},
@@ -852,6 +876,7 @@ export function LeaderboardView({
 										setTrackMode(v)
 										setSelectedProviders([])
 										setLeaderboardDataset('all')
+										syncLeaderboardUrl(v, 'all')
 									}
 								}}
 							>
@@ -859,7 +884,13 @@ export function LeaderboardView({
 								<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
 							</ToggleGroup>
 
-							<Select value={leaderboardDataset} onValueChange={setLeaderboardDataset}>
+							<Select
+								value={leaderboardDataset}
+								onValueChange={(ds) => {
+									setLeaderboardDataset(ds)
+									syncLeaderboardUrl(trackMode, ds)
+								}}
+							>
 								<SelectTrigger className="w-[220px]">
 									<SelectValue placeholder="All suites" />
 								</SelectTrigger>

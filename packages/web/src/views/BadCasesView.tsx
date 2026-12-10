@@ -33,7 +33,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
-import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import {
+	type WorkspacePageBackAction,
+	WorkspacePageHeader,
+} from '../components/WorkspacePageHeader.tsx'
 import { fetchBadCases, saveSampleAudit } from '../services/api-client.ts'
 import {
 	AUDIT_TAG_OPTIONS,
@@ -49,14 +52,19 @@ import {
 	describeScore5Tooltip,
 	describeUnexpectedBehaviorTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
+import type { NavigationState } from '../viewmodels/navigation.state.ts'
 
 export function BadCasesView({
 	runs,
 	initialRunId,
+	back,
+	onSyncUrl,
 	onReplaySample,
 }: {
 	runs: readonly RunSummaryItem[]
 	initialRunId?: string
+	back?: WorkspacePageBackAction
+	onSyncUrl: (next: NavigationState) => void
 	onReplaySample: (runId: string, sampleId: string) => void
 }) {
 	const [runId, setRunId] = useState(initialRunId ?? runs[0]?.run.runId ?? '')
@@ -66,6 +74,10 @@ export function BadCasesView({
 	const [auditTag, setAuditTag] = useState<AuditTag>('confirmed_model_bug')
 	const [auditNote, setAuditNote] = useState('')
 	const [saving, setSaving] = useState(false)
+
+	useEffect(() => {
+		if (initialRunId) setRunId(initialRunId)
+	}, [initialRunId])
 
 	useEffect(() => {
 		if (!runId && runs[0]) setRunId(runs[0].run.runId)
@@ -329,10 +341,17 @@ export function BadCasesView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
+				back={back}
 				title="Bad Cases"
 				description="Ranked failure analysis by MER, edit mix, named entities, and latency regressions."
 				actions={
-					<Select value={runId} onValueChange={setRunId}>
+					<Select
+						value={runId}
+						onValueChange={(nextRunId) => {
+							setRunId(nextRunId)
+							onSyncUrl({ view: 'bad-cases', runId: nextRunId })
+						}}
+					>
 						<SelectTrigger className="w-[380px] max-w-full">
 							<SelectValue placeholder="Select Run" />
 						</SelectTrigger>

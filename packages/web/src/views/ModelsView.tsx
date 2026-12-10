@@ -33,13 +33,17 @@ import {
 	SelectValue,
 } from '../components/Select.tsx'
 import { VendorLogo } from '../components/VendorLogo.tsx'
-import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import {
+	type WorkspacePageBackAction,
+	WorkspacePageHeader,
+} from '../components/WorkspacePageHeader.tsx'
 import {
 	fetchSettings,
 	probeProvider,
 	syncFromRosoSettings,
 	updateSettings,
 } from '../services/api-client.ts'
+import { formatLocationLabel, formatModelTagLabel } from '../viewmodels/badge-format.state.ts'
 import {
 	describeLocationTooltip,
 	describeProviderCapabilityTooltip,
@@ -56,6 +60,7 @@ import {
 	defaultModelCatalogFilter,
 	filterAndSortModels,
 } from '../viewmodels/models.state.ts'
+import type { NavigationState } from '../viewmodels/navigation.state.ts'
 
 const CARDS_PER_PAGE = 12
 
@@ -64,7 +69,10 @@ export function ModelsView({
 	excludedRunIds,
 	datasets,
 	initialModelId,
+	initialTab,
+	detailBack,
 	togglingRunId,
+	onSyncUrl,
 	onSettingsChanged,
 	onSelectModelPage,
 	onToggleExcludeRun,
@@ -76,7 +84,10 @@ export function ModelsView({
 	excludedRunIds: readonly string[]
 	datasets: readonly DatasetCatalogEntry[]
 	initialModelId?: string
+	initialTab?: string
+	detailBack?: WorkspacePageBackAction
 	togglingRunId: string | null
+	onSyncUrl: (next: NavigationState) => void
 	onSettingsChanged: () => void
 	onSelectModelPage: (providerId: string | null) => void
 	onToggleExcludeRun: (runId: string, excluded: boolean) => void
@@ -251,7 +262,7 @@ export function ModelsView({
 					) : null}
 					{e.provider.capabilities.supportsStreaming ? (
 						<InfoBadge tone="info" variant="soft">
-							Stream
+							Streaming
 						</InfoBadge>
 					) : null}
 					{e.provider.capabilities.supportsContextualBiasing ? (
@@ -295,7 +306,7 @@ export function ModelsView({
 				if (pr) {
 					return (
 						<InfoBadge tone={pr.ok ? 'success' : 'danger'} variant="soft" dot>
-							{pr.ok ? `OK (${Math.round(pr.latencyMs)}ms)` : 'Fail'}
+							{pr.ok ? `OK (${Math.round(pr.latencyMs)}ms)` : 'Failed'}
 						</InfoBadge>
 					)
 				}
@@ -344,9 +355,12 @@ export function ModelsView({
 				excludedRunIds={excludedRunIds}
 				settings={settings}
 				datasets={datasets}
+				initialTab={initialTab}
 				probe={probes[detailEntry.provider.providerId]}
 				probing={probingId === detailEntry.provider.providerId}
 				togglingRunId={togglingRunId}
+				back={detailBack}
+				onSyncUrl={onSyncUrl}
 				onBack={() => onSelectModelPage(null)}
 				onProbe={(pid) => {
 					void handleProbe(pid)
@@ -646,7 +660,7 @@ export function ModelsView({
 													variant="outline"
 													tooltip={describeLocationTooltip(provider.location)}
 												>
-													{provider.location}
+													{formatLocationLabel(provider.location)}
 												</InfoBadge>
 												<MetricPill
 													value={provider.pricing.unitLabel}
@@ -678,7 +692,7 @@ export function ModelsView({
 														provider.capabilities.supportsStreaming,
 													)}
 												>
-													Stream
+													Streaming
 												</InfoBadge>
 												{provider.capabilities.supportsContextualBiasing ? (
 													<InfoBadge
@@ -699,7 +713,7 @@ export function ModelsView({
 													</InfoBadge>
 												) : null}
 												{provider.tags.slice(0, 2).map((tag) => (
-													<TagBadge key={tag} name={tag} size="sm" />
+													<TagBadge key={tag} name={formatModelTagLabel(tag)} size="sm" />
 												))}
 											</div>
 
@@ -830,7 +844,7 @@ export function ModelsView({
 													variant="outline"
 													tooltip={describeLocationTooltip(inspectedEntry.provider.location)}
 												>
-													{inspectedEntry.provider.location}
+													{formatLocationLabel(inspectedEntry.provider.location)}
 												</InfoBadge>
 												<InfoBadge
 													tone={inspectedEntry.provider.configured ? 'success' : 'warning'}

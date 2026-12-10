@@ -114,6 +114,10 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			'aria-selected',
 			'true',
 		)
+		await expect(page.getByRole('button', { name: 'Back to Eval Runs', exact: true })).toBeVisible()
+		await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible()
+		await expect(page.getByText('Redlines Pass', { exact: true }).first()).toBeVisible()
+		await expect(page.getByText('Batch', { exact: true }).first()).toBeVisible()
 		await expect(page.getByText('Execution Config & Environment')).toBeVisible()
 		await expect(page.getByText('Slice Breakdown')).toBeVisible()
 		await expect(page.getByText('Executed Cases')).toBeVisible()
@@ -123,8 +127,22 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			'aria-selected',
 			'true',
 		)
+		await expect(
+			page.getByRole('button', { name: 'Back to Run Detail', exact: true }),
+		).toBeVisible()
 
-		await page.getByRole('button', { name: 'Run Detail', exact: true }).click()
+		await page.goBack()
+		await expect(page.getByRole('tab', { name: 'Run Detail', exact: true })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		)
+		await page.getByRole('button', { name: 'Back to Eval Runs', exact: true }).click()
+		await expect(page).toHaveURL(/\/runs$/)
+		await expect(
+			page.getByRole('heading', { name: 'Eval Runs', exact: true }).first(),
+		).toBeVisible()
+
+		await page.getByRole('button', { name: 'Details', exact: true }).first().click()
 		await expect(page.getByRole('tab', { name: 'Run Detail', exact: true })).toHaveAttribute(
 			'aria-selected',
 			'true',
@@ -136,6 +154,33 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			'true',
 		)
 		await expect(page.getByText(/95% Bootstrap CI/i)).toBeVisible()
+
+		await page.goto('/suites')
+		await page.getByRole('button', { name: 'E2E Synthetic Smoke', exact: true }).click()
+		await expect(page).toHaveURL(/\/suites\?datasetId=e2e-smoke-v1/)
+		await page.getByRole('radio', { name: 'All Runs', exact: true }).click()
+		await expect(page).toHaveURL(/tab=runs/)
+		await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+		await expect(page.getByRole('button', { name: 'Back to Suites', exact: true })).toBeVisible()
+		await page.getByRole('button', { name: 'Back to Suites', exact: true }).click()
+		await expect(page).toHaveURL(/\/suites\?datasetId=e2e-smoke-v1&tab=runs/)
+		await expect(page.getByRole('radio', { name: 'All Runs', exact: true })).toHaveAttribute(
+			'aria-checked',
+			'true',
+		)
+		await page.goto('/leaderboard')
+		await page.getByRole('radio', { name: 'Streaming', exact: true }).click()
+		await expect(page).toHaveURL(/\/leaderboard\?track=streaming/)
+		await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+		await expect(
+			page.getByRole('button', { name: 'Back to Leaderboard', exact: true }),
+		).toBeVisible()
+		await page.getByRole('button', { name: 'Back to Leaderboard', exact: true }).click()
+		await expect(page).toHaveURL(/\/leaderboard\?track=streaming/)
+		await expect(page.getByRole('radio', { name: 'Streaming', exact: true })).toHaveAttribute(
+			'aria-checked',
+			'true',
+		)
 
 		expect(consoleErrors).toEqual([])
 	})

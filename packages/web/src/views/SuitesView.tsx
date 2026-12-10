@@ -48,6 +48,12 @@ import { ModelChip } from '../components/ModelChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { saveDatasetNote } from '../services/api-client.ts'
 import {
+	formatEvalModeLabel,
+	formatLanguageBadgeLabel,
+	formatRunStatusLabel,
+	getRunStatusTone,
+} from '../viewmodels/badge-format.state.ts'
+import {
 	describeLanguageTooltip,
 	describeMfaTooltip,
 	describeModeTooltip,
@@ -59,6 +65,7 @@ import {
 	formatNormalizedErasurePct,
 	formatPctValue,
 } from '../viewmodels/format-metrics.state.ts'
+import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 import {
 	type CorpusLanguageDatum,
@@ -192,6 +199,8 @@ export function SuitesView({
 	datasets,
 	runs,
 	initialDatasetId,
+	initialTab,
+	onSyncUrl,
 	onBrowseCases,
 	onLaunchRun,
 	onOpenRunDetail,
@@ -201,6 +210,8 @@ export function SuitesView({
 	datasets: readonly DatasetCatalogEntry[]
 	runs: readonly RunSummaryItem[]
 	initialDatasetId?: string
+	initialTab?: string
+	onSyncUrl: (next: NavigationState) => void
 	onBrowseCases: (datasetId: string) => void
 	onLaunchRun: (datasetId: string) => void
 	onOpenRunDetail: (runId: string) => void
@@ -217,7 +228,9 @@ export function SuitesView({
 	)
 	const [volumeMetric, setVolumeMetric] = useState<VolumeChartMetric>('cases')
 	const [distScope, setDistScope] = useState<DistributionScope>('corpus')
-	const [historyMode, setHistoryMode] = useState<SuiteHistoryTab>('models')
+	const [historyMode, setHistoryMode] = useState<SuiteHistoryTab>(
+		initialTab === 'runs' ? 'runs' : 'models',
+	)
 	const [noteDraft, setNoteDraft] = useState('')
 	const [savingNote, setSavingNote] = useState(false)
 
@@ -226,6 +239,20 @@ export function SuitesView({
 			setSelectedDatasetId(initialDatasetId)
 		}
 	}, [initialDatasetId, suiteRows])
+
+	useEffect(() => {
+		if (initialTab === 'runs' || initialTab === 'models') {
+			setHistoryMode(initialTab)
+		}
+	}, [initialTab])
+
+	const syncSuiteUrl = (datasetId: string, tab: SuiteHistoryTab) => {
+		onSyncUrl({
+			view: 'suites',
+			...(datasetId ? { datasetId } : {}),
+			...(tab === 'runs' ? { tab: 'runs' } : {}),
+		})
+	}
 
 	const selectedSuite = useMemo(
 		() =>
@@ -280,7 +307,10 @@ export function SuitesView({
 								type="button"
 								variant="ghost"
 								size="sm"
-								onClick={() => setSelectedDatasetId(row.datasetId)}
+								onClick={() => {
+									setSelectedDatasetId(row.datasetId)
+									syncSuiteUrl(row.datasetId, historyMode)
+								}}
 								className={`h-auto px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
 							>
 								{row.name}
@@ -431,7 +461,7 @@ export function SuitesView({
 							className="shrink-0"
 							tooltip={describeModeTooltip(r.mode)}
 						>
-							{r.mode}
+							{formatEvalModeLabel(r.mode)}
 						</InfoBadge>
 					</div>
 				)
@@ -560,8 +590,8 @@ export function SuitesView({
 					<div className="flex items-center gap-1.5">
 						<RunBadge runId={r.item.run.runId} startedAt={r.item.run.startedAt} />
 						{r.item.run.status !== 'completed' ? (
-							<InfoBadge tone="danger" variant="soft">
-								{r.item.run.status}
+							<InfoBadge tone={getRunStatusTone(r.item.run.status)} variant="soft">
+								{formatRunStatusLabel(r.item.run.status)}
 							</InfoBadge>
 						) : null}
 					</div>
@@ -584,7 +614,7 @@ export function SuitesView({
 						className="shrink-0"
 						tooltip={describeModeTooltip(r.item.run.mode)}
 					>
-						{r.item.run.mode}
+						{formatEvalModeLabel(r.item.run.mode)}
 					</InfoBadge>
 				</div>
 			),
@@ -807,6 +837,7 @@ export function SuitesView({
 										)?.activePayload?.[0]?.payload
 										if (clicked?.datasetId) {
 											setSelectedDatasetId(clicked.datasetId)
+											syncSuiteUrl(clicked.datasetId, historyMode)
 										}
 									}}
 								>
@@ -1016,7 +1047,10 @@ export function SuitesView({
 									type="single"
 									value={historyMode}
 									onValueChange={(v) => {
-										if (v === 'models' || v === 'runs') setHistoryMode(v)
+										if (v === 'models' || v === 'runs') {
+											setHistoryMode(v)
+											syncSuiteUrl(selectedSuite.datasetId, v)
+										}
 									}}
 								>
 									<ToggleGroupItem value="models">By Model</ToggleGroupItem>
@@ -1110,7 +1144,7 @@ export function SuitesView({
 											variant="soft"
 											tooltip={describeLanguageTooltip(lang, lang === 'none')}
 										>
-											{lang}: {cnt}
+											{formatLanguageBadgeLabel(lang, lang === 'none')}: {cnt}
 										</InfoBadge>
 									))}
 								</div>

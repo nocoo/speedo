@@ -45,6 +45,11 @@ import {
 	previewDatasetSelector,
 } from '../services/api-client.ts'
 import {
+	formatEvalModeLabel,
+	formatRunStatusLabel,
+	getRunStatusTone,
+} from '../viewmodels/badge-format.state.ts'
+import {
 	describeCallStatusTooltip,
 	describeHotwordsTooltip,
 	describeLoopLagTooltip,
@@ -273,7 +278,7 @@ export function LiveRunsView({
 					invokeConfig: hw.length > 0 ? { hotwords: hw } : undefined,
 				})
 				toast.success(`Launched single run (${res.matchedCount} cases)`)
-				setStage('configure')
+				setInternalStage('configure')
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
 					providerId: s.providerId,
@@ -299,7 +304,7 @@ export function LiveRunsView({
 					}),
 				})
 				toast.success(`Launched group '${res.group.name}' (${res.matchedCount} cases)`)
-				setStage('configure')
+				setInternalStage('configure')
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
 					providerId: specs[0]?.providerId ?? '',
@@ -395,7 +400,7 @@ export function LiveRunsView({
 							variant="soft"
 							tooltip={describeModeTooltip(r.run.mode)}
 						>
-							{r.run.mode === 'streaming' ? 'stream' : 'batch'}
+							{formatEvalModeLabel(r.run.mode)}
 						</InfoBadge>
 						{hasHotwordsConfig(r.run) ? (
 							<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
@@ -474,7 +479,14 @@ export function LiveRunsView({
 		})
 	}, [activeDataset?.name, effectiveSelector.datasetId, groupName, preview, providers, runs, specs])
 
-	if (stage === 'plan' && executionPlan) {
+	if (stage === 'plan') {
+		if (!executionPlan) {
+			return (
+				<LayerCard>
+					<LayerCard.Loading label="Preparing execution plan..." />
+				</LayerCard>
+			)
+		}
 		return (
 			<RunPlanReview
 				plan={executionPlan}
@@ -653,7 +665,7 @@ export function LiveRunsView({
 												variant="soft"
 												tooltip={describeModeTooltip(spec.mode)}
 											>
-												{spec.mode}
+												{formatEvalModeLabel(spec.mode)}
 											</InfoBadge>
 										</div>
 										<Button
@@ -748,7 +760,7 @@ export function LiveRunsView({
 										Lag P99:{' '}
 										{liveState.loopLagP99Ms !== null
 											? `${liveState.loopLagP99Ms.toFixed(1)}ms`
-											: 'idle'}
+											: 'Idle'}
 									</InfoBadge>
 								</div>
 								<Button type="button" size="sm" variant="secondary" onClick={onOpenProgress}>
@@ -840,12 +852,12 @@ export function LiveRunsView({
 											<div className="flex flex-wrap items-center gap-2">
 												<span className="truncate text-basalt-base font-semibold">{grp.name}</span>
 												<InfoBadge
-													tone={grp.status === 'completed' ? 'success' : 'info'}
+													tone={getRunStatusTone(grp.status)}
 													variant="soft"
 													dot
 													tooltip={describeCallStatusTooltip(grp.status)}
 												>
-													{grp.status}
+													{formatRunStatusLabel(grp.status)}
 												</InfoBadge>
 												<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
 													{formatRunTimestamp(grp.createdAt)}

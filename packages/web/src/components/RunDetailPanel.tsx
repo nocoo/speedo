@@ -11,6 +11,15 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles } from '@nocoo/basalt/icons'
 import type { EvaluatedSampleDetail, RunSummaryItem } from '@speedo/shared'
 import { useMemo, useState } from 'react'
+import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
+import {
+	formatCallStatusLabel,
+	formatEvalModeLabel,
+	formatLanguageBadgeLabel,
+	formatRunStatusLabel,
+	getCallStatusTone,
+	getRunStatusTone,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeAuditTagTooltip,
 	describeCallStatusTooltip,
@@ -318,7 +327,7 @@ export function RunDetailPanel({
 							dot
 							tooltip={describeRedlineGuardTooltip(redline.passed, redline.reasons)}
 						>
-							{redline.passed ? 'Redlines PASS' : (redline.reasons[0] ?? 'Redline FAIL')}
+							{redline.passed ? 'Redlines Pass' : (redline.reasons[0] ?? 'Redline Fail')}
 						</InfoBadge>
 					}
 				/>
@@ -328,12 +337,12 @@ export function RunDetailPanel({
 					subtitle={`Empty ${stats.emptyCount} · Err ${stats.errorCount} · Redlines ${stats.redlineBreachCount}`}
 					trendContent={
 						<InfoBadge
-							tone={run.status === 'completed' ? 'success' : 'warning'}
+							tone={getRunStatusTone(run.status)}
 							variant="soft"
 							dot
 							tooltip={describeCallStatusTooltip(run.status)}
 						>
-							{run.status}
+							{formatRunStatusLabel(run.status)}
 						</InfoBadge>
 					}
 				/>
@@ -370,7 +379,7 @@ export function RunDetailPanel({
 								variant="soft"
 								tooltip={describeModeTooltip(run.mode)}
 							>
-								{run.mode}
+								{formatEvalModeLabel(run.mode)}
 							</InfoBadge>
 							{hasHotwordsConfig(run) ? (
 								<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
@@ -608,9 +617,10 @@ export function RunDetailPanel({
 													sample.groundTruth.isNonSpeechFixture,
 												)}
 											>
-												{sample.groundTruth.isNonSpeechFixture
-													? 'non-speech'
-													: sample.groundTruth.language}
+												{formatLanguageBadgeLabel(
+													sample.groundTruth.language,
+													sample.groundTruth.isNonSpeechFixture,
+												)}
 											</InfoBadge>
 											{score.auditTag ? (
 												<InfoBadge
@@ -618,18 +628,18 @@ export function RunDetailPanel({
 													variant="soft"
 													tooltip={describeAuditTagTooltip(score.auditTag)}
 												>
-													{score.auditTag}
+													{formatAuditTagLabel(score.auditTag)}
 												</InfoBadge>
 											) : null}
 										</div>
 										<div className="flex flex-wrap items-center gap-1.5">
 											<InfoBadge
-												tone={score.callStatus === 'ok' ? 'success' : 'danger'}
+												tone={getCallStatusTone(score.callStatus)}
 												variant="soft"
 												dot
 												tooltip={describeCallStatusTooltip(score.callStatus)}
 											>
-												{score.callStatus}
+												{formatCallStatusLabel(score.callStatus)}
 											</InfoBadge>
 											<MerBadge rate={score.normErrorRate} prefix="Norm" />
 											<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />

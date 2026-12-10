@@ -50,11 +50,18 @@ const NAV_ITEMS: Array<{
 	{ route: 'settings', label: 'Settings', group: 'system', icon: Settings },
 ]
 
+export interface AppScrollIntent {
+	seq: number
+	mode: 'top' | 'restore'
+	top?: number
+}
+
 export function AppFrame({
 	activeRoute,
 	breadcrumbs,
 	headerTitle,
-	scrollResetKey,
+	scrollIntent,
+	onIslandElement,
 	onNavigate,
 	onOpenRun,
 	collapsed,
@@ -68,7 +75,8 @@ export function AppFrame({
 	activeRoute: WorkspaceRoute
 	breadcrumbs: readonly WorkspaceBreadcrumbItem[]
 	headerTitle: string
-	scrollResetKey: string
+	scrollIntent: AppScrollIntent
+	onIslandElement?: (el: HTMLElement | null) => void
 	onNavigate: (route: WorkspaceRoute) => void
 	onOpenRun: (runId: string) => void
 	collapsed: boolean
@@ -82,9 +90,65 @@ export function AppFrame({
 	const islandWrapRef = useRef<HTMLDivElement>(null)
 
 	useEffect(() => {
-		if (!scrollResetKey) return
-		islandWrapRef.current?.querySelector<HTMLElement>('[data-basalt-island]')?.scrollTo({ top: 0 })
-	}, [scrollResetKey])
+		const island = islandWrapRef.current?.querySelector<HTMLElement>('[data-basalt-island]') ?? null
+		onIslandElement?.(island)
+		return () => {
+			onIslandElement?.(null)
+		}
+	}, [onIslandElement])
+
+	useEffect(() => {
+		const island = islandWrapRef.current?.querySelector<HTMLElement>('[data-basalt-island]')
+		if (!island) return
+		if (scrollIntent.mode === 'top') {
+			island.scrollTo({ top: 0 })
+			return
+		}
+		const targetTop = scrollIntent.top ?? 0
+		if (targetTop <= 0) {
+			island.scrollTo({ top: 0 })
+			return
+		}
+		let cancelled = false
+		let observer: MutationObserver | null = null
+		let timeoutId: ReturnType<typeof setTimeout> | null = null
+
+		const cleanup = () => {
+			cancelled = true
+			observer?.disconnect()
+			observer = null
+			if (timeoutId !== null) {
+				clearTimeout(timeoutId)
+				timeoutId = null
+			}
+			island.removeEventListener('wheel', cleanup)
+			island.removeEventListener('pointerdown', cleanup)
+			island.removeEventListener('keydown', cleanup)
+		}
+
+		const applyRestore = () => {
+			if (cancelled) return false
+			island.scrollTop = targetTop
+			return island.scrollHeight >= targetTop + island.clientHeight - 4
+		}
+
+		const rafId = requestAnimationFrame(() => {
+			if (applyRestore() || cancelled) return
+			island.addEventListener('wheel', cleanup, { once: true, passive: true })
+			island.addEventListener('pointerdown', cleanup, { once: true, passive: true })
+			island.addEventListener('keydown', cleanup, { once: true })
+			observer = new MutationObserver(() => {
+				if (applyRestore()) cleanup()
+			})
+			observer.observe(island, { childList: true, subtree: true })
+			timeoutId = setTimeout(cleanup, 600)
+		})
+
+		return () => {
+			cancelAnimationFrame(rafId)
+			cleanup()
+		}
+	}, [scrollIntent])
 
 	const renderNavGroup = (group: 'evaluate' | 'analyze' | 'system', label: string) => {
 		const items = NAV_ITEMS.filter((i) => i.group === group)
