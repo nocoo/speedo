@@ -1,0 +1,497 @@
+import { Database } from 'bun:sqlite'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AiEvaluationRecord, SampleScoreRecord, SliceAggregateRecord } from '@speedo/shared'
+import { AppSettingsStore } from '../../src/db/app-settings.ts'
+import { EVAL_DB_SCHEMA_VERSION, EvalDatabase } from '../../src/db/eval-db.ts'
+
+const tempDirs: string[] = []
+
+function makeTempDir(): string {
+	const dir = mkdtempSync(join(tmpdir(), 'speedo-db-v2-'))
+	tempDirs.push(dir)
+	return dir
+}
+
+afterEach(() => {
+	for (const dir of tempDirs.splice(0, tempDirs.length)) {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+const LEGACY_V1_DDL = `
+	CREATE TABLE datasets (
+		dataset_id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		version TEXT NOT NULL,
+		manifest_sha256 TEXT NOT NULL,
+		sample_count INTEGER NOT NULL,
+		speech_sample_count INTEGER NOT NULL,
+		non_speech_count INTEGER NOT NULL,
+		total_duration_ms INTEGER NOT NULL,
+		manifest_path TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	);
+	CREATE TABLE dataset_samples (
+		dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+		sample_id TEXT NOT NULL,
+		tier TEXT NOT NULL CHECK (tier IN ('tier0_smoke', 'tier1_golden', 'tier2_stress')),
+		speaker_id TEXT NOT NULL,
+		language TEXT NOT NULL,
+		duration_ms INTEGER NOT NULL,
+		sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
+		speech_onset_ms REAL,
+		speech_offset_ms REAL,
+		is_non_speech INTEGER NOT NULL DEFAULT 0,
+		tags_json TEXT NOT NULL,
+		ground_truth_json TEXT NOT NULL,
+		word_alignments_json TEXT NOT NULL,
+		audio_rel_path TEXT NOT NULL,
+		audio_sha256 TEXT NOT NULL,
+		PRIMARY KEY (dataset_id, sample_id)
+	);
+	CREATE TABLE providers (
+		provider_id TEXT PRIMARY KEY,
+		adapter_kind TEXT NOT NULL,
+		display_name TEXT NOT NULL,
+		model_name TEXT NOT NULL,
+		model_version TEXT NOT NULL,
+		location TEXT NOT NULL CHECK (location IN ('cloud', 'local')),
+		capabilities_json TEXT NOT NULL,
+		default_config_json TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	);
+	CREATE TABLE eval_runs (
+		run_id TEXT PRIMARY KEY,
+		dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
+		provider_id TEXT NOT NULL REFERENCES providers(provider_id),
+		mode TEXT NOT NULL CHECK (mode IN ('batch', 'streaming')),
+		selector_json TEXT NOT NULL,
+		selected_sample_count INTEGER NOT NULL,
+		selected_samples_sha256 TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'aborted', 'harness_saturated')),
+		config_fingerprint TEXT NOT NULL,
+		invoke_config_json TEXT NOT NULL,
+		normalizer_version TEXT NOT NULL,
+		env_snapshot_json TEXT NOT NULL,
+		batch_wall_ms REAL,
+		trace_dir TEXT NOT NULL,
+		started_at TEXT NOT NULL,
+		completed_at TEXT,
+		scored_at TEXT
+	);
+	CREATE TABLE sample_scores (
+		run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
+		sample_id TEXT NOT NULL,
+		call_status TEXT NOT NULL CHECK (call_status IN ('ok', 'empty', 'timeout', 'error')),
+		error_message TEXT,
+		hyp_raw TEXT,
+		hyp_normalized TEXT,
+		norm_alignment_json TEXT,
+		fmt_alignment_json TEXT,
+		norm_s INTEGER,
+		norm_d INTEGER,
+		norm_i INTEGER,
+		norm_n INTEGER,
+		norm_error_rate REAL,
+		fmt_s INTEGER,
+		fmt_d INTEGER,
+		fmt_i INTEGER,
+		fmt_n INTEGER,
+		fmt_error_rate REAL,
+		entity_total INTEGER NOT NULL DEFAULT 0,
+		entity_hits INTEGER NOT NULL DEFAULT 0,
+		biased_err INTEGER,
+		biased_n INTEGER,
+		unbiased_err INTEGER,
+		unbiased_n INTEGER,
+		punct_tp INTEGER,
+		punct_fp INTEGER,
+		punct_fn INTEGER,
+		itn_forbid_total INTEGER,
+		itn_forbid_preserved INTEGER,
+		tail3_exact_match INTEGER,
+		wbe_abs_err_sum_ms REAL,
+		wbe_matched_count INTEGER,
+		wts_ref_count INTEGER,
+		wts_hyp_count INTEGER,
+		wts_tp_20ms INTEGER,
+		wts_tp_50ms INTEGER,
+		wts_tp_100ms INTEGER,
+		false_emission INTEGER NOT NULL DEFAULT 0,
+		has_looping INTEGER NOT NULL DEFAULT 0,
+		wall_elapsed_ms REAL,
+		engine_decode_ms REAL,
+		ttft_ms REAL,
+		wfc_median_ms REAL,
+		stable_latency_median_ms REAL,
+		endpoint_latency_ms REAL,
+		premature_cutoff INTEGER NOT NULL DEFAULT 0,
+		ne_formatted REAL,
+		ne_normalized REAL,
+		word_timings_json TEXT,
+		audit_tag TEXT CHECK (audit_tag IN ('dirty_ground_truth', 'norm_missing_rule', 'confirmed_model_bug')),
+		audit_note TEXT,
+		PRIMARY KEY (run_id, sample_id)
+	);
+	CREATE TABLE run_slice_aggregates (
+		run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
+		slice_key TEXT NOT NULL,
+		sample_count INTEGER NOT NULL,
+		speech_sample_count INTEGER NOT NULL,
+		failure_rate REAL NOT NULL,
+		empty_rate REAL NOT NULL,
+		norm_mer REAL,
+		fmt_mer REAL,
+		sub_rate REAL,
+		del_rate REAL,
+		ins_rate REAL,
+		entity_fnr REAL,
+		b_wer REAL,
+		u_wer REAL,
+		punct_f1 REAL,
+		itn_fspr REAL,
+		tail3_exact_match_rate REAL,
+		wbe_mae_ms REAL,
+		wts_f1_20ms REAL,
+		wts_f1_50ms REAL,
+		wts_f1_100ms REAL,
+		false_emission_rate REAL,
+		looping_rate REAL,
+		rtfx_throughput REAL,
+		rtfx_sample_p50 REAL,
+		rtfx_sample_p95 REAL,
+		rtfx_engine REAL,
+		longform_mer_degradation REAL,
+		ttft_p50_ms REAL,
+		ttft_p90_ms REAL,
+		ttft_p95_ms REAL,
+		ttft_p99_ms REAL,
+		wfc_p50_ms REAL,
+		wfc_p90_ms REAL,
+		wfc_p95_ms REAL,
+		stable_latency_p50_ms REAL,
+		stable_latency_p90_ms REAL,
+		stable_latency_p95_ms REAL,
+		stable_latency_p99_ms REAL,
+		endpoint_p50_ms REAL,
+		endpoint_p95_ms REAL,
+		premature_cutoff_rate REAL,
+		ne_formatted_mean REAL,
+		ne_normalized_mean REAL,
+		PRIMARY KEY (run_id, slice_key)
+	);
+	CREATE TABLE eval_groups (
+		group_id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		description TEXT NOT NULL,
+		dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
+		selector_json TEXT NOT NULL,
+		selected_samples_sha256 TEXT NOT NULL,
+		baseline_run_id TEXT,
+		run_ids_json TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'partial_failed')),
+		created_at TEXT NOT NULL,
+		completed_at TEXT
+	);
+	CREATE TABLE ai_evaluations (
+		eval_id TEXT PRIMARY KEY,
+		scope TEXT NOT NULL CHECK (scope IN ('run', 'group')),
+		target_id TEXT NOT NULL,
+		title TEXT NOT NULL,
+		judge_model TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
+		verdict_level TEXT,
+		headline TEXT,
+		structured_json TEXT,
+		markdown_report TEXT,
+		error_message TEXT,
+		elapsed_ms REAL,
+		evidence_path TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	);
+	CREATE TABLE dataset_notes (
+		dataset_id TEXT PRIMARY KEY,
+		note TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL
+	);
+	CREATE TABLE model_excluded_runs (
+		run_id TEXT PRIMARY KEY,
+		excluded_at TEXT NOT NULL
+	);
+`
+
+const DEAD_SAMPLE_COLS = [
+	'biased_err',
+	'biased_n',
+	'unbiased_err',
+	'unbiased_n',
+	'punct_tp',
+	'punct_fp',
+	'punct_fn',
+	'itn_forbid_total',
+	'itn_forbid_preserved',
+	'wbe_abs_err_sum_ms',
+	'wbe_matched_count',
+	'wts_ref_count',
+	'wts_hyp_count',
+	'wts_tp_20ms',
+	'wts_tp_50ms',
+	'wts_tp_100ms',
+]
+
+const DEAD_SLICE_COLS = [
+	'b_wer',
+	'u_wer',
+	'punct_f1',
+	'itn_fspr',
+	'wbe_mae_ms',
+	'wts_f1_20ms',
+	'wts_f1_50ms',
+	'wts_f1_100ms',
+	'longform_mer_degradation',
+]
+
+describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () => {
+	test('creates clean v2 schema without dead columns and with cross-run sample index', () => {
+		const dir = makeTempDir()
+		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
+		try {
+			expect(EVAL_DB_SCHEMA_VERSION).toBe(2)
+			expect(evalDb.getSchemaVersion()).toBe(2)
+
+			const sampleCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(sample_scores)')
+				.all()
+				.map((c) => c.name)
+			expect(sampleCols).toContain('ext_metrics_json')
+			for (const dead of DEAD_SAMPLE_COLS) {
+				expect(sampleCols).not.toContain(dead)
+			}
+
+			const sliceCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(run_slice_aggregates)')
+				.all()
+				.map((c) => c.name)
+			expect(sliceCols).toContain('ext_metrics_json')
+			for (const dead of DEAD_SLICE_COLS) {
+				expect(sliceCols).not.toContain(dead)
+			}
+
+			const indexes = evalDb.db
+				.query<{ name: string }, []>('PRAGMA index_list(sample_scores)')
+				.all()
+				.map((idx) => idx.name)
+			expect(indexes).toContain('idx_sample_scores_sample')
+		} finally {
+			evalDb.close()
+		}
+	})
+
+	test('migrates populated legacy v1 database losslessly to v2 and enables 5-scope AI & cross-run queries', () => {
+		const dir = makeTempDir()
+		const dbPath = join(dir, 'legacy-eval.sqlite')
+
+		const raw = new Database(dbPath)
+		raw.run('PRAGMA foreign_keys = ON;')
+		raw.run(LEGACY_V1_DDL)
+		raw.run(
+			`INSERT INTO datasets VALUES ('ds-a', 'Dataset A', '1.0', 'shaA', 2, 2, 0, 4000, '/tmp/a', '2026-01-01T00:00:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO datasets VALUES ('ds-b', 'Dataset B', '1.0', 'shaB', 1, 1, 0, 2000, '/tmp/b', '2026-01-01T00:00:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO providers VALUES ('p1', 'mock', 'Model One', 'm1', 'v1', 'cloud', '{}', '{}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO providers VALUES ('p2', 'mock', 'Model Two', 'm2', 'v1', 'local', '{}', '{}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO eval_runs VALUES ('run_1', 'ds-a', 'p1', 'batch', '{"datasetId":"ds-a"}', 2, 'sha1', 'completed', 'cfg1', '{}', 'norm-ts-v1.0.0', '{}', 500, '/tmp/t1', '2026-01-01T01:00:00Z', '2026-01-01T01:01:00Z', '2026-01-01T01:01:01Z')`,
+		)
+		raw.run(
+			`INSERT INTO eval_runs VALUES ('run_2', 'ds-a', 'p2', 'streaming', '{"datasetId":"ds-a"}', 2, 'sha1', 'completed', 'cfg2', '{}', 'norm-ts-v1.0.0', '{}', NULL, '/tmp/t2', '2026-01-02T01:00:00Z', '2026-01-02T01:01:00Z', '2026-01-02T01:01:01Z')`,
+		)
+		raw.run(
+			`INSERT INTO eval_runs VALUES ('run_other', 'ds-b', 'p1', 'batch', '{"datasetId":"ds-b"}', 1, 'sha2', 'completed', 'cfg3', '{}', 'norm-ts-v1.0.0', '{}', 200, '/tmp/t3', '2026-01-03T01:00:00Z', '2026-01-03T01:01:00Z', '2026-01-03T01:01:01Z')`,
+		)
+		raw.run(
+			`INSERT INTO sample_scores (run_id, sample_id, call_status, hyp_raw, hyp_normalized, norm_alignment_json, fmt_alignment_json, norm_error_rate, entity_total, entity_hits, false_emission, has_looping, premature_cutoff, word_timings_json, audit_tag, audit_note)
+			 VALUES ('run_1', 's1', 'ok', 'Hello world.', 'hello world', '[]', '[]', 0.1, 1, 1, 0, 0, 0, '[]', 'dirty_ground_truth', 'verified by ear')`,
+		)
+		raw.run(
+			`INSERT INTO sample_scores (run_id, sample_id, call_status, hyp_raw, hyp_normalized, norm_alignment_json, fmt_alignment_json, norm_error_rate, entity_total, entity_hits, false_emission, has_looping, premature_cutoff, word_timings_json)
+			 VALUES ('run_2', 's1', 'ok', 'Hello worlds.', 'hello worlds', '[]', '[]', 0.25, 1, 0, 0, 0, 0, '[]')`,
+		)
+		raw.run(
+			`INSERT INTO sample_scores (run_id, sample_id, call_status, hyp_raw, hyp_normalized, norm_alignment_json, fmt_alignment_json, norm_error_rate, entity_total, entity_hits, false_emission, has_looping, premature_cutoff, word_timings_json)
+			 VALUES ('run_other', 's1', 'ok', 'Other dataset', 'other dataset', '[]', '[]', 0.0, 0, 0, 0, 0, 0, '[]')`,
+		)
+		raw.run(
+			`INSERT INTO run_slice_aggregates (run_id, slice_key, sample_count, speech_sample_count, failure_rate, empty_rate, norm_mer)
+			 VALUES ('run_1', 'ALL', 2, 2, 0, 0, 0.1), ('run_2', 'ALL', 2, 2, 0, 0, 0.25)`,
+		)
+		raw.run(
+			`INSERT INTO eval_groups VALUES ('grp_1', 'Legacy Group', '', 'ds-a', '{"datasetId":"ds-a"}', 'sha1', 'run_1', '["run_1","run_2"]', 'completed', '2026-01-02T02:00:00Z', '2026-01-02T02:05:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO ai_evaluations VALUES ('ai_legacy', 'run', 'run_1', 'Legacy Eval', 'group/workflow', 'completed', 'pass', 'Good', '{"verdictLevel":"pass","headline":"Good","strengths":[],"rootCauses":[],"recommendations":[]}', '# Report', NULL, 1200, '/tmp/ai.json', '2026-01-02T03:00:00Z')`,
+		)
+		raw.run(`INSERT INTO dataset_notes VALUES ('ds-a', 'Important note', '2026-01-02T04:00:00Z')`)
+		raw.run(`INSERT INTO model_excluded_runs VALUES ('run_2', '2026-01-02T05:00:00Z')`)
+		raw.close()
+
+		const migrated = new EvalDatabase(dbPath)
+		try {
+			expect(migrated.getSchemaVersion()).toBe(2)
+			expect(migrated.db.query('PRAGMA foreign_key_check').all()).toEqual([])
+
+			expect(migrated.listRuns()).toHaveLength(3)
+			expect(migrated.listGroups()).toHaveLength(1)
+			expect(migrated.listDatasetNotes()['ds-a']?.note).toBe('Important note')
+			expect(migrated.listExcludedRunIds()).toEqual(['run_2'])
+
+			const run1Scores = migrated.getSampleScores('run_1')
+			expect(run1Scores[0]?.auditTag).toBe('dirty_ground_truth')
+			expect(run1Scores[0]?.auditNote).toBe('verified by ear')
+
+			// Verify cross-run query filters by datasetId and orders by startedAt DESC
+			const crossRun = migrated.getSampleScoresAcrossRuns('ds-a', 's1')
+			expect(crossRun.map((x) => x.run.runId)).toEqual(['run_2', 'run_1'])
+			expect(crossRun[1]?.score.auditTag).toBe('dirty_ground_truth')
+
+			// Verify extMetrics round-trip while preserving auditTag/auditNote
+			const updatedScore: SampleScoreRecord = {
+				...(run1Scores[0] as SampleScoreRecord),
+				extMetrics: {
+					biasedErr: 1,
+					biasedN: 4,
+					punctTp: 3,
+					punctFp: 1,
+					punctFn: 0,
+					semanticSeverity: 'formatting_itn',
+				},
+			}
+			const updatedAgg: SliceAggregateRecord = {
+				...(migrated.getSliceAggregates('run_1')[0] as SliceAggregateRecord),
+				extMetrics: {
+					bWer: 0.25,
+					uWer: 0.05,
+					punctF1: 0.85,
+					tcpWer: 0.12,
+				},
+			}
+			migrated.replaceRunScores('run_1', 'norm-ts-v1.0.0', [updatedScore], [updatedAgg])
+			const rereadScore = migrated.getSampleScores('run_1')[0]
+			expect(rereadScore?.auditTag).toBe('dirty_ground_truth')
+			expect(rereadScore?.extMetrics?.biasedErr).toBe(1)
+			expect(rereadScore?.extMetrics?.semanticSeverity).toBe('formatting_itn')
+			expect(migrated.getSliceAggregates('run_1')[0]?.extMetrics?.tcpWer).toBe(0.12)
+
+			// Verify legacy AI evaluation preserved + all 5 scopes work
+			const legacyAi = migrated.getAiEvaluation('ai_legacy')
+			expect(legacyAi?.scope).toBe('run')
+			expect(legacyAi?.triggerSource).toBe('manual')
+			expect(legacyAi?.evidenceHash).toBeNull()
+
+			const newScopes: Array<{ scope: AiEvaluationRecord['scope']; targetId: string }> = [
+				{ scope: 'model', targetId: 'p1' },
+				{ scope: 'suite', targetId: 'ds-a' },
+				{ scope: 'case', targetId: 'ds-a::s1' },
+			]
+			for (const [idx, item] of newScopes.entries()) {
+				migrated.insertAiEvaluation(
+					{
+						evalId: `ai_new_${idx}`,
+						scope: item.scope,
+						targetId: item.targetId,
+						track: item.scope === 'model' ? 'batch' : null,
+						evidenceHash: `hash_${idx}`,
+						triggerSource: 'auto',
+						title: `Eval ${item.scope}`,
+						judgeModel: 'group/workflow',
+						status: 'completed',
+						verdictLevel: 'pass',
+						headline: `Headline ${item.scope}`,
+						structured: null,
+						markdownReport: '# OK',
+						errorMessage: null,
+						elapsedMs: 100,
+						createdAt: `2026-01-03T0${idx}:00:00Z`,
+					},
+					`/tmp/ai_${idx}.json`,
+				)
+			}
+
+			expect(migrated.listAiEvaluations({ scope: 'model' })).toHaveLength(1)
+			const latestModel = migrated.getLatestAiEvaluation('model', 'p1', 'batch')
+			expect(latestModel?.evalId).toBe('ai_new_0')
+			expect(latestModel?.evidenceHash).toBe('hash_0')
+			expect(latestModel?.triggerSource).toBe('auto')
+			expect(migrated.getLatestAiEvaluation('model', 'p1', 'streaming')).toBeNull()
+			expect(migrated.getLatestAiEvaluation('case', 'ds-a::s1')?.evalId).toBe('ai_new_2')
+		} finally {
+			migrated.close()
+		}
+
+		// Verify idempotent re-open
+		const reopened = new EvalDatabase(dbPath)
+		try {
+			expect(reopened.getSchemaVersion()).toBe(2)
+			expect(reopened.listAiEvaluations()).toHaveLength(4)
+		} finally {
+			reopened.close()
+		}
+	})
+
+	test('AppSettingsStore defaults and clamps aiAutomation on legacy saved settings', () => {
+		const dir = makeTempDir()
+		const settingsPath = join(dir, 'app.sqlite')
+		const raw = new Database(settingsPath)
+		raw.run(`
+			CREATE TABLE app_settings (
+				key TEXT PRIMARY KEY,
+				value_json TEXT NOT NULL,
+				updated_at TEXT NOT NULL
+			);
+		`)
+		raw.run(
+			`INSERT INTO app_settings VALUES ('primary', '{"azureMai":{"host":"demo.services.ai.azure.com"}}', '2026-01-01T00:00:00Z')`,
+		)
+		raw.close()
+
+		const store = new AppSettingsStore(settingsPath, {})
+		try {
+			expect(store.get().aiAutomation).toEqual({
+				autoAnalyzeRun: true,
+				autoAnalyzeGroup: true,
+				maxConcurrency: 1,
+			})
+			expect(store.getRedacted().aiAutomation).toEqual({
+				autoAnalyzeRun: true,
+				autoAnalyzeGroup: true,
+				maxConcurrency: 1,
+			})
+
+			const updated = store.update({
+				aiAutomation: { autoAnalyzeRun: false, maxConcurrency: 99 },
+			})
+			expect(updated.aiAutomation).toEqual({
+				autoAnalyzeRun: false,
+				autoAnalyzeGroup: true,
+				maxConcurrency: 4,
+			})
+
+			const clampedLow = store.update({
+				aiAutomation: { maxConcurrency: 0 },
+			})
+			expect(clampedLow.aiAutomation.maxConcurrency).toBe(1)
+		} finally {
+			store.close()
+		}
+	})
+})

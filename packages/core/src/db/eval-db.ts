@@ -3,9 +3,13 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type {
 	AiEvaluationRecord,
+	AiEvaluationScope,
 	AiEvaluationStructured,
+	AiEvaluationTrack,
+	AiTriggerSource,
 	AsrModelAdapter,
 	AuditTag,
+	CaseCrossRunOutcome,
 	DatasetCard,
 	DatasetRunSelector,
 	EvalGroupRecord,
@@ -17,9 +21,232 @@ import type {
 	PlaygroundSessionRecord,
 	PlaygroundSourceKind,
 	PlaygroundTargetResult,
+	SampleExtMetrics,
 	SampleScoreRecord,
 	SliceAggregateRecord,
+	SliceExtMetrics,
 } from '@speedo/shared'
+
+export const EVAL_DB_SCHEMA_VERSION = 2
+
+const CORE_TABLES_V2_DDL = `
+	CREATE TABLE IF NOT EXISTS datasets (
+		dataset_id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		version TEXT NOT NULL,
+		manifest_sha256 TEXT NOT NULL,
+		sample_count INTEGER NOT NULL,
+		speech_sample_count INTEGER NOT NULL,
+		non_speech_count INTEGER NOT NULL,
+		total_duration_ms INTEGER NOT NULL,
+		manifest_path TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS dataset_samples (
+		dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+		sample_id TEXT NOT NULL,
+		tier TEXT NOT NULL CHECK (tier IN ('tier0_smoke', 'tier1_golden', 'tier2_stress')),
+		speaker_id TEXT NOT NULL,
+		language TEXT NOT NULL,
+		duration_ms INTEGER NOT NULL,
+		sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
+		speech_onset_ms REAL,
+		speech_offset_ms REAL,
+		is_non_speech INTEGER NOT NULL DEFAULT 0,
+		tags_json TEXT NOT NULL,
+		ground_truth_json TEXT NOT NULL,
+		word_alignments_json TEXT NOT NULL,
+		audio_rel_path TEXT NOT NULL,
+		audio_sha256 TEXT NOT NULL,
+		PRIMARY KEY (dataset_id, sample_id)
+	);
+
+	CREATE TABLE IF NOT EXISTS providers (
+		provider_id TEXT PRIMARY KEY,
+		adapter_kind TEXT NOT NULL,
+		display_name TEXT NOT NULL,
+		model_name TEXT NOT NULL,
+		model_version TEXT NOT NULL,
+		location TEXT NOT NULL CHECK (location IN ('cloud', 'local')),
+		capabilities_json TEXT NOT NULL,
+		default_config_json TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS eval_runs (
+		run_id TEXT PRIMARY KEY,
+		dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
+		provider_id TEXT NOT NULL REFERENCES providers(provider_id),
+		mode TEXT NOT NULL CHECK (mode IN ('batch', 'streaming')),
+		group_id TEXT,
+		selector_json TEXT NOT NULL,
+		selected_sample_count INTEGER NOT NULL,
+		selected_samples_sha256 TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'aborted', 'harness_saturated')),
+		config_fingerprint TEXT NOT NULL,
+		invoke_config_json TEXT NOT NULL,
+		normalizer_version TEXT NOT NULL,
+		env_snapshot_json TEXT NOT NULL,
+		batch_wall_ms REAL,
+		trace_dir TEXT NOT NULL,
+		started_at TEXT NOT NULL,
+		completed_at TEXT,
+		scored_at TEXT
+	);
+
+	CREATE TABLE IF NOT EXISTS eval_groups (
+		group_id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		description TEXT NOT NULL,
+		dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
+		selector_json TEXT NOT NULL,
+		selected_samples_sha256 TEXT NOT NULL,
+		baseline_run_id TEXT,
+		run_ids_json TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'partial_failed')),
+		created_at TEXT NOT NULL,
+		completed_at TEXT
+	);
+
+	CREATE TABLE IF NOT EXISTS playground_sessions (
+		session_id TEXT PRIMARY KEY,
+		title TEXT NOT NULL,
+		source_kind TEXT NOT NULL CHECK (source_kind IN ('dataset_sample', 'upload_wav', 'mic_recording')),
+		dataset_id TEXT,
+		sample_id TEXT,
+		duration_ms INTEGER NOT NULL,
+		sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
+		audio_path TEXT NOT NULL,
+		ref_formatted TEXT,
+		ref_spoken TEXT,
+		hotwords_json TEXT NOT NULL,
+		outputs_json TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS dataset_notes (
+		dataset_id TEXT PRIMARY KEY,
+		note TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS model_excluded_runs (
+		run_id TEXT PRIMARY KEY,
+		excluded_at TEXT NOT NULL
+	);
+`
+
+const SAMPLE_SCORES_V2_COLUMNS = `
+	run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
+	sample_id TEXT NOT NULL,
+	call_status TEXT NOT NULL CHECK (call_status IN ('ok', 'empty', 'timeout', 'error')),
+	error_message TEXT,
+	hyp_raw TEXT,
+	hyp_normalized TEXT,
+	norm_alignment_json TEXT,
+	fmt_alignment_json TEXT,
+	norm_s INTEGER,
+	norm_d INTEGER,
+	norm_i INTEGER,
+	norm_n INTEGER,
+	norm_error_rate REAL,
+	fmt_s INTEGER,
+	fmt_d INTEGER,
+	fmt_i INTEGER,
+	fmt_n INTEGER,
+	fmt_error_rate REAL,
+	entity_total INTEGER NOT NULL DEFAULT 0,
+	entity_hits INTEGER NOT NULL DEFAULT 0,
+	tail3_exact_match INTEGER,
+	false_emission INTEGER NOT NULL DEFAULT 0,
+	has_looping INTEGER NOT NULL DEFAULT 0,
+	wall_elapsed_ms REAL,
+	engine_decode_ms REAL,
+	ttft_ms REAL,
+	wfc_median_ms REAL,
+	stable_latency_median_ms REAL,
+	endpoint_latency_ms REAL,
+	premature_cutoff INTEGER NOT NULL DEFAULT 0,
+	ne_formatted REAL,
+	ne_normalized REAL,
+	word_timings_json TEXT,
+	ext_metrics_json TEXT,
+	audit_tag TEXT CHECK (audit_tag IN ('dirty_ground_truth', 'norm_missing_rule', 'confirmed_model_bug')),
+	audit_note TEXT,
+	PRIMARY KEY (run_id, sample_id)
+`
+
+const SLICE_AGGREGATES_V2_COLUMNS = `
+	run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
+	slice_key TEXT NOT NULL,
+	sample_count INTEGER NOT NULL,
+	speech_sample_count INTEGER NOT NULL,
+	failure_rate REAL NOT NULL,
+	empty_rate REAL NOT NULL,
+	norm_mer REAL,
+	fmt_mer REAL,
+	sub_rate REAL,
+	del_rate REAL,
+	ins_rate REAL,
+	entity_fnr REAL,
+	tail3_exact_match_rate REAL,
+	false_emission_rate REAL,
+	looping_rate REAL,
+	rtfx_throughput REAL,
+	rtfx_sample_p50 REAL,
+	rtfx_sample_p95 REAL,
+	rtfx_engine REAL,
+	ttft_p50_ms REAL,
+	ttft_p90_ms REAL,
+	ttft_p95_ms REAL,
+	ttft_p99_ms REAL,
+	wfc_p50_ms REAL,
+	wfc_p90_ms REAL,
+	wfc_p95_ms REAL,
+	stable_latency_p50_ms REAL,
+	stable_latency_p90_ms REAL,
+	stable_latency_p95_ms REAL,
+	stable_latency_p99_ms REAL,
+	endpoint_p50_ms REAL,
+	endpoint_p95_ms REAL,
+	premature_cutoff_rate REAL,
+	ne_formatted_mean REAL,
+	ne_normalized_mean REAL,
+	ext_metrics_json TEXT,
+	PRIMARY KEY (run_id, slice_key)
+`
+
+const AI_EVALUATIONS_V2_COLUMNS = `
+	eval_id TEXT PRIMARY KEY,
+	scope TEXT NOT NULL CHECK (scope IN ('run', 'group', 'model', 'suite', 'case')),
+	target_id TEXT NOT NULL,
+	track TEXT CHECK (track IS NULL OR track IN ('batch', 'streaming', 'all')),
+	evidence_hash TEXT,
+	trigger_source TEXT NOT NULL DEFAULT 'manual' CHECK (trigger_source IN ('auto', 'manual')),
+	title TEXT NOT NULL,
+	judge_model TEXT NOT NULL,
+	status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
+	verdict_level TEXT,
+	headline TEXT,
+	structured_json TEXT,
+	markdown_report TEXT,
+	error_message TEXT,
+	elapsed_ms REAL,
+	evidence_path TEXT NOT NULL,
+	created_at TEXT NOT NULL
+`
+
+const INDEXES_V2_DDL = `
+	CREATE INDEX IF NOT EXISTS idx_runs_dataset_mode ON eval_runs(dataset_id, mode);
+	CREATE INDEX IF NOT EXISTS idx_runs_provider ON eval_runs(provider_id, started_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_sample_scores_err ON sample_scores(run_id, norm_error_rate DESC);
+	CREATE INDEX IF NOT EXISTS idx_sample_scores_sample ON sample_scores(sample_id, run_id);
+	CREATE INDEX IF NOT EXISTS idx_ai_evals_scope_target ON ai_evaluations(scope, target_id, created_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_ai_evals_evidence_hash ON ai_evaluations(scope, target_id, evidence_hash);
+	CREATE INDEX IF NOT EXISTS idx_playground_created ON playground_sessions(created_at DESC);
+`
 
 export class EvalDatabase {
 	readonly dbPath: string
@@ -35,247 +262,163 @@ export class EvalDatabase {
 		this.migrate()
 	}
 
+	getSchemaVersion(): number {
+		const row = this.db.query<{ user_version: number }, []>('PRAGMA user_version').get()
+		return Number(row?.user_version ?? 0)
+	}
+
+	private tableExists(name: string): boolean {
+		const row = this.db
+			.query<{ name: string }, [string]>(
+				"SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+			)
+			.get(name)
+		return Boolean(row)
+	}
+
 	private migrate(): void {
-		this.db.run(`
-			CREATE TABLE IF NOT EXISTS datasets (
-				dataset_id TEXT PRIMARY KEY,
-				name TEXT NOT NULL,
-				version TEXT NOT NULL,
-				manifest_sha256 TEXT NOT NULL,
-				sample_count INTEGER NOT NULL,
-				speech_sample_count INTEGER NOT NULL,
-				non_speech_count INTEGER NOT NULL,
-				total_duration_ms INTEGER NOT NULL,
-				manifest_path TEXT NOT NULL,
-				created_at TEXT NOT NULL
-			);
+		const currentVersion = this.getSchemaVersion()
+		if (currentVersion >= EVAL_DB_SCHEMA_VERSION) return
 
-			CREATE TABLE IF NOT EXISTS dataset_samples (
-				dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
-				sample_id TEXT NOT NULL,
-				tier TEXT NOT NULL CHECK (tier IN ('tier0_smoke', 'tier1_golden', 'tier2_stress')),
-				speaker_id TEXT NOT NULL,
-				language TEXT NOT NULL,
-				duration_ms INTEGER NOT NULL,
-				sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
-				speech_onset_ms REAL,
-				speech_offset_ms REAL,
-				is_non_speech INTEGER NOT NULL DEFAULT 0,
-				tags_json TEXT NOT NULL,
-				ground_truth_json TEXT NOT NULL,
-				word_alignments_json TEXT NOT NULL,
-				audio_rel_path TEXT NOT NULL,
-				audio_sha256 TEXT NOT NULL,
-				PRIMARY KEY (dataset_id, sample_id)
-			);
+		if (!this.tableExists('eval_runs')) {
+			this.db.run(CORE_TABLES_V2_DDL)
+			this.db.run(`CREATE TABLE IF NOT EXISTS sample_scores (${SAMPLE_SCORES_V2_COLUMNS});`)
+			this.db.run(
+				`CREATE TABLE IF NOT EXISTS run_slice_aggregates (${SLICE_AGGREGATES_V2_COLUMNS});`,
+			)
+			this.db.run(`CREATE TABLE IF NOT EXISTS ai_evaluations (${AI_EVALUATIONS_V2_COLUMNS});`)
+			this.db.run(INDEXES_V2_DDL)
+			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+			return
+		}
 
-			CREATE TABLE IF NOT EXISTS providers (
-				provider_id TEXT PRIMARY KEY,
-				adapter_kind TEXT NOT NULL,
-				display_name TEXT NOT NULL,
-				model_name TEXT NOT NULL,
-				model_version TEXT NOT NULL,
-				location TEXT NOT NULL CHECK (location IN ('cloud', 'local')),
-				capabilities_json TEXT NOT NULL,
-				default_config_json TEXT NOT NULL,
-				created_at TEXT NOT NULL,
-				updated_at TEXT NOT NULL
-			);
+		this.migrateLegacyToV2()
+	}
 
-			CREATE TABLE IF NOT EXISTS eval_runs (
-				run_id TEXT PRIMARY KEY,
-				dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
-				provider_id TEXT NOT NULL REFERENCES providers(provider_id),
-				mode TEXT NOT NULL CHECK (mode IN ('batch', 'streaming')),
-				selector_json TEXT NOT NULL,
-				selected_sample_count INTEGER NOT NULL,
-				selected_samples_sha256 TEXT NOT NULL,
-				status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'aborted', 'harness_saturated')),
-				config_fingerprint TEXT NOT NULL,
-				invoke_config_json TEXT NOT NULL,
-				normalizer_version TEXT NOT NULL,
-				env_snapshot_json TEXT NOT NULL,
-				batch_wall_ms REAL,
-				trace_dir TEXT NOT NULL,
-				started_at TEXT NOT NULL,
-				completed_at TEXT,
-				scored_at TEXT
-			);
+	private migrateLegacyToV2(): void {
+		this.db.run('PRAGMA foreign_keys = OFF;')
+		try {
+			const tx = this.db.transaction(() => {
+				this.db.run(CORE_TABLES_V2_DDL)
 
-			CREATE TABLE IF NOT EXISTS sample_scores (
-				run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
-				sample_id TEXT NOT NULL,
-				call_status TEXT NOT NULL CHECK (call_status IN ('ok', 'empty', 'timeout', 'error')),
-				error_message TEXT,
-				hyp_raw TEXT,
-				hyp_normalized TEXT,
-				norm_alignment_json TEXT,
-				fmt_alignment_json TEXT,
-				norm_s INTEGER,
-				norm_d INTEGER,
-				norm_i INTEGER,
-				norm_n INTEGER,
-				norm_error_rate REAL,
-				fmt_s INTEGER,
-				fmt_d INTEGER,
-				fmt_i INTEGER,
-				fmt_n INTEGER,
-				fmt_error_rate REAL,
-				entity_total INTEGER NOT NULL DEFAULT 0,
-				entity_hits INTEGER NOT NULL DEFAULT 0,
-				biased_err INTEGER,
-				biased_n INTEGER,
-				unbiased_err INTEGER,
-				unbiased_n INTEGER,
-				punct_tp INTEGER,
-				punct_fp INTEGER,
-				punct_fn INTEGER,
-				itn_forbid_total INTEGER,
-				itn_forbid_preserved INTEGER,
-				tail3_exact_match INTEGER,
-				wbe_abs_err_sum_ms REAL,
-				wbe_matched_count INTEGER,
-				wts_ref_count INTEGER,
-				wts_hyp_count INTEGER,
-				wts_tp_20ms INTEGER,
-				wts_tp_50ms INTEGER,
-				wts_tp_100ms INTEGER,
-				false_emission INTEGER NOT NULL DEFAULT 0,
-				has_looping INTEGER NOT NULL DEFAULT 0,
-				wall_elapsed_ms REAL,
-				engine_decode_ms REAL,
-				ttft_ms REAL,
-				wfc_median_ms REAL,
-				stable_latency_median_ms REAL,
-				endpoint_latency_ms REAL,
-				premature_cutoff INTEGER NOT NULL DEFAULT 0,
-				ne_formatted REAL,
-				ne_normalized REAL,
-				word_timings_json TEXT,
-				audit_tag TEXT CHECK (audit_tag IN ('dirty_ground_truth', 'norm_missing_rule', 'confirmed_model_bug')),
-				audit_note TEXT,
-				PRIMARY KEY (run_id, sample_id)
-			);
+				const runCols = this.db
+					.query<{ name: string }, []>('PRAGMA table_info(eval_runs)')
+					.all()
+					.map((c) => c.name)
+				if (!runCols.includes('group_id')) {
+					this.db.run('ALTER TABLE eval_runs ADD COLUMN group_id TEXT;')
+				}
 
-			CREATE TABLE IF NOT EXISTS run_slice_aggregates (
-				run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
-				slice_key TEXT NOT NULL,
-				sample_count INTEGER NOT NULL,
-				speech_sample_count INTEGER NOT NULL,
-				failure_rate REAL NOT NULL,
-				empty_rate REAL NOT NULL,
-				norm_mer REAL,
-				fmt_mer REAL,
-				sub_rate REAL,
-				del_rate REAL,
-				ins_rate REAL,
-				entity_fnr REAL,
-				b_wer REAL,
-				u_wer REAL,
-				punct_f1 REAL,
-				itn_fspr REAL,
-				tail3_exact_match_rate REAL,
-				wbe_mae_ms REAL,
-				wts_f1_20ms REAL,
-				wts_f1_50ms REAL,
-				wts_f1_100ms REAL,
-				false_emission_rate REAL,
-				looping_rate REAL,
-				rtfx_throughput REAL,
-				rtfx_sample_p50 REAL,
-				rtfx_sample_p95 REAL,
-				rtfx_engine REAL,
-				longform_mer_degradation REAL,
-				ttft_p50_ms REAL,
-				ttft_p90_ms REAL,
-				ttft_p95_ms REAL,
-				ttft_p99_ms REAL,
-				wfc_p50_ms REAL,
-				wfc_p90_ms REAL,
-				wfc_p95_ms REAL,
-				stable_latency_p50_ms REAL,
-				stable_latency_p90_ms REAL,
-				stable_latency_p95_ms REAL,
-				stable_latency_p99_ms REAL,
-				endpoint_p50_ms REAL,
-				endpoint_p95_ms REAL,
-				premature_cutoff_rate REAL,
-				ne_formatted_mean REAL,
-				ne_normalized_mean REAL,
-				PRIMARY KEY (run_id, slice_key)
-			);
+				if (this.tableExists('sample_scores')) {
+					const scoreCols = new Set(
+						this.db
+							.query<{ name: string }, []>('PRAGMA table_info(sample_scores)')
+							.all()
+							.map((c) => c.name),
+					)
+					const extExpr = scoreCols.has('ext_metrics_json') ? 'ext_metrics_json' : 'NULL'
+					this.db.run(`CREATE TABLE sample_scores_v2 (${SAMPLE_SCORES_V2_COLUMNS});`)
+					this.db.run(`
+						INSERT INTO sample_scores_v2 (
+							run_id, sample_id, call_status, error_message, hyp_raw, hyp_normalized,
+							norm_alignment_json, fmt_alignment_json, norm_s, norm_d, norm_i, norm_n, norm_error_rate,
+							fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
+							false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
+							stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
+							ne_normalized, word_timings_json, ext_metrics_json, audit_tag, audit_note
+						)
+						SELECT
+							run_id, sample_id, call_status, error_message, hyp_raw, hyp_normalized,
+							norm_alignment_json, fmt_alignment_json, norm_s, norm_d, norm_i, norm_n, norm_error_rate,
+							fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
+							false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
+							stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
+							ne_normalized, word_timings_json, ${extExpr}, audit_tag, audit_note
+						FROM sample_scores;
+					`)
+					this.db.run('DROP TABLE sample_scores;')
+					this.db.run('ALTER TABLE sample_scores_v2 RENAME TO sample_scores;')
+				} else {
+					this.db.run(`CREATE TABLE sample_scores (${SAMPLE_SCORES_V2_COLUMNS});`)
+				}
 
-			CREATE INDEX IF NOT EXISTS idx_runs_dataset_mode ON eval_runs(dataset_id, mode);
-			CREATE INDEX IF NOT EXISTS idx_runs_provider ON eval_runs(provider_id, started_at DESC);
-			CREATE INDEX IF NOT EXISTS idx_sample_scores_err ON sample_scores(run_id, norm_error_rate DESC);
+				if (this.tableExists('run_slice_aggregates')) {
+					const sliceCols = new Set(
+						this.db
+							.query<{ name: string }, []>('PRAGMA table_info(run_slice_aggregates)')
+							.all()
+							.map((c) => c.name),
+					)
+					const extExpr = sliceCols.has('ext_metrics_json') ? 'ext_metrics_json' : 'NULL'
+					this.db.run(`CREATE TABLE run_slice_aggregates_v2 (${SLICE_AGGREGATES_V2_COLUMNS});`)
+					this.db.run(`
+						INSERT INTO run_slice_aggregates_v2 (
+							run_id, slice_key, sample_count, speech_sample_count, failure_rate, empty_rate,
+							norm_mer, fmt_mer, sub_rate, del_rate, ins_rate, entity_fnr, tail3_exact_match_rate,
+							false_emission_rate, looping_rate, rtfx_throughput, rtfx_sample_p50, rtfx_sample_p95,
+							rtfx_engine, ttft_p50_ms, ttft_p90_ms, ttft_p95_ms, ttft_p99_ms, wfc_p50_ms, wfc_p90_ms,
+							wfc_p95_ms, stable_latency_p50_ms, stable_latency_p90_ms, stable_latency_p95_ms,
+							stable_latency_p99_ms, endpoint_p50_ms, endpoint_p95_ms, premature_cutoff_rate,
+							ne_formatted_mean, ne_normalized_mean, ext_metrics_json
+						)
+						SELECT
+							run_id, slice_key, sample_count, speech_sample_count, failure_rate, empty_rate,
+							norm_mer, fmt_mer, sub_rate, del_rate, ins_rate, entity_fnr, tail3_exact_match_rate,
+							false_emission_rate, looping_rate, rtfx_throughput, rtfx_sample_p50, rtfx_sample_p95,
+							rtfx_engine, ttft_p50_ms, ttft_p90_ms, ttft_p95_ms, ttft_p99_ms, wfc_p50_ms, wfc_p90_ms,
+							wfc_p95_ms, stable_latency_p50_ms, stable_latency_p90_ms, stable_latency_p95_ms,
+							stable_latency_p99_ms, endpoint_p50_ms, endpoint_p95_ms, premature_cutoff_rate,
+							ne_formatted_mean, ne_normalized_mean, ${extExpr}
+						FROM run_slice_aggregates;
+					`)
+					this.db.run('DROP TABLE run_slice_aggregates;')
+					this.db.run('ALTER TABLE run_slice_aggregates_v2 RENAME TO run_slice_aggregates;')
+				} else {
+					this.db.run(`CREATE TABLE run_slice_aggregates (${SLICE_AGGREGATES_V2_COLUMNS});`)
+				}
 
-			CREATE TABLE IF NOT EXISTS eval_groups (
-				group_id TEXT PRIMARY KEY,
-				name TEXT NOT NULL,
-				description TEXT NOT NULL,
-				dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
-				selector_json TEXT NOT NULL,
-				selected_samples_sha256 TEXT NOT NULL,
-				baseline_run_id TEXT,
-				run_ids_json TEXT NOT NULL,
-				status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'partial_failed')),
-				created_at TEXT NOT NULL,
-				completed_at TEXT
-			);
+				if (this.tableExists('ai_evaluations')) {
+					const aiCols = new Set(
+						this.db
+							.query<{ name: string }, []>('PRAGMA table_info(ai_evaluations)')
+							.all()
+							.map((c) => c.name),
+					)
+					const trackExpr = aiCols.has('track') ? 'track' : 'NULL'
+					const hashExpr = aiCols.has('evidence_hash') ? 'evidence_hash' : 'NULL'
+					const triggerExpr = aiCols.has('trigger_source') ? 'trigger_source' : "'manual'"
+					this.db.run(`CREATE TABLE ai_evaluations_v2 (${AI_EVALUATIONS_V2_COLUMNS});`)
+					this.db.run(`
+						INSERT INTO ai_evaluations_v2 (
+							eval_id, scope, target_id, track, evidence_hash, trigger_source, title, judge_model,
+							status, verdict_level, headline, structured_json, markdown_report, error_message,
+							elapsed_ms, evidence_path, created_at
+						)
+						SELECT
+							eval_id, scope, target_id, ${trackExpr}, ${hashExpr}, ${triggerExpr}, title, judge_model,
+							status, verdict_level, headline, structured_json, markdown_report, error_message,
+							elapsed_ms, evidence_path, created_at
+						FROM ai_evaluations;
+					`)
+					this.db.run('DROP TABLE ai_evaluations;')
+					this.db.run('ALTER TABLE ai_evaluations_v2 RENAME TO ai_evaluations;')
+				} else {
+					this.db.run(`CREATE TABLE ai_evaluations (${AI_EVALUATIONS_V2_COLUMNS});`)
+				}
 
-			CREATE TABLE IF NOT EXISTS ai_evaluations (
-				eval_id TEXT PRIMARY KEY,
-				scope TEXT NOT NULL CHECK (scope IN ('run', 'group')),
-				target_id TEXT NOT NULL,
-				title TEXT NOT NULL,
-				judge_model TEXT NOT NULL,
-				status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
-				verdict_level TEXT,
-				headline TEXT,
-				structured_json TEXT,
-				markdown_report TEXT,
-				error_message TEXT,
-				elapsed_ms REAL,
-				evidence_path TEXT NOT NULL,
-				created_at TEXT NOT NULL
-			);
-			CREATE INDEX IF NOT EXISTS idx_ai_evals_scope_target ON ai_evaluations(scope, target_id, created_at DESC);
+				this.db.run(INDEXES_V2_DDL)
+				this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+			})
+			tx()
+		} finally {
+			this.db.run('PRAGMA foreign_keys = ON;')
+		}
 
-			CREATE TABLE IF NOT EXISTS playground_sessions (
-				session_id TEXT PRIMARY KEY,
-				title TEXT NOT NULL,
-				source_kind TEXT NOT NULL CHECK (source_kind IN ('dataset_sample', 'upload_wav', 'mic_recording')),
-				dataset_id TEXT,
-				sample_id TEXT,
-				duration_ms INTEGER NOT NULL,
-				sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
-				audio_path TEXT NOT NULL,
-				ref_formatted TEXT,
-				ref_spoken TEXT,
-				hotwords_json TEXT NOT NULL,
-				outputs_json TEXT NOT NULL,
-				created_at TEXT NOT NULL
-			);
-			CREATE INDEX IF NOT EXISTS idx_playground_created ON playground_sessions(created_at DESC);
-
-			CREATE TABLE IF NOT EXISTS dataset_notes (
-				dataset_id TEXT PRIMARY KEY,
-				note TEXT NOT NULL DEFAULT '',
-				updated_at TEXT NOT NULL
-			);
-
-			CREATE TABLE IF NOT EXISTS model_excluded_runs (
-				run_id TEXT PRIMARY KEY,
-				excluded_at TEXT NOT NULL
-			);
-		`)
-
-		const cols = this.db
-			.query<{ name: string }, []>('PRAGMA table_info(eval_runs)')
+		const fkViolations = this.db
+			.query<Record<string, unknown>, []>('PRAGMA foreign_key_check')
 			.all()
-			.map((c) => c.name)
-		if (!cols.includes('group_id')) {
-			this.db.run('ALTER TABLE eval_runs ADD COLUMN group_id TEXT;')
+		if (fkViolations.length > 0) {
+			throw new Error(`SQLite foreign_key_check failed after v2 migration (${fkViolations.length})`)
 		}
 	}
 
@@ -448,14 +591,14 @@ export class EvalDatabase {
 				fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
 				false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
 				stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
-				ne_normalized, word_timings_json, audit_tag, audit_note
+				ne_normalized, word_timings_json, ext_metrics_json, audit_tag, audit_note
 			) VALUES (
 				?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?,
-				?, ?, ?, ?
+				?, ?, ?, ?, ?
 			)
 		`)
 		const insAgg = this.db.query(`
@@ -466,7 +609,7 @@ export class EvalDatabase {
 				rtfx_engine, ttft_p50_ms, ttft_p90_ms, ttft_p95_ms, ttft_p99_ms, wfc_p50_ms, wfc_p90_ms,
 				wfc_p95_ms, stable_latency_p50_ms, stable_latency_p90_ms, stable_latency_p95_ms,
 				stable_latency_p99_ms, endpoint_p50_ms, endpoint_p95_ms, premature_cutoff_rate,
-				ne_formatted_mean, ne_normalized_mean
+				ne_formatted_mean, ne_normalized_mean, ext_metrics_json
 			) VALUES (
 				?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?, ?, ?, ?,
@@ -474,7 +617,7 @@ export class EvalDatabase {
 				?, ?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?,
 				?, ?, ?, ?,
-				?, ?
+				?, ?, ?
 			)
 		`)
 		const updRun = this.db.query(
@@ -520,6 +663,7 @@ export class EvalDatabase {
 					s.neFormatted,
 					s.neNormalized,
 					JSON.stringify(s.wordTimings),
+					s.extMetrics ? JSON.stringify(s.extMetrics) : null,
 					s.auditTag ?? preserved?.tag ?? null,
 					s.auditNote ?? preserved?.note ?? null,
 				)
@@ -561,6 +705,7 @@ export class EvalDatabase {
 					a.prematureCutoffRate,
 					a.neFormattedMean,
 					a.neNormalizedMean,
+					a.extMetrics ? JSON.stringify(a.extMetrics) : null,
 				)
 			}
 			updRun.run(normalizerVersion, new Date().toISOString(), runId)
@@ -644,6 +789,9 @@ export class EvalDatabase {
 			prematureCutoffRate: r.premature_cutoff_rate as number | null,
 			neFormattedMean: r.ne_formatted_mean as number | null,
 			neNormalizedMean: r.ne_normalized_mean as number | null,
+			extMetrics: r.ext_metrics_json
+				? (JSON.parse(String(r.ext_metrics_json)) as SliceExtMetrics)
+				: null,
 		}
 	}
 
@@ -709,15 +857,18 @@ export class EvalDatabase {
 		this.db
 			.query(`
 				INSERT INTO ai_evaluations (
-					eval_id, scope, target_id, title, judge_model, status, verdict_level,
-					headline, structured_json, markdown_report, error_message, elapsed_ms,
-					evidence_path, created_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					eval_id, scope, target_id, track, evidence_hash, trigger_source, title, judge_model,
+					status, verdict_level, headline, structured_json, markdown_report, error_message,
+					elapsed_ms, evidence_path, created_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			`)
 			.run(
 				record.evalId,
 				record.scope,
 				record.targetId,
+				record.track ?? null,
+				record.evidenceHash ?? null,
+				record.triggerSource ?? 'manual',
 				record.title,
 				record.judgeModel,
 				record.status,
@@ -741,12 +892,14 @@ export class EvalDatabase {
 		markdownReport: string | null
 		errorMessage: string | null
 		elapsedMs: number
+		evidenceHash?: string | null
 	}): void {
 		this.db
 			.query(`
 				UPDATE ai_evaluations
 				SET status = ?, verdict_level = ?, headline = ?, structured_json = ?,
-					markdown_report = ?, error_message = ?, elapsed_ms = ?
+					markdown_report = ?, error_message = ?, elapsed_ms = ?,
+					evidence_hash = COALESCE(?, evidence_hash)
 				WHERE eval_id = ?
 			`)
 			.run(
@@ -757,6 +910,7 @@ export class EvalDatabase {
 				params.markdownReport,
 				params.errorMessage,
 				params.elapsedMs,
+				params.evidenceHash ?? null,
 				params.evalId,
 			)
 	}
@@ -768,13 +922,44 @@ export class EvalDatabase {
 		return row ? this.mapAiEvalRow(row) : null
 	}
 
-	listAiEvaluations(filter?: { scope?: 'run' | 'group'; targetId?: string }): AiEvaluationRecord[] {
+	getLatestAiEvaluation(
+		scope: AiEvaluationScope,
+		targetId: string,
+		track?: AiEvaluationTrack | null,
+	): AiEvaluationRecord | null {
+		const row =
+			track !== undefined && track !== null
+				? this.db
+						.query<Record<string, unknown>, [string, string, string]>(
+							'SELECT * FROM ai_evaluations WHERE scope = ? AND target_id = ? AND track = ? ORDER BY created_at DESC LIMIT 1',
+						)
+						.get(scope, targetId, track)
+				: this.db
+						.query<Record<string, unknown>, [string, string]>(
+							'SELECT * FROM ai_evaluations WHERE scope = ? AND target_id = ? ORDER BY created_at DESC LIMIT 1',
+						)
+						.get(scope, targetId)
+		return row ? this.mapAiEvalRow(row) : null
+	}
+
+	listAiEvaluations(filter?: {
+		scope?: AiEvaluationScope
+		targetId?: string
+	}): AiEvaluationRecord[] {
 		if (filter?.scope && filter.targetId) {
 			const rows = this.db
 				.query<Record<string, unknown>, [string, string]>(
 					'SELECT * FROM ai_evaluations WHERE scope = ? AND target_id = ? ORDER BY created_at DESC',
 				)
 				.all(filter.scope, filter.targetId)
+			return rows.map((r) => this.mapAiEvalRow(r))
+		}
+		if (filter?.scope) {
+			const rows = this.db
+				.query<Record<string, unknown>, [string]>(
+					'SELECT * FROM ai_evaluations WHERE scope = ? ORDER BY created_at DESC',
+				)
+				.all(filter.scope)
 			return rows.map((r) => this.mapAiEvalRow(r))
 		}
 		const rows = this.db
@@ -834,7 +1019,64 @@ export class EvalDatabase {
 				'SELECT * FROM sample_scores WHERE run_id = ? ORDER BY COALESCE(norm_error_rate, -1) DESC, sample_id ASC',
 			)
 			.all(runId)
-		return rows.map((r) => ({
+		return rows.map((r) => this.mapSampleScoreRow(r))
+	}
+
+	getSampleScoresAcrossRuns(datasetId: string, sampleId: string): CaseCrossRunOutcome[] {
+		const rows = this.db
+			.query<Record<string, unknown>, [string, string]>(`
+				SELECT
+					s.*,
+					r.dataset_id AS __r_dataset_id,
+					r.provider_id AS __r_provider_id,
+					r.mode AS __r_mode,
+					r.group_id AS __r_group_id,
+					r.selector_json AS __r_selector_json,
+					r.selected_sample_count AS __r_selected_sample_count,
+					r.selected_samples_sha256 AS __r_selected_samples_sha256,
+					r.status AS __r_status,
+					r.config_fingerprint AS __r_config_fingerprint,
+					r.invoke_config_json AS __r_invoke_config_json,
+					r.normalizer_version AS __r_normalizer_version,
+					r.env_snapshot_json AS __r_env_snapshot_json,
+					r.batch_wall_ms AS __r_batch_wall_ms,
+					r.trace_dir AS __r_trace_dir,
+					r.started_at AS __r_started_at,
+					r.completed_at AS __r_completed_at,
+					r.scored_at AS __r_scored_at
+				FROM sample_scores s
+				INNER JOIN eval_runs r ON r.run_id = s.run_id
+				WHERE r.dataset_id = ? AND s.sample_id = ?
+				ORDER BY r.started_at DESC, r.run_id DESC
+			`)
+			.all(datasetId, sampleId)
+		return rows.map((row) => ({
+			run: this.mapRunRow({
+				run_id: row.run_id,
+				dataset_id: row.__r_dataset_id,
+				provider_id: row.__r_provider_id,
+				mode: row.__r_mode,
+				group_id: row.__r_group_id,
+				selector_json: row.__r_selector_json,
+				selected_sample_count: row.__r_selected_sample_count,
+				selected_samples_sha256: row.__r_selected_samples_sha256,
+				status: row.__r_status,
+				config_fingerprint: row.__r_config_fingerprint,
+				invoke_config_json: row.__r_invoke_config_json,
+				normalizer_version: row.__r_normalizer_version,
+				env_snapshot_json: row.__r_env_snapshot_json,
+				batch_wall_ms: row.__r_batch_wall_ms,
+				trace_dir: row.__r_trace_dir,
+				started_at: row.__r_started_at,
+				completed_at: row.__r_completed_at,
+				scored_at: row.__r_scored_at,
+			}),
+			score: this.mapSampleScoreRow(row),
+		}))
+	}
+
+	private mapSampleScoreRow(r: Record<string, unknown>): SampleScoreRecord {
+		return {
 			runId: String(r.run_id),
 			sampleId: String(r.sample_id),
 			callStatus: r.call_status as SampleScoreRecord['callStatus'],
@@ -868,9 +1110,12 @@ export class EvalDatabase {
 			neFormatted: r.ne_formatted as number | null,
 			neNormalized: r.ne_normalized as number | null,
 			wordTimings: JSON.parse((r.word_timings_json as string) || '[]'),
+			extMetrics: r.ext_metrics_json
+				? (JSON.parse(String(r.ext_metrics_json)) as SampleExtMetrics)
+				: null,
 			auditTag: (r.audit_tag as AuditTag | null) ?? null,
 			auditNote: (r.audit_note as string | null) ?? null,
-		}))
+		}
 	}
 
 	listDatasetNotes(): Record<string, { note: string; updatedAt: string }> {
@@ -972,8 +1217,11 @@ export class EvalDatabase {
 	private mapAiEvalRow(row: Record<string, unknown>): AiEvaluationRecord {
 		return {
 			evalId: String(row.eval_id),
-			scope: row.scope as 'run' | 'group',
+			scope: row.scope as AiEvaluationScope,
 			targetId: String(row.target_id),
+			track: (row.track as AiEvaluationTrack | null) ?? null,
+			evidenceHash: (row.evidence_hash as string | null) ?? null,
+			triggerSource: (row.trigger_source as AiTriggerSource | undefined) ?? 'manual',
 			title: String(row.title),
 			judgeModel: String(row.judge_model),
 			status: row.status as AiEvaluationRecord['status'],

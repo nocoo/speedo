@@ -1,0 +1,145 @@
+export type DatasetTier = 'tier0_smoke' | 'tier1_golden' | 'tier2_stress'
+
+export interface WordAlignment {
+	unit: string
+	startMs: number
+	endMs: number
+}
+
+export interface ManifestSample {
+	sampleId: string
+	tier: DatasetTier
+	audio: {
+		relativePath: string
+		sha256: string
+		durationMs: number
+		sampleRate: 8000 | 16000
+		speechOnsetMs: number | null
+		speechOffsetMs: number | null
+	}
+	groundTruth: {
+		language: string
+		refFormatted: string
+		refSpoken: string
+		entities: string[]
+		itnSpans?: {
+			requireItn: string[]
+			forbidItn: string[]
+		}
+		isNonSpeechFixture: boolean
+	}
+	wordAlignments: WordAlignment[]
+	tags: {
+		slice: string
+		subslice: string
+		domain: string
+		acoustic: string
+		phenomena: string[]
+		speakerId: string
+		source: string
+		hasWordAlignments: boolean
+	}
+}
+
+export interface DatasetCard {
+	datasetId: string
+	name: string
+	version: string
+	description: string
+	manifestFile: string
+	slicesIndexFile?: string
+	manifestSha256: string
+	sampleCount: number
+	speechSampleCount: number
+	nonSpeechCount: number
+	mfaWordAlignedSamples: number
+	totalDurationMs: number
+	audioFormat: string
+	alignerInfo: string
+	tierBreakdown: Record<string, number>
+	sliceBreakdown: Record<string, number>
+	subsliceBreakdown?: Record<string, number>
+	languageBreakdown: Record<string, number>
+	createdAt: string
+}
+
+export interface DatasetCatalogEntry {
+	datasetId: string
+	name: string
+	description?: string
+	version: string
+	relativeDir: string
+	manifestSha256: string
+	sampleCount: number
+	speechSampleCount: number
+	nonSpeechCount: number
+	mfaWordAlignedSamples: number
+	totalDurationMs: number
+	tiers: Record<string, number>
+	slices: Record<string, number>
+	languages: Record<string, number>
+	createdAt: string
+	note?: string
+	noteUpdatedAt?: string | null
+}
+
+export interface DatasetCatalog {
+	schemaVersion: string
+	updatedAt: string
+	datasets: DatasetCatalogEntry[]
+}
+
+export interface DatasetRunSelector {
+	datasetId: string
+	tiers?: DatasetTier[]
+	slices?: string[]
+	subslices?: string[]
+	languages?: string[]
+	domains?: string[]
+	acoustics?: string[]
+	phenomena?: string[]
+	requireWordAlignments?: boolean
+	fixtureMode?: 'include' | 'exclude' | 'only'
+	sampleIds?: string[]
+	limitPerSlice?: number
+	maxSamples?: number
+}
+
+export interface SelectorPreviewCaseItem {
+	sampleId: string
+	slice: string
+	language: string
+	durationMs: number
+	isNonSpeech: boolean
+	hasWordAlignments: boolean
+}
+
+export interface SelectorPreviewResponse {
+	matchedCount: number
+	speechCount: number
+	nonSpeechCount: number
+	mfaAlignedCount: number
+	totalDurationMs: number
+	minDurationMs: number
+	maxDurationMs: number
+	avgDurationMs: number
+	sliceCounts: Record<string, number>
+	languageCounts: Record<string, number>
+	selectedSamplesSha256: string
+	sampleIds: string[]
+	cases: SelectorPreviewCaseItem[]
+}
+
+export interface DatasetDetailResponse {
+	card: DatasetCard
+	facets: {
+		tiers: string[]
+		slices: string[]
+		subslices: string[]
+		languages: string[]
+		domains: string[]
+		acoustics: string[]
+		phenomena: string[]
+	}
+	samples: ManifestSample[]
+}

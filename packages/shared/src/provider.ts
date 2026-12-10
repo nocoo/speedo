@@ -1,0 +1,205 @@
+export type DeploymentLocation = 'cloud' | 'local'
+export type EvalMode = 'batch' | 'streaming'
+export type StreamingVadMode = 'server_vad' | 'client_rms'
+
+export interface ProviderCapabilities {
+	supportsBatch: boolean
+	supportsStreaming: boolean
+	supportsPartials: boolean
+	supportsWordTimestamps: boolean
+	supportsContextualBiasing: boolean
+	outputsFormattedText: boolean
+}
+
+export interface EvalInvokeConfig {
+	language?: string
+	hotwords?: string[]
+	enableItn?: boolean
+	concurrency?: number
+	chunkMs?: number
+	timeoutMs?: number
+	vadMode?: StreamingVadMode
+	extraParams?: Record<string, string | number | boolean>
+}
+
+export interface ReportedWordTiming {
+	word: string
+	startMs: number
+	endMs: number
+	confidence?: number
+	speaker?: string
+}
+
+export interface SpeakerTurnSegment {
+	speaker: string
+	text: string
+	startMs?: number
+	endMs?: number
+}
+
+export interface BatchRawOutput {
+	text: string
+	words?: ReportedWordTiming[]
+	speakerTurns?: SpeakerTurnSegment[]
+	engineReportedDecodeMs?: number
+	rawPayload: unknown
+}
+
+export type StreamEventType = 'partial' | 'final' | 'endpoint' | 'error'
+
+export interface StreamNormalizedEvent {
+	type: StreamEventType
+	cumulativeText: string
+	segmentText?: string
+	segmentId?: string
+	isFinal: boolean
+	words?: ReportedWordTiming[]
+	receivedAtMonoMs: number
+	rawPayload: unknown
+}
+
+export interface StreamSessionHandle {
+	sendAudioChunk(pcmChunk: Uint8Array, seq: number): Promise<void>
+	finishAudio(): Promise<void>
+	abort(): Promise<void>
+	events(): AsyncIterable<StreamNormalizedEvent>
+}
+
+export interface SampleInvokeMeta {
+	sampleId: string
+	durationMs: number
+	sampleRate: 8000 | 16000
+}
+
+export interface AsrModelAdapter {
+	readonly providerId: string
+	readonly adapterKind: string
+	readonly displayName: string
+	readonly modelName: string
+	readonly modelVersion: string
+	readonly location: DeploymentLocation
+	readonly capabilities: ProviderCapabilities
+	warmup?(sampleWavBuffer: Uint8Array, config: EvalInvokeConfig): Promise<void>
+	transcribeBatch?(
+		wavBuffer: Uint8Array,
+		sampleMeta: SampleInvokeMeta,
+		config: EvalInvokeConfig,
+		signal: AbortSignal,
+	): Promise<BatchRawOutput>
+	openStreamSession?(
+		sampleMeta: SampleInvokeMeta,
+		config: EvalInvokeConfig,
+		signal: AbortSignal,
+	): Promise<StreamSessionHandle>
+}
+
+export interface LocalEngineSettings {
+	baseUrl: string
+	model: string
+}
+
+export interface AiAutomationSettings {
+	autoAnalyzeRun: boolean
+	autoAnalyzeGroup: boolean
+	maxConcurrency: number
+}
+
+export interface SpeedoAppSettings {
+	azureMai: {
+		host: string
+		tenantId: string
+		fastModel: string
+		mai2Model: string
+		streamingDeployment: string
+	}
+	gemini: {
+		baseUrl: string
+		flashModel: string
+		latestModel: string
+		apiKey: string
+	}
+	localWhisper: {
+		baseUrl: string
+		model: string
+	}
+	localEngines: Record<string, LocalEngineSettings>
+	magpie: {
+		baseUrl: string
+		model: string
+		apiKey: string
+	}
+	aiAutomation: AiAutomationSettings
+}
+
+export interface RedactedAppSettings {
+	azureMai: {
+		host: string
+		tenantIdMasked: string
+		hasTenantId: boolean
+		fastModel: string
+		mai2Model: string
+		streamingDeployment: string
+	}
+	gemini: {
+		baseUrl: string
+		flashModel: string
+		latestModel: string
+		hasApiKey: boolean
+		keySource: 'settings' | 'env' | 'magpie' | 'none'
+	}
+	localWhisper: {
+		baseUrl: string
+		model: string
+	}
+	localEngines: Record<string, LocalEngineSettings>
+	magpie: {
+		baseUrl: string
+		model: string
+		hasApiKey: boolean
+	}
+	aiAutomation: AiAutomationSettings
+}
+
+export interface ProviderPricingInfo {
+	ratePerHourUsd: number
+	unitLabel: string
+	billingModel: 'per_hour' | 'per_audio_token' | 'local_free'
+	notes: string
+}
+
+export type ProviderConfigGroup = 'azureMai' | 'gemini' | 'localWhisper' | 'localEngine' | 'none'
+
+export interface ProviderIntegrationSpec {
+	vendorId: string
+	vendorName: string
+	family: string
+	protocol: string
+	authMethod: string
+	configGroup: ProviderConfigGroup
+	endpointSummary: string
+	docsUrl?: string
+}
+
+export interface ProviderDescriptor {
+	providerId: string
+	adapterKind: string
+	displayName: string
+	modelName: string
+	modelVersion: string
+	location: DeploymentLocation
+	capabilities: ProviderCapabilities
+	configured: boolean
+	statusNote: string
+	description: string
+	tags: string[]
+	supportedLanguages: string[]
+	pricing: ProviderPricingInfo
+	integration: ProviderIntegrationSpec
+}
+
+export interface ProviderProbeResult {
+	providerId: string
+	ok: boolean
+	latencyMs: number
+	detail: string
+}

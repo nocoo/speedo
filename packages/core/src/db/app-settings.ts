@@ -2,7 +2,30 @@ import { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { LocalEngineSettings, RedactedAppSettings, SpeedoAppSettings } from '@speedo/shared'
+import type {
+	AiAutomationSettings,
+	LocalEngineSettings,
+	RedactedAppSettings,
+	SpeedoAppSettings,
+} from '@speedo/shared'
+
+function clampAiConcurrency(value: number | undefined, fallback = 1): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+	return Math.min(4, Math.max(1, Math.floor(value)))
+}
+
+function mergeAiAutomation(
+	base: AiAutomationSettings,
+	patch?: Partial<AiAutomationSettings>,
+): AiAutomationSettings {
+	return {
+		autoAnalyzeRun:
+			typeof patch?.autoAnalyzeRun === 'boolean' ? patch.autoAnalyzeRun : base.autoAnalyzeRun,
+		autoAnalyzeGroup:
+			typeof patch?.autoAnalyzeGroup === 'boolean' ? patch.autoAnalyzeGroup : base.autoAnalyzeGroup,
+		maxConcurrency: clampAiConcurrency(patch?.maxConcurrency, base.maxConcurrency),
+	}
+}
 
 export type GeminiKeySource = 'settings' | 'env' | 'magpie' | 'none'
 
@@ -145,6 +168,14 @@ export function defaultSpeedoSettings(
 			model: env.MAGPIE_MODEL?.trim() || 'group/workflow',
 			apiKey: env.MAGPIE_API_KEY?.trim() || 'magpie',
 		},
+		aiAutomation: {
+			autoAnalyzeRun: env.SPEEDO_AUTO_AI_RUN !== '0',
+			autoAnalyzeGroup: env.SPEEDO_AUTO_AI_GROUP !== '0',
+			maxConcurrency: clampAiConcurrency(
+				env.SPEEDO_AI_CONCURRENCY ? Number.parseInt(env.SPEEDO_AI_CONCURRENCY, 10) : undefined,
+				1,
+			),
+		},
 	}
 }
 
@@ -184,6 +215,7 @@ export function redactSpeedoSettings(
 			model: settings.magpie.model,
 			hasApiKey: Boolean(settings.magpie.apiKey.trim()),
 		},
+		aiAutomation: { ...settings.aiAutomation },
 	}
 }
 
@@ -222,6 +254,7 @@ export class AppSettingsStore {
 				localWhisper: { ...defaults.localWhisper, ...saved.localWhisper },
 				localEngines: mergeLocalEngines(defaults.localEngines, saved.localEngines),
 				magpie: { ...defaults.magpie, ...saved.magpie },
+				aiAutomation: mergeAiAutomation(defaults.aiAutomation, saved.aiAutomation),
 			}
 		} else {
 			this.current = defaults
@@ -243,6 +276,7 @@ export class AppSettingsStore {
 		localWhisper?: Partial<SpeedoAppSettings['localWhisper']>
 		localEngines?: Record<string, Partial<LocalEngineSettings>>
 		magpie?: Partial<SpeedoAppSettings['magpie']>
+		aiAutomation?: Partial<AiAutomationSettings>
 	}): SpeedoAppSettings {
 		const rawTenantPatch = patch.azureMai?.tenantId
 		const shouldKeepMaskedTenant =
@@ -289,6 +323,7 @@ export class AppSettingsStore {
 				model: patch.magpie?.model?.trim() || this.current.magpie.model,
 				apiKey: nextMagpieKey || this.current.magpie.apiKey,
 			},
+			aiAutomation: mergeAiAutomation(this.current.aiAutomation, patch.aiAutomation),
 		}
 		this.persist()
 		return this.get()
