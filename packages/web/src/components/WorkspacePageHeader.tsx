@@ -1,8 +1,7 @@
 import { Button } from '@nocoo/basalt/components/button'
-import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { ArrowLeft } from '@nocoo/basalt/icons'
-import type { ReactNode } from 'react'
+import { type ReactNode, useId } from 'react'
 
 export interface WorkspacePageBackAction {
 	label: string
@@ -19,8 +18,6 @@ export interface WorkspacePageHeaderProps {
 	className?: string
 }
 
-const PAGE_HEADER_SUBTITLE_CLASS = '[&>div>div>p]:max-w-none'
-
 export function WorkspacePageHeader({
 	title,
 	description,
@@ -29,49 +26,70 @@ export function WorkspacePageHeader({
 	filters,
 	className,
 }: WorkspacePageHeaderProps) {
-	if (!back) {
-		return (
-			<PageHeader
-				title={title}
-				description={description}
-				actions={actions}
-				filters={filters}
-				className={
-					className ? `${PAGE_HEADER_SUBTITLE_CLASS} ${className}` : PAGE_HEADER_SUBTITLE_CLASS
-				}
-			/>
-		)
-	}
+	const titleId = useId()
 
 	return (
-		<div className="flex items-start gap-3">
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<Button
-						type="button"
-						variant="outline"
-						size="icon"
-						className="mt-0.5 size-8 shrink-0"
-						aria-label={back.label}
-						disabled={back.disabled}
-						onClick={back.onClick}
+		<header
+			data-slot="page-header"
+			data-size="lg"
+			aria-labelledby={titleId}
+			className={
+				className
+					? `min-w-0 shrink-0 space-y-basalt-layout ${className}`
+					: 'min-w-0 shrink-0 space-y-basalt-layout'
+			}
+		>
+			<div className="space-y-basalt-space-lg">
+				<div className="flex flex-col gap-basalt-layout md:flex-row md:items-center md:justify-between">
+					<div className="flex min-w-0 flex-1 items-center gap-3">
+						{back ? (
+							<Tooltip>
+								<TooltipTrigger asChild>
+									<Button
+										type="button"
+										variant="outline"
+										size="icon"
+										className="size-8 shrink-0"
+										aria-label={back.label}
+										disabled={back.disabled}
+										onClick={back.onClick}
+									>
+										<ArrowLeft className="size-4" aria-hidden="true" />
+									</Button>
+								</TooltipTrigger>
+								<TooltipContent side="bottom">{back.label}</TooltipContent>
+							</Tooltip>
+						) : null}
+						<h1
+							id={titleId}
+							className="min-w-0 flex-1 font-basalt-display text-basalt-3xl font-semibold leading-basalt-tight text-basalt-foreground [overflow-wrap:anywhere]"
+						>
+							{title}
+						</h1>
+					</div>
+					{actions ? (
+						<div className="flex shrink-0 flex-wrap items-center justify-end gap-basalt-space-lg">
+							{actions}
+						</div>
+					) : null}
+				</div>
+
+				{description ? (
+					<p
+						className={
+							back
+								? 'w-full max-w-none pl-11 text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
+								: 'w-full max-w-none text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
+						}
 					>
-						<ArrowLeft className="size-4" aria-hidden="true" />
-					</Button>
-				</TooltipTrigger>
-				<TooltipContent side="bottom">{back.label}</TooltipContent>
-			</Tooltip>
-			<PageHeader
-				className={
-					className
-						? `min-w-0 flex-1 ${PAGE_HEADER_SUBTITLE_CLASS} ${className}`
-						: `min-w-0 flex-1 ${PAGE_HEADER_SUBTITLE_CLASS}`
-				}
-				title={title}
-				description={description}
-				actions={actions}
-				filters={filters}
-			/>
-		</div>
+						{description}
+					</p>
+				) : null}
+			</div>
+
+			{filters ? (
+				<div className="flex flex-wrap items-center gap-basalt-space-lg">{filters}</div>
+			) : null}
+		</header>
 	)
 }

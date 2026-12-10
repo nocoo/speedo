@@ -42,12 +42,10 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await expect(
 			page.getByRole('heading', { name: 'AI Reports', exact: true }).first(),
 		).toBeVisible()
-		const subtitleMetrics = await page
-			.locator('[data-slot="page-header"] > div > div > p')
-			.evaluate((el) => ({
-				maxWidth: getComputedStyle(el).maxWidth,
-				height: el.getBoundingClientRect().height,
-			}))
+		const subtitleMetrics = await page.locator('[data-slot="page-header"] p').evaluate((el) => ({
+			maxWidth: getComputedStyle(el).maxWidth,
+			height: el.getBoundingClientRect().height,
+		}))
 		expect(subtitleMetrics.maxWidth).toBe('none')
 		expect(subtitleMetrics.height).toBeLessThanOrEqual(28)
 		await page.getByRole('button', { name: 'Run AI Judge', exact: true }).click()
