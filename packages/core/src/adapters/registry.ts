@@ -1,5 +1,8 @@
 import type {
 	AsrModelAdapter,
+	LocalEngineSettings,
+	ProviderCapabilities,
+	ProviderConfigGroup,
 	ProviderDescriptor,
 	ProviderProbeResult,
 	SpeedoAppSettings,
@@ -68,6 +71,118 @@ function formatCanonicalWhisperName(rawModel: string): string {
 			/^v?\d/i.test(part) ? part.toLowerCase() : part.charAt(0).toUpperCase() + part.slice(1),
 		)
 		.join(' ')
+}
+
+function formatCanonicalQwen3AsrName(rawModel: string): string {
+	const cleaned = rawModel.trim()
+	if (!cleaned) return 'Qwen3-ASR'
+	const lower = cleaned.toLowerCase()
+	if (lower === 'qwen3-asr-1.7b') return 'Qwen3-ASR 1.7B'
+	if (lower === 'qwen3-asr-1.7b-8bit') return 'Qwen3-ASR 1.7B (8-bit)'
+	if (lower === 'qwen3-asr-1.7b-4bit') return 'Qwen3-ASR 1.7B (4-bit)'
+	if (lower === 'qwen3-asr-0.6b') return 'Qwen3-ASR 0.6B'
+	return cleaned
+		.split(/[-_]+/)
+		.map((part) => {
+			if (part.toLowerCase() === 'asr') return 'ASR'
+			if (/^\d+(?:\.\d+)?b$/i.test(part)) return part.toUpperCase()
+			return part.charAt(0).toUpperCase() + part.slice(1)
+		})
+		.join(' ')
+}
+
+function makeLocalOpenAiHttpRegistration(opts: {
+	providerId: string
+	formatDisplayName: (model: string) => string
+	capabilities: ProviderCapabilities
+	description: string
+	tags: string[]
+	supportedLanguages: string[]
+	vendorId: string
+	vendorName: string
+	family: string
+	configGroup: ProviderConfigGroup
+	probeLabel: string
+	pickConfig: (settings: SpeedoAppSettings) => LocalEngineSettings
+}): ProviderRegistration {
+	return {
+		providerId: opts.providerId,
+		describe: (settings) => {
+			const cfg = opts.pickConfig(settings)
+			const displayName = opts.formatDisplayName(cfg.model)
+			return {
+				providerId: opts.providerId,
+				adapterKind: 'openai-whisper-http',
+				displayName,
+				modelName: cfg.model,
+				modelVersion: cfg.model,
+				location: 'local',
+				capabilities: opts.capabilities,
+				configured: Boolean(cfg.baseUrl.trim()),
+				statusNote: `Batch HTTP @ ${cfg.baseUrl}`,
+				description: opts.description,
+				tags: opts.tags,
+				supportedLanguages: opts.supportedLanguages,
+				pricing: {
+					ratePerHourUsd: 0,
+					unitLabel: 'Local (Free)',
+					billingModel: 'local_free',
+					notes: 'On-device inference via local OpenAI-compatible HTTP endpoint',
+				},
+				integration: {
+					vendorId: opts.vendorId,
+					vendorName: opts.vendorName,
+					family: opts.family,
+					protocol: 'OpenAI Audio Transcriptions HTTP',
+					authMethod: 'Local HTTP (No Auth)',
+					configGroup: opts.configGroup,
+					endpointSummary: `${cfg.baseUrl}/audio/transcriptions`,
+				},
+			}
+		},
+		create: (settings, options) => {
+			const cfg = opts.pickConfig(settings)
+			return new OpenAiWhisperHttpAdapter({
+				providerId: opts.providerId,
+				displayName: opts.formatDisplayName(cfg.model),
+				baseUrl: cfg.baseUrl,
+				model: cfg.model,
+				capabilities: opts.capabilities,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
+		probe: async (settings, _mockEnabled, fetchImpl) => {
+			const t0 = performance.now()
+			const cfg = opts.pickConfig(settings)
+			try {
+				const res = await fetchImpl(`${cfg.baseUrl}/models`, {
+					signal: AbortSignal.timeout(3000),
+				})
+				const latencyMs = Number((performance.now() - t0).toFixed(1))
+				if (!res.ok) {
+					return {
+						providerId: opts.providerId,
+						ok: false,
+						latencyMs,
+						detail: `HTTP ${res.status} at ${cfg.baseUrl}`,
+					}
+				}
+				return {
+					providerId: opts.providerId,
+					ok: true,
+					latencyMs,
+					detail: `${opts.probeLabel} endpoint reachable (${cfg.baseUrl})`,
+				}
+			} catch (err) {
+				return {
+					providerId: opts.providerId,
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: `Offline (${err instanceof Error ? err.message : String(err)})`,
+				}
+			}
+		},
+	}
 }
 
 function makeAzureBatchRegistration(opts: {
@@ -433,82 +548,54 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		tags: ['batch', 'multimodal', 'hotwords', 'latest'],
 		pickModel: (s) => s.gemini.latestModel,
 	}),
-	{
+	makeLocalOpenAiHttpRegistration({
 		providerId: 'local-whisper-http',
-		describe: (settings) => ({
-			providerId: 'local-whisper-http',
-			adapterKind: 'openai-whisper-http',
-			displayName: formatCanonicalWhisperName(settings.localWhisper.model),
-			modelName: settings.localWhisper.model,
-			modelVersion: settings.localWhisper.model,
-			location: 'local',
-			capabilities: {
-				supportsBatch: true,
-				supportsStreaming: false,
-				supportsPartials: false,
-				supportsWordTimestamps: true,
-				supportsContextualBiasing: true,
-				outputsFormattedText: true,
-			},
-			configured: Boolean(settings.localWhisper.baseUrl.trim()),
-			statusNote: `Batch HTTP @ ${settings.localWhisper.baseUrl}`,
-			description:
-				'Local Apple Silicon MLX Whisper / OpenAI-compatible HTTP transcription server with word timestamps and zero API cost.',
-			tags: ['local', 'offline', 'word-timestamps', 'free'],
-			supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
-			pricing: {
-				ratePerHourUsd: 0,
-				unitLabel: 'Local (Free)',
-				billingModel: 'local_free',
-				notes: 'On-device inference via local OpenAI-compatible HTTP endpoint',
-			},
-			integration: {
-				vendorId: 'local',
-				vendorName: 'Open Source / Local',
-				family: 'Whisper (MLX / OpenAI HTTP)',
-				protocol: 'OpenAI Audio Transcriptions HTTP',
-				authMethod: 'Local HTTP (No Auth)',
-				configGroup: 'localWhisper',
-				endpointSummary: `${settings.localWhisper.baseUrl}/audio/transcriptions`,
-			},
-		}),
-		create: (settings, options) =>
-			new OpenAiWhisperHttpAdapter({
-				baseUrl: settings.localWhisper.baseUrl,
-				model: settings.localWhisper.model,
-				fetchImpl: options?.fetchImpl,
-			}),
-		probe: async (settings, _mockEnabled, fetchImpl) => {
-			const t0 = performance.now()
-			try {
-				const res = await fetchImpl(`${settings.localWhisper.baseUrl}/models`, {
-					signal: AbortSignal.timeout(3000),
-				})
-				const latencyMs = Number((performance.now() - t0).toFixed(1))
-				if (!res.ok) {
-					return {
-						providerId: 'local-whisper-http',
-						ok: false,
-						latencyMs,
-						detail: `HTTP ${res.status} at ${settings.localWhisper.baseUrl}`,
-					}
-				}
-				return {
-					providerId: 'local-whisper-http',
-					ok: true,
-					latencyMs,
-					detail: `Local Whisper endpoint reachable (${settings.localWhisper.baseUrl})`,
-				}
-			} catch (err) {
-				return {
-					providerId: 'local-whisper-http',
-					ok: false,
-					latencyMs: Number((performance.now() - t0).toFixed(1)),
-					detail: `Offline (${err instanceof Error ? err.message : String(err)})`,
-				}
-			}
+		formatDisplayName: formatCanonicalWhisperName,
+		capabilities: {
+			supportsBatch: true,
+			supportsStreaming: false,
+			supportsPartials: false,
+			supportsWordTimestamps: true,
+			supportsContextualBiasing: true,
+			outputsFormattedText: true,
 		},
-	},
+		description:
+			'Local Apple Silicon MLX Whisper / OpenAI-compatible HTTP transcription server with word timestamps and zero API cost.',
+		tags: ['local', 'offline', 'word-timestamps', 'free'],
+		supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
+		vendorId: 'local',
+		vendorName: 'Open Source / Local',
+		family: 'Whisper (MLX / OpenAI HTTP)',
+		configGroup: 'localWhisper',
+		probeLabel: 'Local Whisper',
+		pickConfig: (s) => s.localWhisper,
+	}),
+	makeLocalOpenAiHttpRegistration({
+		providerId: 'qwen3-asr',
+		formatDisplayName: formatCanonicalQwen3AsrName,
+		capabilities: {
+			supportsBatch: true,
+			supportsStreaming: false,
+			supportsPartials: false,
+			supportsWordTimestamps: false,
+			supportsContextualBiasing: true,
+			outputsFormattedText: true,
+		},
+		description:
+			'Local Apple Silicon MLX Qwen3-ASR multilingual batch transcription server via OpenAI-compatible HTTP with zero API cost.',
+		tags: ['local', 'offline', 'mlx', 'multilingual', 'free'],
+		supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
+		vendorId: 'qwen',
+		vendorName: 'Qwen',
+		family: 'Qwen3-ASR (MLX)',
+		configGroup: 'localEngine',
+		probeLabel: 'Qwen3-ASR',
+		pickConfig: (s) =>
+			s.localEngines['qwen3-asr'] ?? {
+				baseUrl: 'http://127.0.0.1:18081/v1',
+				model: 'qwen3-asr-1.7b',
+			},
+	}),
 	{
 		providerId: 'mock',
 		includeInList: (mockEnabled) => mockEnabled,

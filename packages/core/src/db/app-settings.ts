@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { RedactedAppSettings, SpeedoAppSettings } from '@speedo/shared'
+import type { LocalEngineSettings, RedactedAppSettings, SpeedoAppSettings } from '@speedo/shared'
 
 export type GeminiKeySource = 'settings' | 'env' | 'magpie' | 'none'
 
@@ -83,6 +83,29 @@ export function resolveGeminiCredentials(
 	return { apiKey: '', baseUrl, source: 'none' }
 }
 
+function mergeLocalEngines(
+	base: Record<string, LocalEngineSettings>,
+	patch?: Record<string, Partial<LocalEngineSettings>>,
+): Record<string, LocalEngineSettings> {
+	const merged: Record<string, LocalEngineSettings> = {}
+	for (const [id, entry] of Object.entries(base)) {
+		merged[id] = {
+			baseUrl: entry.baseUrl.trim().replace(/\/+$/, ''),
+			model: entry.model.trim(),
+		}
+	}
+	if (!patch) return merged
+	for (const [id, partial] of Object.entries(patch)) {
+		const prev = merged[id]
+		const nextUrl = (partial?.baseUrl?.trim() || prev?.baseUrl || '').replace(/\/+$/, '')
+		const nextModel = partial?.model?.trim() || prev?.model || ''
+		if (nextUrl || nextModel) {
+			merged[id] = { baseUrl: nextUrl, model: nextModel }
+		}
+	}
+	return merged
+}
+
 export function defaultSpeedoSettings(
 	env: Record<string, string | undefined> = process.env,
 ): SpeedoAppSettings {
@@ -107,6 +130,15 @@ export function defaultSpeedoSettings(
 				'',
 			),
 			model: env.LOCAL_WHISPER_MODEL?.trim() || 'whisper-large-v3-turbo',
+		},
+		localEngines: {
+			'qwen3-asr': {
+				baseUrl: (env.QWEN3_ASR_BASE_URL?.trim() || 'http://127.0.0.1:18081/v1').replace(
+					/\/+$/,
+					'',
+				),
+				model: env.QWEN3_ASR_MODEL?.trim() || 'qwen3-asr-1.7b',
+			},
 		},
 		magpie: {
 			baseUrl: (env.MAGPIE_BASE_URL?.trim() || 'http://127.0.0.1:3425/v1').replace(/\/+$/, ''),
@@ -146,6 +178,7 @@ export function redactSpeedoSettings(
 			keySource: resolvedGemini.source,
 		},
 		localWhisper: { ...settings.localWhisper },
+		localEngines: mergeLocalEngines(settings.localEngines),
 		magpie: {
 			baseUrl: settings.magpie.baseUrl,
 			model: settings.magpie.model,
@@ -187,6 +220,7 @@ export class AppSettingsStore {
 				azureMai: { ...defaults.azureMai, ...saved.azureMai },
 				gemini: { ...defaults.gemini, ...saved.gemini },
 				localWhisper: { ...defaults.localWhisper, ...saved.localWhisper },
+				localEngines: mergeLocalEngines(defaults.localEngines, saved.localEngines),
 				magpie: { ...defaults.magpie, ...saved.magpie },
 			}
 		} else {
@@ -207,6 +241,7 @@ export class AppSettingsStore {
 		azureMai?: Partial<SpeedoAppSettings['azureMai']>
 		gemini?: Partial<SpeedoAppSettings['gemini']>
 		localWhisper?: Partial<SpeedoAppSettings['localWhisper']>
+		localEngines?: Record<string, Partial<LocalEngineSettings>>
 		magpie?: Partial<SpeedoAppSettings['magpie']>
 	}): SpeedoAppSettings {
 		const rawTenantPatch = patch.azureMai?.tenantId
@@ -246,6 +281,7 @@ export class AppSettingsStore {
 				),
 				model: patch.localWhisper?.model?.trim() || this.current.localWhisper.model,
 			},
+			localEngines: mergeLocalEngines(this.current.localEngines, patch.localEngines),
 			magpie: {
 				...this.current.magpie,
 				...patch.magpie,

@@ -2156,6 +2156,7 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(resolveCanonicalModelName('gemini-2.5-flash')).toBe('Gemini 2.5 Flash')
 		expect(resolveCanonicalModelName('gemini-3.8-flash')).toBe('Gemini 3.8 Flash')
 		expect(resolveCanonicalModelName('local-whisper-http')).toBe('Whisper Large v3 Turbo')
+		expect(resolveCanonicalModelName('qwen3-asr')).toBe('Qwen3-ASR 1.7B')
 		expect(resolveCanonicalModelName('mock')).toBe('Speedo Mock ASR')
 		expect(resolveCanonicalModelName('unknown-x')).toBe('unknown-x')
 
@@ -2206,6 +2207,12 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		expect(inferVendorFromProviderId('assemblyai-universal').vendorId).toBe('assemblyai')
 		expect(inferVendorFromProviderId('elevenlabs-scribe').vendorId).toBe('elevenlabs')
 		expect(inferVendorFromProviderId('qwen-audio').vendorId).toBe('qwen')
+		expect(inferVendorFromProviderId('qwen3-asr')).toEqual({
+			vendorId: 'qwen',
+			vendorName: 'Qwen',
+			family: 'Qwen3-ASR (MLX)',
+			location: 'local',
+		})
 		expect(inferVendorFromProviderId('mock').vendorId).toBe('speedo')
 		expect(inferVendorFromProviderId('acme-asr-v1').vendorId).toBe('custom')
 

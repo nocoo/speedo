@@ -400,6 +400,53 @@ describe('OpenAiWhisperHttpAdapter', () => {
 		expect(out.text).toBe('hello local whisper')
 		expect(out.words?.[0]).toEqual({ word: 'hello', startMs: 120, endMs: 450 })
 	})
+
+	test('supports disabled word timestamps, x-decode-ms header, and omits language for zh-en', async () => {
+		let seenLanguage: FormDataEntryValue | null = 'sentinel'
+		let seenGranularity: FormDataEntryValue | null = 'sentinel'
+		const adapter = new OpenAiWhisperHttpAdapter({
+			providerId: 'qwen3-asr',
+			displayName: 'Qwen3-ASR 1.7B',
+			baseUrl: 'http://127.0.0.1:18081/v1',
+			model: 'qwen3-asr-1.7b',
+			capabilities: { supportsWordTimestamps: false },
+			fetchImpl: (async (_url, init) => {
+				const body = init?.body as FormData
+				seenLanguage = body.get('language')
+				seenGranularity = body.get('timestamp_granularities[]')
+				return new Response(
+					JSON.stringify({
+						text: '你好 world',
+						words: [],
+					}),
+					{
+						status: 200,
+						headers: {
+							'Content-Type': 'application/json',
+							'X-Decode-Ms': '123.45',
+						},
+					},
+				)
+			}) as typeof fetch,
+		})
+
+		expect(adapter.capabilities.supportsStreaming).toBe(false)
+		expect(adapter.capabilities.supportsWordTimestamps).toBe(false)
+
+		const wav = buildCanonicalPcm16MonoWav(new Uint8Array(3200), 16000)
+		const out = await adapter.transcribeBatch(
+			wav,
+			{ sampleId: 'q1', durationMs: 100, sampleRate: 16000 },
+			{ language: 'zh-en' },
+			new AbortController().signal,
+		)
+
+		expect(seenLanguage).toBeNull()
+		expect(seenGranularity).toBeNull()
+		expect(out.text).toBe('你好 world')
+		expect(out.words).toBeUndefined()
+		expect(out.engineReportedDecodeMs).toBe(123.45)
+	})
 })
 
 describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
@@ -765,8 +812,41 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				'gemini-2.5-flash',
 				'gemini-3.8-flash',
 				'local-whisper-http',
+				'qwen3-asr',
 			])
 			expect(withoutMock.find((p) => p.providerId === 'gemini-2.5-flash')?.configured).toBe(true)
+			expect(withoutMock.find((p) => p.providerId === 'qwen3-asr')?.displayName).toBe(
+				'Qwen3-ASR 1.7B',
+			)
+
+			const qwenVariants = [
+				'qwen3-asr-1.7b-8bit',
+				'qwen3-asr-1.7b-4bit',
+				'qwen3-asr-0.6b',
+				'qwen3-asr-custom-2b',
+				'',
+			]
+			const mappedQwenNames = qwenVariants.map(
+				(model) =>
+					listProviderDescriptors(
+						{
+							...settings,
+							localEngines: {
+								...settings.localEngines,
+								'qwen3-asr': { baseUrl: 'http://127.0.0.1:18081/v1', model },
+							},
+						},
+						false,
+						{ magpieProvidersPath: magpieFile },
+					).find((p) => p.providerId === 'qwen3-asr')?.displayName,
+			)
+			expect(mappedQwenNames).toEqual([
+				'Qwen3-ASR 1.7B (8-bit)',
+				'Qwen3-ASR 1.7B (4-bit)',
+				'Qwen3-ASR 0.6B',
+				'Qwen3 ASR Custom 2B',
+				'Qwen3-ASR',
+			])
 
 			const unconfiguredGemini = listProviderDescriptors(settings, false, {
 				magpieProvidersPath: missingMagpiePath,
@@ -798,6 +878,10 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 			expect(resolveProviderAdapter('local-whisper-http', settings).providerId).toBe(
 				'local-whisper-http',
 			)
+			const qwenAdapter = resolveProviderAdapter('qwen3-asr', settings)
+			expect(qwenAdapter.providerId).toBe('qwen3-asr')
+			expect(qwenAdapter.capabilities.supportsStreaming).toBe(false)
+			expect(qwenAdapter.capabilities.supportsWordTimestamps).toBe(false)
 			expect(resolveProviderAdapter('mock', settings).providerId).toBe('mock')
 			expect(() => resolveProviderAdapter('unknown-id', settings)).toThrow(/Unknown provider/)
 
@@ -986,6 +1070,32 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				}),
 			)
 			expect(throwWhisper.ok).toBe(false)
+
+			const okQwen = await probeProviderConnection(
+				'qwen3-asr',
+				settings,
+				false,
+				mockFetch(async () => new Response('{}', { status: 200 })),
+			)
+			expect(okQwen.ok).toBe(true)
+
+			const badQwen = await probeProviderConnection(
+				'qwen3-asr',
+				settings,
+				false,
+				mockFetch(async () => new Response('err', { status: 500 })),
+			)
+			expect(badQwen.ok).toBe(false)
+
+			const throwQwen = await probeProviderConnection(
+				'qwen3-asr',
+				settings,
+				false,
+				mockFetch(async () => {
+					throw new Error('ECONNREFUSED')
+				}),
+			)
+			expect(throwQwen.ok).toBe(false)
 
 			const unconfiguredMai = { ...settings, azureMai: { ...settings.azureMai, host: '' } }
 			expect((await probeProviderConnection('azure-mai-2.5', unconfiguredMai, false)).ok).toBe(

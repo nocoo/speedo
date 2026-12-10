@@ -197,9 +197,16 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 			},
 			gemini: { apiKey: 'saved-gemini-key', flashModel: 'gemini-2.5-flash' },
 			localWhisper: { baseUrl: 'http://127.0.0.1:18080/v1/' },
+			localEngines: {
+				'qwen3-asr': { baseUrl: 'http://127.0.0.1:18081/v1/', model: 'qwen3-asr-0.6b' },
+			},
 			magpie: { baseUrl: 'http://127.0.0.1:3425/v1/', apiKey: 'new-key' },
 		})
 		expect(store.get().azureMai.tenantId).toBe('11112222-3333-4444-5555-666677778888')
+		expect(store.get().localEngines['qwen3-asr']).toEqual({
+			baseUrl: 'http://127.0.0.1:18081/v1',
+			model: 'qwen3-asr-0.6b',
+		})
 		expect(store.getRedacted().gemini.keySource).toBe('settings')
 		expect(store.getRedacted().magpie.hasApiKey).toBe(true)
 		store.update({ gemini: { apiKey: '' } })

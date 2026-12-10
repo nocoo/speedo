@@ -69,6 +69,7 @@ export function ModelInspectorPanel({
 			apiKey: string
 		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>
+		localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
 	}) => Promise<void>
 	onSyncRoso: () => Promise<void>
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
@@ -108,6 +109,8 @@ export function ModelInspectorPanel({
 	const [whisperModel, setWhisperModel] = useState(
 		settings?.localWhisper.model ?? 'whisper-large-v3-turbo',
 	)
+	const [localEngineUrl, setLocalEngineUrl] = useState('')
+	const [localEngineModel, setLocalEngineModel] = useState('')
 
 	// Quick in-place test transcribe state
 	const [testSuiteId, setTestSuiteId] = useState<string>(datasets[0]?.datasetId ?? 'smoke-v1.0')
@@ -140,6 +143,18 @@ export function ModelInspectorPanel({
 		setTestMode(defaultModeForProvider(entry.provider))
 		setQuickTestResult(null)
 	}, [entry])
+
+	useEffect(() => {
+		if (!entry || entry.provider.integration.configGroup !== 'localEngine') return
+		const pid = entry.provider.providerId
+		const configuredEngine = settings?.localEngines?.[pid]
+		const fallbackUrl = entry.provider.integration.endpointSummary.replace(
+			/\/audio\/transcriptions$/,
+			'',
+		)
+		setLocalEngineUrl(configuredEngine?.baseUrl ?? fallbackUrl)
+		setLocalEngineModel(configuredEngine?.model ?? entry.provider.modelName)
+	}, [entry, settings])
 
 	useEffect(() => {
 		if (!testSuiteId) return
@@ -201,6 +216,15 @@ export function ModelInspectorPanel({
 					localWhisper: {
 						baseUrl: whisperUrl,
 						model: whisperModel,
+					},
+				})
+			} else if (integration.configGroup === 'localEngine') {
+				await onSaveIntegration({
+					localEngines: {
+						[provider.providerId]: {
+							baseUrl: localEngineUrl,
+							model: localEngineModel,
+						},
 					},
 				})
 			}
@@ -382,6 +406,29 @@ export function ModelInspectorPanel({
 						</Field>
 						<Field label="Local Whisper Model">
 							<Input value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} />
+						</Field>
+						<div className="pt-1">
+							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
+								<Save className="mr-1.5 size-3.5" />
+								{saving ? 'Saving...' : 'Save Config'}
+							</Button>
+						</div>
+					</>
+				) : integration.configGroup === 'localEngine' ? (
+					<>
+						<Field label="Endpoint Base URL">
+							<Input
+								value={localEngineUrl}
+								onChange={(e) => setLocalEngineUrl(e.target.value)}
+								placeholder="http://127.0.0.1:18081/v1"
+							/>
+						</Field>
+						<Field label="Model Alias / HF Repo">
+							<Input
+								value={localEngineModel}
+								onChange={(e) => setLocalEngineModel(e.target.value)}
+								placeholder={provider.modelName}
+							/>
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>

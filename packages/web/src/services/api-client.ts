@@ -242,6 +242,7 @@ export async function updateSettings(patch: {
 		apiKey: string
 	}>
 	localWhisper?: Partial<{ baseUrl: string; model: string }>
+	localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
 	magpie?: Partial<{ baseUrl: string; model: string; apiKey: string }>
 }): Promise<{ settings: RedactedAppSettings }> {
 	return requestJson('/api/settings', {

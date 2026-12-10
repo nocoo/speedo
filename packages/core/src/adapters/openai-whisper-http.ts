@@ -9,8 +9,10 @@ import type {
 
 export interface OpenAiWhisperHttpAdapterOptions {
 	providerId?: string
+	displayName?: string
 	baseUrl: string
 	model: string
+	capabilities?: Partial<ProviderCapabilities>
 	fetchImpl?: typeof globalThis.fetch
 }
 
@@ -28,14 +30,7 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 	readonly modelVersion: string
 	readonly location = 'local' as const
 	// Local Whisper serves offline/chunked decoding only; never fake streaming via external sliding windows.
-	readonly capabilities: ProviderCapabilities = {
-		supportsBatch: true,
-		supportsStreaming: false,
-		supportsPartials: false,
-		supportsWordTimestamps: true,
-		supportsContextualBiasing: true,
-		outputsFormattedText: true,
-	}
+	readonly capabilities: ProviderCapabilities
 
 	private readonly baseUrl: string
 	private readonly fetchFn: typeof globalThis.fetch
@@ -45,7 +40,15 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 		this.modelName = options.model.trim() || 'whisper-large-v3-turbo'
 		this.modelVersion = this.modelName
 		this.providerId = options.providerId?.trim() || 'local-whisper-http'
-		this.displayName = `Local Whisper (${this.modelName})`
+		this.displayName = options.displayName?.trim() || `Local Whisper (${this.modelName})`
+		this.capabilities = {
+			supportsBatch: options.capabilities?.supportsBatch ?? true,
+			supportsStreaming: false,
+			supportsPartials: false,
+			supportsWordTimestamps: options.capabilities?.supportsWordTimestamps ?? true,
+			supportsContextualBiasing: options.capabilities?.supportsContextualBiasing ?? true,
+			outputsFormattedText: options.capabilities?.outputsFormattedText ?? true,
+		}
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
 	}
 
@@ -61,8 +64,10 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 		form.append('file', new Blob([copy], { type: 'audio/wav' }), `${sampleMeta.sampleId}.wav`)
 		form.append('model', this.modelName)
 		form.append('response_format', 'verbose_json')
-		form.append('timestamp_granularities[]', 'word')
-		if (config.language && config.language !== 'multi') {
+		if (this.capabilities.supportsWordTimestamps) {
+			form.append('timestamp_granularities[]', 'word')
+		}
+		if (config.language && config.language !== 'multi' && config.language !== 'zh-en') {
 			form.append('language', config.language)
 		}
 		if (config.hotwords && config.hotwords.length > 0) {
@@ -77,8 +82,13 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 		})
 		if (!res.ok) {
 			const detail = (await res.text()).slice(0, 300)
-			throw new Error(`Local Whisper HTTP ${res.status}: ${detail}`)
+			throw new Error(`${this.displayName} HTTP ${res.status}: ${detail}`)
 		}
+		const headerDecodeMs = Number(res.headers.get('x-decode-ms'))
+		const engineReportedDecodeMs =
+			Number.isFinite(headerDecodeMs) && headerDecodeMs > 0
+				? Number(headerDecodeMs.toFixed(2))
+				: Number((performance.now() - t0).toFixed(2))
 		const payload = (await res.json()) as OpenAiTranscriptionVerboseJson
 		const words: ReportedWordTiming[] | undefined = Array.isArray(payload.words)
 			? payload.words
@@ -98,7 +108,7 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 		return {
 			text: (payload.text ?? '').trim(),
 			...(words && words.length > 0 ? { words } : {}),
-			engineReportedDecodeMs: Number((performance.now() - t0).toFixed(2)),
+			engineReportedDecodeMs,
 			rawPayload: payload,
 		}
 	}

@@ -86,6 +86,7 @@ export function ModelDetailView({
 			apiKey: string
 		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>
+		localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
 	}) => Promise<void>
 	onSyncRoso: () => Promise<void>
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void

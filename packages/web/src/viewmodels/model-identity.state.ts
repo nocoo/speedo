@@ -16,6 +16,7 @@ const CANONICAL_FALLBACK_NAMES: Record<string, string> = {
 	'gemini-2.5-flash': 'Gemini 2.5 Flash',
 	'gemini-3.8-flash': 'Gemini 3.8 Flash',
 	'local-whisper-http': 'Whisper Large v3 Turbo',
+	'qwen3-asr': 'Qwen3-ASR 1.7B',
 	mock: 'Speedo Mock ASR',
 }
 
@@ -94,8 +95,8 @@ export function inferVendorFromProviderId(providerId: string): {
 		return {
 			vendorId: 'qwen',
 			vendorName: 'Qwen',
-			family: 'Qwen Audio',
-			location: 'cloud',
+			family: id.includes('qwen3-asr') ? 'Qwen3-ASR (MLX)' : 'Qwen Audio',
+			location: id.includes('qwen3-asr') ? 'local' : 'cloud',
 		}
 	}
 	if (id === 'mock') {

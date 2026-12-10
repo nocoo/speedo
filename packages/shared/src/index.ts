@@ -370,6 +370,11 @@ export interface BootstrapCompareResult {
 	verdict: 'statistically_better' | 'statistically_worse' | 'inconclusive_noise'
 }
 
+export interface LocalEngineSettings {
+	baseUrl: string
+	model: string
+}
+
 export interface SpeedoAppSettings {
 	azureMai: {
 		host: string
@@ -388,6 +393,7 @@ export interface SpeedoAppSettings {
 		baseUrl: string
 		model: string
 	}
+	localEngines: Record<string, LocalEngineSettings>
 	magpie: {
 		baseUrl: string
 		model: string
@@ -415,6 +421,7 @@ export interface RedactedAppSettings {
 		baseUrl: string
 		model: string
 	}
+	localEngines: Record<string, LocalEngineSettings>
 	magpie: {
 		baseUrl: string
 		model: string
@@ -429,7 +436,7 @@ export interface ProviderPricingInfo {
 	notes: string
 }
 
-export type ProviderConfigGroup = 'azureMai' | 'gemini' | 'localWhisper' | 'none'
+export type ProviderConfigGroup = 'azureMai' | 'gemini' | 'localWhisper' | 'localEngine' | 'none'
 
 export interface ProviderIntegrationSpec {
 	vendorId: string
