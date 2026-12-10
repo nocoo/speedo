@@ -22,6 +22,7 @@ import {
 	describeSliceTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
+import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
 import { formatElapsedCompact } from '../viewmodels/live-runs.state.ts'
 import {
@@ -224,7 +225,7 @@ export function RunDetailPanel({
 			textAlign: 'end',
 			accessor: (row) => (
 				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-					{row.failureRatePct}% / {row.emptyRatePct}%
+					{row.failureRatePct.toFixed(1)}% / {row.emptyRatePct.toFixed(1)}%
 				</span>
 			),
 		},
@@ -645,6 +646,13 @@ export function RunDetailPanel({
 													label="TTFT"
 													value={`${Math.round(score.ttftMs)}ms`}
 													tone="info"
+												/>
+											) : null}
+											{score.neNormalized !== null ? (
+												<MetricPill
+													label="NE"
+													value={formatNormalizedErasurePct(score.neNormalized)}
+													tone={score.neNormalized > 0.5 ? 'warning' : 'neutral'}
 												/>
 											) : null}
 											<Button

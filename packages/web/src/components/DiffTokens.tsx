@@ -43,13 +43,13 @@ export function AlignmentTokenList({
 							size="sm"
 							onClick={() =>
 								onPlayWindow(
-									tok.clipStartMs,
-									tok.clipEndMs,
+									Math.round(tok.clipStartMs),
+									Math.round(tok.clipEndMs),
 									`${(tok.clipStartMs / 1000).toFixed(2)}s–${(tok.clipEndMs / 1000).toFixed(2)}s`,
 								)
 							}
 							className={`h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium ${toneClass}`}
-							title={`Play ±1.5s clip (${tok.clipStartMs}ms–${tok.clipEndMs}ms)`}
+							title={`Play ±1.5s clip (${Math.round(tok.clipStartMs)}ms–${Math.round(tok.clipEndMs)}ms)`}
 						>
 							{tok.label}
 						</Button>
@@ -104,7 +104,7 @@ export function MfaWordChips({
 						onPlayWord(
 							Math.max(0, w.startMs - 250),
 							Math.min(durationMs, w.endMs + 250),
-							`${w.unit} (${w.startMs}–${w.endMs}ms)`,
+							`${w.unit} (${Math.round(w.startMs)}–${Math.round(w.endMs)}ms)`,
 						)
 					}
 					className="h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium tabular-nums"

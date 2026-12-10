@@ -27,6 +27,7 @@ import {
 	describeProviderCapabilityTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
+import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import { type ModelCatalogEntry, defaultModeForProvider } from '../viewmodels/models.state.ts'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
@@ -426,7 +427,7 @@ export function ModelInspectorPanel({
 						dot
 						className="tabular-nums"
 					>
-						{probe.ok ? `OK (${probe.latencyMs}ms) · ${probe.detail}` : probe.detail}
+						{probe.ok ? `OK (${Math.round(probe.latencyMs)}ms) · ${probe.detail}` : probe.detail}
 					</InfoBadge>
 				) : null}
 			</div>
@@ -519,6 +520,13 @@ export function ModelInspectorPanel({
 										label="TTFT"
 										value={`${Math.round(quickOutput.ttftMs)}ms`}
 										tone="info"
+									/>
+								) : null}
+								{quickOutput.neCount !== null ? (
+									<MetricPill
+										label="NE"
+										value={formatNormalizedErasurePct(quickOutput.neCount)}
+										tone={quickOutput.neCount > 0.5 ? 'warning' : 'neutral'}
 									/>
 								) : null}
 							</div>

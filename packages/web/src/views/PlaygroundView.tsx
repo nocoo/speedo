@@ -36,6 +36,7 @@ import {
 	describeModeTooltip,
 	describeSourceKindTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
+import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 
 export function PlaygroundView({
@@ -498,7 +499,11 @@ export function PlaygroundView({
 													/>
 												) : null}
 												{out.neCount !== null ? (
-													<MetricPill label="NE" value={out.neCount} />
+													<MetricPill
+														label="NE"
+														value={formatNormalizedErasurePct(out.neCount)}
+														tone={out.neCount > 0.5 ? 'warning' : 'neutral'}
+													/>
 												) : null}
 												{out.normErrorRate !== null ? (
 													<MerBadge rate={out.normErrorRate} prefix="Norm" />

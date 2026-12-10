@@ -296,7 +296,7 @@ export function ModelsView({
 				if (pr) {
 					return (
 						<InfoBadge tone={pr.ok ? 'success' : 'danger'} variant="soft" dot>
-							{pr.ok ? `OK (${pr.latencyMs}ms)` : 'Fail'}
+							{pr.ok ? `OK (${Math.round(pr.latencyMs)}ms)` : 'Fail'}
 						</InfoBadge>
 					)
 				}
@@ -633,7 +633,7 @@ export function ModelsView({
 												>
 													{pr
 														? pr.ok
-															? `OK (${pr.latencyMs}ms)`
+															? `OK (${Math.round(pr.latencyMs)}ms)`
 															: 'Failed'
 														: provider.configured
 															? 'Ready'

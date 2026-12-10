@@ -55,7 +55,8 @@ import {
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
 import { scoreAdhocSampleText } from '../scoring/engine.ts'
-import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
+import { NORMALIZER_VERSION, normalizeSpoken, tokenizeMerUnits } from '../scoring/normalizer.ts'
+import { computeNormalizedErasure } from '../scoring/stream-analyzer.ts'
 
 export interface SpeedoServerOptions {
 	port?: number
@@ -878,16 +879,12 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 							let recvSeq = 0
 							let latestText = ''
 							let firstPartialOffset: number | null = null
-							let neCount = 0
 							const recvDone = (async () => {
 								for await (const ev of session.events()) {
 									recvSeq++
 									const offset = Number((ev.receivedAtMonoMs - t0).toFixed(3))
 									if (firstPartialOffset === null && ev.cumulativeText.trim()) {
 										firstPartialOffset = offset
-									}
-									if (ev.cumulativeText !== latestText && ev.type === 'partial') {
-										neCount++
 									}
 									latestText = ev.cumulativeText
 									streamRecords.push({
@@ -969,6 +966,17 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 									})
 								: null
 
+							const rawNe =
+								score?.neNormalized ??
+								computeNormalizedErasure(
+									streamRecords
+										.filter(
+											(r): r is Extract<StreamTraceRecord, { kind: 'event_recv' }> =>
+												r.kind === 'event_recv' && r.cumulativeText.trim().length > 0,
+										)
+										.map((r) => tokenizeMerUnits(normalizeSpoken(r.cumulativeText, 'en'), false)),
+								)
+
 							outputs.push({
 								providerId: adapter.providerId,
 								displayName: adapter.displayName,
@@ -976,7 +984,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 								callStatus: latestText.trim() ? 'ok' : 'empty',
 								wallElapsedMs: Number((performance.now() - tStart).toFixed(1)),
 								ttftMs: score?.ttftMs ?? firstPartialOffset,
-								neCount: score?.neNormalized ?? neCount,
+								neCount: rawNe !== null && Number.isFinite(rawNe) ? Number(rawNe.toFixed(4)) : null,
 								text: latestText,
 								hypNormalized: score?.hypNormalized ?? latestText,
 								normErrorRate: score?.normErrorRate ?? null,

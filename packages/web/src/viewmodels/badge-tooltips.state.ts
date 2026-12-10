@@ -2,7 +2,7 @@ const METRIC_LABEL_TOOLTIPS: Record<string, string> = {
 	TTFT: '首字延迟 (Time To First Token)：从音频覆盖真实首词起算，到流式模型吐出第一个有效字符的时间。',
 	P90: 'P90 稳定延迟 (Stable Latency P90)：90% Case 的终稿前缀锁定延迟，衡量终稿真正不再回改的实时体验。',
 	WFC: '词定稿完成延迟 (Word Finalization Completion)：词界出现到流式输出稳定匹配该词的时间间隔。',
-	NE: '归一化擦除率 (Normalized Erasure)：流式中间结果回改/擦除字符占最终文本的比例，越高说明屏幕闪烁越严重。',
+	NE: '归一化擦除率 (Normalized Erasure)：流式中间结果累计擦除/回改单元数 ÷ 最终文本单元数（可超过 100%，如 392.4% 表示平均每个终稿词/字在流式阶段被回改 3.92 次），越低越稳。',
 	Wall: '端到端总耗时 (Wall Elapsed)：从发起请求到收到完整转写结果的总耗时。',
 	'Best MER':
 		'本组最佳混合错误率 (Best Mixed Error Rate)：中文按字、英文按词统计的最低错误率，越低越好。',

@@ -101,7 +101,7 @@ export function App() {
 		setRescoring(true)
 		try {
 			const res = await triggerRescore({ all: true })
-			toast.success(`Rescored ${res.rescoredCount} runs in ${res.elapsedMs}ms`)
+			toast.success(`Rescored ${res.rescoredCount} runs in ${Math.round(res.elapsedMs)}ms`)
 			await loadOverview()
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))

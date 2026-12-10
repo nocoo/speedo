@@ -101,7 +101,7 @@ function SuiteVolumeTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				/>
 				<ChartTooltipRow
 					label="Duration"
-					value={datum.durationMinutes}
+					value={datum.durationMinutes.toFixed(1)}
 					unit="m"
 					color={chart.teal}
 				/>
@@ -129,7 +129,12 @@ function LanguageChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.teal} />
-				<ChartTooltipRow label="Share" value={datum.sharePct} unit="%" color={chart.primary} />
+				<ChartTooltipRow
+					label="Share"
+					value={datum.sharePct.toFixed(1)}
+					unit="%"
+					color={chart.primary}
+				/>
 				{datum.suiteCount > 1 ? (
 					<ChartTooltipRow label="Suites" value={datum.suiteCount} hideIndicator />
 				) : null}
@@ -151,7 +156,12 @@ function SliceChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.primary} />
-				<ChartTooltipRow label="Share" value={datum.sharePct} unit="%" color={chart.jade} />
+				<ChartTooltipRow
+					label="Share"
+					value={datum.sharePct.toFixed(1)}
+					unit="%"
+					color={chart.jade}
+				/>
 			</div>
 		</ChartTooltip>
 	)

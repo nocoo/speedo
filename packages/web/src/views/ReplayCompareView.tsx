@@ -101,6 +101,7 @@ import {
 	describeVerdictTooltip,
 	describeWinTieLossTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
+import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import {
 	type LeaderboardRow,
 	type MetricTrack,
@@ -138,6 +139,7 @@ interface ParetoPointDatum {
 	ttftP50Ms: number | null
 	wfcP50Ms: number | null
 	stableLatencyP90Ms: number | null
+	neMean: number | null
 	optimal: boolean
 	redlinePassed: boolean
 	redlineReason: string | null
@@ -289,8 +291,18 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
-				<ChartTooltipRow label="Norm MER" value={datum.normMerPct} unit="%" color={chart.primary} />
-				<ChartTooltipRow label="Fmt MER" value={datum.fmtMerPct} unit="%" color={chart.purple} />
+				<ChartTooltipRow
+					label="Norm MER"
+					value={datum.normMerPct !== null ? datum.normMerPct.toFixed(2) : null}
+					unit="%"
+					color={chart.primary}
+				/>
+				<ChartTooltipRow
+					label="Fmt MER"
+					value={datum.fmtMerPct !== null ? datum.fmtMerPct.toFixed(2) : null}
+					unit="%"
+					color={chart.purple}
+				/>
 				{datum.subRatePct !== null ? (
 					<ChartTooltipRow
 						label="Sub / Del / Ins"
@@ -302,14 +314,19 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				{datum.entityFnrPct !== null ? (
 					<ChartTooltipRow
 						label="Entity FNR"
-						value={datum.entityFnrPct}
+						value={datum.entityFnrPct.toFixed(1)}
 						unit="%"
 						color={chart.teal}
 					/>
 				) : null}
 				{datum.mode === 'batch' ? (
 					<>
-						<ChartTooltipRow label="Decode Cost" value={datum.x} unit="ms/s" color={chart.amber} />
+						<ChartTooltipRow
+							label="Decode Cost"
+							value={datum.x.toFixed(1)}
+							unit="ms/s"
+							color={chart.amber}
+						/>
 						<ChartTooltipRow
 							label="Throughput"
 							value={datum.rtfxThroughput !== null ? `${datum.rtfxThroughput.toFixed(1)}x` : '—'}
@@ -332,6 +349,13 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 							unit="ms"
 							color={chart.teal}
 						/>
+						{datum.neMean !== null ? (
+							<ChartTooltipRow
+								label="NE"
+								value={formatNormalizedErasurePct(datum.neMean)}
+								color={chart.amber}
+							/>
+						) : null}
 					</>
 				)}
 			</div>
@@ -657,6 +681,7 @@ export function ReplayCompareView({
 						ttftP50Ms: r.ttftP50Ms,
 						wfcP50Ms: r.wfcP50Ms,
 						stableLatencyP90Ms: r.stableLatencyP90Ms,
+						neMean: r.neMean,
 						optimal: r.isParetoOptimal,
 						redlinePassed: r.redline.passed,
 						redlineReason: r.redline.reasons[0] ?? null,
@@ -884,7 +909,7 @@ export function ReplayCompareView({
 						</InfoBadge>
 						{row.decodeCostMsPerSec !== null ? (
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								{row.decodeCostMsPerSec} ms/s
+								{row.decodeCostMsPerSec.toFixed(1)} ms/s
 							</span>
 						) : null}
 					</div>
@@ -2111,7 +2136,7 @@ export function ReplayCompareView({
 										<div className="flex flex-wrap items-center justify-between gap-2">
 											<MetricPill
 												label="t"
-												value={`${Math.round(streamTimeline.cursorMs)} / ${streamTimeline.maxOffsetMs} ms`}
+												value={`${Math.round(streamTimeline.cursorMs)} / ${Math.round(streamTimeline.maxOffsetMs)} ms`}
 												tone="info"
 											/>
 											<div className="flex flex-wrap items-center gap-1.5">

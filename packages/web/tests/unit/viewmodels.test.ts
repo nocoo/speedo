@@ -54,6 +54,12 @@ import {
 	formatDurationCompact,
 } from '../../src/viewmodels/cases.state.ts'
 import {
+	formatLatencyMs,
+	formatNormalizedErasurePct,
+	formatPctValue,
+	formatRatePct,
+} from '../../src/viewmodels/format-metrics.state.ts'
+import {
 	buildAsrRadarData,
 	buildLeaderboardRows,
 	evaluateRedlines,
@@ -2012,5 +2018,24 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 		const radar = buildScorecardRadarData(batchCard, streamCard)
 		expect(radar.length).toBe(8)
 		expect(radar[0]?.compare).toBeDefined()
+	})
+
+	test('format-metrics formats ratios, NE percentages, and latencies consistently', () => {
+		expect(formatRatePct(0.04126)).toBe('4.13%')
+		expect(formatRatePct(0, 1)).toBe('0.0%')
+		expect(formatRatePct(null)).toBe('—')
+		expect(formatRatePct(Number.NaN)).toBe('—')
+
+		expect(formatPctValue(12.345)).toBe('12.3%')
+		expect(formatPctValue(5.678, 2)).toBe('5.68%')
+		expect(formatPctValue(undefined)).toBe('—')
+
+		expect(formatNormalizedErasurePct(0.2083333)).toBe('20.8%')
+		expect(formatNormalizedErasurePct(3.9237288135593222)).toBe('392.4%')
+		expect(formatNormalizedErasurePct(0)).toBe('0.0%')
+		expect(formatNormalizedErasurePct(null)).toBe('—')
+
+		expect(formatLatencyMs(182.6)).toBe('183ms')
+		expect(formatLatencyMs(undefined)).toBe('—')
 	})
 })

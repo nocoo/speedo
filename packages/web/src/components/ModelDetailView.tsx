@@ -388,7 +388,11 @@ export function ModelDetailView({
 							onClick={() => onProbe(provider.providerId)}
 						>
 							<Activity className="mr-1.5 size-3.5" />
-							{probing ? 'Testing...' : probe?.ok ? `OK (${probe.latencyMs}ms)` : 'Test Connection'}
+							{probing
+								? 'Testing...'
+								: probe?.ok
+									? `OK (${Math.round(probe.latencyMs)}ms)`
+									: 'Test Connection'}
 						</Button>
 						<Button
 							type="button"
