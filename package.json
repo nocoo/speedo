@@ -23,7 +23,10 @@
 		"datasets:status": "uv run scripts/datasets_sync.py status",
 		"datasets:backup": "uv run scripts/datasets_sync.py backup",
 		"datasets:restore": "uv run scripts/datasets_sync.py restore",
-		"datasets:verify": "uv run scripts/datasets_sync.py verify"
+		"datasets:verify": "uv run scripts/datasets_sync.py verify",
+		"state:status": "uv run scripts/state_sync.py status",
+		"state:backup": "uv run scripts/state_sync.py backup",
+		"state:restore": "uv run scripts/state_sync.py restore"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "1.9.4",

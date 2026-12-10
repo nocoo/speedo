@@ -1,10 +1,10 @@
 {
 	"schemaVersion": "1.0.0",
-	"updatedAt": "2026-12-09T06:19:50.840195+00:00",
+	"updatedAt": "2026-12-10T01:34:50.881082+00:00",
 	"datasets": {
 		"acoustic-redline-80-v1.0": {
 			"datasetId": "acoustic-redline-80-v1.0",
-			"name": "Speedo Acoustic & Redline 80 Stress Suite",
+			"name": "Acoustic & Redline 80 Stress Suite",
 			"version": "1.0.0",
 			"sampleCount": 80,
 			"speechSampleCount": 60,
@@ -26,9 +26,35 @@
 				"none": 20
 			}
 		},
+		"acs-teams-meetings-v1.0": {
+			"datasetId": "acs-teams-meetings-v1.0",
+			"name": "ACS & Teams Shiproom Meetings",
+			"version": "1.0.0",
+			"sampleCount": 1760,
+			"speechSampleCount": 1760,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 0,
+			"totalDurationMs": 26048323,
+			"manifestSha256": "771b8557910018e727580d3accea475487f472e0c49e5353827e055875e5f00d",
+			"bundleSha256": "860853dc779fa72c95f09889651ba2f8e4ce91d2d57fc6e5085212858314d992",
+			"bundleBytes": 686926561,
+			"slices": {
+				"acs_longturn_en": 101,
+				"acs_original_en": 1160,
+				"acs_segmented_en": 195,
+				"acs_segmented_zh": 217,
+				"acs_segmented_ja": 87
+			},
+			"languages": {
+				"en": 1456,
+				"zh": 203,
+				"zh-en": 14,
+				"ja": 87
+			}
+		},
 		"baseline-100-v1.0": {
 			"datasetId": "baseline-100-v1.0",
-			"name": "Speedo Baseline-100 Multi-Slice Benchmark",
+			"name": "Baseline-100 Multi-Slice Benchmark",
 			"version": "1.0.0",
 			"sampleCount": 100,
 			"speechSampleCount": 93,
@@ -57,7 +83,7 @@
 		},
 		"en-realworld-120-v1.0": {
 			"datasetId": "en-realworld-120-v1.0",
-			"name": "Speedo EN Real-World 120 Suite",
+			"name": "EN Real-World 120 Suite",
 			"version": "1.0.0",
 			"sampleCount": 120,
 			"speechSampleCount": 120,
@@ -78,35 +104,9 @@
 				"en": 120
 			}
 		},
-		"legacy-acs-teams-v1.0": {
-			"datasetId": "legacy-acs-teams-v1.0",
-			"name": "Legacy ACS & Teams Shiproom Meetings",
-			"version": "1.0.0",
-			"sampleCount": 1760,
-			"speechSampleCount": 1760,
-			"nonSpeechCount": 0,
-			"mfaWordAlignedSamples": 0,
-			"totalDurationMs": 26048323,
-			"manifestSha256": "771b8557910018e727580d3accea475487f472e0c49e5353827e055875e5f00d",
-			"bundleSha256": "398ee6a90c1b0b9160433f87cbb52b1ad19f2102000f6165e74eaf07099d3bb8",
-			"bundleBytes": 686926552,
-			"slices": {
-				"acs_longturn_en": 101,
-				"acs_original_en": 1160,
-				"acs_segmented_en": 195,
-				"acs_segmented_zh": 217,
-				"acs_segmented_ja": 87
-			},
-			"languages": {
-				"en": 1456,
-				"zh": 203,
-				"zh-en": 14,
-				"ja": 87
-			}
-		},
-		"legacy-field-events-v1.0": {
-			"datasetId": "legacy-field-events-v1.0",
-			"name": "Legacy Field Cases, Bug Repros & Keynotes",
+		"field-keynotes-repro-v1.0": {
+			"datasetId": "field-keynotes-repro-v1.0",
+			"name": "Field Cases, Bug Repros & Keynotes",
 			"version": "1.0.0",
 			"sampleCount": 644,
 			"speechSampleCount": 644,
@@ -114,8 +114,8 @@
 			"mfaWordAlignedSamples": 0,
 			"totalDurationMs": 23870728,
 			"manifestSha256": "7775db809e9337ec81ec037e56968e87cfc76028ac4ae4e0162806249b7be128",
-			"bundleSha256": "a12b95370fcd398c59e31654067b89a8c7bedf86259886dcfcce5408e980021d",
-			"bundleBytes": 594514925,
+			"bundleSha256": "c72c085f6c0643c67213efebf105e7c9c721d14b2e24f133f0aa633652440658",
+			"bundleBytes": 594514924,
 			"slices": {
 				"field_bilingual_terms": 94,
 				"field_user_real": 248,
@@ -134,9 +134,9 @@
 				"zh-en": 20
 			}
 		},
-		"legacy-golden-meetings-v1.0": {
-			"datasetId": "legacy-golden-meetings-v1.0",
-			"name": "Legacy Golden Meetings (42 Sets / 6 Languages)",
+		"golden-meetings-v1.0": {
+			"datasetId": "golden-meetings-v1.0",
+			"name": "Golden Meetings (42 Sets / 6 Languages)",
 			"version": "1.0.0",
 			"sampleCount": 294,
 			"speechSampleCount": 294,
@@ -144,8 +144,8 @@
 			"mfaWordAlignedSamples": 0,
 			"totalDurationMs": 18207023,
 			"manifestSha256": "a5df8ddef2e2f45124c0bb76f91343e65b80bddc14a498790fbaba6ae563232f",
-			"bundleSha256": "8ac7047a4570528cb5e958e977c3e9dd46803dc48fc9a91d5ad2463dc9f4adf6",
-			"bundleBytes": 474191175,
+			"bundleSha256": "c95a492b1faa8171270dd71f617aced50f5541646a60d301084e8d640d2b1518",
+			"bundleBytes": 474191171,
 			"slices": {
 				"golden_ja": 49,
 				"golden_en": 49,
@@ -164,9 +164,9 @@
 				"zh-tw": 7
 			}
 		},
-		"legacy-migration-multilingual-v1.0": {
-			"datasetId": "legacy-migration-multilingual-v1.0",
-			"name": "Legacy Migration Multilingual & Name Adaptation",
+		"multilingual-migration-v1.0": {
+			"datasetId": "multilingual-migration-v1.0",
+			"name": "Multilingual Migration & Name Adaptation",
 			"version": "1.0.0",
 			"sampleCount": 557,
 			"speechSampleCount": 557,
@@ -174,8 +174,8 @@
 			"mfaWordAlignedSamples": 0,
 			"totalDurationMs": 34309302,
 			"manifestSha256": "3b475582b2d5bff76fcfbd9b496b9f0577f97afa802dabc0cd6ae93ab20d3f93",
-			"bundleSha256": "d0117134c3e81d684e57dad645d104042447f38751b73acd7c1ce597bf525716",
-			"bundleBytes": 813482820,
+			"bundleSha256": "8d8c6f9dff1f25841899c3151e9810179f69d9803acc5d5c622cff9d1c0a8b8c",
+			"bundleBytes": 813482817,
 			"slices": {
 				"mig_eu_west": 224,
 				"mig_en": 87,
@@ -202,7 +202,7 @@
 		},
 		"smoke-v1.0": {
 			"datasetId": "smoke-v1.0",
-			"name": "Speedo Tier-0 Fast Smoke & Red-Line Suite",
+			"name": "Tier-0 Fast Smoke & Red-Line Suite",
 			"version": "1.0.0",
 			"sampleCount": 16,
 			"speechSampleCount": 11,
@@ -228,7 +228,7 @@
 		},
 		"zh-realworld-120-v1.0": {
 			"datasetId": "zh-realworld-120-v1.0",
-			"name": "Speedo ZH Real-World 120 Suite",
+			"name": "ZH Real-World 120 Suite",
 			"version": "1.0.0",
 			"sampleCount": 120,
 			"speechSampleCount": 120,

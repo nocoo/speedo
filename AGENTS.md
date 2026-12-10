@@ -31,7 +31,7 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 
 ## Skills
 
-- `speedo-datasets` ([SKILL.md](.agents/skills/speedo-datasets/SKILL.md)): backup, restore, and verify Git-ignored datasets against Google Drive and lockfile.
+- `speedo-datasets` ([SKILL.md](.agents/skills/speedo-datasets/SKILL.md)): backup, restore, and verify Git-ignored datasets and eval state on Google Drive.
 
 ## Resources & Isolation
 

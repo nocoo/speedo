@@ -327,6 +327,23 @@ def cmd_backup(args: argparse.Namespace) -> None:
         )
 
     now_iso = datetime.now(timezone.utc).isoformat()
+    pruned_ids: list[str] = []
+    if args.prune:
+        if filter_ids is not None:
+            raise ValueError("--prune cannot be combined with --datasets filter.")
+        local_ids = {d["datasetId"] for d in local_catalog["datasets"]}
+        stale_ids = sorted(set(remote_map.keys()) - local_ids)
+        for stale_id in stale_ids:
+            remote_map.pop(stale_id, None)
+            stale_bundle = bundles_dir / f"{stale_id}.tar.zst"
+            if stale_bundle.exists():
+                stale_bundle.unlink()
+            stale_manifest_dir = manifests_dir / stale_id
+            if stale_manifest_dir.is_dir():
+                shutil.rmtree(stale_manifest_dir)
+            pruned_ids.append(stale_id)
+            log(f"[backup] Pruned stale remote dataset '{stale_id}'.")
+
     sorted_remote = {k: remote_map[k] for k in sorted(remote_map)}
     atomic_write_json(
         gdrive_dir / "checksums.json",
@@ -336,7 +353,11 @@ def cmd_backup(args: argparse.Namespace) -> None:
     remote_catalog = dict(local_catalog)
     if (gdrive_dir / "catalog.json").is_file():
         old_cat = json.loads((gdrive_dir / "catalog.json").read_text(encoding="utf-8"))
-        merged = {d["datasetId"]: d for d in old_cat.get("datasets", [])}
+        merged = {
+            d["datasetId"]: d
+            for d in old_cat.get("datasets", [])
+            if d["datasetId"] in sorted_remote
+        }
         for d in local_catalog.get("datasets", []):
             if filter_ids is None or d["datasetId"] in filter_ids:
                 merged[d["datasetId"]] = d
@@ -363,6 +384,7 @@ def cmd_backup(args: argparse.Namespace) -> None:
             {
                 "gdriveTarget": redact_drive_label(gdrive_dir),
                 "lockFile": str(args.lock_file) if lock_written else None,
+                "pruned": pruned_ids,
                 "datasets": summary,
             },
             indent=2,
@@ -631,6 +653,11 @@ def build_parser() -> argparse.ArgumentParser:
         if cmd_name == "backup":
             p.add_argument("--no-lock", action="store_true", help="Do not update scripts/datasets.lock.json.")
             p.add_argument("--force", action="store_true", help="Re-pack bundles even if SHAs match.")
+            p.add_argument(
+                "--prune",
+                action="store_true",
+                help="Remove remote bundles, manifests, and lock entries absent from local catalog.json.",
+            )
         if cmd_name == "restore":
             p.add_argument("--skip-lock-check", action="store_true", help="Allow restoring without lockfile check.")
             p.add_argument("--force", action="store_true", help="Overwrite existing valid local dataset.")
