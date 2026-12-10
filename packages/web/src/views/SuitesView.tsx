@@ -588,7 +588,11 @@ export function SuitesView({
 			accessor: (r) => (
 				<div className="flex flex-col gap-0.5 whitespace-nowrap">
 					<div className="flex items-center gap-1.5">
-						<RunBadge runId={r.item.run.runId} startedAt={r.item.run.startedAt} />
+						<RunBadge
+							runId={r.item.run.runId}
+							providerId={r.item.run.providerId}
+							startedAt={r.item.run.startedAt}
+						/>
 						{r.item.run.status !== 'completed' ? (
 							<InfoBadge tone={getRunStatusTone(r.item.run.status)} variant="soft">
 								{formatRunStatusLabel(r.item.run.status)}

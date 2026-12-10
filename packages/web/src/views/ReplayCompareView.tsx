@@ -1073,7 +1073,10 @@ export function ReplayCompareView({
 								<LayerCard.Header divided>
 									<div className="min-w-0">
 										<LayerCard.Title className="flex flex-wrap items-center gap-2">
-											<RunBadge runId={inspectRunMeta.runId} />
+											<RunBadge
+												runId={inspectRunMeta.runId}
+												providerId={inspectRunMeta.providerId}
+											/>
 											<Code className="text-basalt-md">{activeDetail.sample.sampleId}</Code>
 											<InfoTooltip tooltip={describeSliceTooltip(activeDetail.sample.tags.slice)}>
 												<TagBadge name={activeDetail.sample.tags.slice} size="sm" />

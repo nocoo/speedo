@@ -239,7 +239,12 @@ export function ModelDetailView({
 							className="h-auto p-0 hover:bg-transparent"
 							onClick={() => onOpenRunDetail(r.run.runId)}
 						>
-							<RunBadge runId={r.run.runId} startedAt={r.run.startedAt} showTime />
+							<RunBadge
+								runId={r.run.runId}
+								providerId={r.run.providerId}
+								startedAt={r.run.startedAt}
+								showTime
+							/>
 						</Button>
 						{isExcluded ? (
 							<InfoBadge

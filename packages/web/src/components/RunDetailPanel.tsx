@@ -395,7 +395,12 @@ export function RunDetailPanel({
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>Execution Config & Environment</LayerCard.Title>
-						<RunBadge runId={run.runId} startedAt={run.startedAt} showTime />
+						<RunBadge
+							runId={run.runId}
+							providerId={run.providerId}
+							startedAt={run.startedAt}
+							showTime
+						/>
 					</div>
 					{stats.auditedCount > 0 ? (
 						<CountPill

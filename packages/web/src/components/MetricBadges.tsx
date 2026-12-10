@@ -13,12 +13,14 @@ import {
 	describeMerTooltip,
 	describeMetricLabelTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
+import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import {
 	formatRunTimestamp,
 	getRunSwatch,
 	hasHotwordsConfig,
 } from '../viewmodels/run-identity.state.ts'
-import { ModelLabel } from './ModelChip.tsx'
+import { useModelCatalog } from './ModelCatalogContext.tsx'
+import { VendorLogo } from './VendorLogo.tsx'
 
 export function InfoTooltip({
 	tooltip,
@@ -160,25 +162,51 @@ export function CountPill({
 	)
 }
 
-function RunIdPill({ runId, showTooltip = true }: { runId: string; showTooltip?: boolean }) {
+function RunIdPill({
+	runId,
+	providerId,
+	showTooltip = true,
+}: {
+	runId: string
+	providerId?: string
+	showTooltip?: boolean
+}) {
+	const { providers, runProviderById } = useModelCatalog()
 	const swatch = getRunSwatch(runId)
+	const resolvedProviderId = providerId ?? runProviderById.get(runId)
+	const identity = resolvedProviderId ? resolveModelIdentity(resolvedProviderId, providers) : null
 
 	const ring = (
 		<span
 			title={showTooltip ? undefined : runId}
-			aria-label={`Run ${runId}`}
+			aria-label={identity ? `Run ${runId} (${identity.canonicalName})` : `Run ${runId}`}
 			data-run-swatch={swatch.id}
-			className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border-2"
+			className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-basalt-card"
 			style={{
 				borderColor: swatch.cssColor,
-				backgroundColor: `color-mix(in oklch, ${swatch.cssColor} 22%, hsl(var(--basalt-card)))`,
+				boxShadow: `0 0 0 2px color-mix(in oklch, ${swatch.cssColor} 18%, transparent)`,
+				...(identity
+					? {}
+					: {
+							backgroundColor: `color-mix(in oklch, ${swatch.cssColor} 22%, hsl(var(--basalt-card)))`,
+						}),
 			}}
-		/>
+		>
+			{identity ? (
+				<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={13} />
+			) : null}
+		</span>
 	)
 
 	if (!showTooltip) return ring
 	return (
-		<InfoTooltip tooltip={`Run：${runId}（圆环边框色在全局统一标识同一次评测运行）`}>
+		<InfoTooltip
+			tooltip={
+				identity
+					? `Run：${runId} · ${identity.canonicalName}（圆环边框色标识同一次评测运行，图标标识所属模型）`
+					: `Run：${runId}（圆环边框色在全局统一标识同一次评测运行）`
+			}
+		>
 			{ring}
 		</InfoTooltip>
 	)
@@ -186,10 +214,12 @@ function RunIdPill({ runId, showTooltip = true }: { runId: string; showTooltip?:
 
 export function RunBadge({
 	runId,
+	providerId,
 	startedAt,
 	showTime = false,
 }: {
 	runId: string
+	providerId?: string
 	startedAt?: string | null
 	showTime?: boolean
 }) {
@@ -198,7 +228,7 @@ export function RunBadge({
 
 	return (
 		<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-			<RunIdPill runId={runId} />
+			<RunIdPill runId={runId} providerId={providerId} />
 			{displayText ? (
 				<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
 					{displayText}
@@ -213,12 +243,14 @@ export function RunSelectOption({
 }: {
 	run: Pick<EvalRunRecord, 'runId' | 'providerId' | 'mode' | 'startedAt' | 'invokeConfig'>
 }) {
+	const { providers } = useModelCatalog()
+	const identity = resolveModelIdentity(run.providerId, providers)
 	const timeLabel = formatRunTimestamp(run.startedAt, run.runId)
 	const hasHw = hasHotwordsConfig(run)
 	return (
 		<span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-			<RunIdPill runId={run.runId} showTooltip={false} />
-			<ModelLabel providerId={run.providerId} size="sm" />
+			<RunIdPill runId={run.runId} providerId={run.providerId} showTooltip={false} />
+			<span className="truncate font-semibold">{identity.canonicalName}</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
 				{formatEvalModeLabel(run.mode)}
 				{hasHw ? ' +HW' : ''}

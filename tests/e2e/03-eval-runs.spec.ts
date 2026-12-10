@@ -17,6 +17,7 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 
 		const swatches = await page.locator('[data-run-swatch]').count()
 		expect(swatches).toBeGreaterThanOrEqual(3)
+		expect(await page.locator('[data-run-swatch] svg').count()).toBeGreaterThanOrEqual(3)
 
 		await page.getByRole('button', { name: 'Slices', exact: true }).click()
 		await page.getByRole('option', { name: /en_mfa_latency/i }).click()

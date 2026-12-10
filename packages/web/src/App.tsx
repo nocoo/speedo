@@ -721,6 +721,7 @@ export function App() {
 						<ModelCatalogProvider
 							entries={modelEntries}
 							providers={overview?.providers ?? []}
+							runs={overview?.runs ?? []}
 							onOpenModel={(modelId) => navigate({ view: 'models', modelId }, { drillDown: true })}
 						>
 							<AppFrame

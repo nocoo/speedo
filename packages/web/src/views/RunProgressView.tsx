@@ -362,7 +362,13 @@ export function RunProgressView({
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>Execution Progress</LayerCard.Title>
-						{targetRunId ? <RunBadge runId={targetRunId} showTime /> : null}
+						{targetRunId ? (
+							<RunBadge
+								runId={targetRunId}
+								providerId={effectiveState.providerId ?? undefined}
+								showTime
+							/>
+						) : null}
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
 						{effectiveState.providerId ? (

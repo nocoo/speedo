@@ -235,13 +235,14 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				<span className="inline-flex min-w-0 items-center gap-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
 					<span
 						aria-hidden="true"
-						className="size-3 shrink-0 rounded-full border-2"
+						className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-basalt-card"
 						style={{
 							borderColor: datum.color,
-							backgroundColor: `color-mix(in oklch, ${datum.color} 24%, transparent)`,
+							boxShadow: `0 0 0 2px color-mix(in oklch, ${datum.color} 18%, transparent)`,
 						}}
-					/>
-					<VendorLogo vendorId={datum.vendorId} vendorName={datum.vendorName} size={16} />
+					>
+						<VendorLogo vendorId={datum.vendorId} vendorName={datum.vendorName} size={13} />
+					</span>
 					<span className="truncate">{datum.displayName}</span>
 				</span>
 				<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -372,13 +373,14 @@ function BreakdownBarTooltip({
 				<span className="inline-flex min-w-0 items-center gap-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
 					<span
 						aria-hidden="true"
-						className="size-3 shrink-0 rounded-full border-2"
+						className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-basalt-card"
 						style={{
 							borderColor: datum.color,
-							backgroundColor: `color-mix(in oklch, ${datum.color} 24%, transparent)`,
+							boxShadow: `0 0 0 2px color-mix(in oklch, ${datum.color} 18%, transparent)`,
 						}}
-					/>
-					<VendorLogo vendorId={datum.vendorId} vendorName={datum.vendorName} size={15} />
+					>
+						<VendorLogo vendorId={datum.vendorId} vendorName={datum.vendorName} size={13} />
+					</span>
 					<span className="truncate">{datum.displayName}</span>
 				</span>
 				<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -405,6 +407,7 @@ function BreakdownBarTooltip({
 }
 
 function renderRunAxisTick(rows: readonly BreakdownBarDatum[]) {
+	const showLabel = rows.length <= 8
 	return function RunAxisTick(props: {
 		x?: number | string
 		y?: number | string
@@ -420,15 +423,24 @@ function renderRunAxisTick(rows: readonly BreakdownBarDatum[]) {
 			<g transform={`translate(${x}, ${y})`}>
 				<circle
 					cx={0}
-					cy={11}
-					r={4}
+					cy={14}
+					r={10}
 					fill="hsl(var(--basalt-card))"
 					stroke={datum.color}
 					strokeWidth={2}
 				/>
-				<text x={0} y={25} textAnchor="middle" fontSize={11} fill={chartAxis}>
-					{datum.label}
-				</text>
+				<g transform="translate(-6, 8) scale(0.5)">
+					<VendorLogoGlyph
+						vendorId={datum.vendorId}
+						vendorName={datum.vendorName}
+						uid={`axis-${datum.runId}`}
+					/>
+				</g>
+				{showLabel ? (
+					<text x={0} y={36} textAnchor="middle" fontSize={11} fill={chartAxis}>
+						{datum.label}
+					</text>
+				) : null}
 			</g>
 		)
 	}
@@ -683,7 +695,12 @@ export function LeaderboardView({
 						className="h-auto min-h-0 p-0 hover:bg-transparent"
 						onClick={() => onOpenRunDetail(row.runId)}
 					>
-						<RunBadge runId={row.runId} startedAt={row.startedAt} showTime />
+						<RunBadge
+							runId={row.runId}
+							providerId={row.providerId}
+							startedAt={row.startedAt}
+							showTime
+						/>
 					</Button>
 					<div className="flex items-center gap-1.5">
 						<ModelChip providerId={row.providerId} size="md" />
@@ -1250,7 +1267,7 @@ export function LeaderboardView({
 										<CartesianGrid {...GRID_PROPS} />
 										<XAxis
 											dataKey="runId"
-											height={42}
+											height={46}
 											interval={0}
 											tick={breakdownAxisTick}
 											tickLine={false}
@@ -1300,7 +1317,7 @@ export function LeaderboardView({
 										<CartesianGrid {...GRID_PROPS} />
 										<XAxis
 											dataKey="runId"
-											height={42}
+											height={46}
 											interval={0}
 											tick={breakdownAxisTick}
 											tickLine={false}
@@ -1351,7 +1368,7 @@ export function LeaderboardView({
 										<CartesianGrid {...GRID_PROPS} />
 										<XAxis
 											dataKey="runId"
-											height={42}
+											height={46}
 											interval={0}
 											tick={breakdownAxisTick}
 											tickLine={false}
