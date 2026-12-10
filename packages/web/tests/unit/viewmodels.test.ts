@@ -3,6 +3,7 @@ import type {
 	DatasetCatalogEntry,
 	EvalRunRecord,
 	ManifestSample,
+	OverviewResponse,
 	ProviderDescriptor,
 	RunSummaryItem,
 	SliceAggregateRecord,
@@ -67,6 +68,7 @@ import {
 	pickDefaultComparablePair,
 } from '../../src/viewmodels/leaderboard-compare.state.ts'
 import {
+	type LiveExecutionState,
 	buildFeedFromEvaluatedSamples,
 	classifyLoopLagHealth,
 	computeLiveProgressMetrics,
@@ -132,6 +134,7 @@ import {
 	formatEstimatedDuration,
 	resolveProviderPricing,
 } from '../../src/viewmodels/run-plan.state.ts'
+import { buildSidebarTelemetrySnapshot } from '../../src/viewmodels/sidebar-telemetry.state.ts'
 import {
 	buildCorpusLanguageChartData,
 	buildSelectedSuiteCharts,
@@ -2293,5 +2296,161 @@ describe('Run Identity & Navigation Labels ViewModels', () => {
 
 		expect(formatLatencyMs(182.6)).toBe('183ms')
 		expect(formatLatencyMs(undefined)).toBe('—')
+	})
+
+	test('sidebar-telemetry summarizes setup, ready, recent score spectrum, and live running state', () => {
+		const idleLive = initialLiveExecutionState()
+		const emptySnap = buildSidebarTelemetrySnapshot(null, idleLive)
+		expect(emptySnap.status).toBe('setup')
+		expect(emptySnap.statusLabel).toBe('SETUP')
+		expect(emptySnap.recentBars).toEqual([])
+		expect(emptySnap.bestNormMerPct).toBeNull()
+		expect(emptySnap.avgScore5).toBeNull()
+
+		const mkRun = (
+			idx: number,
+			normMer: number | null,
+			status: 'completed' | 'failed' = 'completed',
+		) => {
+			const base = runSummaryFixture(`run_${idx}`, normMer ?? 0, idx === 0 ? 55 : 25)
+			base.run.status = status
+			base.run.startedAt = `2026-12-09T${String(idx).padStart(2, '0')}:00:00Z`
+			if (normMer === null) {
+				base.overall = null
+			}
+			return base
+		}
+
+		// 14 completed runs (only last 12 kept), covering success / warning / danger / neutral bars
+		const runs: RunSummaryItem[] = [
+			mkRun(1, 0.02),
+			mkRun(2, 0.04),
+			mkRun(3, 0.08),
+			mkRun(4, 0.14),
+			mkRun(5, 0.22),
+			mkRun(6, 0.03),
+			mkRun(7, 0.05),
+			mkRun(8, 0.11),
+			mkRun(9, 0.18),
+			mkRun(10, 0.26),
+			mkRun(11, 0.03),
+			mkRun(12, 0.09),
+			mkRun(13, 0.28),
+			mkRun(14, null),
+			mkRun(15, 0.01, 'failed'),
+		]
+
+		// Push run_13 failures high so overall score5 drops below 3.2 ('danger' bar tone)
+		const merOnlyRun = runs[12]
+		if (merOnlyRun?.overall) {
+			merOnlyRun.overall.failureRate = 0.5
+			merOnlyRun.overall.emptyRate = 0.5
+			merOnlyRun.overall.fmtMer = 0.45
+			merOnlyRun.overall.delRate = 0.3
+			merOnlyRun.overall.prematureCutoffRate = 0.5
+			merOnlyRun.overall.tail3ExactMatchRate = 0
+			merOnlyRun.overall.entityFnr = 0.8
+			merOnlyRun.overall.rtfxThroughput = 1
+		}
+
+		const overview: OverviewResponse = {
+			datasets: [
+				{
+					datasetId: 'smoke-v1.0',
+					name: 'Smoke',
+					version: '1.0',
+					relativeDir: 'smoke-v1.0',
+					manifestSha256: 'abc',
+					sampleCount: 16,
+					speechSampleCount: 11,
+					nonSpeechCount: 5,
+					mfaWordAlignedSamples: 3,
+					totalDurationMs: 120_000,
+					tiers: {},
+					slices: {},
+					languages: {},
+					createdAt: '2026-12-09T00:00:00Z',
+				},
+			],
+			providers: [
+				{
+					providerId: 'mock',
+					adapterKind: 'mock',
+					displayName: 'Speedo Mock ASR',
+					modelName: 'mock',
+					modelVersion: '1',
+					location: 'local',
+					configured: true,
+					statusNote: 'ok',
+					description: 'mock',
+					pricing: {
+						billingModel: 'local_free',
+						ratePerHourUsd: 0,
+						unitLabel: 'Free',
+						notes: 'local',
+					},
+					integration: {
+						vendorId: 'speedo',
+						vendorName: 'Speedo',
+						family: 'Mock',
+						protocol: 'in-process',
+						authMethod: 'none',
+						endpointSummary: 'in-process',
+						configGroup: 'none',
+					},
+					capabilities: {
+						supportsBatch: true,
+						supportsStreaming: true,
+						supportsPartials: true,
+						supportsWordTimestamps: true,
+						supportsContextualBiasing: false,
+						outputsFormattedText: true,
+					},
+					supportedLanguages: ['en'],
+					tags: ['mock'],
+				},
+			],
+			runs,
+			groups: [],
+			aiEvaluations: [],
+			playgroundSessions: [],
+			normalizerVersion: 'norm-ts-v1.0.0',
+			activeRun: null,
+			excludedRunIds: [],
+		}
+
+		const readySnap = buildSidebarTelemetrySnapshot(overview, idleLive)
+		expect(readySnap.status).toBe('ready')
+		expect(readySnap.statusLabel).toBe('READY')
+		expect(readySnap.totalSuites).toBe(1)
+		expect(readySnap.evaluatedSuites).toBe(1)
+		expect(readySnap.totalCases).toBe(16)
+		expect(readySnap.totalAudioMs).toBe(120_000)
+		expect(readySnap.readyModels).toBe(1)
+		expect(readySnap.totalModels).toBe(1)
+		expect(readySnap.totalRuns).toBe(15)
+		expect(readySnap.completedRuns).toBe(14)
+		expect(readySnap.bestNormMerPct).toBe(2)
+		expect(readySnap.avgScore5).not.toBeNull()
+		expect(readySnap.recentBars.length).toBe(12)
+		expect(readySnap.recentBars[0]?.runId).toBe('run_3')
+		expect(readySnap.recentBars.at(-1)?.tone).toBe('neutral')
+		expect(readySnap.recentBars.at(-1)?.heightPct).toBe(30)
+		expect(readySnap.recentBars.at(-2)?.tone).toBe('danger')
+
+		const runningLive: LiveExecutionState = {
+			...idleLive,
+			phase: 'running',
+			activeRunId: 'run_live',
+			providerId: 'azure-mai-2.5',
+			completed: 4,
+			total: 16,
+			loopLagP99Ms: 1.8,
+		}
+		const runningSnap = buildSidebarTelemetrySnapshot(overview, runningLive)
+		expect(runningSnap.status).toBe('running')
+		expect(runningSnap.statusLabel).toBe('RUNNING')
+		expect(runningSnap.activeProgressPct).toBe(25)
+		expect(runningSnap.lagHealth).toBe('healthy')
 	})
 })

@@ -165,6 +165,9 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await page.goto('/?view=settings')
 		await expect(page.getByRole('heading', { name: 'Settings', exact: true }).first()).toBeVisible()
 		await expect(
+			page.locator('main').getByRole('button', { name: 'Rescore All', exact: true }),
+		).toBeVisible()
+		await expect(
 			page.getByRole('button', { name: 'Open Models Catalog', exact: true }),
 		).toBeVisible()
 		await page.getByRole('button', { name: 'Test Magpie', exact: true }).click()

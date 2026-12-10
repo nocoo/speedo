@@ -100,7 +100,7 @@ export function describeMetricLabelTooltip(label: string): string | undefined {
 }
 
 export function describeNormalizerTooltip(version: string): string {
-	return `文本归一化引擎版本 ${version}：纯 TS 离线规则库（数字/标点/中英切分）。点按右侧 Rescore All 可在零 API 费用下毫秒级重算全历史 Run 的 MER。`
+	return `文本归一化引擎版本 ${version}：纯 TS 离线规则库（数字/标点/中英切分）。点击 Rescore All 按钮可在零 API 费用下毫秒级重算全历史 Run 的 MER。`
 }
 
 export function describeLoopLagTooltip(

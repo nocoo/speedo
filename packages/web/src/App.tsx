@@ -27,6 +27,7 @@ import {
 	parseNavigationSearch,
 	serializeNavigationSearch,
 } from './viewmodels/navigation.state.ts'
+import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.state.ts'
 import { AiReportsView } from './views/AiReportsView.tsx'
 import { BadCasesView } from './views/BadCasesView.tsx'
 import { CasesView } from './views/CasesView.tsx'
@@ -189,6 +190,11 @@ export function App() {
 				modelDisplayName: activeModelName,
 			}),
 		[activeModelName, nav, runsStage],
+	)
+
+	const telemetry = useMemo(
+		() => buildSidebarTelemetrySnapshot(overview, liveState),
+		[overview, liveState],
 	)
 
 	const scrollResetKey = `${nav.view}:${nav.modelId ?? ''}:${nav.view === 'runs' ? runsStage : 'configure'}`
@@ -424,6 +430,8 @@ export function App() {
 					<SettingsView
 						providers={overview.providers}
 						normalizerVersion={overview.normalizerVersion}
+						rescoring={rescoring}
+						onRescoreAll={handleRescoreAll}
 						onSettingsChanged={() => {
 							void loadOverview()
 						}}
@@ -450,12 +458,10 @@ export function App() {
 								headerTitle={headerTrail.title}
 								scrollResetKey={scrollResetKey}
 								onNavigate={(view: WorkspaceRoute) => navigate({ view })}
+								onOpenRun={(runId) => navigate({ view: 'replay', runId })}
 								collapsed={collapsed}
 								onCollapsedChange={setCollapsed}
-								liveState={liveState}
-								totalDatasets={overview?.datasets.length ?? 0}
-								totalModels={overview?.providers.length ?? 0}
-								totalRuns={overview?.runs.length ?? 0}
+								telemetry={telemetry}
 								normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v1.0.0'}
 								rescoring={rescoring}
 								onRescoreAll={handleRescoreAll}

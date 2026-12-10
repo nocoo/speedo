@@ -21,11 +21,15 @@ import { describeNormalizerTooltip } from '../viewmodels/badge-tooltips.state.ts
 export function SettingsView({
 	providers,
 	normalizerVersion,
+	rescoring,
+	onRescoreAll,
 	onSettingsChanged,
 	onOpenModels,
 }: {
 	providers: readonly ProviderDescriptor[]
 	normalizerVersion: string
+	rescoring: boolean
+	onRescoreAll: () => void
 	onSettingsChanged: () => void
 	onOpenModels: () => void
 }) {
@@ -177,13 +181,25 @@ export function SettingsView({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<LayerCard.Title>Local Storage & Runtime</LayerCard.Title>
-					<InfoBadge
-						tone="neutral"
-						variant="soft"
-						tooltip={describeNormalizerTooltip(normalizerVersion)}
-					>
-						{normalizerVersion}
-					</InfoBadge>
+					<div className="flex flex-wrap items-center gap-2">
+						<InfoBadge
+							tone="neutral"
+							variant="soft"
+							tooltip={describeNormalizerTooltip(normalizerVersion)}
+						>
+							{normalizerVersion}
+						</InfoBadge>
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							disabled={rescoring}
+							onClick={onRescoreAll}
+						>
+							<RefreshCw className={`mr-1.5 size-3.5 ${rescoring ? 'animate-spin' : ''}`} />
+							Rescore All
+						</Button>
+					</div>
 				</LayerCard.Header>
 				<LayerCard.Body>
 					<DescriptionList columns={2}>

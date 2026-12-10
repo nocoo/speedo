@@ -1,0 +1,344 @@
+import { Button } from '@nocoo/basalt/components/button'
+import { Progress } from '@nocoo/basalt/components/progress'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
+import { Activity, RefreshCw } from '@nocoo/basalt/icons'
+import {
+	describeLoopLagTooltip,
+	describeNormalizerTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
+import { formatPctValue } from '../viewmodels/format-metrics.state.ts'
+import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
+import type { WorkspaceRoute } from '../viewmodels/navigation.state.ts'
+import { formatShortRunId } from '../viewmodels/run-identity.state.ts'
+import type {
+	SidebarTelemetryBar,
+	SidebarTelemetrySnapshot,
+} from '../viewmodels/sidebar-telemetry.state.ts'
+import { formatHoursCompact } from '../viewmodels/suites.state.ts'
+
+const MAX_SPECTRUM_SLOTS = 12
+const SPECTRUM_PLACEHOLDERS = [
+	'slot-1',
+	'slot-2',
+	'slot-3',
+	'slot-4',
+	'slot-5',
+	'slot-6',
+	'slot-7',
+	'slot-8',
+	'slot-9',
+	'slot-10',
+	'slot-11',
+	'slot-12',
+] as const
+
+function topHairlineClass(telemetry: SidebarTelemetrySnapshot): string {
+	if (telemetry.status === 'running') {
+		if (telemetry.lagHealth === 'saturated') return 'bg-rose-500'
+		if (telemetry.lagHealth === 'elevated') return 'bg-amber-500'
+		return 'bg-emerald-500'
+	}
+	if (telemetry.status === 'setup') return 'bg-amber-500/80'
+	return 'bg-basalt-primary/80'
+}
+
+function statusDotClass(telemetry: SidebarTelemetrySnapshot): string {
+	if (telemetry.status === 'running') {
+		if (telemetry.lagHealth === 'saturated') return 'bg-rose-500'
+		if (telemetry.lagHealth === 'elevated') return 'bg-amber-500'
+		return 'bg-emerald-500'
+	}
+	if (telemetry.status === 'setup') return 'bg-amber-500'
+	return 'bg-emerald-500'
+}
+
+function barToneClass(tone: SidebarTelemetryBar['tone']): string {
+	switch (tone) {
+		case 'success':
+			return 'bg-emerald-500/80 group-hover:bg-emerald-500'
+		case 'warning':
+			return 'bg-amber-500/80 group-hover:bg-amber-500'
+		case 'danger':
+			return 'bg-rose-500/80 group-hover:bg-rose-500'
+		default:
+			return 'bg-basalt-muted-foreground/50 group-hover:bg-basalt-foreground/70'
+	}
+}
+
+export function SidebarTelemetryPanel({
+	telemetry,
+	normalizerVersion,
+	collapsed,
+	rescoring,
+	onNavigate,
+	onOpenRun,
+	onRescoreAll,
+}: {
+	telemetry: SidebarTelemetrySnapshot
+	normalizerVersion: string
+	collapsed: boolean
+	rescoring: boolean
+	onNavigate: (route: WorkspaceRoute) => void
+	onOpenRun: (runId: string) => void
+	onRescoreAll: () => void
+}) {
+	if (collapsed) {
+		return (
+			<div className="flex justify-center">
+				<Tooltip delayDuration={0}>
+					<TooltipTrigger asChild>
+						<button
+							type="button"
+							aria-label={`Workbench telemetry: ${telemetry.statusLabel}`}
+							onClick={() => onNavigate(telemetry.status === 'running' ? 'run-progress' : 'suites')}
+							className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-basalt-md border border-basalt-border/80 bg-basalt-card text-basalt-muted-foreground transition-colors hover:border-basalt-border hover:text-basalt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
+						>
+							<Activity className="size-4" aria-hidden="true" />
+							<span
+								className={`absolute top-1.5 right-1.5 size-1.5 rounded-full ${statusDotClass(telemetry)}`}
+							/>
+						</button>
+					</TooltipTrigger>
+					<TooltipContent
+						side="right"
+						sideOffset={8}
+						className="space-y-1 text-left text-basalt-xs"
+					>
+						<div className="font-semibold">
+							{telemetry.statusLabel}
+							{telemetry.status === 'running'
+								? ` · ${telemetry.activeCompleted}/${telemetry.activeTotal}`
+								: telemetry.bestNormMerPct !== null
+									? ` · Best ${formatPctValue(telemetry.bestNormMerPct, 2)}`
+									: ''}
+						</div>
+						<div className="text-basalt-muted-foreground tabular-nums">
+							{telemetry.totalSuites} suites · {telemetry.readyModels}/{telemetry.totalModels}{' '}
+							models · {telemetry.totalRuns} runs
+						</div>
+					</TooltipContent>
+				</Tooltip>
+			</div>
+		)
+	}
+
+	const emptySlots = Math.max(0, MAX_SPECTRUM_SLOTS - telemetry.recentBars.length)
+
+	return (
+		<section
+			aria-label="Workbench telemetry"
+			className="overflow-hidden rounded-basalt-lg border border-basalt-border/80 bg-basalt-card text-basalt-card-foreground shadow-basalt-card"
+		>
+			<div className={`h-0.5 w-full ${topHairlineClass(telemetry)}`} />
+
+			<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1.5">
+				<div className="flex items-center gap-1.5">
+					<span className={`size-2 shrink-0 rounded-full ${statusDotClass(telemetry)}`} />
+					<span className="font-mono text-[10px] font-semibold tracking-wider text-basalt-foreground uppercase">
+						{telemetry.statusLabel}
+					</span>
+				</div>
+				{telemetry.status === 'running' ? (
+					<Tooltip disableHoverableContent>
+						<TooltipTrigger asChild>
+							<button
+								type="button"
+								onClick={() => onNavigate('run-progress')}
+								className="cursor-pointer font-mono text-[10px] font-medium text-emerald-600 tabular-nums transition-colors hover:underline dark:text-emerald-400"
+							>
+								{telemetry.activeCompleted}/{telemetry.activeTotal}
+								{telemetry.lagP99Ms !== null ? ` · ${telemetry.lagP99Ms.toFixed(1)}ms` : ''}
+							</button>
+						</TooltipTrigger>
+						<TooltipContent side="right" className="max-w-xs text-basalt-xs leading-snug">
+							{describeLoopLagTooltip(telemetry.lagHealth, telemetry.lagP99Ms)} — 点击打开实时进度
+						</TooltipContent>
+					</Tooltip>
+				) : (
+					<span className="font-mono text-[10px] text-basalt-muted-foreground tabular-nums">
+						{telemetry.bestNormMerPct !== null
+							? `BEST ${formatPctValue(telemetry.bestNormMerPct, 2)}`
+							: `${telemetry.readyModels}/${telemetry.totalModels} READY`}
+					</span>
+				)}
+			</div>
+
+			<div className="border-b border-basalt-border/60 px-2.5 py-1.5">
+				{telemetry.status === 'running' ? (
+					<button
+						type="button"
+						onClick={() => onNavigate('run-progress')}
+						className="w-full cursor-pointer space-y-1 text-left"
+					>
+						<div className="flex items-center justify-between gap-2">
+							<span className="truncate text-basalt-xs font-medium text-basalt-foreground">
+								{telemetry.activeProviderId
+									? resolveCanonicalModelName(telemetry.activeProviderId)
+									: 'Active evaluation'}
+							</span>
+							<span className="shrink-0 font-mono text-[10px] text-basalt-muted-foreground tabular-nums">
+								{telemetry.activeProgressPct}%
+							</span>
+						</div>
+						<Progress value={telemetry.activeProgressPct} className="h-1.5" />
+					</button>
+				) : (
+					<div className="space-y-1">
+						<div className="flex items-center justify-between gap-2 font-mono text-[10px] text-basalt-muted-foreground">
+							<span className="tracking-wider uppercase">Recent Runs</span>
+							<span className="tabular-nums">
+								{telemetry.avgScore5 !== null
+									? `AVG ${telemetry.avgScore5.toFixed(2)}/5`
+									: telemetry.completedRuns > 0
+										? `${telemetry.completedRuns} DONE`
+										: 'NO RUNS'}
+							</span>
+						</div>
+						<div
+							role="img"
+							aria-label="Recent run quality spectrum"
+							className="relative flex h-5 items-end gap-1 border-b border-basalt-border/50 pb-0.5"
+						>
+							{SPECTRUM_PLACEHOLDERS.slice(0, emptySlots).map((slotKey) => (
+								<div key={slotKey} className="flex h-full flex-1 items-end" aria-hidden="true">
+									<div className="h-0.5 w-full rounded-full bg-basalt-border/60" />
+								</div>
+							))}
+							{telemetry.recentBars.map((bar) => (
+								<Tooltip key={bar.runId} disableHoverableContent>
+									<TooltipTrigger asChild>
+										<button
+											type="button"
+											aria-label={`Open run ${bar.runId}`}
+											onClick={() => onOpenRun(bar.runId)}
+											className="group flex h-full flex-1 cursor-pointer items-end focus-visible:outline-none"
+										>
+											<span
+												style={{ height: `${bar.heightPct}%` }}
+												className={`w-full rounded-t-[2px] transition-all ${barToneClass(bar.tone)}`}
+											/>
+										</button>
+									</TooltipTrigger>
+									<TooltipContent side="right" className="space-y-0.5 text-left text-basalt-xs">
+										<div className="font-mono font-semibold">
+											{formatShortRunId(bar.runId)} · {resolveCanonicalModelName(bar.providerId)}
+										</div>
+										<div className="text-basalt-muted-foreground tabular-nums">
+											{bar.datasetId} · MER {formatPctValue(bar.normMerPct, 2)} ·{' '}
+											{bar.score5 !== null ? `${bar.score5.toFixed(2)}/5` : 'Unscored'}
+										</div>
+									</TooltipContent>
+								</Tooltip>
+							))}
+						</div>
+					</div>
+				)}
+			</div>
+
+			<div className="grid grid-cols-2 divide-x divide-y divide-basalt-border/60 bg-basalt-background/35">
+				<button
+					type="button"
+					onClick={() => onNavigate('suites')}
+					className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+				>
+					<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						Suites
+					</span>
+					<div className="flex items-baseline justify-between gap-1 tabular-nums">
+						<span className="text-basalt-md font-semibold text-basalt-foreground">
+							{telemetry.totalSuites}
+						</span>
+						<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							{telemetry.evaluatedSuites} tested
+						</span>
+					</div>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => onNavigate('cases')}
+					className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+				>
+					<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						Cases
+					</span>
+					<div className="flex items-baseline justify-between gap-1 tabular-nums">
+						<span className="text-basalt-md font-semibold text-basalt-foreground">
+							{telemetry.totalCases.toLocaleString()}
+						</span>
+						<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							{formatHoursCompact(telemetry.totalAudioMs)}
+						</span>
+					</div>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => onNavigate('models')}
+					className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+				>
+					<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						Models
+					</span>
+					<div className="flex items-baseline justify-between gap-1 tabular-nums">
+						<span className="text-basalt-md font-semibold text-basalt-foreground">
+							{telemetry.readyModels}/{telemetry.totalModels}
+						</span>
+						<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							ready
+						</span>
+					</div>
+				</button>
+
+				<button
+					type="button"
+					onClick={() => onNavigate('runs')}
+					className="flex cursor-pointer flex-col px-2.5 py-1 text-left transition-colors hover:bg-basalt-hover/60"
+				>
+					<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						Runs
+					</span>
+					<div className="flex items-baseline justify-between gap-1 tabular-nums">
+						<span className="text-basalt-md font-semibold text-basalt-foreground">
+							{telemetry.totalRuns}
+						</span>
+						<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							{telemetry.totalAiReports} AI
+						</span>
+					</div>
+				</button>
+			</div>
+
+			<div className="flex items-center justify-between gap-2 border-t border-basalt-border/60 px-2.5 py-1">
+				<Tooltip disableHoverableContent>
+					<TooltipTrigger asChild>
+						<span className="min-w-0 cursor-help truncate font-mono text-[10px] text-basalt-muted-foreground">
+							{normalizerVersion}
+						</span>
+					</TooltipTrigger>
+					<TooltipContent side="right" className="max-w-xs text-basalt-xs leading-snug">
+						{describeNormalizerTooltip(normalizerVersion)}
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip disableHoverableContent>
+					<TooltipTrigger asChild>
+						<Button
+							type="button"
+							size="icon"
+							variant="ghost"
+							className="size-5 shrink-0 text-basalt-muted-foreground hover:text-basalt-foreground"
+							aria-label="Rescore All"
+							disabled={rescoring}
+							onClick={onRescoreAll}
+						>
+							<RefreshCw className={`size-3 ${rescoring ? 'animate-spin' : ''}`} />
+						</Button>
+					</TooltipTrigger>
+					<TooltipContent side="right" className="text-basalt-xs">
+						Rescore all historical runs offline
+					</TooltipContent>
+				</Tooltip>
+			</div>
+		</section>
+	)
+}

@@ -33,11 +33,18 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		)
 		expect(logoReady).toBe(true)
 
-		// Hovering domain badges surfaces explanatory Chinese+English tooltips
-		const normBadge = page
-			.locator('main')
-			.getByText(/^norm-ts-v/i)
-			.first()
+		// Top-right header keeps only ProjectLinks + ThemeToggle (no normalizer badge or Rescore All)
+		const appHeader = page.locator('header[data-basalt-header]')
+		await expect(appHeader.getByText(/^norm-ts-v/i)).toHaveCount(0)
+		await expect(appHeader.getByRole('button', { name: 'Rescore All' })).toHaveCount(0)
+
+		// Sidebar telemetry deck surfaces status, spectrum, 2x2 counts, and normalizer tooltip
+		const telemetryDeck = page.getByRole('region', { name: 'Workbench telemetry' })
+		await expect(telemetryDeck).toBeVisible()
+		await expect(
+			telemetryDeck.getByRole('img', { name: 'Recent run quality spectrum' }),
+		).toBeVisible()
+		const normBadge = telemetryDeck.getByText(/^norm-ts-v/i).first()
 		await normBadge.hover()
 		await expect(page.getByRole('tooltip').filter({ hasText: /归一化引擎版本/ })).toBeVisible()
 
