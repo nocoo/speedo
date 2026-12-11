@@ -1,0 +1,651 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
+import { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
+import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
+import { listProviderDescriptors } from '../../src/adapters/registry.ts'
+import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
+import { runSpeedoCli } from '../../src/cli/commands.ts'
+import { sha256Hex } from '../../src/dataset/loader.ts'
+import { AppSettingsStore } from '../../src/db/app-settings.ts'
+import { EvalDatabase } from '../../src/db/eval-db.ts'
+import {
+	computeRecurringTermHints,
+	extractDatasetGlossary,
+	parseGlossaryExtractionResponse,
+	sanitizeGlossaryTerms,
+	selectGlossaryEvidenceSamples,
+} from '../../src/judge/glossary-extractor.ts'
+import { createSpeedoRouter } from '../../src/server/app.ts'
+
+const cleanupDirs: string[] = []
+
+afterEach(() => {
+	for (;;) {
+		const dir = cleanupDirs.pop()
+		if (!dir) break
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+function makeSample(params: {
+	sampleId: string
+	slice: string
+	text: string
+	entities?: string[]
+	isNonSpeech?: boolean
+}): ManifestSample {
+	return {
+		sampleId: params.sampleId,
+		tier: 'tier0_smoke',
+		audio: {
+			relativePath: `audio/${params.sampleId}.wav`,
+			sha256: 'sha',
+			durationMs: 1000,
+			sampleRate: 16000,
+			speechOnsetMs: params.isNonSpeech ? null : 50,
+			speechOffsetMs: params.isNonSpeech ? null : 950,
+		},
+		groundTruth: {
+			language: params.isNonSpeech ? 'none' : 'en',
+			refFormatted: params.text,
+			refSpoken: params.text.toLowerCase(),
+			entities: params.entities ?? [],
+			isNonSpeechFixture: params.isNonSpeech ?? false,
+		},
+		wordAlignments: [],
+		tags: {
+			slice: params.slice,
+			subslice: 'sub',
+			domain: 'enterprise',
+			acoustic: 'clean',
+			phenomena: [],
+			speakerId: 'spk_1',
+			source: 'unit',
+			hasWordAlignments: false,
+		},
+	}
+}
+
+function seedGlossaryWorkspace(includeEntities = true): {
+	dir: string
+	datasetId: string
+	wav: Uint8Array
+} {
+	const dir = mkdtempSync(join(tmpdir(), 'speedo-glossary-unit-'))
+	cleanupDirs.push(dir)
+	const datasetId = 'meeting-glossary-v1'
+	const dsDir = join(dir, 'datasets', datasetId)
+	const audioDir = join(dsDir, 'audio')
+	mkdirSync(audioDir, { recursive: true })
+
+	const wav = buildCanonicalPcm16MonoWav(new Uint8Array(1600), 16000)
+	const sha = sha256Hex(wav)
+	const samples: ManifestSample[] = [
+		makeSample({
+			sampleId: 'm1',
+			slice: 'slice_a',
+			text: 'We reviewed OneDrive sync with Han-Yi and MSAI engineering.',
+			entities: includeEntities ? ['OneDrive', 'Han-Yi', 'MSAI'] : [],
+		}),
+		makeSample({
+			sampleId: 'm2',
+			slice: 'slice_b',
+			text: 'Ask Han-Yi about SRPV2 rollout and MSAI telemetry.',
+			entities: includeEntities ? ['Han-Yi', 'SRPV2', 'MSAI'] : [],
+		}),
+		makeSample({
+			sampleId: 'm3',
+			slice: 'slice_a',
+			text: 'Check OneDrive quota on SRPV2 cluster.',
+			entities: includeEntities ? ['OneDrive', 'SRPV2'] : [],
+		}),
+		makeSample({
+			sampleId: 'm4',
+			slice: 'noise',
+			text: '',
+			entities: [],
+			isNonSpeech: true,
+		}),
+	]
+
+	for (const s of samples) {
+		s.audio.sha256 = sha
+		writeFileSync(join(dsDir, s.audio.relativePath), wav)
+	}
+
+	const manifestRaw = `${samples.map((s) => JSON.stringify(s)).join('\n')}\n`
+	writeFileSync(join(dsDir, 'manifest.jsonl'), manifestRaw)
+	const manifestSha = sha256Hex(manifestRaw)
+
+	const card: DatasetCard = {
+		datasetId,
+		name: 'Meeting Glossary Suite',
+		version: '1.0.0',
+		description: 'Enterprise meeting clips with recurring proper nouns',
+		manifestFile: 'manifest.jsonl',
+		manifestSha256: manifestSha,
+		sampleCount: samples.length,
+		speechSampleCount: 3,
+		nonSpeechCount: 1,
+		mfaWordAlignedSamples: 0,
+		totalDurationMs: 4000,
+		audioFormat: '16kHz PCM16',
+		alignerInfo: 'none',
+		tierBreakdown: { tier0_smoke: 4 },
+		sliceBreakdown: { slice_a: 2, slice_b: 1, noise: 1 },
+		languageBreakdown: { en: 3, none: 1 },
+		createdAt: '2026-12-11T00:00:00Z',
+	}
+	writeFileSync(join(dsDir, 'dataset.json'), JSON.stringify(card, null, 2))
+
+	const catalog: DatasetCatalog = {
+		schemaVersion: '1.0',
+		updatedAt: '2026-12-11T00:00:00Z',
+		datasets: [
+			{
+				datasetId,
+				name: card.name,
+				version: card.version,
+				relativeDir: datasetId,
+				manifestSha256: manifestSha,
+				sampleCount: card.sampleCount,
+				speechSampleCount: card.speechSampleCount,
+				nonSpeechCount: card.nonSpeechCount,
+				mfaWordAlignedSamples: card.mfaWordAlignedSamples,
+				totalDurationMs: card.totalDurationMs,
+				tiers: card.tierBreakdown,
+				slices: card.sliceBreakdown,
+				languages: card.languageBreakdown,
+				createdAt: card.createdAt,
+			},
+		],
+	}
+	writeFileSync(join(dir, 'datasets', 'catalog.json'), JSON.stringify(catalog, null, 2))
+	return { dir, datasetId, wav }
+}
+
+describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', () => {
+	test('sanitizeGlossaryTerms, computeRecurringTermHints, selectGlossaryEvidenceSamples, and response parser handle edge cases', () => {
+		const cleaned = sanitizeGlossaryTerms(
+			[
+				'  OneDrive  ',
+				'onedrive',
+				'a',
+				'12345',
+				'meeting',
+				'Han-Yi',
+				'MSAI',
+				'x'.repeat(55),
+				'SRPV2',
+			],
+			3,
+		)
+		expect(cleaned).toEqual(['OneDrive', 'Han-Yi', 'MSAI'])
+
+		const samples: ManifestSample[] = [
+			makeSample({
+				sampleId: 's1',
+				slice: 'a',
+				text: 'Ask Qiongfang about OneDrive and MSAI.',
+				entities: ['Qiongfang', 'OneDrive'],
+			}),
+			makeSample({
+				sampleId: 's2',
+				slice: 'a',
+				text: 'Later Qiongfang checked MSAI and TPre metrics.',
+				entities: ['Qiongfang', 'TPre'],
+			}),
+			makeSample({
+				sampleId: 's3',
+				slice: 'b',
+				text: 'Also OneDrive sync ran on TPre.',
+				entities: ['OneDrive'],
+			}),
+			makeSample({
+				sampleId: 's4',
+				slice: 'b',
+				text: 'General conversation without repeated terms.',
+			}),
+			makeSample({
+				sampleId: 's5',
+				slice: 'noise',
+				text: 'Noise clip ignored',
+				entities: ['IgnoredNoiseEntity'],
+				isNonSpeech: true,
+			}),
+		]
+
+		const hints = computeRecurringTermHints(samples, 10)
+		expect(hints.map((h) => h.term)).toContain('Qiongfang')
+		expect(hints.map((h) => h.term)).toContain('OneDrive')
+		expect(hints.map((h) => h.term)).toContain('MSAI')
+		expect(hints.map((h) => h.term)).not.toContain('IgnoredNoiseEntity')
+
+		const underCap = selectGlossaryEvidenceSamples(samples, 10)
+		expect(underCap.length).toBe(4)
+
+		const stratified = selectGlossaryEvidenceSamples(samples, 2)
+		expect(stratified.length).toBe(2)
+		expect(new Set(stratified.map((s) => s.tags.slice)).size).toBe(2)
+
+		const fenced = parseGlossaryExtractionResponse(
+			'```json\n{"terms":["OneDrive","Han-Yi","meeting",123],"summary":"Enterprise sync terms."}\n```',
+		)
+		expect(fenced).toEqual({
+			terms: ['OneDrive', 'Han-Yi'],
+			summary: 'Enterprise sync terms.',
+		})
+
+		expect(() => parseGlossaryExtractionResponse('plain text no braces')).toThrow(/non-JSON/i)
+		expect(() => parseGlossaryExtractionResponse('{"summary":"no terms"}')).toThrow(
+			/missing terms/i,
+		)
+	})
+
+	test('extractDatasetGlossary supports mock mode, fallback terms, live HTTP JSON, SSE, and errors', async () => {
+		const { dir, datasetId } = seedGlossaryWorkspace(true)
+		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
+		try {
+			const mockRec = await extractDatasetGlossary({
+				datasetId,
+				datasetsRoot: join(dir, 'datasets'),
+				evalDb,
+				magpieBaseUrl: 'http://127.0.0.1:3425/v1',
+				magpieApiKey: '',
+				model: 'group/workflow',
+				mockMode: true,
+			})
+			expect(mockRec.source).toBe('ai')
+			expect(mockRec.terms).toContain('Han-Yi')
+			expect(mockRec.modelUsed).toBe('mock-glossary-extractor')
+
+			// Live HTTP JSON path with Bearer auth and empty summary fallback
+			let authHeader = ''
+			const liveRec = await extractDatasetGlossary({
+				datasetId,
+				datasetsRoot: join(dir, 'datasets'),
+				evalDb,
+				magpieBaseUrl: 'http://127.0.0.1:3425/v1/',
+				magpieApiKey: 'test-secret',
+				model: 'group/workflow',
+				mockMode: false,
+				fetchImpl: async (_url, init) => {
+					const hdrs = (init?.headers ?? {}) as Record<string, string>
+					authHeader = hdrs.Authorization ?? ''
+					return new Response(
+						JSON.stringify({
+							choices: [
+								{
+									message: {
+										content: JSON.stringify({
+											terms: ['Han-Yi', 'OneDrive', 'SRPV2', 'MSAI'],
+											summary: '',
+										}),
+									},
+								},
+							],
+						}),
+						{ status: 200, headers: { 'Content-Type': 'application/json' } },
+					)
+				},
+			})
+			expect(authHeader).toBe('Bearer test-secret')
+			expect(liveRec.terms).toEqual(['Han-Yi', 'OneDrive', 'SRPV2', 'MSAI'])
+			expect(liveRec.summary).toContain('AI-extracted 4')
+
+			// Upstream HTTP failure
+			await expect(
+				extractDatasetGlossary({
+					datasetId,
+					datasetsRoot: join(dir, 'datasets'),
+					evalDb,
+					magpieBaseUrl: 'http://127.0.0.1:3425/v1',
+					magpieApiKey: '',
+					model: 'group/workflow',
+					fetchImpl: async () => new Response('upstream boom', { status: 502 }),
+				}),
+			).rejects.toThrow(/HTTP 502/i)
+		} finally {
+			evalDb.close()
+		}
+
+		// Mock mode fallback when suite has no recurring hints or entities
+		const emptyWs = seedGlossaryWorkspace(false)
+		const emptyDb = new EvalDatabase(join(emptyWs.dir, 'eval.sqlite'))
+		try {
+			// Rewrite manifest with plain lowercase words only and keep dataset.json sha in sync
+			const plainSample = makeSample({
+				sampleId: 'p1',
+				slice: 'plain',
+				text: 'hello world today',
+				entities: [],
+			})
+			const dsDir = join(emptyWs.dir, 'datasets', emptyWs.datasetId)
+			writeFileSync(join(dsDir, 'audio', 'p1.wav'), emptyWs.wav)
+			const plainManifest = `${JSON.stringify(plainSample)}\n`
+			writeFileSync(join(dsDir, 'manifest.jsonl'), plainManifest)
+			const plainCard: DatasetCard = {
+				datasetId: emptyWs.datasetId,
+				name: 'Plain Suite',
+				version: '1.0.0',
+				description: '',
+				manifestFile: 'manifest.jsonl',
+				manifestSha256: sha256Hex(plainManifest),
+				sampleCount: 1,
+				speechSampleCount: 1,
+				nonSpeechCount: 0,
+				mfaWordAlignedSamples: 0,
+				totalDurationMs: 1000,
+				audioFormat: '16kHz PCM16',
+				alignerInfo: 'none',
+				tierBreakdown: { tier0_smoke: 1 },
+				sliceBreakdown: { plain: 1 },
+				languageBreakdown: { en: 1 },
+				createdAt: '2026-12-11T00:00:00Z',
+			}
+			writeFileSync(join(dsDir, 'dataset.json'), JSON.stringify(plainCard, null, 2))
+			const fallbackRec = await extractDatasetGlossary({
+				datasetId: emptyWs.datasetId,
+				datasetsRoot: join(emptyWs.dir, 'datasets'),
+				evalDb: emptyDb,
+				magpieBaseUrl: 'http://127.0.0.1:3425/v1',
+				magpieApiKey: '',
+				model: '',
+				mockMode: true,
+			})
+			expect(fallbackRec.terms).toEqual(['Speedo', 'Basalt'])
+		} finally {
+			emptyDb.close()
+		}
+	})
+
+	test('AzureMaiBatchAdapter enforces per-model hotword cap (200 vs 10,000) and registry exposes vocab caps', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'speedo-caps-unit-'))
+		cleanupDirs.push(dir)
+		const settingsStore = new AppSettingsStore(join(dir, 'app.sqlite'))
+		try {
+			const descs = listProviderDescriptors(settingsStore.get(), true)
+			const byId = new Map(descs.map((d) => [d.providerId, d]))
+
+			expect(byId.get('azure-mai-2.5')?.capabilities.hotwordMaxTerms).toBe(10_000)
+			expect(byId.get('azure-mai-2.5')?.capabilities.hotwordMechanism).toBe('phrase_list')
+			expect(byId.get('azure-mai-2')?.capabilities.hotwordMaxTerms).toBe(200)
+			expect(byId.get('azure-mai-2-stream')?.capabilities.supportsContextualBiasing).toBe(false)
+			expect(byId.get('azure-mai-2-stream')?.capabilities.hotwordMaxTerms).toBe(0)
+			expect(byId.get('gemini-transcribe-1')?.capabilities.hotwordMaxTerms).toBe(1_000)
+			expect(byId.get('gemini-transcribe-1')?.capabilities.hotwordMechanism).toBe(
+				'custom_vocabulary',
+			)
+			expect(byId.get('gemini-transcribe-live-1')?.capabilities.hotwordMaxTerms).toBe(1_000)
+			expect(byId.get('gemini-2.5-flash')?.capabilities.hotwordMaxTerms).toBe(500)
+			expect(byId.get('local-whisper-http')?.capabilities.hotwordLimitLabel).toContain('224')
+			expect(byId.get('qwen3-asr')?.capabilities.hotwordMechanism).toBe('prompt')
+
+			// Verify MAI-Transcribe-2 caps phraseList.phrases at 200
+			let sentPhraseCount = -1
+			const fakeTokenProvider = new AzCliTokenProvider('tenant-1', async () => ({
+				accessToken: 'fake-token',
+				expiresAtMs: Date.now() + 3600_000,
+			}))
+			const adapter2 = new AzureMaiBatchAdapter({
+				providerId: 'azure-mai-2',
+				model: 'MAI-Transcribe-2',
+				maxHotwords: 200,
+				host: 'demo.services.ai.azure.com',
+				tenantId: 'tenant-1',
+				tokenProvider: fakeTokenProvider,
+				fetchImpl: (async (_url: URL | RequestInfo, init?: RequestInit) => {
+					const fd = init?.body as FormData
+					const def = JSON.parse(String(fd.get('definition') ?? '{}')) as {
+						phraseList?: { phrases?: string[] }
+					}
+					sentPhraseCount = def.phraseList?.phrases?.length ?? 0
+					return new Response(JSON.stringify({ combinedPhrases: [{ text: 'ok' }] }), {
+						status: 200,
+						headers: { 'Content-Type': 'application/json' },
+					})
+				}) as unknown as typeof globalThis.fetch,
+			})
+			expect(adapter2.capabilities.hotwordMaxTerms).toBe(200)
+			const wav = buildCanonicalPcm16MonoWav(new Uint8Array(3200), 16000)
+			const manyTerms = Array.from({ length: 260 }, (_, idx) => `Term${idx}`)
+			await adapter2.transcribeBatch(
+				wav,
+				{
+					sampleId: 'cap1',
+					durationMs: 100,
+					sampleRate: 16000,
+				},
+				{ hotwords: manyTerms, timeoutMs: 5000 },
+				AbortSignal.timeout(5000),
+			)
+			expect(sentPhraseCount).toBe(200)
+		} finally {
+			settingsStore.close()
+		}
+	})
+
+	test('SpeedoRouter exposes GET/PUT/DELETE/extract glossary endpoints and enriches catalog', async () => {
+		const { dir, datasetId } = seedGlossaryWorkspace(true)
+		const staticDir = join(dir, 'static')
+		mkdirSync(staticDir, { recursive: true })
+		writeFileSync(join(staticDir, 'index.html'), '<!doctype html>')
+
+		const router = createSpeedoRouter({
+			dataDir: dir,
+			staticDir,
+			mockProviders: true,
+		})
+		try {
+			const getEmpty = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary`),
+			)
+			expect(getEmpty.status).toBe(200)
+			expect(await getEmpty.json()).toEqual({ glossary: null })
+
+			const put404 = await router.fetch(
+				new Request('http://localhost/api/datasets/missing-suite/glossary', {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ terms: ['Alpha'] }),
+				}),
+			)
+			expect(put404.status).toBe(404)
+
+			const putBadJson = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: '{bad json',
+				}),
+			)
+			expect(putBadJson.status).toBe(400)
+
+			const putEmptyTerms = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ terms: [] }),
+				}),
+			)
+			expect(putEmptyTerms.status).toBe(200)
+			expect(await putEmptyTerms.json()).toEqual({ glossary: null })
+
+			const putCsvTerms = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ terms: 'OneDrive, Han-Yi' }),
+				}),
+			)
+			expect(putCsvTerms.status).toBe(200)
+
+			const putOk = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						terms: ['OneDrive', 'Han-Yi', 'MSAI'],
+						summary: 'Curated enterprise meeting terms.',
+					}),
+				}),
+			)
+			expect(putOk.status).toBe(200)
+			const putBody = (await putOk.json()) as { glossary: { terms: string[]; source: string } }
+			expect(putBody.glossary.terms).toEqual(['OneDrive', 'Han-Yi', 'MSAI'])
+			expect(putBody.glossary.source).toBe('manual')
+
+			// Enriched catalog returns glossary
+			const catalogRes = await router.fetch(new Request('http://localhost/api/datasets'))
+			const catalogBody = (await catalogRes.json()) as {
+				datasets: Array<{ datasetId: string; glossary?: { terms: string[] } | null }>
+			}
+			expect(catalogBody.datasets.find((d) => d.datasetId === datasetId)?.glossary?.terms).toEqual([
+				'OneDrive',
+				'Han-Yi',
+				'MSAI',
+			])
+
+			// Extract 404 + 200 mock extract
+			const ext404 = await router.fetch(
+				new Request('http://localhost/api/datasets/missing-suite/glossary/extract', {
+					method: 'POST',
+				}),
+			)
+			expect(ext404.status).toBe(404)
+
+			const extOk = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary/extract`, {
+					method: 'POST',
+				}),
+			)
+			expect(extOk.status).toBe(200)
+			const extBody = (await extOk.json()) as { glossary: { source: string; terms: string[] } }
+			expect(extBody.glossary.source).toBe('ai')
+			expect(extBody.glossary.terms.length).toBeGreaterThan(0)
+
+			// DELETE glossary
+			const del1 = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, { method: 'DELETE' }),
+			)
+			expect(del1.status).toBe(200)
+			expect(await del1.json()).toEqual({ datasetId, deleted: true })
+
+			const del2 = await router.fetch(
+				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, { method: 'DELETE' }),
+			)
+			expect(await del2.json()).toEqual({ datasetId, deleted: false })
+		} finally {
+			router.close()
+		}
+	})
+
+	test('CLI supports suite-glossary extract/set/get/clear and run --use-suite-glossary', async () => {
+		const { dir, datasetId } = seedGlossaryWorkspace(true)
+		const execCli = async (args: string[]): Promise<string> => {
+			const lines: string[] = []
+			await runSpeedoCli(args, {
+				dataDir: dir,
+				env: { SPEEDO_MOCK_PROVIDERS: '1', GEMINI_API_KEY: 'unit-key' },
+				write: (s) => lines.push(s),
+			})
+			return lines.join('\n')
+		}
+
+		// Missing id validation
+		await expect(execCli(['suite-glossary'])).rejects.toThrow(/datasetId/i)
+
+		// Empty text view
+		const emptyView = await execCli(['suite-glossary', datasetId])
+		expect(emptyView).toContain('(no glossary)')
+
+		// AI extract (mock mode)
+		const extOut = await execCli(['suite-glossary', datasetId, '--extract', '--json'])
+		const extJson = JSON.parse(extOut) as { glossary: { source: string; terms: string[] } }
+		expect(extJson.glossary.source).toBe('ai')
+		expect(extJson.glossary.terms.length).toBeGreaterThan(0)
+
+		// Empty --set clears glossary cleanly
+		const emptySetOut = await execCli(['suite-glossary', datasetId, '--set', '', '--json'])
+		expect(JSON.parse(emptySetOut)).toEqual({ datasetId, glossary: null })
+
+		// Manual set + text display
+		const setOut = await execCli([
+			'suite-glossary',
+			datasetId,
+			'--set',
+			'OneDrive,Han-Yi,SRPV2',
+			'--summary',
+			'Teams meeting nouns',
+			'--json',
+		])
+		const setJson = JSON.parse(setOut) as { glossary: { terms: string[]; summary: string } }
+		expect(setJson.glossary.terms).toEqual(['OneDrive', 'Han-Yi', 'SRPV2'])
+
+		const textView = await execCli(['suite-glossary', datasetId])
+		expect(textView).toContain('OneDrive')
+		expect(textView).toContain('Teams meeting nouns')
+
+		// Run with --use-suite-glossary only
+		const runGlossOut = await execCli([
+			'run',
+			'--dataset',
+			datasetId,
+			'--provider',
+			'mock',
+			'--use-suite-glossary',
+			'--json',
+		])
+		const runGlossJson = JSON.parse(runGlossOut) as {
+			run: { invokeConfig: { hotwords?: string[]; hotwordSource?: string } }
+		}
+		expect(runGlossJson.run.invokeConfig.hotwordSource).toBe('suite_glossary')
+		expect(runGlossJson.run.invokeConfig.hotwords).toEqual(['OneDrive', 'Han-Yi', 'SRPV2'])
+
+		// Run with --use-suite-glossary + custom --hotwords
+		const runCombinedOut = await execCli([
+			'run',
+			'--dataset',
+			datasetId,
+			'--provider',
+			'mock',
+			'--use-suite-glossary',
+			'--hotwords',
+			'ExtraTerm,OneDrive',
+			'--json',
+		])
+		const runCombinedJson = JSON.parse(runCombinedOut) as {
+			run: { invokeConfig: { hotwords?: string[]; hotwordSource?: string } }
+		}
+		expect(runCombinedJson.run.invokeConfig.hotwordSource).toBe('suite_glossary+custom')
+		expect(runCombinedJson.run.invokeConfig.hotwords).toEqual([
+			'OneDrive',
+			'Han-Yi',
+			'SRPV2',
+			'ExtraTerm',
+		])
+
+		// Clear glossary
+		const clearedOut = await execCli(['suite-glossary', datasetId, '--clear', '--json'])
+		expect(JSON.parse(clearedOut)).toEqual({ datasetId, glossary: null })
+
+		// Running --use-suite-glossary when no glossary exists gracefully runs as baseline (no hotwords)
+		const runNoGlossOut = await execCli([
+			'run',
+			'--dataset',
+			datasetId,
+			'--provider',
+			'mock',
+			'--use-suite-glossary',
+			'--json',
+		])
+		const runNoGlossJson = JSON.parse(runNoGlossOut) as {
+			run: { invokeConfig: { hotwords?: string[]; hotwordSource?: string } }
+		}
+		expect(runNoGlossJson.run.invokeConfig.hotwords).toBeUndefined()
+		expect(runNoGlossJson.run.invokeConfig.hotwordSource).toBeUndefined()
+	})
+})

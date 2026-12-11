@@ -1,6 +1,13 @@
 export type DeploymentLocation = 'cloud' | 'local'
 export type EvalMode = 'batch' | 'streaming'
 export type StreamingVadMode = 'server_vad' | 'client_rms'
+export type HotwordMechanism =
+	| 'phrase_list'
+	| 'custom_vocabulary'
+	| 'prompt'
+	| 'initial_prompt'
+	| 'none'
+export type HotwordSource = 'none' | 'suite_glossary' | 'custom' | 'suite_glossary+custom'
 
 export interface ProviderCapabilities {
 	supportsBatch: boolean
@@ -8,12 +15,16 @@ export interface ProviderCapabilities {
 	supportsPartials: boolean
 	supportsWordTimestamps: boolean
 	supportsContextualBiasing: boolean
+	hotwordMaxTerms?: number | null
+	hotwordLimitLabel?: string
+	hotwordMechanism?: HotwordMechanism
 	outputsFormattedText: boolean
 }
 
 export interface EvalInvokeConfig {
 	language?: string
 	hotwords?: string[]
+	hotwordSource?: HotwordSource
 	enableItn?: boolean
 	concurrency?: number
 	chunkMs?: number

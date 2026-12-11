@@ -39,6 +39,7 @@ import { EvalDatabase } from '../db/eval-db.ts'
 import { LoopLagProbe } from '../harness/loop-lag-probe.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
 import { AiEvalQueue } from '../judge/ai-queue.ts'
+import { extractDatasetGlossary } from '../judge/glossary-extractor.ts'
 import { SemanticJudgeQueue } from '../judge/semantic-queue.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
@@ -136,6 +137,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	const loadEnrichedCatalog = () => {
 		const catalog = loadDatasetCatalog(datasetsRoot)
 		const notes = evalDb.listDatasetNotes()
+		const glossaries = evalDb.listDatasetGlossaries()
 		return {
 			...catalog,
 			datasets: catalog.datasets.map((entry) => {
@@ -157,6 +159,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					...(description ? { description } : {}),
 					note: noteRec?.note ?? '',
 					noteUpdatedAt: noteRec?.updatedAt ?? null,
+					glossary: glossaries[entry.datasetId] ?? null,
 				}
 			}),
 		}
@@ -531,6 +534,73 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const body = (await req.json()) as { note?: unknown }
 				const saved = evalDb.upsertDatasetNote(datasetId, String(body.note ?? ''))
 				return jsonResponse(saved)
+			}
+
+			const datasetGlossaryMatch = /^\/api\/datasets\/([^/]+)\/glossary$/.exec(pathname)
+			if (datasetGlossaryMatch?.[1]) {
+				const datasetId = decodeURIComponent(datasetGlossaryMatch[1])
+				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
+				const exists = loadDatasetCatalog(datasetsRoot).datasets.some(
+					(d) => d.datasetId === datasetId,
+				)
+				if (!exists) return errorResponse(`Dataset '${datasetId}' not found`, 404)
+				if (req.method === 'GET') {
+					return jsonResponse({ glossary: evalDb.getDatasetGlossary(datasetId) })
+				}
+				if (req.method === 'DELETE') {
+					const deleted = evalDb.deleteDatasetGlossary(datasetId)
+					return jsonResponse({ datasetId, deleted })
+				}
+				if (req.method === 'PUT') {
+					let body: { terms?: unknown; summary?: unknown }
+					try {
+						body = (await req.json()) as { terms?: unknown; summary?: unknown }
+					} catch {
+						return errorResponse('Invalid JSON payload', 400)
+					}
+					const terms = Array.isArray(body.terms)
+						? body.terms.filter((t): t is string => typeof t === 'string')
+						: typeof body.terms === 'string'
+							? body.terms
+									.split(/[,\n]+/)
+									.map((s) => s.trim())
+									.filter(Boolean)
+							: []
+					if (terms.length === 0) {
+						evalDb.deleteDatasetGlossary(datasetId)
+						return jsonResponse({ glossary: null })
+					}
+					const saved = evalDb.upsertDatasetGlossary({
+						datasetId,
+						terms,
+						source: 'manual',
+						summary: typeof body.summary === 'string' ? body.summary : '',
+					})
+					return jsonResponse({ glossary: saved })
+				}
+			}
+
+			const datasetGlossaryExtractMatch = /^\/api\/datasets\/([^/]+)\/glossary\/extract$/.exec(
+				pathname,
+			)
+			if (req.method === 'POST' && datasetGlossaryExtractMatch?.[1]) {
+				const datasetId = decodeURIComponent(datasetGlossaryExtractMatch[1])
+				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
+				const exists = loadDatasetCatalog(datasetsRoot).datasets.some(
+					(d) => d.datasetId === datasetId,
+				)
+				if (!exists) return errorResponse(`Dataset '${datasetId}' not found`, 404)
+				const settings = settingsStore.get()
+				const saved = await extractDatasetGlossary({
+					datasetId,
+					datasetsRoot,
+					evalDb,
+					magpieBaseUrl: settings.magpie.baseUrl,
+					magpieApiKey: settings.magpie.apiKey,
+					model: settings.magpie.model,
+					mockMode: mockEnabled,
+				})
+				return jsonResponse({ glossary: saved })
 			}
 
 			const caseHistoryMatch = /^\/api\/datasets\/([^/]+)\/cases\/([^/]+)\/history$/.exec(pathname)

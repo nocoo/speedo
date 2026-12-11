@@ -66,6 +66,15 @@ export interface DatasetCard {
 	createdAt: string
 }
 
+export interface DatasetGlossaryRecord {
+	datasetId: string
+	terms: string[]
+	source: 'ai' | 'manual'
+	summary: string
+	modelUsed: string
+	updatedAt: string
+}
+
 export interface DatasetCatalogEntry {
 	datasetId: string
 	name: string
@@ -84,6 +93,7 @@ export interface DatasetCatalogEntry {
 	createdAt: string
 	note?: string
 	noteUpdatedAt?: string | null
+	glossary?: DatasetGlossaryRecord | null
 }
 
 export interface DatasetCatalog {

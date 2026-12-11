@@ -31,6 +31,11 @@ bun run speedo -- cases baseline-100-v1.0 --sample en_libri_clean_001 --json
 # Read or update a Suite's persistent user note
 bun run speedo -- suite-note baseline-100-v1.0 --set "Primary EN/ZH/multi benchmark" --json
 bun run speedo -- suite-note baseline-100-v1.0 --clear --json
+
+# Extract or manage a Suite's fixed vocabulary (hotwords / glossary)
+bun run speedo -- suite-glossary golden-meetings-v1.0 --extract --json
+bun run speedo -- suite-glossary golden-meetings-v1.0 --set "OneDrive,Copilot,Teams" --json
+bun run speedo -- suite-glossary golden-meetings-v1.0 --clear --json
 \`\`\`
 
 ## 3. Running Evaluations & Controlling Runs
@@ -38,8 +43,9 @@ bun run speedo -- suite-note baseline-100-v1.0 --clear --json
 # Preview matched samples without calling any provider
 bun run speedo -- run --dataset baseline-100-v1.0 --slice entity_and_itn --dry-run
 
-# Execute a Batch evaluation
+# Execute a Batch evaluation (optionally injecting the Suite's curated glossary)
 bun run speedo -- run --provider gemini-transcribe-1 --dataset baseline-100-v1.0 --mode batch --concurrency 4 --json
+bun run speedo -- run --provider azure-mai-2.5 --dataset golden-meetings-v1.0 --use-suite-glossary --concurrency 4 --json
 
 # Execute a Streaming evaluation (server_vad | client_rms, concurrency 1..8)
 bun run speedo -- run --provider gemini-transcribe-live-1 --dataset smoke-v1.0 --mode streaming --vad-mode server_vad --concurrency 2 --json

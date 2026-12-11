@@ -228,7 +228,7 @@ export async function invokeMagpieSemanticBatch(params: {
 	)
 }
 
-function extractChatCompletionContent(bodyText: string): string {
+export function extractChatCompletionContent(bodyText: string): string {
 	const trimmed = bodyText.trim()
 	if (trimmed.startsWith('data:')) {
 		let assembled = ''

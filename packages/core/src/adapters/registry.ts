@@ -192,6 +192,7 @@ function makeLocalOpenAiHttpRegistration(opts: {
 function makeAzureBatchRegistration(opts: {
 	providerId: string
 	defaultModel: string
+	maxHotwords: number
 	description: string
 	tags: string[]
 	pickModel: (settings: SpeedoAppSettings) => string
@@ -217,6 +218,9 @@ function makeAzureBatchRegistration(opts: {
 					supportsPartials: false,
 					supportsWordTimestamps: false,
 					supportsContextualBiasing: true,
+					hotwordMaxTerms: opts.maxHotwords,
+					hotwordLimitLabel: `Up to ${opts.maxHotwords.toLocaleString('en-US')} terms`,
+					hotwordMechanism: 'phrase_list',
 					outputsFormattedText: true,
 				},
 				configured: azureConfigured,
@@ -247,6 +251,7 @@ function makeAzureBatchRegistration(opts: {
 				host: settings.azureMai.host,
 				tenantId: settings.azureMai.tenantId,
 				model: resolveModel(settings),
+				maxHotwords: opts.maxHotwords,
 				fetchImpl: options?.fetchImpl,
 			}),
 		probe: async (settings, _mockEnabled, _fetchImpl, deps) => {
@@ -300,7 +305,7 @@ function makeGeminiRegistration(opts: {
 				? 'gemini-transcribe-live'
 				: 'gemini-stt'
 
-	const capabilities =
+	const capabilities: ProviderCapabilities =
 		variant === 'transcribe_batch'
 			? {
 					supportsBatch: true,
@@ -308,6 +313,9 @@ function makeGeminiRegistration(opts: {
 					supportsPartials: false,
 					supportsWordTimestamps: true,
 					supportsContextualBiasing: true,
+					hotwordMaxTerms: 1000,
+					hotwordLimitLabel: 'Up to 1,000 terms',
+					hotwordMechanism: 'custom_vocabulary',
 					outputsFormattedText: true,
 				}
 			: variant === 'transcribe_live'
@@ -317,6 +325,9 @@ function makeGeminiRegistration(opts: {
 						supportsPartials: true,
 						supportsWordTimestamps: false,
 						supportsContextualBiasing: true,
+						hotwordMaxTerms: 1000,
+						hotwordLimitLabel: 'Up to 1,000 terms',
+						hotwordMechanism: 'custom_vocabulary',
 						outputsFormattedText: true,
 					}
 				: {
@@ -325,6 +336,9 @@ function makeGeminiRegistration(opts: {
 						supportsPartials: false,
 						supportsWordTimestamps: false,
 						supportsContextualBiasing: true,
+						hotwordMaxTerms: 500,
+						hotwordLimitLabel: 'Up to 500 terms (Prompt)',
+						hotwordMechanism: 'prompt',
 						outputsFormattedText: true,
 					}
 
@@ -471,6 +485,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 	makeAzureBatchRegistration({
 		providerId: 'azure-mai-2.5',
 		defaultModel: 'MAI-Transcribe-2.5',
+		maxHotwords: 10_000,
 		description:
 			'Azure MAI-Transcribe 2.5 high-accuracy batch Fast Transcription model with formatted ITN and contextual hotword biasing.',
 		tags: ['batch', 'multilingual', 'hotwords', 'fast'],
@@ -479,6 +494,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 	makeAzureBatchRegistration({
 		providerId: 'azure-mai-2',
 		defaultModel: 'MAI-Transcribe-2',
+		maxHotwords: 200,
 		description:
 			'Azure MAI-Transcribe 2 baseline batch Fast Transcription model for regression benchmarking against MAI-2.5.',
 		tags: ['batch', 'multilingual', 'hotwords', 'baseline'],
@@ -501,6 +517,9 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 					supportsPartials: true,
 					supportsWordTimestamps: false,
 					supportsContextualBiasing: false,
+					hotwordMaxTerms: 0,
+					hotwordLimitLabel: 'Not Supported',
+					hotwordMechanism: 'none',
 					outputsFormattedText: true,
 				},
 				configured: azureConfigured,
@@ -653,6 +672,9 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			supportsPartials: false,
 			supportsWordTimestamps: true,
 			supportsContextualBiasing: true,
+			hotwordMaxTerms: null,
+			hotwordLimitLabel: '224 tokens (~120 terms)',
+			hotwordMechanism: 'initial_prompt',
 			outputsFormattedText: true,
 		},
 		description:
@@ -675,6 +697,9 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			supportsPartials: false,
 			supportsWordTimestamps: false,
 			supportsContextualBiasing: true,
+			hotwordMaxTerms: null,
+			hotwordLimitLabel: 'Context Prompt',
+			hotwordMechanism: 'prompt',
 			outputsFormattedText: true,
 		},
 		description:
@@ -708,6 +733,9 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 				supportsPartials: true,
 				supportsWordTimestamps: false,
 				supportsContextualBiasing: true,
+				hotwordMaxTerms: 1000,
+				hotwordLimitLabel: 'Up to 1,000 terms',
+				hotwordMechanism: 'phrase_list',
 				outputsFormattedText: true,
 			},
 			configured: true,

@@ -260,8 +260,21 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		const dir = makeTempDir()
 		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
 		try {
-			expect(EVAL_DB_SCHEMA_VERSION).toBe(3)
-			expect(evalDb.getSchemaVersion()).toBe(3)
+			expect(EVAL_DB_SCHEMA_VERSION).toBe(4)
+			expect(evalDb.getSchemaVersion()).toBe(4)
+
+			const glossaryCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(dataset_glossaries)')
+				.all()
+				.map((c) => c.name)
+			expect(glossaryCols).toEqual([
+				'dataset_id',
+				'terms_json',
+				'source',
+				'summary',
+				'model_used',
+				'updated_at',
+			])
 
 			const runCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(eval_runs)')
@@ -368,8 +381,23 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const migrated = new EvalDatabase(dbPath)
 		try {
-			expect(migrated.getSchemaVersion()).toBe(3)
+			expect(migrated.getSchemaVersion()).toBe(4)
 			expect(migrated.db.query('PRAGMA foreign_key_check').all()).toEqual([])
+
+			// Verify dataset_glossaries CRUD on migrated DB
+			expect(migrated.getDatasetGlossary('ds-a')).toBeNull()
+			const savedGlossary = migrated.upsertDatasetGlossary({
+				datasetId: 'ds-a',
+				terms: ['OneDrive', 'Han-Yi'],
+				source: 'ai',
+				summary: 'Meeting entities',
+				modelUsed: 'group/workflow',
+			})
+			expect(savedGlossary.terms).toEqual(['OneDrive', 'Han-Yi'])
+			expect(migrated.getDatasetGlossary('ds-a')?.summary).toBe('Meeting entities')
+			expect(migrated.listDatasetGlossaries()['ds-a']?.terms).toEqual(['OneDrive', 'Han-Yi'])
+			expect(migrated.deleteDatasetGlossary('ds-a')).toBe(true)
+			expect(migrated.getDatasetGlossary('ds-a')).toBeNull()
 
 			expect(migrated.listRuns()).toHaveLength(3)
 			expect(migrated.listGroups()).toHaveLength(1)
@@ -462,7 +490,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		// Verify idempotent re-open and semantic_judgments cache CRUD
 		const reopened = new EvalDatabase(dbPath)
 		try {
-			expect(reopened.getSchemaVersion()).toBe(3)
+			expect(reopened.getSchemaVersion()).toBe(4)
 			expect(reopened.listAiEvaluations()).toHaveLength(4)
 			reopened.upsertSemanticJudgments([
 				{

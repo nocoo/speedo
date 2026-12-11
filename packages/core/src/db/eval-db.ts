@@ -11,6 +11,7 @@ import type {
 	AuditTag,
 	CaseCrossRunOutcome,
 	DatasetCard,
+	DatasetGlossaryRecord,
 	DatasetRunSelector,
 	EvalGroupRecord,
 	EvalInvokeConfig,
@@ -29,7 +30,7 @@ import type {
 	SliceExtMetrics,
 } from '@speedo/shared'
 
-export const EVAL_DB_SCHEMA_VERSION = 3
+export const EVAL_DB_SCHEMA_VERSION = 4
 
 const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS datasets (
@@ -132,6 +133,15 @@ const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS dataset_notes (
 		dataset_id TEXT PRIMARY KEY,
 		note TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS dataset_glossaries (
+		dataset_id TEXT PRIMARY KEY,
+		terms_json TEXT NOT NULL,
+		source TEXT NOT NULL CHECK (source IN ('ai', 'manual')),
+		summary TEXT NOT NULL DEFAULT '',
+		model_used TEXT NOT NULL DEFAULT '',
 		updated_at TEXT NOT NULL
 	);
 
@@ -313,6 +323,26 @@ export class EvalDatabase {
 		if (this.getSchemaVersion() < 3) {
 			this.migrateV2ToV3()
 		}
+		if (this.getSchemaVersion() < 4) {
+			this.migrateV3ToV4()
+		}
+	}
+
+	private migrateV3ToV4(): void {
+		const tx = this.db.transaction(() => {
+			this.db.run(`
+				CREATE TABLE IF NOT EXISTS dataset_glossaries (
+					dataset_id TEXT PRIMARY KEY,
+					terms_json TEXT NOT NULL,
+					source TEXT NOT NULL CHECK (source IN ('ai', 'manual')),
+					summary TEXT NOT NULL DEFAULT '',
+					model_used TEXT NOT NULL DEFAULT '',
+					updated_at TEXT NOT NULL
+				);
+			`)
+			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+		})
+		tx()
 	}
 
 	private migrateV2ToV3(): void {
@@ -1202,6 +1232,111 @@ export class EvalDatabase {
 			)
 			.run(datasetId, clean, updatedAt)
 		return { datasetId, note: clean, updatedAt }
+	}
+
+	listDatasetGlossaries(): Record<string, DatasetGlossaryRecord> {
+		const rows = this.db
+			.query<
+				{
+					dataset_id: string
+					terms_json: string
+					source: string
+					summary: string
+					model_used: string
+					updated_at: string
+				},
+				[]
+			>(
+				'SELECT dataset_id, terms_json, source, summary, model_used, updated_at FROM dataset_glossaries',
+			)
+			.all()
+		const out: Record<string, DatasetGlossaryRecord> = {}
+		for (const row of rows) {
+			out[row.dataset_id] = {
+				datasetId: row.dataset_id,
+				terms: JSON.parse(row.terms_json || '[]') as string[],
+				source: row.source === 'ai' ? 'ai' : 'manual',
+				summary: row.summary ?? '',
+				modelUsed: row.model_used ?? '',
+				updatedAt: row.updated_at,
+			}
+		}
+		return out
+	}
+
+	getDatasetGlossary(datasetId: string): DatasetGlossaryRecord | null {
+		const row = this.db
+			.query<
+				{
+					dataset_id: string
+					terms_json: string
+					source: string
+					summary: string
+					model_used: string
+					updated_at: string
+				},
+				[string]
+			>(
+				'SELECT dataset_id, terms_json, source, summary, model_used, updated_at FROM dataset_glossaries WHERE dataset_id = ?',
+			)
+			.get(datasetId)
+		if (!row) return null
+		return {
+			datasetId: row.dataset_id,
+			terms: JSON.parse(row.terms_json || '[]') as string[],
+			source: row.source === 'ai' ? 'ai' : 'manual',
+			summary: row.summary ?? '',
+			modelUsed: row.model_used ?? '',
+			updatedAt: row.updated_at,
+		}
+	}
+
+	upsertDatasetGlossary(input: {
+		datasetId: string
+		terms: readonly string[]
+		source: 'ai' | 'manual'
+		summary?: string
+		modelUsed?: string
+	}): DatasetGlossaryRecord {
+		const seen = new Set<string>()
+		const terms: string[] = []
+		for (const raw of input.terms) {
+			const clean = raw.trim().replace(/\s+/g, ' ')
+			if (!clean || clean.length > 64) continue
+			const key = clean.toLowerCase()
+			if (seen.has(key)) continue
+			seen.add(key)
+			terms.push(clean)
+			if (terms.length >= 200) break
+		}
+		const summary = (input.summary ?? '').trim().slice(0, 600)
+		const modelUsed = (input.modelUsed ?? '').trim().slice(0, 120)
+		const updatedAt = new Date().toISOString()
+		this.db
+			.query(
+				`INSERT INTO dataset_glossaries (dataset_id, terms_json, source, summary, model_used, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(dataset_id) DO UPDATE SET
+				   terms_json = excluded.terms_json,
+				   source = excluded.source,
+				   summary = excluded.summary,
+				   model_used = excluded.model_used,
+				   updated_at = excluded.updated_at`,
+			)
+			.run(input.datasetId, JSON.stringify(terms), input.source, summary, modelUsed, updatedAt)
+		return {
+			datasetId: input.datasetId,
+			terms,
+			source: input.source,
+			summary,
+			modelUsed,
+			updatedAt,
+		}
+	}
+
+	deleteDatasetGlossary(datasetId: string): boolean {
+		const res = this.db.query('DELETE FROM dataset_glossaries WHERE dataset_id = ?').run(datasetId)
+		return res.changes > 0
 	}
 
 	listExcludedRunIds(): string[] {

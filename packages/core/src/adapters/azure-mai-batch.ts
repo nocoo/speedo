@@ -14,6 +14,7 @@ export interface AzureMaiBatchAdapterOptions {
 	host: string
 	tenantId: string
 	model?: string
+	maxHotwords?: number
 	apiVersion?: string
 	enableDiarization?: boolean
 	tokenProvider?: AzCliTokenProvider
@@ -45,16 +46,10 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 	readonly modelName: string
 	readonly modelVersion: string
 	readonly location = 'cloud' as const
-	readonly capabilities: ProviderCapabilities = {
-		supportsBatch: true,
-		supportsStreaming: false,
-		supportsPartials: false,
-		supportsWordTimestamps: false,
-		supportsContextualBiasing: true,
-		outputsFormattedText: true,
-	}
+	readonly capabilities: ProviderCapabilities
 
 	private readonly host: string
+	private readonly maxHotwords: number
 	private readonly apiVersion: string
 	private readonly enableDiarization: boolean
 	private readonly tokens: AzCliTokenProvider
@@ -63,6 +58,8 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 	constructor(options: AzureMaiBatchAdapterOptions) {
 		this.host = options.host.trim()
 		this.modelName = options.model?.trim() || 'MAI-Transcribe-2.5'
+		this.maxHotwords =
+			options.maxHotwords ?? (this.modelName.toLowerCase().includes('2.5') ? 10_000 : 200)
 		this.apiVersion = options.apiVersion?.trim() || '2025-10-15'
 		this.modelVersion = `${this.modelName}@${this.apiVersion}`
 		this.providerId = options.providerId?.trim() || 'azure-mai-2.5'
@@ -70,6 +67,17 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 		this.enableDiarization = options.enableDiarization ?? true
 		this.tokens = options.tokenProvider ?? new AzCliTokenProvider(options.tenantId)
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
+		this.capabilities = {
+			supportsBatch: true,
+			supportsStreaming: false,
+			supportsPartials: false,
+			supportsWordTimestamps: false,
+			supportsContextualBiasing: true,
+			hotwordMaxTerms: this.maxHotwords,
+			hotwordLimitLabel: `Up to ${this.maxHotwords.toLocaleString('en-US')} terms`,
+			hotwordMechanism: 'phrase_list',
+			outputsFormattedText: true,
+		}
 	}
 
 	async warmup(sampleWavBuffer: Uint8Array, config: EvalInvokeConfig): Promise<void> {
@@ -125,7 +133,7 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 		}
 		if (config.hotwords && config.hotwords.length > 0) {
 			definition.phraseList = {
-				phrases: config.hotwords.slice(0, 10_000),
+				phrases: config.hotwords.slice(0, this.maxHotwords),
 			}
 		}
 		form.append('definition', JSON.stringify(definition))

@@ -8,6 +8,7 @@ import type {
 	DatasetTier,
 	EvalGroupRecord,
 	EvalMode,
+	HotwordSource,
 	SliceAggregateRecord,
 	SpeedoAppSettings,
 	StreamingVadMode,
@@ -22,6 +23,7 @@ import { loadDatasetBundle, loadDatasetCatalog, selectDatasetSamples } from '../
 import { AppSettingsStore } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
+import { extractDatasetGlossary } from '../judge/glossary-extractor.ts'
 import { judgeRunSemantics } from '../judge/semantic-judge.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
@@ -72,6 +74,16 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			return handleDatasets(restArgs, { datasetsRoot, evalDbPath, write })
 		case 'suite-note':
 			return handleSuiteNote(restArgs, { evalDbPath, write })
+		case 'suite-glossary':
+			return handleSuiteGlossary(restArgs, {
+				datasetsRoot,
+				appDbPath,
+				evalDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				write,
+			})
 		case 'cases':
 			return handleCases(restArgs, { datasetsRoot, evalDbPath, write })
 		case 'models':
@@ -150,6 +162,7 @@ function handleDatasets(
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
 		const notes = evalDb.listDatasetNotes()
+		const glossaries = evalDb.listDatasetGlossaries()
 		const runs = evalDb.listRuns()
 		const runCounts = new Map<string, number>()
 		for (const r of runs) {
@@ -158,6 +171,7 @@ function handleDatasets(
 		const enriched = catalog.datasets.map((d) => ({
 			...d,
 			note: notes[d.datasetId]?.note ?? '',
+			glossary: glossaries[d.datasetId] ?? null,
 			runCount: runCounts.get(d.datasetId) ?? 0,
 		}))
 		if (values.json) {
@@ -174,6 +188,11 @@ function handleDatasets(
 			ctx.write(`  slices: ${JSON.stringify(d.slices)}`)
 			ctx.write(`  langs : ${JSON.stringify(d.languages)}`)
 			if (d.note) ctx.write(`  note  : ${d.note}`)
+			if (d.glossary) {
+				ctx.write(
+					`  vocab : ${d.glossary.terms.length} terms (${d.glossary.source}) — ${d.glossary.terms.slice(0, 8).join(', ')}${d.glossary.terms.length > 8 ? '…' : ''}`,
+				)
+			}
 			ctx.write(`  sha256: ${d.manifestSha256}\n`)
 		}
 	} finally {
@@ -209,6 +228,82 @@ function handleSuiteNote(
 			ctx.write(JSON.stringify({ datasetId, ...saved }, null, 2))
 		} else {
 			ctx.write(`${datasetId}: ${saved.note || '(empty)'}`)
+		}
+	} finally {
+		evalDb.close()
+	}
+}
+
+async function handleSuiteGlossary(
+	args: string[],
+	ctx: {
+		datasetsRoot: string
+		appDbPath: string
+		evalDbPath: string
+		env: Record<string, string | undefined>
+		mockEnabled: boolean
+		fetchImpl?: typeof globalThis.fetch
+		write: (s: string) => void
+	},
+): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			extract: { type: 'boolean', default: false },
+			set: { type: 'string' },
+			summary: { type: 'string' },
+			clear: { type: 'boolean', default: false },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+		strict: true,
+	})
+	const datasetId = positionals[0]
+	if (!datasetId) {
+		throw new Error(
+			'Usage: speedo suite-glossary <datasetId> [--extract | --set <csv> | --clear] [--json]',
+		)
+	}
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	try {
+		if (values.clear) {
+			evalDb.deleteDatasetGlossary(datasetId)
+		} else if (values.extract) {
+			const settings = new AppSettingsStore(ctx.appDbPath, ctx.env).get()
+			await extractDatasetGlossary({
+				datasetId,
+				datasetsRoot: ctx.datasetsRoot,
+				evalDb,
+				magpieBaseUrl: settings.magpie.baseUrl,
+				magpieApiKey: settings.magpie.apiKey,
+				model: settings.magpie.model,
+				mockMode: ctx.mockEnabled,
+				fetchImpl: ctx.fetchImpl,
+			})
+		} else if (values.set !== undefined) {
+			const terms = splitCsv(values.set)
+			if (terms.length === 0) {
+				evalDb.deleteDatasetGlossary(datasetId)
+			} else {
+				evalDb.upsertDatasetGlossary({
+					datasetId,
+					terms,
+					source: 'manual',
+					summary: values.summary ?? '',
+				})
+			}
+		}
+		const saved = evalDb.getDatasetGlossary(datasetId)
+		if (values.json) {
+			ctx.write(JSON.stringify({ datasetId, glossary: saved }, null, 2))
+		} else if (!saved) {
+			ctx.write(`${datasetId}: (no glossary)`)
+		} else {
+			ctx.write(
+				`${datasetId}: ${saved.terms.length} terms (${saved.source}${saved.modelUsed ? ` · ${saved.modelUsed}` : ''})`,
+			)
+			if (saved.summary) ctx.write(`  summary: ${saved.summary}`)
+			ctx.write(`  terms  : ${saved.terms.join(', ')}`)
 		}
 	} finally {
 		evalDb.close()
@@ -586,6 +681,7 @@ async function handleRun(
 			'chunk-ms': { type: 'string', default: '100' },
 			'vad-mode': { type: 'string' },
 			hotwords: { type: 'string' },
+			'use-suite-glossary': { type: 'boolean', default: false },
 			'no-warmup': { type: 'boolean', default: false },
 			'dry-run': { type: 'boolean', default: false },
 			json: { type: 'boolean', default: false },
@@ -652,7 +748,28 @@ async function handleRun(
 		const defaultConc = mode === 'batch' ? 3 : 1
 		const concurrency = values.concurrency ? Number.parseInt(values.concurrency, 10) : defaultConc
 		const chunkMs = Number.parseInt(values['chunk-ms'] ?? '100', 10)
-		const hotwords = values.hotwords ? splitCsv(values.hotwords) : undefined
+		const customHotwords = values.hotwords ? splitCsv(values.hotwords) : []
+		const glossaryTerms = values['use-suite-glossary']
+			? (evalDb.getDatasetGlossary(selector.datasetId)?.terms ?? [])
+			: []
+		const mergedSeen = new Set<string>()
+		const mergedHotwords: string[] = []
+		for (const term of [...glossaryTerms, ...customHotwords]) {
+			const key = term.toLowerCase()
+			if (!mergedSeen.has(key)) {
+				mergedSeen.add(key)
+				mergedHotwords.push(term)
+			}
+		}
+		const hotwords = mergedHotwords.length > 0 ? mergedHotwords : undefined
+		const hotwordSource: HotwordSource | undefined =
+			glossaryTerms.length > 0 && customHotwords.length > 0
+				? 'suite_glossary+custom'
+				: glossaryTerms.length > 0
+					? 'suite_glossary'
+					: customHotwords.length > 0
+						? 'custom'
+						: undefined
 		const vadMode =
 			mode === 'streaming' &&
 			(values['vad-mode'] === 'server_vad' || values['vad-mode'] === 'client_rms')
@@ -661,7 +778,7 @@ async function handleRun(
 
 		if (!values.json) {
 			ctx.write(
-				`Starting ${mode.toUpperCase()} EvalRun | provider=${adapter.providerId} (${adapter.modelVersion}) | dataset=${selector.datasetId} | concurrency=${concurrency}`,
+				`Starting ${mode.toUpperCase()} EvalRun | provider=${adapter.providerId} (${adapter.modelVersion}) | dataset=${selector.datasetId} | concurrency=${concurrency}${hotwords ? ` | vocab=${hotwords.length}(${hotwordSource})` : ''}`,
 			)
 		}
 
@@ -677,6 +794,7 @@ async function handleRun(
 				chunkMs,
 				...(vadMode ? { vadMode } : {}),
 				...(hotwords ? { hotwords } : {}),
+				...(hotwordSource ? { hotwordSource } : {}),
 			},
 			skipWarmup: Boolean(values['no-warmup']),
 			onProgress(ev) {
@@ -1451,6 +1569,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   status                          System overview (suites, providers, runs, groups, AI evals)
   datasets                        List registered Suites, slices, languages, notes, and run counts
   suite-note <datasetId>          Read or update a Suite note (--set <text> | --clear)
+  suite-glossary <datasetId>      Manage Suite fixed vocabulary (--extract | --set <csv> | --clear)
   cases <datasetId>               Browse/search cases or inspect cross-run history (--sample <id>)
   models                          List ASR models, capabilities, pricing, and readiness (--mode batch|streaming)
   probe <providerId | --all>      Live connectivity & auth check for one or all models

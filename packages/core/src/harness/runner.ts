@@ -114,6 +114,9 @@ export async function executeEvaluationRun(
 		timeoutMs: options.invokeConfig?.timeoutMs ?? 90_000,
 		...(options.invokeConfig?.language ? { language: options.invokeConfig.language } : {}),
 		...(options.invokeConfig?.hotwords ? { hotwords: options.invokeConfig.hotwords } : {}),
+		...(options.invokeConfig?.hotwordSource
+			? { hotwordSource: options.invokeConfig.hotwordSource }
+			: {}),
 		...(options.invokeConfig?.enableItn !== undefined
 			? { enableItn: options.invokeConfig.enableItn }
 			: {}),
