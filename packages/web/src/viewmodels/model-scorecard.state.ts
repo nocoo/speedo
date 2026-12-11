@@ -1,4 +1,11 @@
-import type { EvalMode, RunSummaryItem, SliceAggregateRecord } from '@speedo/shared'
+import {
+	type EvalMode,
+	type RunSummaryItem,
+	type SliceAggregateRecord,
+	type SliceExtMetrics,
+	computeUnifiedAccuracyPct,
+	computeUnifiedMer,
+} from '@speedo/shared'
 
 export type AsrScoreDimensionId =
 	| 'accuracy'
@@ -24,7 +31,13 @@ export interface AsrDimensionScore extends AsrScoreDimensionSpec {
 }
 
 export interface UnexpectedBehaviorItem {
-	id: 'empty_output' | 'api_failure' | 'silence_hallucination' | 'looping' | 'premature_cutoff'
+	id:
+		| 'empty_output'
+		| 'api_failure'
+		| 'silence_hallucination'
+		| 'looping'
+		| 'premature_cutoff'
+		| 'critical_semantic'
 	label: string
 	description: string
 	ratePct: number
@@ -78,10 +91,10 @@ export interface ScorecardRadarPoint {
 export const ASR_BATCH_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = [
 	{
 		id: 'accuracy',
-		label: 'Word Accuracy',
+		label: 'Unified Accuracy',
 		shortLabel: 'Accuracy',
 		weight: 0.24,
-		formulaSummary: '5 * (1 - Norm MER * 2.5); 0% -> 5.0, 20% -> 2.5, >=40% -> 0',
+		formulaSummary: '5 * (1 - Unified MER * 2.5); 40% Rule MER + 60% Sem-MER (fallback: Rule MER)',
 	},
 	{
 		id: 'format_itn',
@@ -137,10 +150,10 @@ export const ASR_BATCH_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = [
 export const ASR_STREAMING_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = [
 	{
 		id: 'accuracy',
-		label: 'Word Accuracy',
+		label: 'Unified Accuracy',
 		shortLabel: 'Accuracy',
 		weight: 0.21,
-		formulaSummary: '5 * (1 - Norm MER * 2.5); final streaming transcript accuracy',
+		formulaSummary: '5 * (1 - Unified MER * 2.5); 40% Rule MER + 60% Sem-MER (fallback: Rule MER)',
 	},
 	{
 		id: 'format_itn',
@@ -348,13 +361,18 @@ function scoreFromAggregate(
 
 	const speed = scoreSpeedDimension(agg, mode)
 	const stability = scoreStabilityDimension(agg, mode)
+	const semMer = agg.extMetrics?.semMer ?? null
+	const unifiedMer = computeUnifiedMer(agg.normMer, semMer)
 
 	const computed: Record<AsrScoreDimensionId, { score5: number | null; rawLabel: string }> = {
 		accuracy:
-			agg.normMer !== null
+			unifiedMer !== null
 				? {
-						score5: clamp05(5 * (1 - agg.normMer * 2.5)),
-						rawLabel: `Norm ${pctLabel(agg.normMer, 2)}`,
+						score5: clamp05(5 * (1 - unifiedMer * 2.5)),
+						rawLabel:
+							semMer !== null
+								? `Uni ${pctLabel(unifiedMer, 2)} (Rule ${pctLabel(agg.normMer, 1)} · Sem ${pctLabel(semMer, 1)})`
+								: `Rule ${pctLabel(agg.normMer, 2)} (Sem pending)`,
 					}
 				: { score5: null, rawLabel: 'N/A' },
 		format_itn:
@@ -485,10 +503,35 @@ function buildUnexpectedBehaviors(agg: SliceAggregateRecord | null): UnexpectedB
 			ratePct: toPct(agg?.prematureCutoffRate),
 			measured: agg?.prematureCutoffRate !== null && agg?.prematureCutoffRate !== undefined,
 		},
+		{
+			id: 'critical_semantic',
+			label: 'Critical Semantic (CER)',
+			description: 'Utterances with meaning reversal, wrong key entity/number, or garbled clause.',
+			ratePct: toPct(agg?.extMetrics?.criticalErrorRate),
+			measured:
+				agg?.extMetrics?.criticalErrorRate !== null &&
+				agg?.extMetrics?.criticalErrorRate !== undefined,
+		},
 	]
 }
 
 function aggregateOveralls(overalls: readonly SliceAggregateRecord[]): SliceAggregateRecord {
+	const normMer = meanDefined(overalls.map((o) => o.normMer))
+	const semMer = meanDefined(overalls.map((o) => o.extMetrics?.semMer))
+	const unifiedMer = semMer !== null ? computeUnifiedMer(normMer, semMer) : null
+	const criticalErrorRate = meanDefined(overalls.map((o) => o.extMetrics?.criticalErrorRate))
+	const semanticWaivedRate = meanDefined(overalls.map((o) => o.extMetrics?.semanticWaivedRate))
+	const tradSimpTotal = overalls.reduce((sum, o) => sum + (o.extMetrics?.tradSimpDiffCount ?? 0), 0)
+	const extMetrics: SliceExtMetrics = {
+		...(tradSimpTotal > 0 ? { tradSimpDiffCount: tradSimpTotal } : {}),
+		...(semMer !== null
+			? { semMer, unifiedMer, unifiedAccuracyPct: computeUnifiedAccuracyPct(unifiedMer) }
+			: {}),
+		...(criticalErrorRate !== null ? { criticalErrorRate } : {}),
+		...(semanticWaivedRate !== null ? { semanticWaivedRate } : {}),
+	}
+	const hasExt = Object.keys(extMetrics).length > 0
+
 	return {
 		runId: 'aggregate',
 		sliceKey: 'ALL',
@@ -496,7 +539,7 @@ function aggregateOveralls(overalls: readonly SliceAggregateRecord[]): SliceAggr
 		speechSampleCount: overalls.reduce((sum, o) => sum + o.speechSampleCount, 0),
 		failureRate: meanDefined(overalls.map((o) => o.failureRate)) ?? 0,
 		emptyRate: meanDefined(overalls.map((o) => o.emptyRate)) ?? 0,
-		normMer: meanDefined(overalls.map((o) => o.normMer)),
+		normMer,
 		fmtMer: meanDefined(overalls.map((o) => o.fmtMer)),
 		subRate: meanDefined(overalls.map((o) => o.subRate)),
 		delRate: meanDefined(overalls.map((o) => o.delRate)),
@@ -525,6 +568,7 @@ function aggregateOveralls(overalls: readonly SliceAggregateRecord[]): SliceAggr
 		prematureCutoffRate: meanDefined(overalls.map((o) => o.prematureCutoffRate)),
 		neFormattedMean: meanDefined(overalls.map((o) => o.neFormattedMean)),
 		neNormalizedMean: meanDefined(overalls.map((o) => o.neNormalizedMean)),
+		...(hasExt ? { extMetrics } : {}),
 	}
 }
 

@@ -300,7 +300,8 @@ export function App() {
 			} else if (
 				ev.type === 'run_completed' ||
 				ev.type === 'group_completed' ||
-				ev.type === 'rescore_completed'
+				ev.type === 'rescore_completed' ||
+				ev.type === 'semantic_judge_completed'
 			) {
 				void loadOverview()
 			}
@@ -673,6 +674,9 @@ export function App() {
 						onDrillDown={(nextNav) => navigate(nextNav, { drillDown: true })}
 						onOpenLeaderboard={() => navigate({ view: 'leaderboard' })}
 						onOpenBadCases={(runId) => navigate({ view: 'bad-cases', runId }, { drillDown: true })}
+						onRefreshOverview={() => {
+							void loadOverview()
+						}}
 						onOpenAiEval={(scope, targetId) =>
 							navigate(
 								{

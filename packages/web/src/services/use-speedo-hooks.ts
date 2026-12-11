@@ -41,6 +41,7 @@ import {
 	saveSampleAudit,
 	syncFromRosoSettings,
 	triggerAiEvaluation,
+	triggerSemanticJudge,
 	updateSettings,
 } from './api-client.ts'
 
@@ -113,16 +114,26 @@ export function useDatasetSelectorPreview(
 export function useRunSamples(
 	runId: string | null | undefined,
 	onError?: (err: Error) => void,
-): { samples: EvaluatedSampleDetail[]; loading: boolean; loadedRunId: string | null } {
+): {
+	samples: EvaluatedSampleDetail[]
+	loading: boolean
+	loadedRunId: string | null
+	reload: () => void
+} {
 	const [state, setState] = useState<{
 		runId: string | null
 		samples: EvaluatedSampleDetail[]
 	}>({ runId: null, samples: [] })
 	const [loading, setLoading] = useState(false)
+	const [reloadSeq, setReloadSeq] = useState(0)
 	const onErrorRef = useLatestRef(onError)
 
+	const reload = useCallback(() => {
+		setReloadSeq((n) => n + 1)
+	}, [])
+
 	useEffect(() => {
-		if (!runId) {
+		if (!runId || reloadSeq < 0) {
 			setState({ runId: null, samples: [] })
 			setLoading(false)
 			return
@@ -144,9 +155,22 @@ export function useRunSamples(
 		return () => {
 			cancelled = true
 		}
-	}, [runId, onErrorRef])
+	}, [runId, reloadSeq, onErrorRef])
 
-	return { samples: state.samples, loading, loadedRunId: state.runId }
+	return { samples: state.samples, loading, loadedRunId: state.runId, reload }
+}
+
+export function useSemanticJudgeTrigger() {
+	const [running, setRunning] = useState(false)
+	const run = useCallback(async (runId: string, options?: { force?: boolean; async?: boolean }) => {
+		setRunning(true)
+		try {
+			return await triggerSemanticJudge(runId, options)
+		} finally {
+			setRunning(false)
+		}
+	}, [])
+	return { runSemanticJudge: run, semanticJudging: running }
 }
 
 export function useSampleTrace(

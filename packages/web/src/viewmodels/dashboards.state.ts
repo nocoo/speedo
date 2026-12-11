@@ -390,6 +390,61 @@ export function buildSpecialistMetricsCards(
 	if (!ext) return []
 	const cards: SpecialistMetricCard[] = []
 
+	if (ext.unifiedMer !== undefined && ext.unifiedMer !== null) {
+		const pct = ext.unifiedMer * 100
+		const acc = ext.unifiedAccuracyPct ?? Number((Math.max(0, 1 - ext.unifiedMer) * 100).toFixed(1))
+		cards.push({
+			id: 'unifiedMer',
+			label: 'Unified MER (40/60)',
+			value: `${pct.toFixed(2)}%`,
+			subLabel: `Unified Accuracy ${acc.toFixed(1)}%`,
+			tone: pct <= 6 ? 'success' : pct <= 12 ? 'info' : pct <= 20 ? 'warning' : 'danger',
+			tooltip: '双尺综合错误率 = 40% Rule MER + 60% Sem-MER（已融入 8 维 Scorecard 准确度轴）',
+		})
+	}
+	if (ext.semMer !== undefined && ext.semMer !== null) {
+		const pct = ext.semMer * 100
+		const waived =
+			ext.semanticWaivedRate !== undefined && ext.semanticWaivedRate !== null
+				? `Waived ${(ext.semanticWaivedRate * 100).toFixed(0)}%`
+				: 'Magpie semantic judge'
+		cards.push({
+			id: 'semMer',
+			label: 'Semantic MER',
+			value: `${pct.toFixed(2)}%`,
+			subLabel: waived,
+			tone: pct <= 5 ? 'success' : pct <= 12 ? 'info' : pct <= 20 ? 'warning' : 'danger',
+			tooltip:
+				'Magpie group/workflow 语义裁判四档加权错误率（equivalent 0 / minor 0.30 / moderate 0.65 / critical ≥0.25）',
+		})
+	}
+	if (ext.criticalErrorRate !== undefined && ext.criticalErrorRate !== null) {
+		const pct = ext.criticalErrorRate * 100
+		const dirty = ext.suspectedDirtyGtCount ? ` · Dirty GT ${ext.suspectedDirtyGtCount}` : ''
+		cards.push({
+			id: 'criticalErrorRate',
+			label: 'Critical Error (CER)',
+			value: `${pct.toFixed(1)}%`,
+			subLabel: `Meaning flips & key misses${dirty}`,
+			tone: pct <= 3 ? 'success' : pct <= 10 ? 'warning' : 'danger',
+			tooltip: '语义致命错误句占比（否定词反转、核心数字/实体错误、严重幻觉或截断）',
+		})
+	}
+	if (
+		ext.tradSimpDiffCount !== undefined &&
+		ext.tradSimpDiffCount !== null &&
+		ext.tradSimpDiffCount > 0
+	) {
+		cards.push({
+			id: 'tradSimpDiffs',
+			label: 'Trad↔Simp Diffs',
+			value: `${ext.tradSimpDiffCount}`,
+			subLabel: 'Preserved in Rule MER',
+			tone: 'info',
+			tooltip: '规则尺对齐中仅因繁简字形差异导致的替换数（Norm MER 诚实计入，语义尺独立判意）',
+		})
+	}
+
 	if (ext.bWer !== undefined && ext.bWer !== null) {
 		const pct = ext.bWer * 100
 		cards.push({

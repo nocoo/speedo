@@ -8,7 +8,7 @@ import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles } from '@nocoo/basalt/icons'
-import type { EvaluatedSampleDetail, RunSummaryItem } from '@speedo/shared'
+import type { EvaluatedSampleDetail, RunSummaryItem, SemanticJudgeSeverity } from '@speedo/shared'
 import { useMemo, useRef, useState } from 'react'
 import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
 import {
@@ -65,6 +65,22 @@ import { SuiteChip } from './SuiteChip.tsx'
 
 const DETAIL_CASES_PAGE_SIZE = 30
 
+function getSemanticSeverityBadge(severity: SemanticJudgeSeverity): {
+	label: string
+	tone: 'success' | 'info' | 'warning' | 'danger'
+} {
+	switch (severity) {
+		case 'equivalent':
+			return { label: 'Sem: Equivalent', tone: 'success' }
+		case 'minor':
+			return { label: 'Sem: Minor', tone: 'info' }
+		case 'moderate':
+			return { label: 'Sem: Moderate', tone: 'warning' }
+		case 'critical':
+			return { label: 'Sem: Critical', tone: 'danger' }
+	}
+}
+
 export function RunDetailPanel({
 	runs,
 	selectedRun,
@@ -75,6 +91,8 @@ export function RunDetailPanel({
 	onCompareWith,
 	onOpenBadCases,
 	onOpenAiEval,
+	onTriggerSemanticJudge,
+	semanticJudging,
 }: {
 	runs: readonly RunSummaryItem[]
 	selectedRun: RunSummaryItem | null
@@ -85,6 +103,8 @@ export function RunDetailPanel({
 	onCompareWith: (baselineRunId: string, candidateRunId: string) => void
 	onOpenBadCases: (runId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
+	onTriggerSemanticJudge?: (runId: string) => void
+	semanticJudging?: boolean
 }) {
 	const [caseFilter, setCaseFilter] = useState<RunCaseFilter>('all')
 	const [sliceFilter, setSliceFilter] = useState<string>('all')
@@ -310,6 +330,22 @@ export function RunDetailPanel({
 						<Play className="mr-1.5 size-3.5" />
 						Open Replay
 					</Button>
+					{onTriggerSemanticJudge ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							disabled={semanticJudging}
+							onClick={() => onTriggerSemanticJudge(run.runId)}
+						>
+							<Sparkles className="mr-1.5 size-3.5" />
+							{semanticJudging
+								? 'Judging Semantics...'
+								: overall?.extMetrics?.semMer !== undefined && overall.extMetrics.semMer !== null
+									? 'Re-run Semantic'
+									: 'Semantic Judge'}
+						</Button>
+					) : null}
 					<Button
 						type="button"
 						size="sm"
@@ -324,16 +360,24 @@ export function RunDetailPanel({
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Quality (Norm MER)"
+					label={
+						overall?.extMetrics?.unifiedMer !== undefined && overall.extMetrics.unifiedMer !== null
+							? 'Quality (Unified MER)'
+							: 'Quality (Rule MER)'
+					}
 					value={
-						overall?.normMer !== null && overall?.normMer !== undefined
-							? `${(overall.normMer * 100).toFixed(2)}%`
-							: 'N/A'
+						overall?.extMetrics?.unifiedMer !== undefined && overall.extMetrics.unifiedMer !== null
+							? `${(overall.extMetrics.unifiedMer * 100).toFixed(2)}%`
+							: overall?.normMer !== null && overall?.normMer !== undefined
+								? `${(overall.normMer * 100).toFixed(2)}%`
+								: 'N/A'
 					}
 					subtitle={
-						overall?.fmtMer !== null && overall?.fmtMer !== undefined
-							? `Fmt MER ${(overall.fmtMer * 100).toFixed(2)}%`
-							: 'Fmt MER N/A'
+						overall?.extMetrics?.semMer !== undefined && overall.extMetrics.semMer !== null
+							? `Rule ${overall.normMer !== null ? `${(overall.normMer * 100).toFixed(2)}%` : '—'} · Sem ${(overall.extMetrics.semMer * 100).toFixed(2)}% · CER ${((overall.extMetrics.criticalErrorRate ?? 0) * 100).toFixed(1)}%`
+							: overall?.fmtMer !== null && overall?.fmtMer !== undefined
+								? `Fmt MER ${(overall.fmtMer * 100).toFixed(2)}% · Sem Pending`
+								: 'Fmt MER N/A'
 					}
 					trendContent={
 						<InfoBadge
@@ -434,7 +478,7 @@ export function RunDetailPanel({
 							<CountPill
 								count={`${specialistCards.length} signals`}
 								tone="info"
-								tooltip="基于 norm-ts-v2.0.0 产出的高阶专项指标：热词 B-WER/U-WER、标点 F1、ITN FSPR、词时间戳 WBE/WTS、长音频退化与多说话人 cpWER/tcpWER"
+								tooltip="基于双尺体系 (norm-ts-v3.0.0 + sem-judge-v1.0.0) 产出的语义裁判与高阶专项指标：Unified MER、Sem-MER、CER、繁简字形差异、热词 B-WER/U-WER、标点 F1、ITN FSPR、词时间戳 WBE/WTS 与多说话人 cpWER/tcpWER"
 							/>
 						</div>
 					</LayerCard.Header>
@@ -750,7 +794,43 @@ export function RunDetailPanel({
 												>
 													{formatCallStatusLabel(score.callStatus)}
 												</InfoBadge>
-												<MerBadge rate={score.normErrorRate} prefix="Norm" />
+												<MerBadge rate={score.normErrorRate} prefix="Rule" />
+												{score.extMetrics?.semanticJudgeSeverity ? (
+													<InfoBadge
+														tone={
+															getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity).tone
+														}
+														variant="soft"
+														tooltip={
+															score.extMetrics.semanticReason ||
+															`Semantic severity: ${score.extMetrics.semanticJudgeSeverity}`
+														}
+													>
+														{getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity).label}
+														{score.extMetrics.semErrorRate !== undefined &&
+														score.extMetrics.semErrorRate !== null
+															? ` (${(score.extMetrics.semErrorRate * 100).toFixed(1)}%)`
+															: ''}
+													</InfoBadge>
+												) : null}
+												{score.extMetrics?.suspectedDirtyGt ? (
+													<InfoBadge
+														tone="warning"
+														variant="outline"
+														tooltip="Magpie 语义裁判怀疑该条参考真值存在缺漏或标错（仅作审计提示，不自动改写真值）"
+													>
+														Suspected Dirty GT
+													</InfoBadge>
+												) : null}
+												{score.extMetrics?.tradSimpDiffCount ? (
+													<InfoBadge
+														tone="neutral"
+														variant="outline"
+														tooltip={`包含 ${score.extMetrics.tradSimpDiffCount} 处繁简字形差异（Rule MER 诚实计入，语义尺独立判意）`}
+													>
+														繁简×{score.extMetrics.tradSimpDiffCount}
+													</InfoBadge>
+												) : null}
 												<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />
 												<MetricPill
 													value={

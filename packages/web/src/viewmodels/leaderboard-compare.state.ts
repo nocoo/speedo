@@ -1,8 +1,9 @@
-import type {
-	EvalMode,
-	RunSummaryItem,
-	SampleDiffOutcome,
-	SliceAggregateRecord,
+import {
+	type EvalMode,
+	type RunSummaryItem,
+	type SampleDiffOutcome,
+	type SliceAggregateRecord,
+	computeUnifiedMer,
 } from '@speedo/shared'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { buildScorecardRadarData, computeRunScorecard } from './model-scorecard.state.ts'
@@ -34,6 +35,10 @@ export interface LeaderboardRow {
 	merPct: number | null
 	overallScore5: number | null
 	normMerPct: number | null
+	semMerPct: number | null
+	unifiedMerPct: number | null
+	criticalErrorRatePct: number | null
+	semanticStatus: 'completed' | 'pending'
 	fmtMerPct: number | null
 	fmtGapPct: number | null
 	subRatePct: number | null
@@ -165,8 +170,13 @@ export function buildLeaderboardRows(params: {
 	let rows: LeaderboardRow[] = filtered.map((item) => {
 		const sliceAgg = item.slices.find((s) => s.sliceKey === targetSlice) ?? item.overall
 		const overall = item.overall
+		const semMerVal = sliceAgg?.extMetrics?.semMer ?? null
+		const unifiedMerVal =
+			semMerVal !== null ? computeUnifiedMer(sliceAgg?.normMer ?? null, semMerVal) : null
 		const merVal =
-			params.track === 'formatted' ? (sliceAgg?.fmtMer ?? null) : (sliceAgg?.normMer ?? null)
+			params.track === 'formatted'
+				? (sliceAgg?.fmtMer ?? null)
+				: (unifiedMerVal ?? sliceAgg?.normMer ?? null)
 		const rtfx = sliceAgg?.rtfxThroughput ?? overall?.rtfxThroughput ?? null
 		const decodeCostMsPerSec = rtfx && rtfx > 0 ? Number((1000 / rtfx).toFixed(1)) : null
 		const hourlyPriceUsd =
@@ -198,6 +208,9 @@ export function buildLeaderboardRows(params: {
 			v !== null && v !== undefined ? Number((v * 100).toFixed(2)) : null
 
 		const merPct = merVal !== null ? Number((merVal * 100).toFixed(2)) : null
+		const semMerPct = pctOrNull(semMerVal)
+		const unifiedMerPct = pctOrNull(unifiedMerVal)
+		const criticalErrorRatePct = pctOrNull(sliceAgg?.extMetrics?.criticalErrorRate)
 		const overallScore5 = computeRunScorecard(item).overallScore5
 		const identity = resolveModelIdentity(
 			item.run.providerId,
@@ -216,6 +229,10 @@ export function buildLeaderboardRows(params: {
 			merPct,
 			overallScore5,
 			normMerPct,
+			semMerPct,
+			unifiedMerPct,
+			criticalErrorRatePct,
+			semanticStatus: semMerVal !== null ? 'completed' : 'pending',
 			fmtMerPct,
 			fmtGapPct:
 				normMerPct !== null && fmtMerPct !== null

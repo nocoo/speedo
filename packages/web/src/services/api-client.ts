@@ -182,6 +182,31 @@ export async function triggerRescore(params: {
 	})
 }
 
+export async function triggerSemanticJudge(
+	runId: string,
+	options?: { force?: boolean; async?: boolean },
+): Promise<{
+	queued?: boolean
+	runId?: string
+	result?: {
+		runId: string
+		zeroCostPassed: number
+		cacheHits: number
+		newlyJudged: number
+		batchCalls: number
+		semMer: number | null
+		unifiedMer: number | null
+		criticalErrorRate: number | null
+		elapsedMs: number
+	} | null
+}> {
+	return requestJson(`/api/runs/${encodeURIComponent(runId)}/semantic-judge`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(options ?? {}),
+	})
+}
+
 export async function compareRuns(params: {
 	baselineRunId: string
 	candidateRunId: string

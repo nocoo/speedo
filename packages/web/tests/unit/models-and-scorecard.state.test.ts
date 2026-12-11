@@ -436,7 +436,7 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		const emptyCard = computeModelScorecard([])
 		expect(emptyCard.overallScore5).toBeNull()
 		expect(emptyCard.dimensions.length).toBe(8)
-		expect(emptyCard.unexpectedBehaviors.length).toBe(5)
+		expect(emptyCard.unexpectedBehaviors.length).toBe(6)
 		expect(buildScorecardRadarData(emptyCard)).toEqual([])
 
 		const batchRun = runSummaryFixture('r_batch', 0.04, 25)
@@ -558,5 +558,41 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		expect(dual.streaming?.evaluatedRunCount).toBe(1)
 		expect(dual.streamingGap?.matchedDatasetIds).toEqual(['baseline-100'])
 		expect(dual.streamingGap?.normMerDeltaPct).toBeCloseTo(3.5, 1)
+
+		// Dual-Ruler Scorecard: blends 40% Rule + 60% Semantic into Accuracy & tracks CER in Unexpected Behaviors
+		const semRunA = runSummaryFixture('r_sem_a', 0.1, 20)
+		if (semRunA.overall) {
+			semRunA.overall.extMetrics = {
+				semMer: 0.02,
+				unifiedMer: 0.052,
+				criticalErrorRate: 0.04,
+				semanticWaivedRate: 0.5,
+				tradSimpDiffCount: 12,
+			}
+		}
+		const semRunB = runSummaryFixture('r_sem_b', 0.1, 20)
+		if (semRunB.overall) {
+			semRunB.overall.extMetrics = {
+				semMer: 0.06,
+				unifiedMer: 0.076,
+				criticalErrorRate: 0.08,
+				semanticWaivedRate: 0.25,
+				tradSimpDiffCount: 8,
+			}
+		}
+		const pendingRun = runSummaryFixture('r_pending', 0.1, 20)
+		const semCard = computeRunScorecard(semRunA)
+		const pendingCard = computeRunScorecard(pendingRun)
+		const semAcc = semCard.dimensions.find((d) => d.id === 'accuracy')
+		const pendingAcc = pendingCard.dimensions.find((d) => d.id === 'accuracy')
+		expect(semAcc?.rawLabel).toContain('Uni 5.20%')
+		expect(pendingAcc?.rawLabel).toContain('Sem pending')
+		expect(semAcc?.score5 ?? 0).toBeGreaterThan(pendingAcc?.score5 ?? 5)
+		const cerItem = semCard.unexpectedBehaviors.find((b) => b.id === 'critical_semantic')
+		expect(cerItem?.measured).toBe(true)
+		expect(cerItem?.ratePct).toBe(4)
+
+		const mergedCard = computeModelScorecard([semRunA, semRunB], 'batch')
+		expect(mergedCard.dimensions.find((d) => d.id === 'accuracy')?.rawLabel).toContain('Uni 6.40%')
 	})
 })

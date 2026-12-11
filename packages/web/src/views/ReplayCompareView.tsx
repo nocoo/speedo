@@ -86,7 +86,12 @@ import {
 	playWavSliceRange,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
-import { useRunComparison, useRunSamples, useSampleTrace } from '../services/use-speedo-hooks.ts'
+import {
+	useRunComparison,
+	useRunSamples,
+	useSampleTrace,
+	useSemanticJudgeTrigger,
+} from '../services/use-speedo-hooks.ts'
 import {
 	formatLanguageBadgeLabel,
 	formatStreamEventLabel,
@@ -190,6 +195,7 @@ export function ReplayCompareView({
 	onOpenLeaderboard,
 	onOpenBadCases,
 	onOpenAiEval,
+	onRefreshOverview,
 }: {
 	runs: readonly RunSummaryItem[]
 	initialTab?: ReplayTab
@@ -202,6 +208,7 @@ export function ReplayCompareView({
 	onOpenLeaderboard?: () => void
 	onOpenBadCases: (runId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
+	onRefreshOverview?: () => void
 }) {
 	const [tab, setTab] = useState<ReplayTab>(
 		initialTab ??
@@ -298,9 +305,28 @@ export function ReplayCompareView({
 		(err) => toast.danger(err.message),
 	)
 
-	const { samples: runSamples, loading: loadingSamples } = useRunSamples(inspectRunId, (err) =>
-		toast.danger(err.message),
-	)
+	const {
+		samples: runSamples,
+		loading: loadingSamples,
+		reload: reloadRunSamples,
+	} = useRunSamples(inspectRunId, (err) => toast.danger(err.message))
+	const { runSemanticJudge, semanticJudging } = useSemanticJudgeTrigger()
+
+	const handleRunSemanticJudge = async (runId: string) => {
+		try {
+			const res = await runSemanticJudge(runId)
+			const r = res.result
+			toast.success(
+				r
+					? `Semantic Judge completed: Sem-MER ${r.semMer !== null ? `${(r.semMer * 100).toFixed(2)}%` : 'N/A'} (${r.cacheHits} cached, ${r.newlyJudged} new)`
+					: 'Semantic Judge completed',
+			)
+			reloadRunSamples()
+			onRefreshOverview?.()
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		}
+	}
 
 	useEffect(() => {
 		if (runSamples.length === 0) return
@@ -555,6 +581,8 @@ export function ReplayCompareView({
 						}}
 						onOpenBadCases={onOpenBadCases}
 						onOpenAiEval={onOpenAiEval}
+						onTriggerSemanticJudge={handleRunSemanticJudge}
+						semanticJudging={semanticJudging}
 					/>
 				</TabsContent>
 

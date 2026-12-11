@@ -353,6 +353,27 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 		expect(cards.find((c) => c.id === 'wtsF1')?.value).toBe('91.0%')
 		expect(cards.find((c) => c.id === 'longformDeg')?.value).toBe('+3.2%')
 		expect(cards.find((c) => c.id === 'cpWer')?.value).toBe('11.0% / 14.5%')
+
+		// Dual-Ruler cards (Unified MER, Sem-MER, CER, Trad↔Simp Diffs)
+		const dualCards = buildSpecialistMetricsCards({
+			unifiedMer: 0.052,
+			unifiedAccuracyPct: 94.8,
+			semMer: 0.035,
+			semanticWaivedRate: 0.42,
+			criticalErrorRate: 0.025,
+			suspectedDirtyGtCount: 2,
+			tradSimpDiffCount: 148,
+		})
+		expect(dualCards.map((c) => c.id)).toEqual([
+			'unifiedMer',
+			'semMer',
+			'criticalErrorRate',
+			'tradSimpDiffs',
+		])
+		expect(dualCards.find((c) => c.id === 'unifiedMer')?.value).toBe('5.20%')
+		expect(dualCards.find((c) => c.id === 'semMer')?.subLabel).toContain('Waived 42%')
+		expect(dualCards.find((c) => c.id === 'criticalErrorRate')?.subLabel).toContain('Dirty GT 2')
+		expect(dualCards.find((c) => c.id === 'tradSimpDiffs')?.value).toBe('148')
 	})
 
 	test('buildDualTrackGapBars compares shared axes between Batch and Streaming scorecards', () => {

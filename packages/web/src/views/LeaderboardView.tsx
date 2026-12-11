@@ -733,15 +733,28 @@ export function LeaderboardView({
 		},
 		{
 			id: 'mer',
-			header: metricTrack === 'formatted' ? 'Fmt / Norm MER' : 'Norm / Fmt MER',
+			header: metricTrack === 'formatted' ? 'Fmt / Rule MER' : 'Unified / Rule · Sem',
 			textAlign: 'end',
 			accessor: (row) => (
 				<div className="flex flex-col items-end gap-1">
-					<MerBadge pct={row.merPct} />
+					<div className="flex items-center gap-1">
+						<MerBadge pct={row.merPct} />
+						{metricTrack === 'normalized' && row.semanticStatus === 'pending' ? (
+							<InfoBadge
+								tone="neutral"
+								variant="outline"
+								tooltip="语义裁判尚未运行，当前按 Rule MER (norm-ts-v3.0.0) 展示与计分"
+							>
+								Rule
+							</InfoBadge>
+						) : null}
+					</div>
 					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{metricTrack === 'formatted'
-							? `Norm ${row.normMerPct !== null ? `${row.normMerPct.toFixed(2)}%` : '—'}`
-							: `Fmt ${row.fmtMerPct !== null ? `${row.fmtMerPct.toFixed(2)}%` : '—'}`}
+							? `Rule ${row.normMerPct !== null ? `${row.normMerPct.toFixed(2)}%` : '—'}`
+							: row.semMerPct !== null
+								? `Rule ${row.normMerPct !== null ? `${row.normMerPct.toFixed(1)}%` : '—'} · Sem ${row.semMerPct.toFixed(1)}%${row.criticalErrorRatePct !== null ? ` · CER ${row.criticalErrorRatePct.toFixed(1)}%` : ''}`
+								: `Fmt ${row.fmtMerPct !== null ? `${row.fmtMerPct.toFixed(2)}%` : '—'} · Sem Pending`}
 					</span>
 				</div>
 			),
