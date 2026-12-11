@@ -81,11 +81,13 @@ const ROOT_CAUSE_CATEGORY_TOOLTIPS: Record<string, string> = {
 
 export function describeMerTooltip(prefix?: string, pct?: number | null): string {
 	const trackDesc =
-		prefix === 'Norm'
-			? '归一化声学错误率 (Norm MER)：忽略标点、大小写、中英空格及数字口语/书面写法差异后的纯内容错误率'
-			: prefix === 'Fmt'
-				? '书面格式错误率 (Fmt MER)：严格比对标点、大小写与数字格式的端到端错误率'
-				: '混合错误率 (MER)：中文按字、英文按词统一计算的识别错误率'
+		prefix === 'Uni'
+			? '双尺综合错误率 (Unified MER)：40% 权威规则尺 (Rule MER) + 60% Magpie 语义裁判尺 (Sem-MER)'
+			: prefix === 'Rule' || prefix === 'Norm'
+				? '规则尺错误率 (Rule MER, norm-ts-v3.0.0)：Whisper/SpeechIO/MeetEval 权威规则归一化后的确定性错误率（保留繁简字形差异）'
+				: prefix === 'Fmt'
+					? '书面格式错误率 (Fmt MER)：严格比对标点、大小写与数字格式的端到端错误率'
+					: '双尺综合错误率 (Unified MER)：40% Rule MER + 60% Sem-MER（未完成语义裁决时降级为 Rule MER）'
 
 	if (pct === null || pct === undefined || !Number.isFinite(pct)) {
 		return `${trackDesc}。当前为 N/A（无有效语音真值、全部调用失败或仅包含非语音 Suite）。`
@@ -240,7 +242,7 @@ export function describeSliceTooltip(slice: string): string {
 
 export function describeSourceKindTooltip(sourceKind: string): string {
 	if (sourceKind === 'dataset_sample')
-		return '数据来源：Suite 内置标注 Case（支持同时计算 Norm MER 错误率）。'
+		return '数据来源：Suite 内置标注 Case（支持双尺 Rule + Semantic 综合评测）。'
 	if (sourceKind === 'upload_wav')
 		return '数据来源：浏览器本地上传的音频文件（自动重采样为 16kHz Mono PCM16）。'
 	if (sourceKind === 'mic_recording')
@@ -309,10 +311,10 @@ export function describeDisclosureTooltip(text: string): string {
 		return '热词条件不一致提示：基线与候选使用的 Hotwords 热词表不同，实体命中率的提升可能受提示词加成影响。'
 	}
 	if (text.includes('ITN')) {
-		return 'ITN 配置不一致提示：两者的逆文本正则开关设置不同，请以 Norm MER 而非 Fmt MER 为主参考。'
+		return 'ITN 配置不一致提示：两者的逆文本正则开关设置不同，请以 Unified MER 而非 Fmt MER 为主参考。'
 	}
 	if (text.includes('Formatted')) {
-		return '格式输出能力差异：其中一方不支持原生带标点/格式化输出，请优先关注归一化声学轨 Norm MER。'
+		return '格式输出能力差异：其中一方不支持原生带标点/格式化输出，请优先关注双尺 Unified MER。'
 	}
 	return `对比差异披露：${text}（仅提示背景条件差异，不阻断对比）。`
 }
@@ -322,9 +324,10 @@ export function describeVerdictTooltip(verdict: string): string {
 }
 
 export function describeWinTieLossTooltip(kind: 'win' | 'tie' | 'loss', count: number): string {
-	if (kind === 'win') return `胜出 Case 数 (${count}W)：候选模型 Norm MER 严格低于基线的 Case 数。`
-	if (kind === 'tie') return `平局 Case 数 (${count}T)：候选与基线 Norm MER 完全相等的 Case 数。`
-	return `落败 Case 数 (${count}L)：候选模型 Norm MER 高于基线的 Case 数。`
+	if (kind === 'win')
+		return `胜出 Case 数 (${count}W)：候选模型 Unified MER 严格低于基线的 Case 数。`
+	if (kind === 'tie') return `平局 Case 数 (${count}T)：候选与基线 Unified MER 完全相等的 Case 数。`
+	return `落败 Case 数 (${count}L)：候选模型 Unified MER 高于基线的 Case 数。`
 }
 
 export function describeRootCauseCategoryTooltip(category: string): string {

@@ -91,6 +91,9 @@ interface ParetoPointDatum {
 	sampleCount: number
 	overallScore5: number | null
 	normMerPct: number | null
+	semMerPct: number | null
+	unifiedMerPct: number | null
+	criticalErrorRatePct: number | null
 	fmtMerPct: number | null
 	subRatePct: number | null
 	delRatePct: number | null
@@ -124,6 +127,8 @@ interface BreakdownBarDatum {
 	delPct: number
 	insPct: number
 	fmtGapPct: number
+	unifiedMerPct: number
+	semMerPct: number
 	normMerPct: number
 	fmtMerPct: number
 	entityFnrPct: number
@@ -263,11 +268,29 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow
-					label="Norm MER"
-					value={datum.normMerPct !== null ? datum.normMerPct.toFixed(2) : null}
+					label="Unified MER"
+					value={
+						(datum.unifiedMerPct ?? datum.normMerPct) !== null
+							? (datum.unifiedMerPct ?? datum.normMerPct ?? 0).toFixed(2)
+							: null
+					}
 					unit="%"
 					color={chart.primary}
 				/>
+				<ChartTooltipRow
+					label="Rule / Sem MER"
+					value={`${datum.normMerPct !== null ? datum.normMerPct.toFixed(1) : '—'} / ${datum.semMerPct !== null ? datum.semMerPct.toFixed(1) : 'Pending'}`}
+					unit="%"
+					hideIndicator
+				/>
+				{datum.criticalErrorRatePct !== null ? (
+					<ChartTooltipRow
+						label="Critical Error (CER)"
+						value={datum.criticalErrorRatePct.toFixed(1)}
+						unit="%"
+						color={chart.vermilion}
+					/>
+				) : null}
 				<ChartTooltipRow
 					label="Fmt MER"
 					value={datum.fmtMerPct !== null ? datum.fmtMerPct.toFixed(2) : null}
@@ -604,6 +627,9 @@ export function LeaderboardView({
 						sampleCount: r.sampleCount,
 						overallScore5: r.overallScore5,
 						normMerPct: r.normMerPct,
+						semMerPct: r.semMerPct,
+						unifiedMerPct: r.unifiedMerPct,
+						criticalErrorRatePct: r.criticalErrorRatePct,
 						fmtMerPct: r.fmtMerPct,
 						subRatePct: r.subRatePct,
 						delRatePct: r.delRatePct,
@@ -662,6 +688,8 @@ export function LeaderboardView({
 					delPct: r.delRatePct ?? 0,
 					insPct: r.insRatePct ?? 0,
 					fmtGapPct: r.fmtGapPct ?? 0,
+					unifiedMerPct: r.unifiedMerPct ?? r.normMerPct ?? 0,
+					semMerPct: r.semMerPct ?? r.normMerPct ?? 0,
 					normMerPct: r.normMerPct ?? 0,
 					fmtMerPct: r.fmtMerPct ?? 0,
 					entityFnrPct: r.entityFnrPct ?? 0,
@@ -894,7 +922,7 @@ export function LeaderboardView({
 							if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
 						}}
 					>
-						<ToggleGroupItem value="normalized">Norm MER</ToggleGroupItem>
+						<ToggleGroupItem value="normalized">Unified MER</ToggleGroupItem>
 						<ToggleGroupItem value="formatted">Fmt MER</ToggleGroupItem>
 					</ToggleGroup>
 				}
@@ -1289,10 +1317,10 @@ export function LeaderboardView({
 														{ key: 'stableP90Ms', label: 'Stable P90', color: chart.purple },
 													]
 												: [
-														{ key: 'normMerPct', label: 'Norm MER %', color: chart.primary },
+														{ key: 'unifiedMerPct', label: 'Unified MER %', color: chart.primary },
+														{ key: 'semMerPct', label: 'Sem-MER %', color: chart.jade },
 														{ key: 'fmtMerPct', label: 'Fmt MER %', color: chart.purple },
 														{ key: 'entityFnrPct', label: 'Entity FNR %', color: chart.teal },
-														{ key: 'tail3MissPct', label: 'Tail-3 Miss %', color: chart.gold },
 													]
 									}
 								/>
@@ -1421,9 +1449,16 @@ export function LeaderboardView({
 											})}
 										/>
 										<Bar
-											dataKey="normMerPct"
-											name="Norm MER %"
+											dataKey="unifiedMerPct"
+											name="Unified MER %"
 											fill={chart.primary}
+											radius={BAR_RADIUS.vertical}
+											{...ANIMATION_PROPS}
+										/>
+										<Bar
+											dataKey="semMerPct"
+											name="Sem-MER %"
+											fill={chart.jade}
 											radius={BAR_RADIUS.vertical}
 											{...ANIMATION_PROPS}
 										/>
@@ -1438,13 +1473,6 @@ export function LeaderboardView({
 											dataKey="entityFnrPct"
 											name="Entity FNR %"
 											fill={chart.teal}
-											radius={BAR_RADIUS.vertical}
-											{...ANIMATION_PROPS}
-										/>
-										<Bar
-											dataKey="tail3MissPct"
-											name="Tail-3 Miss %"
-											fill={chart.gold}
 											radius={BAR_RADIUS.vertical}
 											{...ANIMATION_PROPS}
 										/>

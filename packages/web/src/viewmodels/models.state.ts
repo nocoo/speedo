@@ -1,4 +1,9 @@
-import type { EvalMode, ProviderDescriptor, RunSummaryItem } from '@speedo/shared'
+import {
+	type EvalMode,
+	type ProviderDescriptor,
+	type RunSummaryItem,
+	resolvePrimarySliceMer,
+} from '@speedo/shared'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import {
 	type DualTrackModelScorecard,
@@ -18,6 +23,8 @@ export interface ModelSuitePerfRow {
 	runCount: number
 	avgNormMerPct: number | null
 	bestNormMerPct: number | null
+	avgSemMerPct: number | null
+	avgCerPct: number | null
 	avgScore5: number | null
 	medianRtfx: number | null
 	bestTtftP50Ms: number | null
@@ -31,6 +38,9 @@ export interface ModelCatalogEntry {
 	completedRunCount: number
 	bestNormMerPct: number | null
 	avgNormMerPct: number | null
+	avgRuleMerPct: number | null
+	avgSemMerPct: number | null
+	avgCerPct: number | null
 	bestFmtMerPct: number | null
 	avgFmtMerPct: number | null
 	avgScore5: number | null
@@ -103,8 +113,17 @@ export function computeRunQualityScore5(item: RunSummaryItem): number | null {
 }
 
 function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
-	const normMers = completed
+	const primaryMers = completed
+		.map((r) => resolvePrimarySliceMer(r.overall))
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+	const ruleMers = completed
 		.map((r) => r.overall?.normMer)
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+	const semMers = completed
+		.map((r) => r.overall?.extMetrics?.semMer)
+		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+	const cerVals = completed
+		.map((r) => r.overall?.extMetrics?.criticalErrorRate)
 		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
 	const fmtMers = completed
 		.map((r) => r.overall?.fmtMer)
@@ -124,17 +143,19 @@ function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
 
 	const redlinePassed = completed.filter((r) => evaluateRedlines(r, r.overall).passed).length
 
+	const avgPct = (vals: number[]) =>
+		vals.length > 0
+			? Number(((vals.reduce((a, b) => a + b, 0) / vals.length) * 100).toFixed(2))
+			: null
+
 	const bestNormMerPct =
-		normMers.length > 0 ? Number((Math.min(...normMers) * 100).toFixed(2)) : null
-	const avgNormMerPct =
-		normMers.length > 0
-			? Number(((normMers.reduce((a, b) => a + b, 0) / normMers.length) * 100).toFixed(2))
-			: null
+		primaryMers.length > 0 ? Number((Math.min(...primaryMers) * 100).toFixed(2)) : null
+	const avgNormMerPct = avgPct(primaryMers)
+	const avgRuleMerPct = avgPct(ruleMers)
+	const avgSemMerPct = avgPct(semMers)
+	const avgCerPct = avgPct(cerVals)
 	const bestFmtMerPct = fmtMers.length > 0 ? Number((Math.min(...fmtMers) * 100).toFixed(2)) : null
-	const avgFmtMerPct =
-		fmtMers.length > 0
-			? Number(((fmtMers.reduce((a, b) => a + b, 0) / fmtMers.length) * 100).toFixed(2))
-			: null
+	const avgFmtMerPct = avgPct(fmtMers)
 	const avgScore5 =
 		score5Vals.length > 0
 			? Number((score5Vals.reduce((a, b) => a + b, 0) / score5Vals.length).toFixed(2))
@@ -152,6 +173,9 @@ function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
 	return {
 		bestNormMerPct,
 		avgNormMerPct,
+		avgRuleMerPct,
+		avgSemMerPct,
+		avgCerPct,
 		bestFmtMerPct,
 		avgFmtMerPct,
 		avgScore5,
@@ -201,6 +225,8 @@ export function buildModelCatalogEntries(
 					runCount: suiteRuns.length,
 					avgNormMerPct: sAgg.avgNormMerPct,
 					bestNormMerPct: sAgg.bestNormMerPct,
+					avgSemMerPct: sAgg.avgSemMerPct,
+					avgCerPct: sAgg.avgCerPct,
 					avgScore5: sAgg.avgScore5,
 					medianRtfx: sAgg.medianRtfx,
 					bestTtftP50Ms: sAgg.bestTtftP50Ms,
@@ -216,6 +242,9 @@ export function buildModelCatalogEntries(
 			completedRunCount: completedIncluded.length,
 			bestNormMerPct: agg.bestNormMerPct,
 			avgNormMerPct: agg.avgNormMerPct,
+			avgRuleMerPct: agg.avgRuleMerPct,
+			avgSemMerPct: agg.avgSemMerPct,
+			avgCerPct: agg.avgCerPct,
 			bestFmtMerPct: agg.bestFmtMerPct,
 			avgFmtMerPct: agg.avgFmtMerPct,
 			avgScore5: scorecard.overallScore5,

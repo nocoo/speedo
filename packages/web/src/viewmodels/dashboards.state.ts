@@ -1,9 +1,10 @@
-import type {
-	DatasetCatalogEntry,
-	EvalMode,
-	ProviderDescriptor,
-	RunSummaryItem,
-	SliceExtMetrics,
+import {
+	type DatasetCatalogEntry,
+	type EvalMode,
+	type ProviderDescriptor,
+	type RunSummaryItem,
+	type SliceExtMetrics,
+	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
@@ -52,8 +53,9 @@ function pickBestRunForCell(
 	if (candidates.length === 0) return null
 	const scored = candidates.map((item) => {
 		const ov = item.overall
+		const primaryMer = resolvePrimarySliceMer(ov)
 		if (metric === 'norm_mer') {
-			const val = ov?.normMer !== null && ov?.normMer !== undefined ? ov.normMer * 100 : null
+			const val = primaryMer !== null ? primaryMer * 100 : null
 			return {
 				run: item,
 				value: val,
@@ -69,10 +71,7 @@ function pickBestRunForCell(
 				run: item,
 				value: val,
 				display: val !== null ? val.toFixed(2) : '—',
-				sub:
-					ov?.normMer !== null && ov?.normMer !== undefined
-						? `${(ov.normMer * 100).toFixed(1)}%`
-						: null,
+				sub: primaryMer !== null ? `${(primaryMer * 100).toFixed(1)}%` : null,
 				higherBetter: true,
 			}
 		}
@@ -95,10 +94,7 @@ function pickBestRunForCell(
 			run: item,
 			value: rtfx,
 			display: rtfx !== null ? `${rtfx.toFixed(1)}x` : '—',
-			sub:
-				ov?.normMer !== null && ov?.normMer !== undefined
-					? `${(ov.normMer * 100).toFixed(1)}%`
-					: null,
+			sub: primaryMer !== null ? `${(primaryMer * 100).toFixed(1)}%` : null,
 			higherBetter: true,
 		}
 	})
@@ -276,6 +272,9 @@ export interface StreamingTrianglePoint {
 	latencyMs: number
 	latencySource: 'stable_p90' | 'endpoint_p95' | 'ttft_p50'
 	normMerPct: number
+	ruleMerPct: number
+	semMerPct: number | null
+	cerPct: number | null
 	semanticNePct: number
 	formatChurnPct: number
 	bubbleSize: number
@@ -301,7 +300,8 @@ export function buildStreamingTrianglePoints(
 	const points: StreamingTrianglePoint[] = []
 	for (const item of streamRuns) {
 		const ov = item.overall
-		if (!ov || ov.normMer === null) continue
+		const primaryMer = resolvePrimarySliceMer(ov)
+		if (!ov || primaryMer === null) continue
 		let latencyMs: number | null = null
 		let latencySource: StreamingTrianglePoint['latencySource'] = 'stable_p90'
 		if (ov.stableLatencyP90Ms !== null) {
@@ -335,7 +335,16 @@ export function buildStreamingTrianglePoints(
 			color: getRunSwatch(item.run.runId).cssColor,
 			latencyMs: Number(latencyMs.toFixed(1)),
 			latencySource,
-			normMerPct: Number((ov.normMer * 100).toFixed(2)),
+			normMerPct: Number((primaryMer * 100).toFixed(2)),
+			ruleMerPct: Number(((ov.normMer ?? primaryMer) * 100).toFixed(2)),
+			semMerPct:
+				ov.extMetrics?.semMer !== undefined && ov.extMetrics.semMer !== null
+					? Number((ov.extMetrics.semMer * 100).toFixed(2))
+					: null,
+			cerPct:
+				ov.extMetrics?.criticalErrorRate !== undefined && ov.extMetrics.criticalErrorRate !== null
+					? Number((ov.extMetrics.criticalErrorRate * 100).toFixed(1))
+					: null,
 			semanticNePct,
 			formatChurnPct,
 			bubbleSize,
@@ -441,7 +450,7 @@ export function buildSpecialistMetricsCards(
 			value: `${ext.tradSimpDiffCount}`,
 			subLabel: 'Preserved in Rule MER',
 			tone: 'info',
-			tooltip: '规则尺对齐中仅因繁简字形差异导致的替换数（Norm MER 诚实计入，语义尺独立判意）',
+			tooltip: '规则尺对齐中仅因繁简字形差异导致的替换数（Rule MER 诚实计入，语义尺独立判意）',
 		})
 	}
 
@@ -525,7 +534,7 @@ export function buildSpecialistMetricsCards(
 			value: `${degPct >= 0 ? '+' : ''}${degPct.toFixed(1)}%`,
 			subLabel: '≥60s vs <30s clips',
 			tone: degPct <= 2 ? 'success' : degPct <= 5 ? 'warning' : 'danger',
-			tooltip: '长音频 (≥60s) 相对短音频 (<30s) 的 Norm MER 退化幅度（越接近 0% 越稳健）',
+			tooltip: '长音频 (≥60s) 相对短音频 (<30s) 的 Rule MER 退化幅度（越接近 0% 越稳健）',
 		})
 	}
 	if (ext.cpWer !== undefined && ext.cpWer !== null) {
@@ -600,7 +609,8 @@ export function buildSuiteDiscriminationData(
 	const bySlice = new Map<string, { sampleCount: number; byModel: Map<string, number> }>()
 	for (const item of suiteRuns) {
 		for (const sl of item.slices) {
-			if (!sl.sliceKey.startsWith('slice:') || sl.normMer === null) continue
+			const primaryMer = resolvePrimarySliceMer(sl)
+			if (!sl.sliceKey.startsWith('slice:') || primaryMer === null) continue
 			const sliceName = sl.sliceKey.slice('slice:'.length)
 			let entry = bySlice.get(sliceName)
 			if (!entry) {
@@ -608,7 +618,7 @@ export function buildSuiteDiscriminationData(
 				bySlice.set(sliceName, entry)
 			}
 			entry.sampleCount = Math.max(entry.sampleCount, sl.sampleCount)
-			const pct = sl.normMer * 100
+			const pct = primaryMer * 100
 			const prev = entry.byModel.get(item.run.providerId)
 			if (prev === undefined || pct < prev) {
 				entry.byModel.set(item.run.providerId, pct)

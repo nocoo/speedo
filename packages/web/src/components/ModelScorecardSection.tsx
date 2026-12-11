@@ -467,8 +467,8 @@ export function ModelScorecardSection({
 								className="tabular-nums"
 								tooltip={
 									dual.streamingGap.matchedDatasetIds.length > 0
-										? `同 Suite (${dual.streamingGap.matchedDatasetIds.join(', ')}) 下 Streaming 相对 Batch 的 Norm MER 退化差值`
-										: 'Streaming 相对 Batch 的全局 Norm MER 退化差值'
+										? `同 Suite (${dual.streamingGap.matchedDatasetIds.join(', ')}) 下 Streaming 相对 Batch 的 Unified MER 退化差值`
+										: 'Streaming 相对 Batch 的全局 Unified MER 退化差值'
 								}
 							>
 								Stream Gap {dual.streamingGap.normMerDeltaPct >= 0 ? '+' : ''}

@@ -9,7 +9,7 @@ import { Code } from '@nocoo/basalt/components/code'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { ArrowRight } from '@nocoo/basalt/icons'
-import type { EvalRunRecord, RunSummaryItem } from '@speedo/shared'
+import { type EvalRunRecord, type RunSummaryItem, resolvePrimarySliceMer } from '@speedo/shared'
 import type { ReactNode } from 'react'
 import {
 	formatEvalModeLabel,
@@ -309,9 +309,13 @@ export function RunBadge({
 	const swatch = getRunSwatch(runId)
 	const identity = resolveModelIdentity(summary.run.providerId, providers)
 	const overall = summary.overall
-	const normMerPct =
-		overall?.normMer !== null && overall?.normMer !== undefined && Number.isFinite(overall.normMer)
-			? overall.normMer * 100
+	const primaryMer = resolvePrimarySliceMer(overall)
+	const normMerPct = primaryMer !== null && Number.isFinite(primaryMer) ? primaryMer * 100 : null
+	const semMerPct =
+		overall?.extMetrics?.semMer !== null &&
+		overall?.extMetrics?.semMer !== undefined &&
+		Number.isFinite(overall.extMetrics.semMer)
+			? overall.extMetrics.semMer * 100
 			: null
 	const fmtMerPct =
 		overall?.fmtMer !== null && overall?.fmtMer !== undefined && Number.isFinite(overall.fmtMer)
@@ -437,7 +441,9 @@ export function RunBadge({
 							>
 								{normMerPct !== null ? `${normMerPct.toFixed(2)}%` : '—'}
 							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Norm MER</div>
+							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">
+								{semMerPct !== null ? 'Unified MER' : 'Rule MER'}
+							</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div

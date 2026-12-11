@@ -135,11 +135,25 @@ function TriangleTooltip({
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow
-					label="Norm MER"
+					label="Unified MER"
 					value={datum.normMerPct.toFixed(2)}
 					unit="%"
 					color={chart.primary}
 				/>
+				<ChartTooltipRow
+					label="Rule / Sem MER"
+					value={`${datum.ruleMerPct.toFixed(1)} / ${datum.semMerPct !== null ? datum.semMerPct.toFixed(1) : 'Pending'}`}
+					unit="%"
+					hideIndicator
+				/>
+				{datum.cerPct !== null ? (
+					<ChartTooltipRow
+						label="Critical Error (CER)"
+						value={datum.cerPct.toFixed(1)}
+						unit="%"
+						color={chart.crimson}
+					/>
+				) : null}
 				<ChartTooltipRow
 					label={latLabel}
 					value={Math.round(datum.latencyMs)}
@@ -249,7 +263,7 @@ export function StreamingTriangleCard({
 								domain={[yMin, yMax]}
 								tickMargin={8}
 								tickFormatter={(v: number) => `${v}%`}
-								name="Norm MER"
+								name="Unified MER"
 								{...cartesianAxisProps()}
 							/>
 							<ZAxis type="number" dataKey="bubbleSize" range={[180, 760]} />

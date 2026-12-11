@@ -1,4 +1,9 @@
-import type { DatasetCatalogEntry, EvalMode, RunSummaryItem } from '@speedo/shared'
+import {
+	type DatasetCatalogEntry,
+	type EvalMode,
+	type RunSummaryItem,
+	resolvePrimarySliceMer,
+} from '@speedo/shared'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { computeRunQualityScore5 } from './models.state.ts'
 
@@ -24,6 +29,8 @@ export interface SuiteModelPerformanceRow {
 	completedRunCount: number
 	bestNormMerPct: number | null
 	avgNormMerPct: number | null
+	avgSemMerPct: number | null
+	avgCerPct: number | null
 	bestFmtMerPct: number | null
 	avgScore5: number | null
 	bestScore5: number | null
@@ -40,6 +47,9 @@ export interface SuiteModelPerformanceRow {
 export interface SuiteRunHistoryRow {
 	item: RunSummaryItem
 	normMerPct: number | null
+	ruleMerPct: number | null
+	semMerPct: number | null
+	cerPct: number | null
 	fmtMerPct: number | null
 	score5: number | null
 	redlinePassed: boolean
@@ -125,24 +135,18 @@ export function buildSuiteRows(
 		.map((ds) => {
 			const dsRuns = runsByDataset.get(ds.datasetId) ?? []
 			const completedWithMer = dsRuns
-				.filter(
-					(r) =>
-						r.run.status === 'completed' &&
-						r.overall?.normMer !== null &&
-						r.overall?.normMer !== undefined &&
-						Number.isFinite(r.overall.normMer),
-				)
+				.filter((r) => {
+					const mer = resolvePrimarySliceMer(r.overall)
+					return r.run.status === 'completed' && mer !== null && Number.isFinite(mer)
+				})
 				.sort(
 					(a, b) =>
-						(a.overall?.normMer ?? 0) - (b.overall?.normMer ?? 0) ||
+						(resolvePrimarySliceMer(a.overall) ?? 0) - (resolvePrimarySliceMer(b.overall) ?? 0) ||
 						b.run.startedAt.localeCompare(a.run.startedAt),
 				)
 			const bestCompletedRun = completedWithMer[0] ?? null
-			const bestNormMerPct =
-				bestCompletedRun?.overall?.normMer !== null &&
-				bestCompletedRun?.overall?.normMer !== undefined
-					? Number((bestCompletedRun.overall.normMer * 100).toFixed(2))
-					: null
+			const bestMer = resolvePrimarySliceMer(bestCompletedRun?.overall)
+			const bestNormMerPct = bestMer !== null ? Number((bestMer * 100).toFixed(2)) : null
 			const latestRunAt =
 				dsRuns
 					.map((r) => r.run.startedAt)
@@ -151,13 +155,9 @@ export function buildSuiteRows(
 
 			const providerPerf = new Map<string, { bestMer: number; latestAt: string }>()
 			for (const r of dsRuns) {
+				const resolved = r.run.status === 'completed' ? resolvePrimarySliceMer(r.overall) : null
 				const mer =
-					r.run.status === 'completed' &&
-					r.overall?.normMer !== null &&
-					r.overall?.normMer !== undefined &&
-					Number.isFinite(r.overall.normMer)
-						? r.overall.normMer
-						: Number.POSITIVE_INFINITY
+					resolved !== null && Number.isFinite(resolved) ? resolved : Number.POSITIVE_INFINITY
 				const prev = providerPerf.get(r.run.providerId)
 				if (!prev) {
 					providerPerf.set(r.run.providerId, { bestMer: mer, latestAt: r.run.startedAt })
@@ -244,20 +244,26 @@ export function buildSuiteModelPerformance(
 
 		const completed = sortedByDate.filter((r) => r.run.status === 'completed')
 		const completedWithMer = completed
-			.filter(
-				(r) =>
-					r.overall?.normMer !== null &&
-					r.overall?.normMer !== undefined &&
-					Number.isFinite(r.overall.normMer),
-			)
+			.filter((r) => {
+				const mer = resolvePrimarySliceMer(r.overall)
+				return mer !== null && Number.isFinite(mer)
+			})
 			.sort(
 				(a, b) =>
-					(a.overall?.normMer ?? 0) - (b.overall?.normMer ?? 0) ||
+					(resolvePrimarySliceMer(a.overall) ?? 0) - (resolvePrimarySliceMer(b.overall) ?? 0) ||
 					b.run.startedAt.localeCompare(a.run.startedAt),
 			)
 		const bestRun = completedWithMer[0] ?? completed[0] ?? latestRun
 
-		const normMerPcts = completedWithMer.map((r) => (r.overall?.normMer ?? 0) * 100)
+		const normMerPcts = completedWithMer.map((r) => (resolvePrimarySliceMer(r.overall) ?? 0) * 100)
+		const semMerPcts = completed
+			.map((r) => r.overall?.extMetrics?.semMer)
+			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+			.map((v) => v * 100)
+		const cerPcts = completed
+			.map((r) => r.overall?.extMetrics?.criticalErrorRate)
+			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
+			.map((v) => v * 100)
 		const fmtMerPcts = completed
 			.map((r) => r.overall?.fmtMer)
 			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
@@ -291,6 +297,14 @@ export function buildSuiteModelPerformance(
 			avgNormMerPct:
 				normMerPcts.length > 0
 					? Number((normMerPcts.reduce((a, b) => a + b, 0) / normMerPcts.length).toFixed(2))
+					: null,
+			avgSemMerPct:
+				semMerPcts.length > 0
+					? Number((semMerPcts.reduce((a, b) => a + b, 0) / semMerPcts.length).toFixed(2))
+					: null,
+			avgCerPct:
+				cerPcts.length > 0
+					? Number((cerPcts.reduce((a, b) => a + b, 0) / cerPcts.length).toFixed(2))
 					: null,
 			bestFmtMerPct: fmtMerPcts.length > 0 ? Number(Math.min(...fmtMerPcts).toFixed(2)) : null,
 			avgScore5:
@@ -328,20 +342,22 @@ export function buildSuiteRunHistory(
 		.filter((r) => r.run.datasetId === datasetId)
 		.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
 		.map((item) => {
-			const normMer = item.overall?.normMer
+			const primaryMer = resolvePrimarySliceMer(item.overall)
+			const ruleMer = item.overall?.normMer
+			const semMer = item.overall?.extMetrics?.semMer
+			const cer = item.overall?.extMetrics?.criticalErrorRate
 			const fmtMer = item.overall?.fmtMer
 			const score5 = item.run.status === 'completed' ? computeRunQualityScore5(item) : null
 			const redline = evaluateRedlines(item, item.overall ?? null)
+			const pct = (v: number | null | undefined) =>
+				v !== null && v !== undefined && Number.isFinite(v) ? Number((v * 100).toFixed(2)) : null
 			return {
 				item,
-				normMerPct:
-					normMer !== null && normMer !== undefined && Number.isFinite(normMer)
-						? Number((normMer * 100).toFixed(2))
-						: null,
-				fmtMerPct:
-					fmtMer !== null && fmtMer !== undefined && Number.isFinite(fmtMer)
-						? Number((fmtMer * 100).toFixed(2))
-						: null,
+				normMerPct: pct(primaryMer),
+				ruleMerPct: pct(ruleMer),
+				semMerPct: pct(semMer),
+				cerPct: pct(cer),
+				fmtMerPct: pct(fmtMer),
 				score5: score5 !== null ? Number(score5.toFixed(2)) : null,
 				redlinePassed: redline.passed,
 				redlineReasons: redline.reasons,

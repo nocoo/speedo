@@ -220,7 +220,7 @@ function DiscriminationChartTooltip({ active, payload }: CustomTooltipRenderArgs
 					color={chart.purple}
 				/>
 				<ChartTooltipRow
-					label="Mean Norm MER"
+					label="Mean Unified MER"
 					value={datum.meanMerPct.toFixed(1)}
 					unit="%"
 					color={chart.primary}
@@ -523,14 +523,16 @@ export function SuitesView({
 		},
 		{
 			id: 'normMer',
-			header: 'MER',
+			header: 'Unified MER',
 			textAlign: 'end',
 			sortValue: (r) => r.bestNormMerPct ?? 999,
 			accessor: (r) => (
 				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
 					<MerBadge pct={r.bestNormMerPct} prefix={r.runCount > 1 ? 'Best' : undefined} />
 					<span className="text-basalt-xs text-basalt-muted-foreground">
-						Fmt {formatPctValue(r.bestFmtMerPct, 2)}
+						{r.avgSemMerPct !== null
+							? `Sem ${r.avgSemMerPct.toFixed(1)}%${r.avgCerPct !== null ? ` · CER ${r.avgCerPct.toFixed(1)}%` : ''}`
+							: `Fmt ${formatPctValue(r.bestFmtMerPct, 2)}`}
 						{r.runCount > 1 && r.avgNormMerPct !== null
 							? ` · avg ${formatPctValue(r.avgNormMerPct, 2)}`
 							: ''}
@@ -679,14 +681,16 @@ export function SuitesView({
 		},
 		{
 			id: 'mer',
-			header: 'MER',
+			header: 'Unified / Rule · Sem',
 			textAlign: 'end',
 			sortValue: (r) => r.normMerPct ?? 999,
 			accessor: (r) => (
 				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
 					<MerBadge pct={r.normMerPct} />
 					<span className="text-basalt-xs text-basalt-muted-foreground">
-						Fmt {formatPctValue(r.fmtMerPct, 2)}
+						{r.semMerPct !== null
+							? `Rule ${formatPctValue(r.ruleMerPct, 1)} · Sem ${formatPctValue(r.semMerPct, 1)}${r.cerPct !== null ? ` · CER ${formatPctValue(r.cerPct, 1)}` : ''}`
+							: `Fmt ${formatPctValue(r.fmtMerPct, 2)}`}
 					</span>
 				</div>
 			),

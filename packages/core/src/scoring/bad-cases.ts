@@ -1,13 +1,14 @@
-import type {
-	BadCaseAnalysisReport,
-	BadCaseConfusionPair,
-	BadCaseEntityMiss,
-	BadCaseFormatDivergence,
-	BadCaseRedlineBreach,
-	ManifestSample,
-	SampleScoreRecord,
-	UnexpectedBehaviorBucket,
-	UnexpectedBehaviorKey,
+import {
+	type BadCaseAnalysisReport,
+	type BadCaseConfusionPair,
+	type BadCaseEntityMiss,
+	type BadCaseFormatDivergence,
+	type BadCaseRedlineBreach,
+	type ManifestSample,
+	type SampleScoreRecord,
+	type UnexpectedBehaviorBucket,
+	type UnexpectedBehaviorKey,
+	computeUnifiedMer,
 } from '@speedo/shared'
 import { alignMerUnits } from './mer.ts'
 import { normalizeSpoken } from './normalizer.ts'
@@ -85,6 +86,11 @@ export function analyzeBadCases(
 	let sumNormN = 0
 	let sumCharErr = 0
 	let sumCharN = 0
+	let semEligibleCount = 0
+	let semJudgedCount = 0
+	let semWeightedErrSum = 0
+	let semWeightedNSum = 0
+	let semCriticalCount = 0
 
 	const behaviorHits: Record<UnexpectedBehaviorKey, Set<string>> = {
 		RepeatingInput: new Set(),
@@ -189,6 +195,16 @@ export function analyzeBadCases(
 		}
 
 		const normErr = score.normErrorRate ?? 0
+		if (score.normN !== null && score.normN > 0) {
+			semEligibleCount++
+			const semErr = score.extMetrics?.semErrorRate
+			if (semErr !== undefined && semErr !== null && Number.isFinite(semErr)) {
+				semJudgedCount++
+				semWeightedErrSum += semErr * score.normN
+				semWeightedNSum += score.normN
+				if (score.extMetrics?.semanticJudgeSeverity === 'critical') semCriticalCount++
+			}
+		}
 		const fmtErr = score.fmtErrorRate ?? 0
 		if (normErr > 0) {
 			trueAcousticErrorCount++
@@ -272,9 +288,14 @@ export function analyzeBadCases(
 
 	const totalEdits = sumNormS + sumNormD + sumNormI
 	const normMer = sumNormN > 0 ? totalEdits / sumNormN : null
+	const semComplete = semEligibleCount > 0 && semJudgedCount === semEligibleCount
+	const semMer = semComplete && semWeightedNSum > 0 ? semWeightedErrSum / semWeightedNSum : null
+	const unifiedMer = semComplete ? computeUnifiedMer(normMer, semMer) : normMer
+	const criticalErrorRate = semComplete ? semCriticalCount / semEligibleCount : null
 	const cer = sumCharN > 0 ? sumCharErr / sumCharN : null
 	const ser = validSpeechCount > 0 ? sentenceErrorCount / validSpeechCount : null
-	const overallScore5 = normMer !== null ? Number((Math.max(0, 1 - normMer) * 5).toFixed(2)) : null
+	const overallScore5 =
+		unifiedMer !== null ? Number((Math.max(0, 1 - unifiedMer * 2.5) * 5).toFixed(2)) : null
 	const isCharModeDominant = validSpeechCount > 0 && cjkSpeechCount * 2 >= validSpeechCount
 	const totalEvaluated = Math.max(1, scores.length)
 	const behaviorLabels: Record<UnexpectedBehaviorKey, string> = {
@@ -313,6 +334,9 @@ export function analyzeBadCases(
 		diagnostics: {
 			overallScore5,
 			normMer,
+			semMer,
+			unifiedMer,
+			criticalErrorRate,
 			cer,
 			ser,
 			isCharModeDominant,

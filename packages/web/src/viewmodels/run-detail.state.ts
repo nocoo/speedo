@@ -1,9 +1,11 @@
-import type {
-	DatasetRunSelector,
-	EvalRunRecord,
-	EvaluatedSampleDetail,
-	RunSummaryItem,
-	SliceAggregateRecord,
+import {
+	type DatasetRunSelector,
+	type EvalRunRecord,
+	type EvaluatedSampleDetail,
+	type RunSummaryItem,
+	type SliceAggregateRecord,
+	resolvePrimarySampleMer,
+	resolvePrimarySliceMer,
 } from '@speedo/shared'
 
 export type RunCaseFilter = 'all' | 'ok' | 'issues' | 'high-mer' | 'audited'
@@ -42,6 +44,9 @@ export interface RunSliceBreakdownRow {
 	sampleCount: number
 	speechSampleCount: number
 	normMerPct: number | null
+	ruleMerPct: number | null
+	semMerPct: number | null
+	cerPct: number | null
 	fmtMerPct: number | null
 	subRatePct: number | null
 	delRatePct: number | null
@@ -157,7 +162,10 @@ export function buildRunSliceBreakdown(
 			sliceLabel: s.sliceKey.replace(/^slice:/, ''),
 			sampleCount: s.sampleCount,
 			speechSampleCount: s.speechSampleCount,
-			normMerPct: toPct(s.normMer),
+			normMerPct: toPct(resolvePrimarySliceMer(s)),
+			ruleMerPct: toPct(s.normMer),
+			semMerPct: toPct(s.extMetrics?.semMer),
+			cerPct: toPct(s.extMetrics?.criticalErrorRate),
 			fmtMerPct: toPct(s.fmtMer),
 			subRatePct: toPct(s.subRate),
 			delRatePct: toPct(s.delRate),
@@ -194,11 +202,9 @@ export function filterAndSortRunCases(
 		if (options.slice !== 'all' && sample.tags.slice !== options.slice) return false
 		if (options.filter === 'ok' && score.callStatus !== 'ok') return false
 		if (options.filter === 'issues' && score.callStatus === 'ok') return false
-		if (
-			options.filter === 'high-mer' &&
-			(score.normErrorRate === null || score.normErrorRate < 0.15)
-		) {
-			return false
+		if (options.filter === 'high-mer') {
+			const primaryErr = resolvePrimarySampleMer(score)
+			if (primaryErr === null || primaryErr < 0.15) return false
 		}
 		if (options.filter === 'audited' && !score.auditTag) return false
 		if (!trimmed) return true
@@ -215,8 +221,8 @@ export function filterAndSortRunCases(
 
 	if (options.sortBy === 'worst-mer') {
 		return [...filtered].sort((a, b) => {
-			const av = a.score.normErrorRate ?? -1
-			const bv = b.score.normErrorRate ?? -1
+			const av = resolvePrimarySampleMer(a.score) ?? -1
+			const bv = resolvePrimarySampleMer(b.score) ?? -1
 			return bv - av
 		})
 	}

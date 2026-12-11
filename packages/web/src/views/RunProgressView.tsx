@@ -596,7 +596,7 @@ export function RunProgressView({
 											{formatCallStatusLabel(item.callStatus)}
 										</InfoBadge>
 										{item.normErrorRate !== null ? (
-											<MerBadge rate={item.normErrorRate} prefix="Norm" />
+											<MerBadge rate={item.normErrorRate} prefix="Rule" />
 										) : null}
 										{item.fmtErrorRate !== null ? (
 											<MerBadge rate={item.fmtErrorRate} prefix="Fmt" variant="outline" />

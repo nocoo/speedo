@@ -85,6 +85,32 @@ export function computeUnifiedAccuracyPct(unifiedMer: number | null): number | n
 	return Number((Math.max(0, 1 - unifiedMer) * 100).toFixed(2))
 }
 
+/**
+ * Primary accuracy MER for a slice aggregate under Dual-Ruler scoring:
+ * Unified MER (40% Rule + 60% Semantic) when judged, falling back to Rule MER otherwise.
+ */
+export function resolvePrimarySliceMer(
+	agg: SliceAggregateRecord | null | undefined,
+): number | null {
+	if (!agg) return null
+	const sem = agg.extMetrics?.semMer
+	if (sem !== null && sem !== undefined && Number.isFinite(sem) && agg.normMer !== null) {
+		return agg.extMetrics?.unifiedMer ?? computeUnifiedMer(agg.normMer, sem)
+	}
+	return agg.normMer
+}
+
+/**
+ * Primary accuracy error rate for a single sample score under Dual-Ruler scoring:
+ * 40% Rule + 60% Semantic when semantically judged, falling back to Rule MER otherwise.
+ */
+export function resolvePrimarySampleMer(
+	score: SampleScoreRecord | null | undefined,
+): number | null {
+	if (!score) return null
+	return computeUnifiedMer(score.normErrorRate, score.extMetrics?.semErrorRate)
+}
+
 export interface SampleExtMetrics {
 	bWer?: number | null
 	uWer?: number | null
@@ -299,6 +325,9 @@ export interface BadCaseEditBreakdown {
 export interface BadCaseDiagnostics {
 	overallScore5: number | null
 	normMer: number | null
+	semMer?: number | null
+	unifiedMer?: number | null
+	criticalErrorRate?: number | null
 	cer: number | null
 	ser: number | null
 	isCharModeDominant: boolean

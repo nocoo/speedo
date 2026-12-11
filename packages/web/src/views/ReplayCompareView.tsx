@@ -34,12 +34,13 @@ import {
 	Square,
 	Trophy,
 } from '@nocoo/basalt/icons'
-import type {
-	CompareRunsResponse,
-	EvaluatedSampleDetail,
-	RunSummaryItem,
-	SampleDiffOutcome,
-	SampleTracePayload,
+import {
+	type CompareRunsResponse,
+	type EvaluatedSampleDetail,
+	type RunSummaryItem,
+	type SampleDiffOutcome,
+	type SampleTracePayload,
+	resolvePrimarySampleMer,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -525,7 +526,7 @@ export function ReplayCompareView({
 								if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
 							}}
 						>
-							<ToggleGroupItem value="normalized">Norm MER</ToggleGroupItem>
+							<ToggleGroupItem value="normalized">Unified MER</ToggleGroupItem>
 							<ToggleGroupItem value="formatted">Fmt MER</ToggleGroupItem>
 						</ToggleGroup>
 						{inspectRunId ? (
@@ -1002,16 +1003,19 @@ export function ReplayCompareView({
 											<SelectValue placeholder="Select case" />
 										</SelectTrigger>
 										<SelectContent>
-											{runSamples.map(({ sample, score }) => (
-												<SelectItem key={sample.sampleId} value={sample.sampleId}>
-													{sample.sampleId} · {sample.tags.slice} ·{' '}
-													{score.normErrorRate !== null
-														? `${(score.normErrorRate * 100).toFixed(1)}%`
-														: score.falseEmission
-															? 'FALSE_EMISSION'
-															: 'NON_SPEECH'}
-												</SelectItem>
-											))}
+											{runSamples.map(({ sample, score }) => {
+												const primaryErr = resolvePrimarySampleMer(score)
+												return (
+													<SelectItem key={sample.sampleId} value={sample.sampleId}>
+														{sample.sampleId} · {sample.tags.slice} ·{' '}
+														{primaryErr !== null
+															? `${(primaryErr * 100).toFixed(1)}%`
+															: score.falseEmission
+																? 'FALSE_EMISSION'
+																: 'NON_SPEECH'}
+													</SelectItem>
+												)
+											})}
 										</SelectContent>
 									</Select>
 								</Field>
@@ -1082,7 +1086,35 @@ export function ReplayCompareView({
 													activeDetail.sample.groundTruth.isNonSpeechFixture,
 												)}
 											</InfoBadge>
-											<MerBadge rate={activeDetail.score.normErrorRate} prefix="Norm" />
+											<MerBadge
+												rate={resolvePrimarySampleMer(activeDetail.score)}
+												prefix={
+													activeDetail.score.extMetrics?.semErrorRate !== undefined &&
+													activeDetail.score.extMetrics?.semErrorRate !== null
+														? 'Uni'
+														: 'Rule'
+												}
+											/>
+											{activeDetail.score.extMetrics?.semanticJudgeSeverity ? (
+												<InfoBadge
+													tone={
+														activeDetail.score.extMetrics.semanticJudgeSeverity === 'equivalent'
+															? 'success'
+															: activeDetail.score.extMetrics.semanticJudgeSeverity === 'minor'
+																? 'info'
+																: activeDetail.score.extMetrics.semanticJudgeSeverity === 'moderate'
+																	? 'warning'
+																	: 'danger'
+													}
+													variant="soft"
+													tooltip={
+														activeDetail.score.extMetrics.semanticReason ||
+														`Semantic severity: ${activeDetail.score.extMetrics.semanticJudgeSeverity}`
+													}
+												>
+													Sem: {activeDetail.score.extMetrics.semanticJudgeSeverity}
+												</InfoBadge>
+											) : null}
 											<MerBadge
 												rate={activeDetail.score.fmtErrorRate}
 												prefix="Fmt"

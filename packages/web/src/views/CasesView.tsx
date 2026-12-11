@@ -13,12 +13,13 @@ import {
 	RotateCcw,
 	Square,
 } from '@nocoo/basalt/icons'
-import type {
-	AuditTag,
-	DatasetCatalogEntry,
-	DatasetRunSelector,
-	DatasetTier,
-	ManifestSample,
+import {
+	type AuditTag,
+	type DatasetCatalogEntry,
+	type DatasetRunSelector,
+	type DatasetTier,
+	type ManifestSample,
+	resolvePrimarySampleMer,
 } from '@speedo/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AiInsightCard } from '../components/AiInsightCard.tsx'
@@ -947,7 +948,7 @@ export function CasesView({
 												tone="info"
 												variant="outline"
 												className="tabular-nums"
-												tooltip="最佳模型与最差模型在此 Case 上的 Norm MER 极差"
+												tooltip="最佳模型与最差模型在此 Case 上的 Unified MER 极差"
 											>
 												Spread {caseSpread.spreadPct.toFixed(1)}%
 											</InfoBadge>
@@ -983,13 +984,36 @@ export function CasesView({
 																</InfoBadge>
 															) : null}
 														</div>
-														<MerBadge
-															pct={
-																score.normErrorRate !== null
-																	? Number((score.normErrorRate * 100).toFixed(2))
-																	: null
-															}
-														/>
+														<div className="flex items-center gap-1.5">
+															{score.extMetrics?.semanticJudgeSeverity ? (
+																<InfoBadge
+																	tone={
+																		score.extMetrics.semanticJudgeSeverity === 'equivalent'
+																			? 'success'
+																			: score.extMetrics.semanticJudgeSeverity === 'minor'
+																				? 'info'
+																				: score.extMetrics.semanticJudgeSeverity === 'moderate'
+																					? 'warning'
+																					: 'danger'
+																	}
+																	variant="soft"
+																	tooltip={
+																		score.extMetrics.semanticReason ||
+																		`Semantic severity: ${score.extMetrics.semanticJudgeSeverity}`
+																	}
+																>
+																	{score.extMetrics.semanticJudgeSeverity}
+																</InfoBadge>
+															) : null}
+															<MerBadge
+																pct={(() => {
+																	const primary = resolvePrimarySampleMer(score)
+																	return primary !== null
+																		? Number((primary * 100).toFixed(2))
+																		: null
+																})()}
+															/>
+														</div>
 													</div>
 													<p className="mt-1 line-clamp-2 text-basalt-xs text-basalt-foreground">
 														{score.hypRaw || '(empty transcript)'}

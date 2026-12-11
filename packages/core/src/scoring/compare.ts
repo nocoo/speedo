@@ -1,12 +1,13 @@
-import type {
-	BootstrapCompareResult,
-	ComparabilityCheck,
-	CompareRunsResponse,
-	EvalRunRecord,
-	ManifestSample,
-	ProviderCapabilities,
-	SampleDiffOutcome,
-	SampleScoreRecord,
+import {
+	type BootstrapCompareResult,
+	type ComparabilityCheck,
+	type CompareRunsResponse,
+	type EvalRunRecord,
+	type ManifestSample,
+	type ProviderCapabilities,
+	type SampleDiffOutcome,
+	type SampleScoreRecord,
+	resolvePrimarySampleMer,
 } from '@speedo/shared'
 import { compareRunsClusteredBootstrap } from './bootstrap.ts'
 
@@ -134,8 +135,10 @@ export function buildCompareRunsResponse(params: {
 		const base = baseById.get(sample.sampleId)
 		const cand = candById.get(sample.sampleId)
 		if (!base || !cand) continue
-		const baseErr = (params.metric === 'fmt' ? base.fmtErrorRate : base.normErrorRate) ?? 0
-		const candErr = (params.metric === 'fmt' ? cand.fmtErrorRate : cand.normErrorRate) ?? 0
+		const baseErr =
+			(params.metric === 'fmt' ? base.fmtErrorRate : resolvePrimarySampleMer(base)) ?? 0
+		const candErr =
+			(params.metric === 'fmt' ? cand.fmtErrorRate : resolvePrimarySampleMer(cand)) ?? 0
 		const deltaErr = candErr - baseErr
 		let verdict: SampleDiffOutcome['verdict'] = 'tie'
 		if (deltaErr < -1e-6) {

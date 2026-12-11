@@ -197,7 +197,7 @@ export function BadCasesView({
 		},
 		{
 			id: 'diff',
-			header: 'Ref Formatted vs Hypothesis (Norm MER = 0%)',
+			header: 'Ref Formatted vs Hypothesis (Rule MER = 0%)',
 			wrap: true,
 			accessor: (r) => (
 				<div className="space-y-1 text-basalt-md">
@@ -402,20 +402,38 @@ export function BadCasesView({
 									) : null}
 								</LayerCard.Header>
 								<LayerCard.Body className="space-y-4">
-									<div className="grid grid-cols-3 gap-3">
+									<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
 										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
-											<div className="text-basalt-xs text-basalt-muted-foreground">Norm MER</div>
+											<div className="text-basalt-xs text-basalt-muted-foreground">Unified MER</div>
 											<div className="text-basalt-lg font-semibold tabular-nums">
-												{report.diagnostics.normMer !== null
-													? `${(report.diagnostics.normMer * 100).toFixed(2)}%`
+												{(report.diagnostics.unifiedMer ?? report.diagnostics.normMer) !== null
+													? `${((report.diagnostics.unifiedMer ?? report.diagnostics.normMer ?? 0) * 100).toFixed(2)}%`
 													: '—'}
 											</div>
 										</div>
 										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
-											<div className="text-basalt-xs text-basalt-muted-foreground">CER</div>
+											<div className="text-basalt-xs text-basalt-muted-foreground">
+												Rule / Sem MER
+											</div>
+											<div className="text-basalt-md font-semibold tabular-nums">
+												{report.diagnostics.normMer !== null
+													? `${(report.diagnostics.normMer * 100).toFixed(1)}%`
+													: '—'}{' '}
+												/{' '}
+												{report.diagnostics.semMer !== null &&
+												report.diagnostics.semMer !== undefined
+													? `${(report.diagnostics.semMer * 100).toFixed(1)}%`
+													: 'Pending'}
+											</div>
+										</div>
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+											<div className="text-basalt-xs text-basalt-muted-foreground">
+												Critical (CER)
+											</div>
 											<div className="text-basalt-lg font-semibold tabular-nums">
-												{report.diagnostics.cer !== null
-													? `${(report.diagnostics.cer * 100).toFixed(2)}%`
+												{report.diagnostics.criticalErrorRate !== null &&
+												report.diagnostics.criticalErrorRate !== undefined
+													? `${(report.diagnostics.criticalErrorRate * 100).toFixed(1)}%`
 													: '—'}
 											</div>
 										</div>

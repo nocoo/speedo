@@ -9,13 +9,14 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { Activity, Play, RefreshCw, Save, Sparkles } from '@nocoo/basalt/icons'
-import type {
-	DatasetCatalogEntry,
-	EvalMode,
-	ManifestSample,
-	PlaygroundSessionRecord,
-	ProviderProbeResult,
-	RedactedAppSettings,
+import {
+	type DatasetCatalogEntry,
+	type EvalMode,
+	type ManifestSample,
+	type PlaygroundSessionRecord,
+	type ProviderProbeResult,
+	type RedactedAppSettings,
+	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
 import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
@@ -589,7 +590,7 @@ export function ModelInspectorPanel({
 								>
 									{formatCallStatusLabel(quickOutput.callStatus)}
 								</InfoBadge>
-								<MerBadge rate={quickOutput.normErrorRate} prefix="Norm" />
+								<MerBadge rate={quickOutput.normErrorRate} prefix="Rule" />
 								<MetricPill value={`${Math.round(quickOutput.wallElapsedMs)}ms`} />
 								{quickOutput.ttftMs !== null ? (
 									<MetricPill
@@ -740,13 +741,15 @@ export function ModelInspectorPanel({
 						<div className="space-y-2.5">
 							<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
 								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-									<div className="text-basalt-xs text-basalt-muted-foreground">Best Norm MER</div>
+									<div className="text-basalt-xs text-basalt-muted-foreground">
+										Best Unified MER
+									</div>
 									<div className="mt-1">
 										<MerBadge pct={entry.bestNormMerPct} />
 									</div>
 								</div>
 								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-									<div className="text-basalt-xs text-basalt-muted-foreground">Avg Norm MER</div>
+									<div className="text-basalt-xs text-basalt-muted-foreground">Avg Unified MER</div>
 									<div className="mt-1">
 										<MerBadge pct={entry.avgNormMerPct} />
 									</div>
@@ -789,7 +792,15 @@ export function ModelInspectorPanel({
 											/>
 											<SuiteChip datasetId={r.run.datasetId} size="sm" />
 										</div>
-										<MerBadge rate={r.overall?.normMer} prefix="Norm" />
+										<MerBadge
+											rate={resolvePrimarySliceMer(r.overall)}
+											prefix={
+												r.overall?.extMetrics?.semMer !== undefined &&
+												r.overall?.extMetrics?.semMer !== null
+													? 'Uni'
+													: 'Rule'
+											}
+										/>
 									</div>
 								))}
 							</div>

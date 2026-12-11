@@ -1,4 +1,9 @@
-import type { BootstrapCompareResult, ManifestSample, SampleScoreRecord } from '@speedo/shared'
+import {
+	type BootstrapCompareResult,
+	type ManifestSample,
+	type SampleScoreRecord,
+	resolvePrimarySampleMer,
+} from '@speedo/shared'
 
 export function compareRunsClusteredBootstrap(options: {
 	baselineRunId: string
@@ -41,11 +46,15 @@ export function compareRunsClusteredBootstrap(options: {
 		const errA =
 			metric === 'fmt'
 				? (base.fmtS ?? 0) + (base.fmtD ?? 0) + (base.fmtI ?? 0)
-				: (base.normS ?? 0) + (base.normD ?? 0) + (base.normI ?? 0)
+				: base.extMetrics?.semErrorRate !== undefined && base.extMetrics?.semErrorRate !== null
+					? (resolvePrimarySampleMer(base) ?? 0) * baseN
+					: (base.normS ?? 0) + (base.normD ?? 0) + (base.normI ?? 0)
 		const errB =
 			metric === 'fmt'
 				? (cand.fmtS ?? 0) + (cand.fmtD ?? 0) + (cand.fmtI ?? 0)
-				: (cand.normS ?? 0) + (cand.normD ?? 0) + (cand.normI ?? 0)
+				: cand.extMetrics?.semErrorRate !== undefined && cand.extMetrics?.semErrorRate !== null
+					? (resolvePrimarySampleMer(cand) ?? 0) * candN
+					: (cand.normS ?? 0) + (cand.normD ?? 0) + (cand.normI ?? 0)
 		const n = baseN
 
 		const spk = sample.tags.speakerId || sampleId

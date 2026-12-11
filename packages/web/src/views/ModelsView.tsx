@@ -477,7 +477,7 @@ export function ModelsView({
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="vendor">Sort: Vendor & Name</SelectItem>
-								<SelectItem value="best-mer">Sort: Best Norm MER</SelectItem>
+								<SelectItem value="best-mer">Sort: Best Unified MER</SelectItem>
 								<SelectItem value="fastest">Sort: Fastest RTFx</SelectItem>
 								<SelectItem value="cheapest">Sort: Lowest Price</SelectItem>
 								<SelectItem value="most-runs">Sort: Most Runs</SelectItem>

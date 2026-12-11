@@ -9,12 +9,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/componen
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { Activity, Play } from '@nocoo/basalt/icons'
-import type {
-	DatasetCatalogEntry,
-	EvalMode,
-	ProviderProbeResult,
-	RedactedAppSettings,
-	RunSummaryItem,
+import {
+	type DatasetCatalogEntry,
+	type EvalMode,
+	type ProviderProbeResult,
+	type RedactedAppSettings,
+	type RunSummaryItem,
+	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -155,18 +156,24 @@ export function ModelDetailView({
 		},
 		{
 			id: 'avgMer',
-			header: 'Avg Norm MER',
+			header: 'Avg Unified MER',
 			textAlign: 'end',
 			accessor: (s) => (
-				<div className="flex justify-end">
+				<div className="flex flex-col items-end gap-0.5">
 					<MerBadge pct={s.avgNormMerPct} />
+					{s.avgSemMerPct !== null ? (
+						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+							Sem {s.avgSemMerPct.toFixed(1)}%
+							{s.avgCerPct !== null ? ` · CER ${s.avgCerPct.toFixed(1)}%` : ''}
+						</span>
+					) : null}
 				</div>
 			),
 			sortValue: (s) => s.avgNormMerPct ?? 999,
 		},
 		{
 			id: 'bestMer',
-			header: 'Best Norm MER',
+			header: 'Best Unified MER',
 			textAlign: 'end',
 			accessor: (s) => (
 				<div className="flex justify-end">
@@ -283,20 +290,27 @@ export function ModelDetailView({
 		},
 		{
 			id: 'mer',
-			header: 'Norm / Fmt MER',
+			header: 'Unified / Rule · Sem',
 			textAlign: 'end',
-			accessor: (r) => (
-				<div className="flex flex-col items-end gap-0.5">
-					<MerBadge rate={r.overall?.normMer} prefix="Norm" />
-					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-						Fmt{' '}
-						{r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined
-							? `${(r.overall.fmtMer * 100).toFixed(2)}%`
-							: 'N/A'}
-					</span>
-				</div>
-			),
-			sortValue: (r) => r.overall?.normMer ?? 999,
+			accessor: (r) => {
+				const primaryMer = resolvePrimarySliceMer(r.overall)
+				const semMer = r.overall?.extMetrics?.semMer
+				const cer = r.overall?.extMetrics?.criticalErrorRate
+				return (
+					<div className="flex flex-col items-end gap-0.5">
+						<MerBadge
+							rate={primaryMer}
+							prefix={semMer !== undefined && semMer !== null ? 'Uni' : 'Rule'}
+						/>
+						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+							{semMer !== undefined && semMer !== null
+								? `Rule ${r.overall?.normMer !== null && r.overall?.normMer !== undefined ? `${(r.overall.normMer * 100).toFixed(1)}%` : '—'} · Sem ${(semMer * 100).toFixed(1)}%${cer !== undefined && cer !== null ? ` · CER ${(cer * 100).toFixed(1)}%` : ''}`
+								: `Fmt ${r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined ? `${(r.overall.fmtMer * 100).toFixed(2)}%` : 'N/A'}`}
+						</span>
+					</div>
+				)
+			},
+			sortValue: (r) => resolvePrimarySliceMer(r.overall) ?? 999,
 		},
 		{
 			id: 'score5',
@@ -431,9 +445,13 @@ export function ModelDetailView({
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Avg Norm MER"
+					label="Avg Unified MER"
 					value={entry.avgNormMerPct !== null ? `${entry.avgNormMerPct.toFixed(2)}%` : 'N/A'}
-					subtitle={`Best ${entry.bestNormMerPct !== null ? `${entry.bestNormMerPct.toFixed(2)}%` : '—'} · Avg Fmt ${entry.avgFmtMerPct !== null ? `${entry.avgFmtMerPct.toFixed(2)}%` : '—'}`}
+					subtitle={
+						entry.avgSemMerPct !== null
+							? `Rule ${entry.avgRuleMerPct !== null ? `${entry.avgRuleMerPct.toFixed(1)}%` : '—'} · Sem ${entry.avgSemMerPct.toFixed(1)}%${entry.avgCerPct !== null ? ` · CER ${entry.avgCerPct.toFixed(1)}%` : ''}`
+							: `Best ${entry.bestNormMerPct !== null ? `${entry.bestNormMerPct.toFixed(2)}%` : '—'} · Avg Fmt ${entry.avgFmtMerPct !== null ? `${entry.avgFmtMerPct.toFixed(2)}%` : '—'}`
+					}
 					trendContent={<MerBadge pct={entry.avgNormMerPct} />}
 				/>
 				<StatCard

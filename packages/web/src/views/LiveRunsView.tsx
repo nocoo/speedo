@@ -9,15 +9,16 @@ import { Progress } from '@nocoo/basalt/components/progress'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Activity, Play, Plus, Trash2 } from '@nocoo/basalt/icons'
-import type {
-	DatasetCatalogEntry,
-	DatasetRunSelector,
-	EvalGroupRecord,
-	EvalMode,
-	GroupStepProgress,
-	ProviderDescriptor,
-	RunSummaryItem,
-	StreamingVadMode,
+import {
+	type DatasetCatalogEntry,
+	type DatasetRunSelector,
+	type EvalGroupRecord,
+	type EvalMode,
+	type GroupStepProgress,
+	type ProviderDescriptor,
+	type RunSummaryItem,
+	type StreamingVadMode,
+	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -455,19 +456,26 @@ export function LiveRunsView({
 		},
 		{
 			id: 'mer',
-			header: 'MER',
+			header: 'Unified MER',
 			textAlign: 'end',
-			accessor: (r) => (
-				<div className="flex flex-col items-end gap-0.5">
-					<MerBadge rate={r.overall?.normMer} prefix="Norm" />
-					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-						Fmt{' '}
-						{r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined
-							? `${(r.overall.fmtMer * 100).toFixed(2)}%`
-							: 'N/A'}
-					</span>
-				</div>
-			),
+			accessor: (r) => {
+				const primaryMer = resolvePrimarySliceMer(r.overall)
+				const semMer = r.overall?.extMetrics?.semMer
+				const cer = r.overall?.extMetrics?.criticalErrorRate
+				return (
+					<div className="flex flex-col items-end gap-0.5">
+						<MerBadge
+							rate={primaryMer}
+							prefix={semMer !== undefined && semMer !== null ? 'Uni' : 'Rule'}
+						/>
+						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+							{semMer !== undefined && semMer !== null
+								? `Rule ${r.overall?.normMer !== null && r.overall?.normMer !== undefined ? `${(r.overall.normMer * 100).toFixed(1)}%` : '—'} · Sem ${(semMer * 100).toFixed(1)}%${cer !== undefined && cer !== null ? ` · CER ${(cer * 100).toFixed(1)}%` : ''}`
+								: `Fmt ${r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined ? `${(r.overall.fmtMer * 100).toFixed(2)}%` : 'N/A'}`}
+						</span>
+					</div>
+				)
+			},
 		},
 		{
 			id: 'actions',

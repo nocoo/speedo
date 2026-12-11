@@ -5,6 +5,7 @@ import {
 	type SliceExtMetrics,
 	computeUnifiedAccuracyPct,
 	computeUnifiedMer,
+	resolvePrimarySliceMer,
 } from '@speedo/shared'
 
 export type AsrScoreDimensionId =
@@ -624,16 +625,18 @@ export function computeDualTrackModelScorecard(
 	if (batch && streaming) {
 		const batchByDs = new Map<string, number[]>()
 		for (const r of batchRuns) {
-			if (r.overall?.normMer === null || r.overall?.normMer === undefined) continue
+			const mer = resolvePrimarySliceMer(r.overall)
+			if (mer === null) continue
 			const arr = batchByDs.get(r.run.datasetId) ?? []
-			arr.push(r.overall.normMer)
+			arr.push(mer)
 			batchByDs.set(r.run.datasetId, arr)
 		}
 		const streamByDs = new Map<string, number[]>()
 		for (const r of streamingRuns) {
-			if (r.overall?.normMer === null || r.overall?.normMer === undefined) continue
+			const mer = resolvePrimarySliceMer(r.overall)
+			if (mer === null) continue
 			const arr = streamByDs.get(r.run.datasetId) ?? []
-			arr.push(r.overall.normMer)
+			arr.push(mer)
 			streamByDs.set(r.run.datasetId, arr)
 		}
 		const matchedDatasetIds = [...batchByDs.keys()].filter((ds) => streamByDs.has(ds)).sort()
@@ -647,8 +650,8 @@ export function computeDualTrackModelScorecard(
 			}
 			normMerDeltaPct = meanDefined(deltas)
 		} else {
-			const bMean = meanDefined(batchRuns.map((r) => r.overall?.normMer))
-			const sMean = meanDefined(streamingRuns.map((r) => r.overall?.normMer))
+			const bMean = meanDefined(batchRuns.map((r) => resolvePrimarySliceMer(r.overall)))
+			const sMean = meanDefined(streamingRuns.map((r) => resolvePrimarySliceMer(r.overall)))
 			if (bMean !== null && sMean !== null) normMerDeltaPct = (sMean - bMean) * 100
 		}
 

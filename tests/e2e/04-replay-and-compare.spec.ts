@@ -19,7 +19,7 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 		await expect(page.getByText('Multi-Dimensional Error Anatomy').first()).toBeVisible()
 
 		await page.getByRole('radio', { name: 'Quality', exact: true }).click()
-		await expect(page.getByText('Norm MER %').first()).toBeVisible()
+		await expect(page.getByText('Unified MER %').first()).toBeVisible()
 		await page.getByRole('radio', { name: 'Error Split', exact: true }).click()
 		await expect(page.getByText('Fmt Gap %').first()).toBeVisible()
 

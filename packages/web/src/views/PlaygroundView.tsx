@@ -517,7 +517,7 @@ export function PlaygroundView({
 													/>
 												) : null}
 												{out.normErrorRate !== null ? (
-													<MerBadge rate={out.normErrorRate} prefix="Norm" />
+													<MerBadge rate={out.normErrorRate} prefix="Rule" />
 												) : null}
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">

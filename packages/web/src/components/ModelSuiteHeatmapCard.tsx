@@ -40,7 +40,7 @@ function describeCellTooltip(cell: HeatmapCell, metric: HeatmapMetricMode, mode:
 	}
 	const metricLabel =
 		metric === 'norm_mer'
-			? '最优 Norm MER'
+			? '最优 Unified MER'
 			: metric === 'score5'
 				? '综合评分 (0–5)'
 				: mode === 'streaming'
@@ -96,7 +96,7 @@ export function ModelSuiteHeatmapCard({
 						if (v === 'norm_mer' || v === 'score5' || v === 'speed') setMetric(v)
 					}}
 				>
-					<ToggleGroupItem value="norm_mer">Norm MER</ToggleGroupItem>
+					<ToggleGroupItem value="norm_mer">Unified MER</ToggleGroupItem>
 					<ToggleGroupItem value="score5">Score / 5</ToggleGroupItem>
 					<ToggleGroupItem value="speed">
 						{trackMode === 'streaming' ? 'Latency (ms)' : 'RTFx'}

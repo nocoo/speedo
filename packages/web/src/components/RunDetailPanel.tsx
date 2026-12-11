@@ -205,11 +205,18 @@ export function RunDetailPanel({
 		},
 		{
 			id: 'normMer',
-			header: 'Norm MER',
+			header: 'Unified MER',
 			textAlign: 'end',
 			accessor: (row) => (
-				<div className="flex justify-end">
+				<div className="flex flex-col items-end gap-0.5">
 					<MerBadge pct={row.normMerPct} />
+					{row.semMerPct !== null ? (
+						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+							Rule {row.ruleMerPct !== null ? `${row.ruleMerPct.toFixed(1)}%` : '—'} · Sem{' '}
+							{row.semMerPct.toFixed(1)}%
+							{row.cerPct !== null ? ` · CER ${row.cerPct.toFixed(1)}%` : ''}
+						</span>
+					) : null}
 				</div>
 			),
 			sortValue: (row) => row.normMerPct ?? 999,

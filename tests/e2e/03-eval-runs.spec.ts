@@ -21,7 +21,7 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 		expect(await page.locator('[data-suite-icon]').count()).toBeGreaterThanOrEqual(3)
 
 		await page.locator('table[aria-label="Eval runs"] tbody [data-run-swatch]').first().hover()
-		await expect(page.getByText('Norm MER').first()).toBeVisible()
+		await expect(page.getByText(/Unified MER|Rule MER/).first()).toBeVisible()
 		await expect(page.getByRole('button', { name: 'View Run Details' }).first()).toBeVisible()
 
 		await page.locator('table[aria-label="Eval runs"] tbody [data-suite-icon]').first().hover()

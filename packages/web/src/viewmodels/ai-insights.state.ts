@@ -1,8 +1,9 @@
-import type {
-	AiEvaluationRecord,
-	AiEvaluationScope,
-	AiEvaluationTrack,
-	CaseCrossRunOutcome,
+import {
+	type AiEvaluationRecord,
+	type AiEvaluationScope,
+	type AiEvaluationTrack,
+	type CaseCrossRunOutcome,
+	resolvePrimarySampleMer,
 } from '@speedo/shared'
 
 export type AiFreshnessState = 'fresh' | 'outdated' | 'running' | 'failed' | 'missing'
@@ -64,14 +65,13 @@ export function computeAiFreshness(
 export function summarizeCaseCrossRunSpread(
 	outcomes: readonly CaseCrossRunOutcome[],
 ): CaseCrossRunSpreadSummary {
-	const valid = outcomes.filter(
-		(
-			o,
-		): o is CaseCrossRunOutcome & {
-			score: CaseCrossRunOutcome['score'] & { normErrorRate: number }
-		} => o.score.normErrorRate !== null && Number.isFinite(o.score.normErrorRate),
-	)
-	if (valid.length === 0) {
+	const scored = outcomes
+		.map((o) => ({ outcome: o, mer: resolvePrimarySampleMer(o.score) }))
+		.filter(
+			(item): item is { outcome: CaseCrossRunOutcome; mer: number } =>
+				item.mer !== null && Number.isFinite(item.mer),
+		)
+	if (scored.length === 0) {
 		return {
 			evaluatedCount: outcomes.length,
 			bestProviderId: null,
@@ -83,23 +83,24 @@ export function summarizeCaseCrossRunSpread(
 		}
 	}
 
-	const sorted = [...valid].sort((a, b) => a.score.normErrorRate - b.score.normErrorRate)
+	const sorted = [...scored].sort((a, b) => a.mer - b.mer)
 	const best = sorted[0]
 	const worst = sorted[sorted.length - 1]
-	const bestPct = best ? Number((best.score.normErrorRate * 100).toFixed(2)) : null
-	const worstPct = worst ? Number((worst.score.normErrorRate * 100).toFixed(2)) : null
+	const bestPct = best ? Number((best.mer * 100).toFixed(2)) : null
+	const worstPct = worst ? Number((worst.mer * 100).toFixed(2)) : null
 	const spreadPct =
 		bestPct !== null && worstPct !== null ? Number((worstPct - bestPct).toFixed(2)) : null
 
-	const distinctProviders = new Set(valid.map((o) => o.run.providerId))
+	const distinctProviders = new Set(scored.map((s) => s.outcome.run.providerId))
 	const suspectedDirtyGt =
-		distinctProviders.size >= 2 && best !== undefined && best.score.normErrorRate >= 0.35
+		(distinctProviders.size >= 2 && best !== undefined && best.mer >= 0.35) ||
+		scored.some((s) => Boolean(s.outcome.score.extMetrics?.suspectedDirtyGt))
 
 	return {
 		evaluatedCount: outcomes.length,
-		bestProviderId: best?.run.providerId ?? null,
+		bestProviderId: best?.outcome.run.providerId ?? null,
 		bestNormMerPct: bestPct,
-		worstProviderId: worst?.run.providerId ?? null,
+		worstProviderId: worst?.outcome.run.providerId ?? null,
 		worstNormMerPct: worstPct,
 		spreadPct,
 		suspectedDirtyGt,
