@@ -531,6 +531,29 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(rescoreAllRes.status).toBe(200)
 			expect((await rescoreAllRes.json()).rescoredCount).toBe(3)
 
+			// Dual-Ruler semantic judge routes (stats, sync, async, 404)
+			expect((await call('/api/semantic-judge/stats')).status).toBe(200)
+			expect((await call('/api/runs/missing_run/semantic-judge', { method: 'POST' })).status).toBe(
+				404,
+			)
+			const semSyncRes = await call(`/api/runs/${r1.run.runId}/semantic-judge`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ force: false }),
+			})
+			expect(semSyncRes.status).toBe(200)
+			const semSyncJson = await semSyncRes.json()
+			expect(semSyncJson.result.runId).toBe(r1.run.runId)
+			expect(semSyncJson.summary.overall.extMetrics.semMer).toBeDefined()
+
+			const semAsyncRes = await call(`/api/runs/${r2.run.runId}/semantic-judge`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ async: true }),
+			})
+			expect(semAsyncRes.status).toBe(202)
+			await router.waitForAiIdle()
+
 			const aiRunRes = await call('/api/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },

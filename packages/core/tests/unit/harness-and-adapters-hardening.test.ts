@@ -346,14 +346,11 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 		}
 	})
 
-	test('normalizer handles large integer and decimal digit fallbacks in both Chinese and English contexts', () => {
+	test('normalizer handles large integer and decimal readings in Chinese and canonical numerals in English', () => {
 		expect(normalizeSpoken('订单号 123456', 'zh')).toBe('订单号一二三四五六')
-		expect(normalizeSpoken('金额 123456.5 元', 'zh')).toBe('金额一二三四五六点五元')
-		expect(normalizeSpoken('Ticket 1234567 received', 'en')).toBe(
-			'ticket one two three four five six seven received',
-		)
-		expect(normalizeSpoken('Balance 1234567.5 dollars', 'en')).toBe(
-			'balance one two three four five six seven point five dollars',
-		)
+		expect(normalizeSpoken('金额 123456.5 元', 'zh')).toBe('金额十二万三千四百五十六点五元')
+		expect(normalizeSpoken('编号 100000000', 'zh')).toBe('编号一零零零零零零零零')
+		expect(normalizeSpoken('Ticket 1,234,567 received', 'en')).toBe('ticket 1234567 received')
+		expect(normalizeSpoken('Balance $1,234,567.50', 'en')).toBe('balance 1234567.5 dollars')
 	})
 })

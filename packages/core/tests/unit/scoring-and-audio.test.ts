@@ -119,14 +119,17 @@ describe('Dual-Track Pure-TS Normalizer & MER Aligner', () => {
 		expect(zh).toBe('本季度营收暴跌百分之四十留存冲到百分之七十三点五')
 
 		const mixed = normalizeSpoken("We're deploying v2.5 on Cloudflare Workers，耗时12秒。", 'zh-en')
-		expect(mixed).toBe('we are deploying v two point five on cloudflare workers 耗时十二秒')
+		expect(mixed).toBe('we are deploying v 2.5 on cloudflare workers 耗时十二秒')
 
 		expect(normalizeSpoken('1998年007号在1050万人口和1000200区间为0', 'zh')).toBe(
 			'一九九八年零零七号在一千零五十万人口和一零零零二零零区间为零',
 		)
 		expect(
-			normalizeSpoken('In 2048, version 007 served 123456 users in 105 ms vs 1500000.', 'en'),
-		).toContain('two thousand forty eight')
+			normalizeSpoken(
+				'In two thousand and forty eight, version zero zero seven served one hundred twenty three thousand four hundred fifty six users in 105 ms.',
+				'en',
+			),
+		).toBe('in 2048 version 007 served 123456 users in 105 ms')
 	})
 
 	test('tokenizes CJK per-character and Latin per-word for unified MER', () => {

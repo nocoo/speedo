@@ -359,6 +359,19 @@ describe('Speedo Agent CLI (runSpeedoCli) Unit Tests', () => {
 		expect(rescoreJson.rescored).toHaveLength(1)
 		expect(await execCli(['rescore', '--all'], dataDir)).toContain('Zero-Cost Rescore finished')
 
+		// Dual-Ruler semantic judge CLI (--run-id, --dataset, --all, --stats, text & json)
+		const semRunJson = JSON.parse(
+			await execCli(['judge-semantic', '--run-id', run1Id, '--json'], dataDir),
+		)
+		expect(semRunJson.judgedRuns).toHaveLength(1)
+		expect(await execCli(['judge-semantic', '--dataset', datasetId], dataDir)).toContain(
+			'[sem-judge]',
+		)
+		expect(await execCli(['judge-semantic', '--all', '--json'], dataDir)).toContain('judgedRuns')
+		const semStatsJson = JSON.parse(await execCli(['judge-semantic', '--stats', '--json'], dataDir))
+		expect(semStatsJson.promptVersion).toBe('sem-judge-v1.0.0')
+		expect(await execCli(['judge-semantic', '--stats'], dataDir)).toContain('Semantic Cache')
+
 		// Exclude & undo
 		const exclJson = JSON.parse(await execCli(['exclude', run1Id, '--json'], dataDir))
 		expect(exclJson.excluded).toBe(true)
@@ -427,6 +440,7 @@ describe('Speedo Agent CLI (runSpeedoCli) Unit Tests', () => {
 		await expect(execCli(['show'], dataDir)).rejects.toThrow(/Usage/)
 		await expect(execCli(['show', 'missing'], dataDir)).rejects.toThrow(/not found/)
 		await expect(execCli(['rescore'], dataDir)).rejects.toThrow(/Specify/)
+		await expect(execCli(['judge-semantic'], dataDir)).rejects.toThrow(/Specify/)
 		await expect(execCli(['exclude'], dataDir)).rejects.toThrow(/Usage/)
 		await expect(execCli(['compare'], dataDir)).rejects.toThrow(/Usage/)
 		await expect(execCli(['bad-cases'], dataDir)).rejects.toThrow(/Usage/)

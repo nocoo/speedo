@@ -260,8 +260,29 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		const dir = makeTempDir()
 		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
 		try {
-			expect(EVAL_DB_SCHEMA_VERSION).toBe(2)
-			expect(evalDb.getSchemaVersion()).toBe(2)
+			expect(EVAL_DB_SCHEMA_VERSION).toBe(3)
+			expect(evalDb.getSchemaVersion()).toBe(3)
+
+			const runCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(eval_runs)')
+				.all()
+				.map((c) => c.name)
+			expect(runCols).toContain('semantic_judge_version')
+
+			const semCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(semantic_judgments)')
+				.all()
+				.map((c) => c.name)
+			expect(semCols).toEqual([
+				'pair_hash',
+				'judge_model',
+				'prompt_version',
+				'severity',
+				'sem_weight',
+				'suspected_dirty_gt',
+				'reason',
+				'judged_at',
+			])
 
 			const sampleCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(sample_scores)')
@@ -347,7 +368,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const migrated = new EvalDatabase(dbPath)
 		try {
-			expect(migrated.getSchemaVersion()).toBe(2)
+			expect(migrated.getSchemaVersion()).toBe(3)
 			expect(migrated.db.query('PRAGMA foreign_key_check').all()).toEqual([])
 
 			expect(migrated.listRuns()).toHaveLength(3)
@@ -438,11 +459,41 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 			migrated.close()
 		}
 
-		// Verify idempotent re-open
+		// Verify idempotent re-open and semantic_judgments cache CRUD
 		const reopened = new EvalDatabase(dbPath)
 		try {
-			expect(reopened.getSchemaVersion()).toBe(2)
+			expect(reopened.getSchemaVersion()).toBe(3)
 			expect(reopened.listAiEvaluations()).toHaveLength(4)
+			reopened.upsertSemanticJudgments([
+				{
+					pairHash: 'hash_a',
+					judgeModel: 'group/workflow',
+					promptVersion: 'sem-judge-v1.0.0',
+					severity: 'equivalent',
+					semWeight: 0,
+					suspectedDirtyGt: false,
+					reason: 'Same meaning',
+					judgedAt: '2026-12-11T00:00:00Z',
+				},
+				{
+					pairHash: 'hash_b',
+					judgeModel: 'group/workflow',
+					promptVersion: 'sem-judge-v1.0.0',
+					severity: 'critical',
+					semWeight: 1,
+					suspectedDirtyGt: true,
+					reason: 'Dropped negation',
+					judgedAt: '2026-12-11T00:00:01Z',
+				},
+			])
+			reopened.upsertSemanticJudgments([])
+			expect(reopened.getSemanticJudgmentMap('sem-judge-v1.0.0').size).toBe(2)
+			expect(reopened.getSemanticJudgmentMap().size).toBe(2)
+			expect(reopened.getSemanticCacheStats()).toEqual({
+				totalCached: 2,
+				bySeverity: { equivalent: 1, minor: 0, moderate: 0, critical: 1 },
+				dirtyGtCount: 1,
+			})
 		} finally {
 			reopened.close()
 		}

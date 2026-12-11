@@ -22,9 +22,11 @@ import { loadDatasetBundle, loadDatasetCatalog, selectDatasetSamples } from '../
 import { AppSettingsStore } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
+import { judgeRunSemantics } from '../judge/semantic-judge.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
+import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
 import { createSpeedoServer } from '../server/app.ts'
 import { buildSpeedoCliSkillPrompt } from './skill-prompt.ts'
 
@@ -106,6 +108,16 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			return handleShow(restArgs, { evalDbPath, write })
 		case 'rescore':
 			return handleRescore(restArgs, { datasetsRoot, evalDbPath, write })
+		case 'judge-semantic':
+			return handleJudgeSemantic(restArgs, {
+				datasetsRoot,
+				appDbPath,
+				evalDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				write,
+			})
 		case 'exclude':
 			return handleExclude(restArgs, { evalDbPath, write })
 		case 'compare':
@@ -865,6 +877,135 @@ function handleRescore(
 	}
 }
 
+async function handleJudgeSemantic(
+	args: string[],
+	ctx: {
+		datasetsRoot: string
+		appDbPath: string
+		evalDbPath: string
+		env: Record<string, string | undefined>
+		mockEnabled: boolean
+		fetchImpl: typeof globalThis.fetch
+		write: (s: string) => void
+	},
+): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			'run-id': { type: 'string' },
+			dataset: { type: 'string' },
+			all: { type: 'boolean', default: false },
+			force: { type: 'boolean', default: false },
+			stats: { type: 'boolean', default: false },
+			'batch-size': { type: 'string', default: '12' },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+		strict: true,
+	})
+
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	const settingsStore = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	try {
+		if (values.stats) {
+			const stats = evalDb.getSemanticCacheStats()
+			const payload = {
+				...stats,
+				promptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+				normalizerVersion: NORMALIZER_VERSION,
+			}
+			if (values.json) {
+				ctx.write(JSON.stringify(payload, null, 2))
+			} else {
+				ctx.write(
+					`Semantic Cache (${SEMANTIC_JUDGE_PROMPT_VERSION}): ${stats.totalCached} cached (eq=${stats.bySeverity.equivalent}, minor=${stats.bySeverity.minor}, mod=${stats.bySeverity.moderate}, crit=${stats.bySeverity.critical}, dirtyGT=${stats.dirtyGtCount})`,
+				)
+			}
+			return
+		}
+
+		const runIdArg = values['run-id'] ?? positionals[0]
+		const targetRuns = values.all
+			? evalDb.listRuns().filter((r) => r.status === 'completed')
+			: values.dataset
+				? evalDb
+						.listRuns()
+						.filter((r) => r.status === 'completed' && r.datasetId === values.dataset)
+				: runIdArg
+					? [evalDb.getRun(runIdArg)].filter((r): r is NonNullable<typeof r> => r !== null)
+					: []
+
+		if (targetRuns.length === 0) {
+			throw new Error(
+				'Specify --run-id <id>, --dataset <id>, --all, or --stats (matching completed runs not found).',
+			)
+		}
+
+		const settings = settingsStore.get()
+		const batchSize = Math.max(1, Math.min(25, Number(values['batch-size']) || 12))
+		const results = []
+		const bundleCache = new Map<string, ReturnType<typeof loadDatasetBundle>>()
+		for (const run of targetRuns) {
+			let bundle = bundleCache.get(run.datasetId)
+			if (!bundle) {
+				bundle = loadDatasetBundle(ctx.datasetsRoot, run.datasetId)
+				bundleCache.set(run.datasetId, bundle)
+			}
+			const { samples } = selectDatasetSamples(bundle, run.selector)
+			const res = await judgeRunSemantics({
+				evalDb,
+				runId: run.runId,
+				samples,
+				baseUrl: settings.magpie.baseUrl,
+				model: settings.magpie.model || 'group/workflow',
+				apiKey: settings.magpie.apiKey,
+				mockMode: ctx.mockEnabled,
+				force: values.force,
+				batchSize,
+				fetchImpl: ctx.fetchImpl,
+			})
+			results.push({
+				runId: res.runId,
+				providerId: run.providerId,
+				datasetId: run.datasetId,
+				mode: run.mode,
+				zeroCostPassed: res.zeroCostPassed,
+				cacheHits: res.cacheHits,
+				newlyJudged: res.newlyJudged,
+				batchCalls: res.batchCalls,
+				semMer: res.semMer,
+				unifiedMer: res.unifiedMer,
+				criticalErrorRate: res.criticalErrorRate,
+				semanticWaivedRate: res.semanticWaivedRate,
+				suspectedDirtyGtCount: res.suspectedDirtyGtCount,
+				elapsedMs: res.elapsedMs,
+			})
+			if (!values.json) {
+				ctx.write(
+					`[sem-judge] ${run.runId} (${run.providerId} @ ${run.datasetId}) -> SemMER=${fmtPct(res.semMer)} UniMER=${fmtPct(res.unifiedMer)} CER=${fmtPct(res.criticalErrorRate)} (zero=${res.zeroCostPassed}, cache=${res.cacheHits}, new=${res.newlyJudged}, calls=${res.batchCalls}, ${res.elapsedMs}ms)`,
+				)
+			}
+		}
+
+		if (values.json) {
+			ctx.write(
+				JSON.stringify(
+					{
+						promptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+						normalizerVersion: NORMALIZER_VERSION,
+						judgedRuns: results,
+					},
+					null,
+					2,
+				),
+			)
+		}
+	} finally {
+		evalDb.close()
+		settingsStore.close()
+	}
+}
+
 function handleExclude(
 	args: string[],
 	ctx: { evalDbPath: string; write: (s: string) => void },
@@ -1268,16 +1409,19 @@ function printAggregateTable(
 	write: (line: string) => void,
 ): void {
 	write(
-		'\nSlice Key                        | Count | Norm MER | Fmt MER  | Entity FNR | FalseEmis | RTFx(P50/Batch)',
+		'\nSlice Key                        | Count | Rule MER | Sem MER  | Uni MER  | Fmt MER  | CER      | RTFx(P50/Batch)',
 	)
-	write('-'.repeat(104))
+	write('-'.repeat(118))
 	for (const a of aggregates) {
 		const rtfx =
 			a.rtfxThroughput !== null
 				? `${fmtNum(a.rtfxSampleP50)}x / ${fmtNum(a.rtfxThroughput)}x`
 				: `${fmtNum(a.rtfxSampleP50)}x`
+		const semMer = a.extMetrics?.semMer ?? null
+		const uniMer = a.extMetrics?.unifiedMer ?? null
+		const cer = a.extMetrics?.criticalErrorRate ?? null
 		write(
-			`${a.sliceKey.padEnd(32)} | ${String(a.sampleCount).padStart(5)} | ${fmtPct(a.normMer).padStart(8)} | ${fmtPct(a.fmtMer).padStart(8)} | ${fmtPct(a.entityFnr).padStart(10)} | ${fmtPct(a.falseEmissionRate).padStart(9)} | ${rtfx}`,
+			`${a.sliceKey.padEnd(32)} | ${String(a.sampleCount).padStart(5)} | ${fmtPct(a.normMer).padStart(8)} | ${fmtPct(semMer).padStart(8)} | ${fmtPct(uniMer).padStart(8)} | ${fmtPct(a.fmtMer).padStart(8)} | ${fmtPct(cer).padStart(8)} | ${rtfx}`,
 		)
 	}
 }
@@ -1316,6 +1460,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   runs [filters]                  List runs (--dataset, --provider, --mode, --status, --limit)
   show <runId>                    Inspect slice aggregates, specialist extMetrics, and per-sample scores (--worst <n>)
   rescore [--run-id <id> | --all] Zero-cost offline rescore from immutable traces
+  judge-semantic [options]        Run Magpie semantic adjudicator (--run-id <id> | --dataset <id> | --all | --stats)
   exclude <runId> [--undo]        Exclude or re-include a run from model scorecard & leaderboard
   compare --dataset <id>          Multi-model comparison matrix on a Suite (--mode batch|streaming)
   compare <runA> <runB>           Paired 2-run statistical comparison with Bootstrap 95% CI

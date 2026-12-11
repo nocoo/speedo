@@ -120,3 +120,26 @@ export type RunStreamSseEvent =
 			type: 'ai_eval_completed'
 			evaluation: AiEvaluationRecord
 	  }
+	| {
+			type: 'semantic_judge_started'
+			runId: string
+			totalDiffs: number
+			cachedCount: number
+			pendingCount: number
+	  }
+	| {
+			type: 'semantic_judge_progress'
+			runId: string
+			judged: number
+			total: number
+	  }
+	| {
+			type: 'semantic_judge_completed'
+			runId: string
+			status: 'completed' | 'failed'
+			semMer: number | null
+			unifiedMer: number | null
+			criticalErrorRate: number | null
+			summary?: RunSummaryItem
+			error?: string
+	  }

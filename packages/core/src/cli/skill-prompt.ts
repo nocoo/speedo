@@ -55,6 +55,12 @@ bun run speedo -- show <runId> --worst 15 --json
 bun run speedo -- rescore --run-id <runId> --json
 bun run speedo -- rescore --all --json
 
+# Dual-Ruler semantic adjudication via Magpie group/workflow (cached globally by pair_hash)
+bun run speedo -- judge-semantic --stats --json
+bun run speedo -- judge-semantic --run-id <runId> --json
+bun run speedo -- judge-semantic --dataset baseline-100-v1.0 --json
+bun run speedo -- judge-semantic --all --json
+
 # Exclude or re-include a run from scorecard/leaderboard averages
 bun run speedo -- exclude <runId> --json
 bun run speedo -- exclude <runId> --undo --json

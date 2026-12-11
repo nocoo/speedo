@@ -18,8 +18,8 @@ import {
 } from '../../src/scoring/specialist-metrics.ts'
 
 describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpWER (TDD)', () => {
-	test('NORMALIZER_VERSION is v2.0.0 and normalizes JA, KO, FR, DE, ES, AR plus spoken fillers', () => {
-		expect(NORMALIZER_VERSION).toBe('norm-ts-v2.0.0')
+	test('NORMALIZER_VERSION is v3.0.0 and normalizes JA, KO, FR, DE, ES, AR plus spoken fillers', () => {
+		expect(NORMALIZER_VERSION).toBe('norm-ts-v3.0.0')
 
 		// Spoken fillers stripped cleanly on Normalized track without harming normal words
 		expect(normalizeSpoken('Uh, we should, um, ship it today.', 'en')).toBe(

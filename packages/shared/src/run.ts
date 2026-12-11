@@ -76,6 +76,7 @@ export interface EvalRunRecord {
 	configFingerprint: string
 	invokeConfig: EvalInvokeConfig
 	normalizerVersion: string
+	semanticJudgeVersion?: string | null
 	envSnapshot: Record<string, unknown>
 	batchWallMs: number | null
 	traceDir: string

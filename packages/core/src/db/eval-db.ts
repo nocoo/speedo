@@ -23,11 +23,13 @@ import type {
 	PlaygroundTargetResult,
 	SampleExtMetrics,
 	SampleScoreRecord,
+	SemanticJudgeSeverity,
+	SemanticJudgmentRecord,
 	SliceAggregateRecord,
 	SliceExtMetrics,
 } from '@speedo/shared'
 
-export const EVAL_DB_SCHEMA_VERSION = 2
+export const EVAL_DB_SCHEMA_VERSION = 3
 
 const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS datasets (
@@ -88,6 +90,7 @@ const CORE_TABLES_V2_DDL = `
 		config_fingerprint TEXT NOT NULL,
 		invoke_config_json TEXT NOT NULL,
 		normalizer_version TEXT NOT NULL,
+		semantic_judge_version TEXT,
 		env_snapshot_json TEXT NOT NULL,
 		batch_wall_ms REAL,
 		trace_dir TEXT NOT NULL,
@@ -135,6 +138,17 @@ const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS model_excluded_runs (
 		run_id TEXT PRIMARY KEY,
 		excluded_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS semantic_judgments (
+		pair_hash TEXT PRIMARY KEY,
+		judge_model TEXT NOT NULL,
+		prompt_version TEXT NOT NULL,
+		severity TEXT NOT NULL CHECK (severity IN ('equivalent', 'minor', 'moderate', 'critical')),
+		sem_weight REAL NOT NULL,
+		suspected_dirty_gt INTEGER NOT NULL DEFAULT 0,
+		reason TEXT NOT NULL DEFAULT '',
+		judged_at TEXT NOT NULL
 	);
 `
 
@@ -246,6 +260,7 @@ const INDEXES_V2_DDL = `
 	CREATE INDEX IF NOT EXISTS idx_ai_evals_scope_target ON ai_evaluations(scope, target_id, created_at DESC);
 	CREATE INDEX IF NOT EXISTS idx_ai_evals_evidence_hash ON ai_evaluations(scope, target_id, evidence_hash);
 	CREATE INDEX IF NOT EXISTS idx_playground_created ON playground_sessions(created_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_semantic_judgments_prompt ON semantic_judgments(prompt_version, judged_at DESC);
 `
 
 export class EvalDatabase {
@@ -292,7 +307,41 @@ export class EvalDatabase {
 			return
 		}
 
-		this.migrateLegacyToV2()
+		if (currentVersion < 2) {
+			this.migrateLegacyToV2()
+		}
+		if (this.getSchemaVersion() < 3) {
+			this.migrateV2ToV3()
+		}
+	}
+
+	private migrateV2ToV3(): void {
+		const tx = this.db.transaction(() => {
+			const runCols = this.db
+				.query<{ name: string }, []>('PRAGMA table_info(eval_runs)')
+				.all()
+				.map((c) => c.name)
+			if (!runCols.includes('semantic_judge_version')) {
+				this.db.run('ALTER TABLE eval_runs ADD COLUMN semantic_judge_version TEXT;')
+			}
+			this.db.run(`
+				CREATE TABLE IF NOT EXISTS semantic_judgments (
+					pair_hash TEXT PRIMARY KEY,
+					judge_model TEXT NOT NULL,
+					prompt_version TEXT NOT NULL,
+					severity TEXT NOT NULL CHECK (severity IN ('equivalent', 'minor', 'moderate', 'critical')),
+					sem_weight REAL NOT NULL,
+					suspected_dirty_gt INTEGER NOT NULL DEFAULT 0,
+					reason TEXT NOT NULL DEFAULT '',
+					judged_at TEXT NOT NULL
+				);
+			`)
+			this.db.run(
+				'CREATE INDEX IF NOT EXISTS idx_semantic_judgments_prompt ON semantic_judgments(prompt_version, judged_at DESC);',
+			)
+			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+		})
+		tx()
 	}
 
 	private migrateLegacyToV2(): void {
@@ -307,6 +356,9 @@ export class EvalDatabase {
 					.map((c) => c.name)
 				if (!runCols.includes('group_id')) {
 					this.db.run('ALTER TABLE eval_runs ADD COLUMN group_id TEXT;')
+				}
+				if (!runCols.includes('semantic_judge_version')) {
+					this.db.run('ALTER TABLE eval_runs ADD COLUMN semantic_judge_version TEXT;')
 				}
 
 				if (this.tableExists('sample_scores')) {
@@ -407,7 +459,7 @@ export class EvalDatabase {
 				}
 
 				this.db.run(INDEXES_V2_DDL)
-				this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+				this.db.run('PRAGMA user_version = 2;')
 			})
 			tx()
 		} finally {
@@ -522,9 +574,9 @@ export class EvalDatabase {
 				INSERT INTO eval_runs (
 					run_id, dataset_id, provider_id, mode, group_id, selector_json, selected_sample_count,
 					selected_samples_sha256, status, config_fingerprint, invoke_config_json,
-					normalizer_version, env_snapshot_json, batch_wall_ms, trace_dir, started_at,
+					normalizer_version, semantic_judge_version, env_snapshot_json, batch_wall_ms, trace_dir, started_at,
 					completed_at, scored_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			`)
 			.run(
 				run.runId,
@@ -539,6 +591,7 @@ export class EvalDatabase {
 				run.configFingerprint,
 				JSON.stringify(run.invokeConfig),
 				run.normalizerVersion,
+				run.semanticJudgeVersion ?? null,
 				JSON.stringify(run.envSnapshot),
 				run.batchWallMs,
 				run.traceDir,
@@ -621,8 +674,10 @@ export class EvalDatabase {
 			)
 		`)
 		const updRun = this.db.query(
-			'UPDATE eval_runs SET normalizer_version = ?, scored_at = ? WHERE run_id = ?',
+			'UPDATE eval_runs SET normalizer_version = ?, semantic_judge_version = ?, scored_at = ? WHERE run_id = ?',
 		)
+		const allSlice = sliceAggregates.find((a) => a.sliceKey === 'ALL')
+		const semanticJudgeVersion = allSlice?.extMetrics?.semanticJudgeVersion ?? null
 
 		const tx = this.db.transaction(() => {
 			delScores.run(runId)
@@ -708,7 +763,7 @@ export class EvalDatabase {
 					a.extMetrics ? JSON.stringify(a.extMetrics) : null,
 				)
 			}
-			updRun.run(normalizerVersion, new Date().toISOString(), runId)
+			updRun.run(normalizerVersion, semanticJudgeVersion, new Date().toISOString(), runId)
 		})
 		tx()
 	}
@@ -1173,6 +1228,91 @@ export class EvalDatabase {
 		return this.listExcludedRunIds()
 	}
 
+	getSemanticJudgmentMap(promptVersion?: string): Map<string, SemanticJudgmentRecord> {
+		const rows = promptVersion
+			? this.db
+					.query<Record<string, unknown>, [string]>(
+						'SELECT * FROM semantic_judgments WHERE prompt_version = ?',
+					)
+					.all(promptVersion)
+			: this.db.query<Record<string, unknown>, []>('SELECT * FROM semantic_judgments').all()
+		const map = new Map<string, SemanticJudgmentRecord>()
+		for (const row of rows) {
+			const rec: SemanticJudgmentRecord = {
+				pairHash: String(row.pair_hash),
+				judgeModel: String(row.judge_model),
+				promptVersion: String(row.prompt_version),
+				severity: row.severity as SemanticJudgeSeverity,
+				semWeight: Number(row.sem_weight),
+				suspectedDirtyGt: Number(row.suspected_dirty_gt) > 0,
+				reason: String(row.reason ?? ''),
+				judgedAt: String(row.judged_at),
+			}
+			map.set(rec.pairHash, rec)
+		}
+		return map
+	}
+
+	upsertSemanticJudgments(records: readonly SemanticJudgmentRecord[]): void {
+		if (records.length === 0) return
+		const stmt = this.db.query(`
+			INSERT INTO semantic_judgments (
+				pair_hash, judge_model, prompt_version, severity, sem_weight, suspected_dirty_gt, reason, judged_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(pair_hash) DO UPDATE SET
+				judge_model = excluded.judge_model,
+				prompt_version = excluded.prompt_version,
+				severity = excluded.severity,
+				sem_weight = excluded.sem_weight,
+				suspected_dirty_gt = excluded.suspected_dirty_gt,
+				reason = excluded.reason,
+				judged_at = excluded.judged_at
+		`)
+		const tx = this.db.transaction(() => {
+			for (const r of records) {
+				stmt.run(
+					r.pairHash,
+					r.judgeModel,
+					r.promptVersion,
+					r.severity,
+					r.semWeight,
+					r.suspectedDirtyGt ? 1 : 0,
+					r.reason,
+					r.judgedAt,
+				)
+			}
+		})
+		tx()
+	}
+
+	getSemanticCacheStats(): {
+		totalCached: number
+		bySeverity: Record<SemanticJudgeSeverity, number>
+		dirtyGtCount: number
+	} {
+		const bySeverity: Record<SemanticJudgeSeverity, number> = {
+			equivalent: 0,
+			minor: 0,
+			moderate: 0,
+			critical: 0,
+		}
+		const rows = this.db
+			.query<{ severity: SemanticJudgeSeverity; cnt: number; dirty: number }, []>(
+				'SELECT severity, COUNT(*) AS cnt, SUM(suspected_dirty_gt) AS dirty FROM semantic_judgments GROUP BY severity',
+			)
+			.all()
+		let totalCached = 0
+		let dirtyGtCount = 0
+		for (const row of rows) {
+			if (row.severity in bySeverity) {
+				bySeverity[row.severity] = Number(row.cnt)
+			}
+			totalCached += Number(row.cnt)
+			dirtyGtCount += Number(row.dirty ?? 0)
+		}
+		return { totalCached, bySeverity, dirtyGtCount }
+	}
+
 	close(): void {
 		this.db.close()
 	}
@@ -1191,6 +1331,7 @@ export class EvalDatabase {
 			configFingerprint: String(row.config_fingerprint),
 			invokeConfig: JSON.parse(String(row.invoke_config_json)) as EvalInvokeConfig,
 			normalizerVersion: String(row.normalizer_version),
+			semanticJudgeVersion: (row.semantic_judge_version as string | null) ?? null,
 			envSnapshot: JSON.parse(String(row.env_snapshot_json)) as Record<string, unknown>,
 			batchWallMs: (row.batch_wall_ms as number | null) ?? null,
 			traceDir: String(row.trace_dir),

@@ -39,9 +39,11 @@ import { EvalDatabase } from '../db/eval-db.ts'
 import { LoopLagProbe } from '../harness/loop-lag-probe.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
 import { AiEvalQueue } from '../judge/ai-queue.ts'
+import { SemanticJudgeQueue } from '../judge/semantic-queue.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
+import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
 import {
 	type SpeedoRouteContext,
 	errorResponse,
@@ -184,6 +186,23 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		settingsStore,
 		evaluationsRoot,
 		mockEnabled,
+		broadcast,
+	})
+
+	const semanticQueue = new SemanticJudgeQueue({
+		evalDb,
+		settingsStore,
+		mockEnabled,
+		resolveRunSamples: (runId) => {
+			const run = evalDb.getRun(runId)
+			if (!run) return null
+			const bundle = getBundle(run.datasetId)
+			return selectDatasetSamples(bundle, run.selector).samples
+		},
+		buildRunSummary: (runId) => {
+			const run = evalDb.getRun(runId)
+			return run ? buildRunSummary(run) : undefined
+		},
 		broadcast,
 	})
 
@@ -417,8 +436,21 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 							status: res.run.status,
 							summary: buildRunSummary(res.run),
 						})
-						if (!group && res.run.status !== 'failed') {
-							maybeAutoAnalyze('run', res.run.runId)
+						if (res.run.status !== 'failed') {
+							const autoCfg = settingsStore.get().aiAutomation
+							const allowAuto = !mockEnabled || Boolean(options.autoAnalyzeInMock)
+							if (allowAuto && autoCfg.autoAnalyzeRun) {
+								const semTask = semanticQueue.enqueue(res.run.runId)
+								if (!group) {
+									void semTask.completion
+										.catch(() => null)
+										.finally(() => maybeAutoAnalyze('run', res.run.runId))
+								} else {
+									void semTask.completion.catch(() => null)
+								}
+							} else if (!group) {
+								maybeAutoAnalyze('run', res.run.runId)
+							}
 						}
 					} catch (err) {
 						failedAny = true
@@ -814,6 +846,36 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
+			if (req.method === 'GET' && pathname === '/api/semantic-judge/stats') {
+				return jsonResponse({
+					...evalDb.getSemanticCacheStats(),
+					promptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+					normalizerVersion: NORMALIZER_VERSION,
+				})
+			}
+
+			const runSemanticJudgeMatch = /^\/api\/runs\/([^/]+)\/semantic-judge$/.exec(pathname)
+			if (req.method === 'POST' && runSemanticJudgeMatch?.[1]) {
+				const runId = decodeURIComponent(runSemanticJudgeMatch[1])
+				const run = evalDb.getRun(runId)
+				if (!run) return errorResponse('Run not found', 404)
+				const body = (await req.json().catch(() => ({}))) as {
+					force?: boolean
+					async?: boolean
+				}
+				if (body.async) {
+					const queued = semanticQueue.enqueue(runId, { force: body.force })
+					void queued.completion.catch(() => null)
+					return jsonResponse({ queued: true, runId }, 202)
+				}
+				const result = await semanticQueue.runAndWait(runId, { force: body.force })
+				const freshRun = evalDb.getRun(runId)
+				return jsonResponse({
+					result,
+					summary: freshRun ? buildRunSummary(freshRun) : null,
+				})
+			}
+
 			const runDetailMatch = /^\/api\/runs\/([^/]+)$/.exec(pathname)
 			if (req.method === 'GET' && runDetailMatch?.[1]) {
 				const runId = decodeURIComponent(runDetailMatch[1])
@@ -1010,6 +1072,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			if (activeJobPromise) await activeJobPromise
 		},
 		waitForAiIdle: async () => {
+			await semanticQueue.waitForIdle()
 			await aiQueue.waitForIdle()
 		},
 		evalDb,

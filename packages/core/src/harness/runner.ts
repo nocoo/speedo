@@ -23,6 +23,7 @@ import {
 	scoreSingleStreamOrBatchSample,
 } from '../scoring/engine.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
+import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
 import { LoopLagProbe } from './loop-lag-probe.ts'
 
 export interface SampleStartEvent {
@@ -233,6 +234,7 @@ export async function executeEvaluationRun(
 	writeFileSync(join(runDir, 'env_snapshot.json'), `${JSON.stringify(enrichedEnv, null, 2)}\n`)
 	options.evalDb.updateRunExecutionState(runId, finalStatus, batchWallMs, enrichedEnv)
 
+	const semanticJudgments = options.evalDb.getSemanticJudgmentMap(SEMANTIC_JUDGE_PROMPT_VERSION)
 	const scored = scoreRunFromTraces({
 		runId,
 		mode,
@@ -241,6 +243,8 @@ export async function executeEvaluationRun(
 		capabilities: options.adapter.capabilities,
 		batchWallMs,
 		hotwords: invokeConfig.hotwords,
+		semanticJudgments,
+		semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
 	})
 	options.evalDb.replaceRunScores(
 		runId,
@@ -281,6 +285,7 @@ export function rescoreExistingRun(options: {
 				outputsFormattedText: true,
 			}
 
+	const semanticJudgments = options.evalDb.getSemanticJudgmentMap(SEMANTIC_JUDGE_PROMPT_VERSION)
 	const scored = scoreRunFromTraces({
 		runId: run.runId,
 		mode: run.mode,
@@ -289,6 +294,8 @@ export function rescoreExistingRun(options: {
 		capabilities,
 		batchWallMs: run.batchWallMs,
 		hotwords: run.invokeConfig.hotwords,
+		semanticJudgments,
+		semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
 	})
 	options.evalDb.replaceRunScores(
 		run.runId,

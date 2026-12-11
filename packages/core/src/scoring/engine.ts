@@ -1,25 +1,31 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type {
-	BatchTraceFile,
-	EvalMode,
-	ManifestSample,
-	ProviderCapabilities,
-	ReportedWordTiming,
-	SampleExtMetrics,
-	SampleScoreRecord,
-	SliceAggregateRecord,
-	SliceExtMetrics,
-	SpeakerTurnSegment,
-	StreamTraceRecord,
+import {
+	type BatchTraceFile,
+	type EvalMode,
+	type ManifestSample,
+	type ProviderCapabilities,
+	type ReportedWordTiming,
+	type SampleExtMetrics,
+	type SampleScoreRecord,
+	type SemanticJudgmentRecord,
+	type SliceAggregateRecord,
+	type SliceExtMetrics,
+	type SpeakerTurnSegment,
+	type StreamTraceRecord,
+	computeSampleSemErrorRate,
+	computeUnifiedAccuracyPct,
+	computeUnifiedMer,
 } from '@speedo/shared'
 import { alignMerUnits, checkTail3ExactMatch, countEntityHits, detect5GramLooping } from './mer.ts'
 import {
 	NORMALIZER_VERSION,
+	countTradSimpVariantSubs,
 	normalizeFormatted,
 	normalizeSpoken,
 	tokenizeMerUnits,
 } from './normalizer.ts'
+import { SEMANTIC_JUDGE_PROMPT_VERSION, computeSemanticPairHash } from './semantic.ts'
 import {
 	computeBiasingWer,
 	computeItnFspr,
@@ -44,6 +50,8 @@ export function scoreRunFromTraces(options: {
 	capabilities: ProviderCapabilities
 	batchWallMs: number | null
 	hotwords?: readonly string[]
+	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>
+	semanticPromptVersion?: string
 }): ScoredRunOutput {
 	const sampleScores: SampleScoreRecord[] = []
 	const samplesById = new Map(options.samples.map((s) => [s.sampleId, s]))
@@ -51,7 +59,14 @@ export function scoreRunFromTraces(options: {
 	for (const sample of options.samples) {
 		if (options.mode === 'batch') {
 			sampleScores.push(
-				scoreSingleBatchSample(options.runId, options.traceDir, sample, options.hotwords),
+				scoreSingleBatchSample(
+					options.runId,
+					options.traceDir,
+					sample,
+					options.hotwords,
+					options.semanticJudgments,
+					options.semanticPromptVersion,
+				),
 			)
 		} else {
 			sampleScores.push(
@@ -61,11 +76,35 @@ export function scoreRunFromTraces(options: {
 					sample,
 					options.capabilities.supportsPartials,
 					options.hotwords,
+					options.semanticJudgments,
+					options.semanticPromptVersion,
 				),
 			)
 		}
 	}
 
+	const sliceAggregates = buildSliceAggregatesForRun({
+		runId: options.runId,
+		sampleScores,
+		samplesById,
+		batchWallMs: options.batchWallMs,
+		semanticPromptVersion: options.semanticPromptVersion,
+	})
+
+	return {
+		normalizerVersion: NORMALIZER_VERSION,
+		sampleScores,
+		sliceAggregates,
+	}
+}
+
+export function buildSliceAggregatesForRun(options: {
+	runId: string
+	sampleScores: readonly SampleScoreRecord[]
+	samplesById: ReadonlyMap<string, ManifestSample>
+	batchWallMs: number | null
+	semanticPromptVersion?: string
+}): SliceAggregateRecord[] {
 	const sliceGroups = new Map<string, SampleScoreRecord[]>()
 	const pushGroup = (key: string, score: SampleScoreRecord) => {
 		const list = sliceGroups.get(key)
@@ -73,8 +112,8 @@ export function scoreRunFromTraces(options: {
 		else sliceGroups.set(key, [score])
 	}
 
-	for (const score of sampleScores) {
-		const meta = samplesById.get(score.sampleId)
+	for (const score of options.sampleScores) {
+		const meta = options.samplesById.get(score.sampleId)
 		if (!meta) continue
 		pushGroup('ALL', score)
 		pushGroup(`tier:${meta.tier}`, score)
@@ -90,8 +129,9 @@ export function scoreRunFromTraces(options: {
 				options.runId,
 				sliceKey,
 				groupScores,
-				samplesById,
+				options.samplesById,
 				sliceKey === 'ALL' ? options.batchWallMs : null,
+				options.semanticPromptVersion,
 			),
 		)
 	}
@@ -102,11 +142,7 @@ export function scoreRunFromTraces(options: {
 		return a.sliceKey.localeCompare(b.sliceKey)
 	})
 
-	return {
-		normalizerVersion: NORMALIZER_VERSION,
-		sampleScores,
-		sliceAggregates,
-	}
+	return sliceAggregates
 }
 
 function scoreSingleBatchSample(
@@ -114,6 +150,8 @@ function scoreSingleBatchSample(
 	traceDir: string,
 	sample: ManifestSample,
 	hotwords?: readonly string[],
+	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>,
+	semanticPromptVersion?: string,
 ): SampleScoreRecord {
 	const tracePath = join(traceDir, `${sample.sampleId}.batch.json`)
 	if (!existsSync(tracePath)) {
@@ -142,6 +180,8 @@ function scoreSingleBatchSample(
 		reportedWords: trace.output?.words,
 		speakerTurns: trace.output?.speakerTurns,
 		hotwords,
+		semanticJudgments,
+		semanticPromptVersion,
 	})
 }
 
@@ -151,6 +191,8 @@ function scoreSingleStreamSample(
 	sample: ManifestSample,
 	supportsPartials: boolean,
 	hotwords?: readonly string[],
+	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>,
+	semanticPromptVersion?: string,
 ): SampleScoreRecord {
 	const tracePath = join(traceDir, `${sample.sampleId}.stream.jsonl`)
 	if (!existsSync(tracePath)) {
@@ -187,6 +229,8 @@ function scoreSingleStreamSample(
 		engineDecodeMs: null,
 		streamMetrics,
 		hotwords,
+		semanticJudgments,
+		semanticPromptVersion,
 	})
 }
 
@@ -240,6 +284,8 @@ function computeTextAndGuardrailMetrics(params: {
 	reportedWords?: readonly ReportedWordTiming[]
 	speakerTurns?: readonly SpeakerTurnSegment[]
 	hotwords?: readonly string[]
+	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>
+	semanticPromptVersion?: string
 }): SampleScoreRecord {
 	const {
 		runId,
@@ -251,6 +297,8 @@ function computeTextAndGuardrailMetrics(params: {
 		reportedWords,
 		speakerTurns,
 		hotwords,
+		semanticJudgments,
+		semanticPromptVersion,
 	} = params
 	const lang = sample.groundTruth.language
 	const hypFormatted = normalizeFormatted(rawText)
@@ -262,6 +310,19 @@ function computeTextAndGuardrailMetrics(params: {
 
 	if (sample.groundTruth.isNonSpeechFixture) {
 		const falseEmission = hypNormUnits.length > 0 ? 1 : 0
+		const nonSpeechExt: SampleExtMetrics =
+			falseEmission > 0
+				? {
+						semanticJudgeSeverity: 'critical',
+						semErrorRate: 1,
+						suspectedDirtyGt: false,
+						semanticReason: 'Hallucinated text on non-speech audio.',
+					}
+				: {
+						semanticJudgeSeverity: 'equivalent',
+						semErrorRate: 0,
+						suspectedDirtyGt: false,
+					}
 		return {
 			runId,
 			sampleId: sample.sampleId,
@@ -296,6 +357,7 @@ function computeTextAndGuardrailMetrics(params: {
 			neFormatted: streamMetrics?.neFormatted ?? null,
 			neNormalized: streamMetrics?.neNormalized ?? null,
 			wordTimings: [],
+			extMetrics: nonSpeechExt,
 		}
 	}
 
@@ -308,9 +370,49 @@ function computeTextAndGuardrailMetrics(params: {
 		sample.wordAlignments.length === refNormUnits.length ? sample.wordAlignments : undefined
 	const normAlign = alignMerUnits(refNormUnits, hypNormUnits, timingsForNorm)
 	const fmtAlign = alignMerUnits(refFmtUnits, hypFmtUnits)
+	const tradSimpDiffCount = countTradSimpVariantSubs(normAlign.steps)
 	const entities = countEntityHits(hypFormatted, sample.groundTruth.entities)
 	const tail3 = checkTail3ExactMatch(normAlign.steps, refNormUnits.length)
 	const callStatus = hypNormUnits.length === 0 && hypFmtUnits.length === 0 ? 'empty' : 'ok'
+
+	// Dual-Ruler zero-cost gate + cached semantic verdict re-attachment
+	let semanticExt: Partial<SampleExtMetrics> = {}
+	if (normAlign.n > 0 && normAlign.errorRate === 0) {
+		semanticExt = {
+			semanticJudgeSeverity: 'equivalent',
+			semErrorRate: 0,
+			suspectedDirtyGt: false,
+		}
+	} else if (callStatus === 'empty') {
+		semanticExt = {
+			semanticJudgeSeverity: 'critical',
+			semErrorRate: 1,
+			suspectedDirtyGt: false,
+			semanticReason: 'Empty transcript on speech audio.',
+		}
+	} else {
+		const pairHash = computeSemanticPairHash({
+			language: lang,
+			normalizerVersion: NORMALIZER_VERSION,
+			promptVersion: semanticPromptVersion ?? SEMANTIC_JUDGE_PROMPT_VERSION,
+			refFormatted: refFmt,
+			hypRaw: hypFormatted,
+		})
+		const cached = semanticJudgments?.get(pairHash)
+		semanticExt = cached
+			? {
+					semanticPairHash: pairHash,
+					semanticJudgeSeverity: cached.severity,
+					semErrorRate: computeSampleSemErrorRate(
+						normAlign.errorRate ?? 0,
+						cached.severity,
+						normAlign.n,
+					),
+					suspectedDirtyGt: cached.suspectedDirtyGt,
+					semanticReason: cached.reason,
+				}
+			: { semanticPairHash: pairHash }
+	}
 
 	const biasList = [...sample.groundTruth.entities, ...(hotwords ?? [])]
 	const bias = computeBiasingWer(normAlign.steps, biasList, lang)
@@ -329,6 +431,8 @@ function computeTextAndGuardrailMetrics(params: {
 			: null
 
 	const extMetrics: SampleExtMetrics = {
+		...(tradSimpDiffCount > 0 ? { tradSimpDiffCount } : {}),
+		...semanticExt,
 		...(bias.bTotal > 0 ? { bWer: bias.bWer, biasedErr: bias.bErrors, biasedN: bias.bTotal } : {}),
 		...(bias.uTotal > 0 && bias.bTotal > 0
 			? { uWer: bias.uWer, unbiasedErr: bias.uErrors, unbiasedN: bias.uTotal }
@@ -400,6 +504,7 @@ function aggregateSlice(
 	scores: readonly SampleScoreRecord[],
 	samplesById: ReadonlyMap<string, ManifestSample>,
 	batchWallMs: number | null,
+	semanticPromptVersion?: string,
 ): SliceAggregateRecord {
 	const total = scores.length
 	let speechCount = 0
@@ -455,6 +560,15 @@ function aggregateSlice(
 	let wtsTp100Sum = 0
 	const cpWerVals: number[] = []
 	const tcpWerVals: number[] = []
+	let tradSimpDiffSum = 0
+	let semTotalEligible = 0
+	let semJudgedCount = 0
+	let semWeightedErrSum = 0
+	let semWeightedNSum = 0
+	let semCriticalCount = 0
+	let semNonzeroJudged = 0
+	let semWaivedCount = 0
+	let semDirtyGtCount = 0
 
 	for (const s of scores) {
 		const meta = samplesById.get(s.sampleId)
@@ -522,7 +636,29 @@ function aggregateSlice(
 		}
 
 		const ext = s.extMetrics
+		if (s.normN !== null && s.normN > 0) {
+			semTotalEligible++
+			if (
+				ext?.semanticJudgeSeverity !== undefined &&
+				ext.semanticJudgeSeverity !== null &&
+				ext.semErrorRate !== undefined &&
+				ext.semErrorRate !== null
+			) {
+				semJudgedCount++
+				semWeightedErrSum += ext.semErrorRate * s.normN
+				semWeightedNSum += s.normN
+				if (ext.semanticJudgeSeverity === 'critical') semCriticalCount++
+				if ((s.normErrorRate ?? 0) > 0) {
+					semNonzeroJudged++
+					if (ext.semanticJudgeSeverity === 'equivalent') semWaivedCount++
+				}
+				if (ext.suspectedDirtyGt) semDirtyGtCount++
+			}
+		}
 		if (ext) {
+			if (ext.tradSimpDiffCount && ext.tradSimpDiffCount > 0) {
+				tradSimpDiffSum += ext.tradSimpDiffCount
+			}
 			if (ext.biasedN && ext.biasedN > 0) {
 				bTotalSum += ext.biasedN
 				bErrorsSum += ext.biasedErr ?? 0
@@ -560,7 +696,32 @@ function aggregateSlice(
 	const punctDenom = 2 * punctTpSum + punctFpSum + punctFnSum
 	const wtsDenom = wtsRefSum + wtsHypSum
 	const longformDeg = computeLongformMerDegradation(scores, samplesById)
+	const semanticComplete = semTotalEligible > 0 && semJudgedCount === semTotalEligible
+	const semMer =
+		semanticComplete && semWeightedNSum > 0 ? semWeightedErrSum / semWeightedNSum : null
+	const unifiedMer = semanticComplete ? computeUnifiedMer(normMer, semMer) : null
+	const unifiedAccuracyPct = unifiedMer !== null ? computeUnifiedAccuracyPct(unifiedMer) : null
 	const sliceExtMetrics: SliceExtMetrics = {
+		...(tradSimpDiffSum > 0 ? { tradSimpDiffCount: tradSimpDiffSum } : {}),
+		...(semTotalEligible > 0 && semJudgedCount > 0
+			? {
+					semanticJudgedCount: semJudgedCount,
+					semanticTotalCount: semTotalEligible,
+				}
+			: {}),
+		...(semanticComplete && semMer !== null
+			? {
+					semMer: Number(semMer.toFixed(6)),
+					unifiedMer,
+					unifiedAccuracyPct,
+					criticalErrorRate: Number((semCriticalCount / semTotalEligible).toFixed(6)),
+					...(semNonzeroJudged > 0
+						? { semanticWaivedRate: Number((semWaivedCount / semNonzeroJudged).toFixed(6)) }
+						: { semanticWaivedRate: 0 }),
+					...(semDirtyGtCount > 0 ? { suspectedDirtyGtCount: semDirtyGtCount } : {}),
+					semanticJudgeVersion: semanticPromptVersion ?? SEMANTIC_JUDGE_PROMPT_VERSION,
+				}
+			: {}),
 		...(bTotalSum > 0 ? { bWer: bErrorsSum / bTotalSum } : {}),
 		...(uTotalSum > 0 ? { uWer: uErrorsSum / uTotalSum } : {}),
 		...(punctDenom > 0 ? { punctF1: (2 * punctTpSum) / punctDenom } : {}),

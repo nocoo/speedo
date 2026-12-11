@@ -25,6 +25,66 @@ export type SemanticErrorSeverity =
 	| 'critical_semantic'
 	| 'suspected_dirty_gt'
 
+export type SemanticJudgeSeverity = 'equivalent' | 'minor' | 'moderate' | 'critical'
+
+export type SemanticJudgeStatus = 'pending' | 'running' | 'partial' | 'completed' | 'failed'
+
+export interface SemanticJudgmentRecord {
+	pairHash: string
+	judgeModel: string
+	promptVersion: string
+	severity: SemanticJudgeSeverity
+	semWeight: number
+	suspectedDirtyGt: boolean
+	reason: string
+	judgedAt: string
+}
+
+export const DUAL_RULER_RULE_WEIGHT = 0.4
+export const DUAL_RULER_SEMANTIC_WEIGHT = 0.6
+export const SEMANTIC_CRITICAL_FLOOR = 0.25
+export const SEMANTIC_CRITICAL_BONUS_TOKENS = 2
+
+export const SEMANTIC_SEVERITY_WEIGHTS: Readonly<Record<SemanticJudgeSeverity, number>> = {
+	equivalent: 0,
+	minor: 0.3,
+	moderate: 0.65,
+	critical: 1,
+}
+
+export function computeSampleSemErrorRate(
+	ruleMer: number,
+	severity: SemanticJudgeSeverity,
+	normN?: number | null,
+): number {
+	const safeRule = Math.max(0, ruleMer)
+	if (severity === 'equivalent') return 0
+	if (severity === 'critical') {
+		if (normN && normN > 0) {
+			const lifted = Math.min(1, safeRule + SEMANTIC_CRITICAL_BONUS_TOKENS / normN)
+			return Number(Math.max(safeRule, lifted).toFixed(6))
+		}
+		return Math.max(safeRule, SEMANTIC_CRITICAL_FLOOR)
+	}
+	return Number((safeRule * SEMANTIC_SEVERITY_WEIGHTS[severity]).toFixed(6))
+}
+
+export function computeUnifiedMer(
+	ruleMer: number | null,
+	semMer: number | null | undefined,
+): number | null {
+	if (ruleMer === null) return null
+	if (semMer === null || semMer === undefined || !Number.isFinite(semMer)) {
+		return ruleMer
+	}
+	return Number((DUAL_RULER_RULE_WEIGHT * ruleMer + DUAL_RULER_SEMANTIC_WEIGHT * semMer).toFixed(6))
+}
+
+export function computeUnifiedAccuracyPct(unifiedMer: number | null): number | null {
+	if (unifiedMer === null || !Number.isFinite(unifiedMer)) return null
+	return Number((Math.max(0, 1 - unifiedMer) * 100).toFixed(2))
+}
+
 export interface SampleExtMetrics {
 	bWer?: number | null
 	uWer?: number | null
@@ -51,6 +111,12 @@ export interface SampleExtMetrics {
 	cpWer?: number | null
 	tcpWer?: number | null
 	semanticSeverity?: SemanticErrorSeverity | null
+	tradSimpDiffCount?: number | null
+	semanticPairHash?: string | null
+	semanticJudgeSeverity?: SemanticJudgeSeverity | null
+	semErrorRate?: number | null
+	suspectedDirtyGt?: boolean | null
+	semanticReason?: string | null
 }
 
 export interface SliceExtMetrics {
@@ -65,6 +131,16 @@ export interface SliceExtMetrics {
 	longformMerDegradation?: number | null
 	cpWer?: number | null
 	tcpWer?: number | null
+	tradSimpDiffCount?: number | null
+	semMer?: number | null
+	unifiedMer?: number | null
+	unifiedAccuracyPct?: number | null
+	criticalErrorRate?: number | null
+	semanticWaivedRate?: number | null
+	semanticJudgedCount?: number | null
+	semanticTotalCount?: number | null
+	suspectedDirtyGtCount?: number | null
+	semanticJudgeVersion?: string | null
 }
 
 export interface SampleScoreRecord {
