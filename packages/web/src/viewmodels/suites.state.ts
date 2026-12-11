@@ -6,6 +6,13 @@ import {
 } from '@speedo/shared'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { computeRunQualityScore5 } from './models.state.ts'
+import {
+	type RunVocabInfo,
+	type VocabFilterMode,
+	getRunVocabInfo,
+	hasHotwordsConfig,
+	matchesVocabFilter,
+} from './run-identity.state.ts'
 
 export interface SuiteRowSummary extends DatasetCatalogEntry {
 	durationMinutes: number
@@ -39,6 +46,9 @@ export interface SuiteModelPerformanceRow {
 	avgNeRatio: number | null
 	redlinePassCount: number
 	redlinePassRatePct: number | null
+	baselineRunCount: number
+	vocabRunCount: number
+	vocabLiftPct: number | null
 	latestRunAt: string
 	bestRunId: string
 	latestRunId: string
@@ -54,12 +64,14 @@ export interface SuiteRunHistoryRow {
 	score5: number | null
 	redlinePassed: boolean
 	redlineReasons: string[]
+	vocab: RunVocabInfo
 }
 
 export interface SuiteOverviewStats {
 	totalSuites: number
 	evaluatedSuites: number
 	annotatedSuites: number
+	glossarySuites: number
 	totalCases: number
 	totalSpeech: number
 	totalNonSpeech: number
@@ -214,6 +226,7 @@ export function filterSuiteRows(
 		if (row.name.toLowerCase().includes(q)) return true
 		if ((row.description ?? '').toLowerCase().includes(q)) return true
 		if ((row.note ?? '').toLowerCase().includes(q)) return true
+		if ((row.glossary?.terms ?? []).some((t) => t.toLowerCase().includes(q))) return true
 		if (Object.keys(row.slices).some((s) => s.toLowerCase().includes(q))) return true
 		if (Object.keys(row.languages).some((l) => l.toLowerCase().includes(q))) return true
 		if (row.testedProviderIds.some((p) => p.toLowerCase().includes(q))) return true
@@ -224,8 +237,12 @@ export function filterSuiteRows(
 export function buildSuiteModelPerformance(
 	datasetId: string,
 	runs: readonly RunSummaryItem[],
+	vocabFilter: VocabFilterMode = 'all',
 ): SuiteModelPerformanceRow[] {
-	const dsRuns = runs.filter((r) => r.run.datasetId === datasetId)
+	const dsRuns = runs.filter(
+		(r) => r.run.datasetId === datasetId && matchesVocabFilter(r.run, vocabFilter),
+	)
+	const allDatasetRuns = runs.filter((r) => r.run.datasetId === datasetId)
 	const groups = new Map<string, RunSummaryItem[]>()
 	for (const item of dsRuns) {
 		const key = `${item.run.providerId}:${item.run.mode}`
@@ -287,6 +304,31 @@ export function buildSuiteModelPerformance(
 		const redlinePassRatePct =
 			completed.length > 0 ? Math.round((redlinePassCount / completed.length) * 100) : null
 
+		const modelAllCompleted = allDatasetRuns.filter(
+			(r) =>
+				r.run.providerId === latestRun.run.providerId &&
+				r.run.mode === latestRun.run.mode &&
+				r.run.status === 'completed',
+		)
+		const baselineRuns = modelAllCompleted.filter((r) => !hasHotwordsConfig(r.run))
+		const vocabRuns = modelAllCompleted.filter((r) => hasHotwordsConfig(r.run))
+		// Compute paired lift strictly on matching sample SHA256 when both baseline and vocab runs exist.
+		let vocabLiftPct: number | null = null
+		for (const vr of vocabRuns) {
+			const vMer = resolvePrimarySliceMer(vr.overall)
+			if (vMer === null) continue
+			const matchBase = baselineRuns.find(
+				(br) =>
+					br.run.selectedSamplesSha256 === vr.run.selectedSamplesSha256 &&
+					resolvePrimarySliceMer(br.overall) !== null,
+			)
+			const bMer = matchBase ? resolvePrimarySliceMer(matchBase.overall) : null
+			if (bMer !== null) {
+				vocabLiftPct = Number(((vMer - bMer) * 100).toFixed(2))
+				break
+			}
+		}
+
 		rows.push({
 			key,
 			providerId: latestRun.run.providerId,
@@ -317,6 +359,9 @@ export function buildSuiteModelPerformance(
 			avgNeRatio: neVals.length > 0 ? neVals.reduce((a, b) => a + b, 0) / neVals.length : null,
 			redlinePassCount,
 			redlinePassRatePct,
+			baselineRunCount: baselineRuns.length,
+			vocabRunCount: vocabRuns.length,
+			vocabLiftPct,
 			latestRunAt: latestRun.run.startedAt,
 			bestRunId: bestRun.run.runId,
 			latestRunId: latestRun.run.runId,
@@ -337,9 +382,10 @@ export function buildSuiteModelPerformance(
 export function buildSuiteRunHistory(
 	datasetId: string,
 	runs: readonly RunSummaryItem[],
+	vocabFilter: VocabFilterMode = 'all',
 ): SuiteRunHistoryRow[] {
 	return runs
-		.filter((r) => r.run.datasetId === datasetId)
+		.filter((r) => r.run.datasetId === datasetId && matchesVocabFilter(r.run, vocabFilter))
 		.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
 		.map((item) => {
 			const primaryMer = resolvePrimarySliceMer(item.overall)
@@ -361,6 +407,7 @@ export function buildSuiteRunHistory(
 				score5: score5 !== null ? Number(score5.toFixed(2)) : null,
 				redlinePassed: redline.passed,
 				redlineReasons: redline.reasons,
+				vocab: getRunVocabInfo(item.run),
 			}
 		})
 }
@@ -375,6 +422,7 @@ export function buildSuiteOverviewStats(rows: readonly SuiteRowSummary[]): Suite
 	let totalSlices = 0
 	let evaluatedSuites = 0
 	let annotatedSuites = 0
+	let glossarySuites = 0
 
 	for (const row of rows) {
 		totalCases += row.sampleCount
@@ -385,6 +433,7 @@ export function buildSuiteOverviewStats(rows: readonly SuiteRowSummary[]): Suite
 		totalSlices += row.sliceCount
 		if (row.runCount > 0) evaluatedSuites += 1
 		if (row.note?.trim()) annotatedSuites += 1
+		if ((row.glossary?.terms.length ?? 0) > 0) glossarySuites += 1
 		for (const lang of Object.keys(row.languages)) {
 			if (lang !== 'none') langs.add(lang)
 		}
@@ -396,6 +445,7 @@ export function buildSuiteOverviewStats(rows: readonly SuiteRowSummary[]): Suite
 		totalSuites: rows.length,
 		evaluatedSuites,
 		annotatedSuites,
+		glossarySuites,
 		totalCases,
 		totalSpeech,
 		totalNonSpeech,

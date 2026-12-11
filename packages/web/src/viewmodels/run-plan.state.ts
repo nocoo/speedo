@@ -1,5 +1,6 @@
 import type {
 	EvalMode,
+	HotwordSource,
 	ProviderDescriptor,
 	RunSummaryItem,
 	SelectorPreviewCaseItem,
@@ -12,6 +13,7 @@ export interface RunPlanSpecInput {
 	providerId: string
 	mode: EvalMode
 	hotwords: string[]
+	hotwordSource?: HotwordSource
 }
 
 export interface RunPlanWarning {
@@ -29,7 +31,9 @@ export interface SpecPlanEstimate {
 	configured: boolean
 	supportedMode: boolean
 	hotwordsCount: number
+	hotwordSource: HotwordSource
 	hotwordsSupported: boolean
+	hotwordMaxTerms: number | null
 	estimatedWallMs: number
 	speedBasis: string
 	ratePerHourUsd: number
@@ -186,16 +190,33 @@ export function buildEvalExecutionPlan(params: {
 			provider,
 			runs,
 		})
-		const duplicateRun = runs.find(
-			(r) =>
-				r.run.providerId === spec.providerId &&
-				r.run.mode === spec.mode &&
-				r.run.status === 'completed' &&
-				r.run.selectedSamplesSha256 === preview.selectedSamplesSha256,
-		)
+		const specHotwordsKey = [...spec.hotwords]
+			.map((w) => w.trim().toLowerCase())
+			.filter(Boolean)
+			.sort()
+			.join(',')
+		const duplicateRun = runs.find((r) => {
+			if (
+				r.run.providerId !== spec.providerId ||
+				r.run.mode !== spec.mode ||
+				r.run.status !== 'completed' ||
+				r.run.selectedSamplesSha256 !== preview.selectedSamplesSha256
+			) {
+				return false
+			}
+			const runHotwordsKey = [...(r.run.invokeConfig.hotwords ?? [])]
+				.map((w) => w.trim().toLowerCase())
+				.filter(Boolean)
+				.sort()
+				.join(',')
+			return runHotwordsKey === specHotwordsKey
+		})
 		const duplicateRunId = duplicateRun?.run.runId ?? null
+		const hotwordMaxTerms = provider?.capabilities.hotwordMaxTerms ?? null
+		const hotwordSource: HotwordSource =
+			spec.hotwords.length === 0 ? 'none' : (spec.hotwordSource ?? 'custom')
 
-		const dedupeKey = `${spec.providerId}:${spec.mode}:${spec.hotwords.join(',')}`
+		const dedupeKey = `${spec.providerId}:${spec.mode}:${specHotwordsKey}`
 		if (seenSpecKeys.has(dedupeKey)) {
 			warnings.push({
 				id: `dup-spec-${spec.id}`,
@@ -225,6 +246,17 @@ export function buildEvalExecutionPlan(params: {
 				level: 'warning',
 				message: `Model '${spec.providerId}' ignores contextual hotwords (${spec.hotwords.length} configured).`,
 			})
+		} else if (
+			spec.hotwords.length > 0 &&
+			hotwordMaxTerms !== null &&
+			hotwordMaxTerms > 0 &&
+			spec.hotwords.length > hotwordMaxTerms
+		) {
+			warnings.push({
+				id: `hotwords-exceed-limit-${spec.id}`,
+				level: 'warning',
+				message: `Model '${spec.providerId}' supports up to ${hotwordMaxTerms.toLocaleString('en-US')} terms (${spec.hotwords.length} configured; excess terms will be truncated).`,
+			})
 		}
 		if (duplicateRunId) {
 			warnings.push({
@@ -243,7 +275,9 @@ export function buildEvalExecutionPlan(params: {
 			configured,
 			supportedMode,
 			hotwordsCount: spec.hotwords.length,
+			hotwordSource,
 			hotwordsSupported,
+			hotwordMaxTerms,
 			estimatedWallMs,
 			speedBasis,
 			ratePerHourUsd,

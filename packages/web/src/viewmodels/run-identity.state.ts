@@ -1,4 +1,15 @@
-import type { EvalRunRecord } from '@speedo/shared'
+import type { EvalRunRecord, HotwordSource } from '@speedo/shared'
+
+export type VocabFilterMode = 'all' | 'baseline' | 'vocab'
+
+export interface RunVocabInfo {
+	hasVocab: boolean
+	count: number
+	source: HotwordSource
+	shortLabel: string
+	label: string
+	previewTerms: string[]
+}
 
 export interface RunSwatch {
 	readonly id: string
@@ -144,4 +155,49 @@ export function formatRunTimestamp(isoOrId: string, fallbackRunId?: string): str
 
 export function hasHotwordsConfig(run: Pick<EvalRunRecord, 'invokeConfig'>): boolean {
 	return Boolean(run.invokeConfig?.hotwords && run.invokeConfig.hotwords.length > 0)
+}
+
+export function getRunVocabInfo(run: Pick<EvalRunRecord, 'invokeConfig'>): RunVocabInfo {
+	const terms = (run.invokeConfig?.hotwords ?? []).map((t) => t.trim()).filter(Boolean)
+	const count = terms.length
+	if (count === 0) {
+		return {
+			hasVocab: false,
+			count: 0,
+			source: 'none',
+			shortLabel: 'Baseline',
+			label: 'No Vocab',
+			previewTerms: [],
+		}
+	}
+	const source: HotwordSource = run.invokeConfig?.hotwordSource ?? 'custom'
+	const shortLabel =
+		source === 'suite_glossary'
+			? `Glossary · ${count}`
+			: source === 'suite_glossary+custom'
+				? `Glossary+ · ${count}`
+				: `Vocab · ${count}`
+	const label =
+		source === 'suite_glossary'
+			? `Suite Glossary (${count} terms)`
+			: source === 'suite_glossary+custom'
+				? `Suite Glossary + Custom (${count} terms)`
+				: `Custom Vocab (${count} terms)`
+	return {
+		hasVocab: true,
+		count,
+		source,
+		shortLabel,
+		label,
+		previewTerms: terms.slice(0, 10),
+	}
+}
+
+export function matchesVocabFilter(
+	run: Pick<EvalRunRecord, 'invokeConfig'>,
+	filter: VocabFilterMode | undefined,
+): boolean {
+	if (!filter || filter === 'all') return true
+	const hasVocab = hasHotwordsConfig(run)
+	return filter === 'vocab' ? hasVocab : !hasVocab
 }

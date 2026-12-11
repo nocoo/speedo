@@ -1,6 +1,7 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { ArrowRight } from '@nocoo/basalt/icons'
+import { formatHotwordCapacityShort } from '../viewmodels/badge-format.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import { InfoBadge } from './MetricBadges.tsx'
 import { useModelCatalog } from './ModelCatalogContext.tsx'
@@ -108,7 +109,7 @@ export function ModelChip({
 		? [
 				provider.capabilities.supportsBatch ? 'Batch' : null,
 				provider.capabilities.supportsStreaming ? 'Streaming' : null,
-				provider.capabilities.supportsContextualBiasing ? 'Hotwords' : null,
+				formatHotwordCapacityShort(provider.capabilities),
 				provider.capabilities.supportsPartials ? 'Partials' : null,
 			].filter((x): x is string => x !== null)
 		: []

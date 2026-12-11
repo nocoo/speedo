@@ -8,13 +8,14 @@ import { MultiSelect, type MultiSelectOption } from '@nocoo/basalt/components/mu
 import { Progress } from '@nocoo/basalt/components/progress'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
-import { Activity, Play, Plus, Trash2 } from '@nocoo/basalt/icons'
+import { Activity, BookOpen, Play, Plus, Trash2 } from '@nocoo/basalt/icons'
 import {
 	type DatasetCatalogEntry,
 	type DatasetRunSelector,
 	type EvalGroupRecord,
 	type EvalMode,
 	type GroupStepProgress,
+	type HotwordSource,
 	type ProviderDescriptor,
 	type RunSummaryItem,
 	type StreamingVadMode,
@@ -27,6 +28,7 @@ import {
 	MerBadge,
 	MetricPill,
 	RunBadge,
+	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
 import { RunPlanReview } from '../components/RunPlanReview.tsx'
@@ -47,7 +49,6 @@ import {
 } from '../viewmodels/badge-format.state.ts'
 import {
 	describeCallStatusTooltip,
-	describeHotwordsTooltip,
 	describeLoopLagTooltip,
 	describeMfaTooltip,
 	describeModeTooltip,
@@ -60,7 +61,7 @@ import {
 	classifyLoopLagHealth,
 	filterProvidersForMode,
 } from '../viewmodels/live-runs.state.ts'
-import { formatRunTimestamp, hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 import {
 	buildEvalExecutionPlan,
 	formatEstimatedCost,
@@ -71,9 +72,39 @@ interface QueuedSpecItem {
 	id: string
 	providerId: string
 	mode: EvalMode
+	useSuiteGlossary: boolean
 	hotwordsText: string
 	vadMode: StreamingVadMode
 	streamConcurrency: number
+}
+
+function resolveSpecHotwords(
+	spec: QueuedSpecItem,
+	suiteGlossaryTerms: readonly string[],
+): { hotwords: string[]; hotwordSource: HotwordSource } {
+	const custom = spec.hotwordsText
+		.split(',')
+		.map((x) => x.trim())
+		.filter(Boolean)
+	const glossary = spec.useSuiteGlossary ? suiteGlossaryTerms : []
+	const seen = new Set<string>()
+	const merged: string[] = []
+	for (const term of [...glossary, ...custom]) {
+		const key = term.toLowerCase()
+		if (!seen.has(key)) {
+			seen.add(key)
+			merged.push(term)
+		}
+	}
+	const hotwordSource: HotwordSource =
+		glossary.length > 0 && custom.length > 0
+			? 'suite_glossary+custom'
+			: glossary.length > 0
+				? 'suite_glossary'
+				: custom.length > 0
+					? 'custom'
+					: 'none'
+	return { hotwords: merged, hotwordSource }
 }
 
 export function LiveRunsView({
@@ -140,6 +171,7 @@ export function LiveRunsView({
 					id: 'spec-1',
 					providerId: initialProviderSpec.providerId,
 					mode: initialProviderSpec.mode,
+					useSuiteGlossary: false,
 					hotwordsText: '',
 					vadMode: 'server_vad',
 					streamConcurrency: 1,
@@ -155,6 +187,7 @@ export function LiveRunsView({
 				id: 'spec-1',
 				providerId: defProv,
 				mode: 'batch',
+				useSuiteGlossary: false,
 				hotwordsText: '',
 				vadMode: 'server_vad',
 				streamConcurrency: 1,
@@ -187,6 +220,7 @@ export function LiveRunsView({
 					id: `spec-${Date.now()}`,
 					providerId: initialProviderSpec.providerId,
 					mode: initialProviderSpec.mode,
+					useSuiteGlossary: false,
 					hotwordsText: '',
 					vadMode: 'server_vad',
 					streamConcurrency: 1,
@@ -261,6 +295,7 @@ export function LiveRunsView({
 					id: `spec-batch-${Date.now()}-${idx}`,
 					providerId: p.providerId,
 					mode: 'batch' as EvalMode,
+					useSuiteGlossary: false,
 					hotwordsText: '',
 					vadMode: 'server_vad' as StreamingVadMode,
 					streamConcurrency: 1,
@@ -277,6 +312,33 @@ export function LiveRunsView({
 				id: `spec-${Date.now()}`,
 				providerId: addProviderId,
 				mode: addMode,
+				useSuiteGlossary: false,
+				hotwordsText: '',
+				vadMode: 'server_vad',
+				streamConcurrency: 1,
+			},
+		])
+	}
+
+	const handleAddVocabAbPair = () => {
+		if (!addProviderId) return
+		const now = Date.now()
+		setSpecs((prev) => [
+			...prev,
+			{
+				id: `spec-base-${now}`,
+				providerId: addProviderId,
+				mode: addMode,
+				useSuiteGlossary: false,
+				hotwordsText: '',
+				vadMode: 'server_vad',
+				streamConcurrency: 1,
+			},
+			{
+				id: `spec-vocab-${now + 1}`,
+				providerId: addProviderId,
+				mode: addMode,
+				useSuiteGlossary: true,
 				hotwordsText: '',
 				vadMode: 'server_vad',
 				streamConcurrency: 1,
@@ -292,16 +354,14 @@ export function LiveRunsView({
 		setLaunching(true)
 		const previousRunId = liveState.lastRunId
 		const previousGroupId = liveState.lastGroupId
+		const suiteGlossaryTerms = activeDataset?.glossary?.terms ?? []
 		try {
 			if (specs.length === 1) {
 				const s = specs[0]
 				if (!s) return
-				const hw = s.hotwordsText
-					.split(',')
-					.map((x) => x.trim())
-					.filter(Boolean)
+				const { hotwords: hw, hotwordSource } = resolveSpecHotwords(s, suiteGlossaryTerms)
 				const invokeConfig = {
-					...(hw.length > 0 ? { hotwords: hw } : {}),
+					...(hw.length > 0 ? { hotwords: hw, hotwordSource } : {}),
 					...(s.mode === 'streaming'
 						? { vadMode: s.vadMode, concurrency: s.streamConcurrency }
 						: {}),
@@ -327,12 +387,9 @@ export function LiveRunsView({
 					name: groupName.trim() || autoGroupName,
 					selector: effectiveSelector,
 					specs: specs.map((s) => {
-						const hw = s.hotwordsText
-							.split(',')
-							.map((x) => x.trim())
-							.filter(Boolean)
+						const { hotwords: hw, hotwordSource } = resolveSpecHotwords(s, suiteGlossaryTerms)
 						const cfg = {
-							...(hw.length > 0 ? { hotwords: hw } : {}),
+							...(hw.length > 0 ? { hotwords: hw, hotwordSource } : {}),
 							...(s.mode === 'streaming'
 								? { vadMode: s.vadMode, concurrency: s.streamConcurrency }
 								: {}),
@@ -441,11 +498,7 @@ export function LiveRunsView({
 						>
 							{formatEvalModeLabel(r.run.mode)}
 						</InfoBadge>
-						{hasHotwordsConfig(r.run) ? (
-							<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
-								+HW
-							</InfoBadge>
-						) : null}
+						<VocabBadge run={r.run} />
 					</div>
 					<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
 						<SuiteChip datasetId={r.run.datasetId} size="sm" className="max-w-[165px]" />
@@ -504,6 +557,7 @@ export function LiveRunsView({
 		},
 	]
 
+	const activeGlossaryTerms = activeDataset?.glossary?.terms ?? []
 	const executionPlan = useMemo(() => {
 		if (!preview) return null
 		return buildEvalExecutionPlan({
@@ -511,20 +565,22 @@ export function LiveRunsView({
 			suiteName: activeDataset?.name ?? effectiveSelector.datasetId,
 			groupName: groupName.trim() || autoGroupName,
 			preview,
-			specs: specs.map((s) => ({
-				id: s.id,
-				providerId: s.providerId,
-				mode: s.mode,
-				hotwords: s.hotwordsText
-					.split(',')
-					.map((x) => x.trim())
-					.filter(Boolean),
-			})),
+			specs: specs.map((s) => {
+				const { hotwords, hotwordSource } = resolveSpecHotwords(s, activeGlossaryTerms)
+				return {
+					id: s.id,
+					providerId: s.providerId,
+					mode: s.mode,
+					hotwords,
+					hotwordSource,
+				}
+			}),
 			providers,
 			runs,
 		})
 	}, [
 		activeDataset?.name,
+		activeGlossaryTerms,
 		autoGroupName,
 		effectiveSelector.datasetId,
 		groupName,
@@ -782,51 +838,115 @@ export function LiveRunsView({
 											</Select>
 										</div>
 									) : null}
-									<Input
-										value={spec.hotwordsText}
-										onChange={(e) =>
-											setSpecs((prev) =>
-												prev.map((x) =>
-													x.id === spec.id ? { ...x, hotwordsText: e.target.value } : x,
-												),
-											)
-										}
-										placeholder="Hotwords (comma separated)"
-									/>
+									{(() => {
+										const specProvider = providers.find((p) => p.providerId === spec.providerId)
+										const supportsVocab =
+											specProvider?.capabilities.supportsContextualBiasing ?? true
+										const capLabel = specProvider?.capabilities.hotwordLimitLabel
+										return (
+											<div className="space-y-2">
+												{activeGlossaryTerms.length > 0 ? (
+													<div className="flex items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/50 px-2.5 py-1.5">
+														<div className="min-w-0">
+															<div className="flex items-center gap-1.5">
+																<BookOpen className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
+																<span className="text-basalt-xs font-medium text-basalt-foreground whitespace-nowrap">
+																	Use Suite Glossary ({activeGlossaryTerms.length} terms)
+																</span>
+															</div>
+															{capLabel ? (
+																<div className="pl-5 text-[11px] text-basalt-muted-foreground">
+																	{supportsVocab ? capLabel : 'Not supported by this model'}
+																</div>
+															) : null}
+														</div>
+														<Switch
+															className="shrink-0"
+															aria-label={`Use Suite Glossary for ${spec.providerId}`}
+															checked={supportsVocab && spec.useSuiteGlossary}
+															disabled={!supportsVocab}
+															onCheckedChange={(checked) =>
+																setSpecs((prev) =>
+																	prev.map((x) =>
+																		x.id === spec.id ? { ...x, useSuiteGlossary: checked } : x,
+																	),
+																)
+															}
+														/>
+													</div>
+												) : null}
+												<Input
+													value={spec.hotwordsText}
+													disabled={!supportsVocab}
+													onChange={(e) =>
+														setSpecs((prev) =>
+															prev.map((x) =>
+																x.id === spec.id ? { ...x, hotwordsText: e.target.value } : x,
+															),
+														)
+													}
+													placeholder={
+														!supportsVocab
+															? 'Vocabulary biasing not supported by this model'
+															: activeGlossaryTerms.length > 0 && spec.useSuiteGlossary
+																? 'Extra custom hotwords (merged with Suite Glossary)'
+																: `Hotwords (comma separated${capLabel ? ` · ${capLabel}` : ''})`
+													}
+												/>
+											</div>
+										)
+									})()}
 								</div>
 							))}
-							<div className="flex items-center gap-2">
-								<Select value={addMode} onValueChange={(v) => setAddMode(v as EvalMode)}>
-									<SelectTrigger className="w-[104px] shrink-0 [&>span]:truncate">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="batch">Batch</SelectItem>
-										<SelectItem value="streaming">Stream</SelectItem>
-									</SelectContent>
-								</Select>
-								<Select value={addProviderId} onValueChange={setAddProviderId}>
-									<SelectTrigger className="min-w-0 flex-1 [&>span]:truncate">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{modeProviders.map((p) => (
-											<SelectItem key={p.providerId} value={p.providerId}>
-												<ModelLabel providerId={p.providerId} size="sm" />
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-								<Button
-									type="button"
-									size="sm"
-									variant="secondary"
-									className="shrink-0 whitespace-nowrap"
-									onClick={handleAddSpec}
-								>
-									<Plus className="mr-1 size-3.5" />
-									Add
-								</Button>
+							<div className="space-y-2">
+								<div className="flex items-center gap-2">
+									<Select value={addMode} onValueChange={(v) => setAddMode(v as EvalMode)}>
+										<SelectTrigger className="w-[96px] shrink-0 [&>span]:truncate">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="batch">Batch</SelectItem>
+											<SelectItem value="streaming">Stream</SelectItem>
+										</SelectContent>
+									</Select>
+									<Select value={addProviderId} onValueChange={setAddProviderId}>
+										<SelectTrigger className="min-w-0 flex-1 [&>span]:truncate">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{modeProviders.map((p) => (
+												<SelectItem key={p.providerId} value={p.providerId}>
+													<ModelLabel providerId={p.providerId} size="sm" />
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</div>
+								<div className="flex items-center gap-2">
+									<Button
+										type="button"
+										size="sm"
+										variant="secondary"
+										className="flex-1 whitespace-nowrap"
+										onClick={handleAddSpec}
+									>
+										<Plus className="mr-1 size-3.5" />
+										Add Target
+									</Button>
+									{activeGlossaryTerms.length > 0 &&
+									providers.find((p) => p.providerId === addProviderId)?.capabilities
+										.supportsContextualBiasing ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											className="flex-1 whitespace-nowrap"
+											onClick={handleAddVocabAbPair}
+										>
+											<BookOpen className="mr-1 size-3.5" />+ Vocab A/B Pair
+										</Button>
+									) : null}
+								</div>
 							</div>
 						</div>
 

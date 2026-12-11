@@ -317,6 +317,11 @@ export function SuiteChip({
 									{nonSpeechCount} non-speech
 								</span>
 							) : null}
+							{(resolvedDataset.glossary?.terms.length ?? 0) > 0 ? (
+								<span className="rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300 tabular-nums">
+									Glossary · {resolvedDataset.glossary?.terms.length}
+								</span>
+							) : null}
 						</div>
 					) : null}
 				</div>

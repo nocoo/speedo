@@ -22,6 +22,8 @@ import { useEffect, useState } from 'react'
 import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
+	formatHotwordCapacityFull,
+	formatHotwordCapacityShort,
 	formatKeySourceLabel,
 	formatLanguageBadgeLabel,
 	formatLocationLabel,
@@ -559,11 +561,14 @@ export function ModelInspectorPanel({
 				) : null}
 
 				{capabilities.supportsContextualBiasing ? (
-					<Field label="Hotwords" required={false}>
+					<Field
+						label={`Vocabulary / Hotwords (${capabilities.hotwordLimitLabel ?? 'Supported'})`}
+						required={false}
+					>
 						<Input
 							value={testHotwords}
 							onChange={(e) => setTestHotwords(e.target.value)}
-							placeholder="Optional comma-separated terms"
+							placeholder={`Optional comma-separated terms (${capabilities.hotwordLimitLabel ?? 'context bias'})`}
 						/>
 					</Field>
 				) : null}
@@ -711,9 +716,10 @@ export function ModelInspectorPanel({
 							tooltip={describeProviderCapabilityTooltip(
 								'hotwords',
 								capabilities.supportsContextualBiasing,
+								capabilities,
 							)}
 						>
-							Hotwords {capabilities.supportsContextualBiasing ? 'Yes' : 'No'}
+							{formatHotwordCapacityShort(capabilities)}
 						</InfoBadge>
 						<InfoBadge
 							tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
@@ -727,6 +733,12 @@ export function ModelInspectorPanel({
 						>
 							ITN / Punctuation {capabilities.outputsFormattedText ? 'Yes' : 'No'}
 						</InfoBadge>
+					</div>
+					<div className="text-basalt-xs text-basalt-muted-foreground">
+						Vocabulary:{' '}
+						<span className="font-medium text-basalt-foreground">
+							{formatHotwordCapacityFull(capabilities)}
+						</span>
 					</div>
 				</div>
 

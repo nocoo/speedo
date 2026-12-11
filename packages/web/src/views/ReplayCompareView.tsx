@@ -68,6 +68,7 @@ import {
 	MetricPill,
 	RunBadge,
 	RunSelectOption,
+	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
 import { RunDetailPanel } from '../components/RunDetailPanel.tsx'
@@ -117,6 +118,7 @@ import {
 import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
 import type { NavigationState, ReplayTab } from '../viewmodels/navigation.state.ts'
 import { computeStreamTimelineState } from '../viewmodels/replay-inspector.state.ts'
+import { getRunVocabInfo } from '../viewmodels/run-identity.state.ts'
 
 interface SliceCompareDatum {
 	slice: string
@@ -296,6 +298,21 @@ export function ReplayCompareView({
 		if (!candidateRunId && defaultPair) setCandidateRunId(defaultPair.candidateRunId)
 		if (!inspectRunId && runs[0]) setInspectRunId(runs[0].run.runId)
 	}, [defaultPair, baselineRunId, candidateRunId, inspectRunId, runs])
+
+	const baselineRunSummary = useMemo(
+		() => runs.find((item) => item.run.runId === baselineRunId) ?? null,
+		[runs, baselineRunId],
+	)
+	const candidateRunSummary = useMemo(
+		() => runs.find((item) => item.run.runId === candidateRunId) ?? null,
+		[runs, candidateRunId],
+	)
+	const isVocabAbPair = useMemo(() => {
+		if (!baselineRunSummary || !candidateRunSummary) return false
+		const baseVocab = getRunVocabInfo(baselineRunSummary.run).hasVocab
+		const candVocab = getRunVocabInfo(candidateRunSummary.run).hasVocab
+		return baseVocab !== candVocab
+	}, [baselineRunSummary, candidateRunSummary])
 
 	const compareResult = useRunComparison(
 		{
@@ -672,6 +689,22 @@ export function ReplayCompareView({
 											<TagBadge name={d} size="sm" />
 										</InfoTooltip>
 									))}
+									{baselineRunSummary && candidateRunSummary ? (
+										<div className="inline-flex items-center gap-1.5 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/30 px-2 py-0.5">
+											<VocabBadge run={baselineRunSummary.run} showBaseline />
+											<span className="text-[11px] text-basalt-muted-foreground">vs</span>
+											<VocabBadge run={candidateRunSummary.run} showBaseline />
+											{isVocabAbPair ? (
+												<InfoBadge
+													tone="info"
+													variant="soft"
+													tooltip="当前对比为词表 A/B 组（一侧 Baseline 无词表，一侧开启词表偏置），Δ MER 反映词表增益"
+												>
+													Vocab A/B
+												</InfoBadge>
+											) : null}
+										</div>
+									) : null}
 								</div>
 								<div className="flex items-center gap-1.5">
 									<Button

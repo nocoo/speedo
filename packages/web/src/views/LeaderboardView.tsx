@@ -44,6 +44,7 @@ import {
 	MerBadge,
 	MetricPill,
 	RunBadge,
+	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
 import { ModelSuiteHeatmapCard } from '../components/ModelSuiteHeatmapCard.tsx'
@@ -75,7 +76,11 @@ import {
 } from '../viewmodels/leaderboard-compare.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
-import { formatRunTimestamp, getRunSwatch } from '../viewmodels/run-identity.state.ts'
+import {
+	type VocabFilterMode,
+	formatRunTimestamp,
+	getRunSwatch,
+} from '../viewmodels/run-identity.state.ts'
 
 interface ParetoPointDatum {
 	runId: string
@@ -111,6 +116,9 @@ interface ParetoPointDatum {
 	redlineReason: string | null
 	color: string
 	xMetric: LeaderboardXMetric
+	hasVocab: boolean
+	vocabShortLabel: string
+	bWerPct: number | null
 }
 
 interface BreakdownBarDatum {
@@ -231,6 +239,16 @@ function renderVendorFrontierNode(onSelectRun: (runId: string) => void) {
 						uid={`frontier-${payload.runId}`}
 					/>
 				</g>
+				{payload.hasVocab ? (
+					<circle
+						cx={cx + baseR * 0.74}
+						cy={cy - baseR * 0.74}
+						r={4.5}
+						fill={chart.purple}
+						stroke="hsl(var(--basalt-card))"
+						strokeWidth={1.75}
+					/>
+				) : null}
 			</g>
 		)
 	}
@@ -318,6 +336,20 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 						value={datum.entityFnrPct.toFixed(1)}
 						unit="%"
 						color={chart.teal}
+					/>
+				) : null}
+				<ChartTooltipRow
+					label="Vocabulary"
+					value={datum.hasVocab ? datum.vocabShortLabel : 'Baseline (No Vocab)'}
+					color={datum.hasVocab ? chart.purple : undefined}
+					hideIndicator={!datum.hasVocab}
+				/>
+				{datum.bWerPct !== null ? (
+					<ChartTooltipRow
+						label="B-WER (Vocab)"
+						value={datum.bWerPct.toFixed(1)}
+						unit="%"
+						color={chart.purple}
 					/>
 				) : null}
 				{datum.mode === 'batch' ? (
@@ -522,6 +554,7 @@ export function LeaderboardView({
 	}
 	const [selectedProviders, setSelectedProviders] = useState<string[]>([])
 	const [scope, setScope] = useState<LeaderboardScope>('all')
+	const [vocabFilter, setVocabFilter] = useState<VocabFilterMode>('all')
 	const [minSamples, setMinSamples] = useState<string>('0')
 	const [redlineOnly, setRedlineOnly] = useState(false)
 	const [hideExcluded, setHideExcluded] = useState(false)
@@ -550,6 +583,14 @@ export function LeaderboardView({
 		[runs, trackMode],
 	)
 
+	const runsById = useMemo(() => {
+		const map = new Map<string, RunSummaryItem>()
+		for (const item of runs) {
+			map.set(item.run.runId, item)
+		}
+		return map
+	}, [runs])
+
 	const leaderboardRows = useMemo(
 		() =>
 			buildLeaderboardRows({
@@ -559,6 +600,7 @@ export function LeaderboardView({
 				datasetId: leaderboardDataset,
 				providerIds: selectedProviders,
 				scope,
+				vocabFilter,
 				minSamples: Number(minSamples) || 0,
 				redlineOnly,
 				excludedRunIds,
@@ -573,6 +615,7 @@ export function LeaderboardView({
 			leaderboardDataset,
 			selectedProviders,
 			scope,
+			vocabFilter,
 			minSamples,
 			redlineOnly,
 			excludedRunIds,
@@ -586,6 +629,7 @@ export function LeaderboardView({
 		leaderboardDataset !== 'all' ||
 		selectedProviders.length > 0 ||
 		scope !== 'all' ||
+		vocabFilter !== 'all' ||
 		minSamples !== '0' ||
 		redlineOnly ||
 		hideExcluded
@@ -594,6 +638,7 @@ export function LeaderboardView({
 		setLeaderboardDataset('all')
 		setSelectedProviders([])
 		setScope('all')
+		setVocabFilter('all')
 		setMinSamples('0')
 		setRedlineOnly(false)
 		setHideExcluded(false)
@@ -647,6 +692,9 @@ export function LeaderboardView({
 						redlineReason: r.redline.reasons[0] ?? null,
 						color: swatch.cssColor,
 						xMetric: activeXMetric,
+						hasVocab: r.hasVocab,
+						vocabShortLabel: r.vocabShortLabel,
+						bWerPct: r.bWerPct,
 					}
 				}),
 		[leaderboardRows, providers, activeXMetric],
@@ -736,8 +784,20 @@ export function LeaderboardView({
 						showTime
 						onClick={() => onOpenRunDetail(row.runId)}
 					/>
-					<div className="flex items-center gap-1">
+					<div className="flex flex-wrap items-center gap-1">
 						<ModelChip providerId={row.providerId} size="sm" className="max-w-[145px]" />
+						{row.hasVocab ? (
+							<VocabBadge
+								run={
+									runsById.get(row.runId)?.run ?? {
+										invokeConfig: {
+											hotwords: Array.from({ length: row.hotwordCount }, () => ''),
+											hotwordSource: row.hotwordSource,
+										},
+									}
+								}
+							/>
+						) : null}
 						{row.isParetoOptimal ? (
 							<InfoBadge tone="success" variant="soft" dot tooltip={describeParetoTooltip()}>
 								Pareto
@@ -982,6 +1042,20 @@ export function LeaderboardView({
 								<ToggleGroupItem value="latest_per_model">Latest / Model</ToggleGroupItem>
 							</ToggleGroup>
 
+							<ToggleGroup
+								type="single"
+								value={vocabFilter}
+								onValueChange={(v) => {
+									if (v === 'all' || v === 'baseline' || v === 'vocab') {
+										setVocabFilter(v)
+									}
+								}}
+							>
+								<ToggleGroupItem value="all">All Vocab</ToggleGroupItem>
+								<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
+								<ToggleGroupItem value="vocab">+Vocab</ToggleGroupItem>
+							</ToggleGroup>
+
 							<Select value={minSamples} onValueChange={setMinSamples}>
 								<SelectTrigger className="w-[140px]">
 									<SelectValue placeholder="Min cases" />
@@ -1169,6 +1243,11 @@ export function LeaderboardView({
 											key: 'redline',
 											label: 'Dashed Crimson = Redline Alert',
 											color: chart.crimson,
+										},
+										{
+											key: 'vocab',
+											label: 'Violet Dot = +Vocab Boosted',
+											color: chart.purple,
 										},
 										{
 											key: 'mean',

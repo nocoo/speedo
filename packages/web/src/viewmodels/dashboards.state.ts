@@ -9,7 +9,13 @@ import {
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { type DualTrackModelScorecard, computeModelScorecard } from './model-scorecard.state.ts'
-import { formatRunTimestamp, getRunSwatch } from './run-identity.state.ts'
+import {
+	type VocabFilterMode,
+	formatRunTimestamp,
+	getRunSwatch,
+	getRunVocabInfo,
+	matchesVocabFilter,
+} from './run-identity.state.ts'
 
 export type HeatmapMetricMode = 'norm_mer' | 'score5' | 'speed'
 
@@ -24,6 +30,8 @@ export interface HeatmapCell {
 	heat: number | null
 	redlinePassed: boolean
 	sampleCount: number
+	hasVocab: boolean
+	hotwordCount: number
 }
 
 export interface HeatmapModelRow {
@@ -120,6 +128,7 @@ export function buildModelSuiteHeatmap(
 	excludedRunIds: readonly string[],
 	trackMode: EvalMode,
 	metric: HeatmapMetricMode,
+	vocabFilter: VocabFilterMode = 'baseline',
 ): ModelSuiteHeatmapData {
 	const excluded = new Set(excludedRunIds)
 	const eligibleRuns = runs.filter(
@@ -127,7 +136,8 @@ export function buildModelSuiteHeatmap(
 			r.run.mode === trackMode &&
 			!excluded.has(r.run.runId) &&
 			r.run.status !== 'failed' &&
-			r.run.status !== 'running',
+			r.run.status !== 'running' &&
+			matchesVocabFilter(r.run, vocabFilter),
 	)
 	const providerIds = new Set<string>()
 	for (const p of providers) {
@@ -196,6 +206,8 @@ export function buildModelSuiteHeatmap(
 					heat: null,
 					redlinePassed: true,
 					sampleCount: 0,
+					hasVocab: false,
+					hotwordCount: 0,
 				}
 				continue
 			}
@@ -214,6 +226,7 @@ export function buildModelSuiteHeatmap(
 				heatVals.push(heat)
 			}
 			const redline = evaluateRedlines(picked.run, picked.run.overall)
+			const vocab = getRunVocabInfo(picked.run.run)
 			cells[ds.datasetId] = {
 				status: 'measured',
 				datasetId: ds.datasetId,
@@ -225,6 +238,8 @@ export function buildModelSuiteHeatmap(
 				heat,
 				redlinePassed: redline.passed,
 				sampleCount: picked.run.overall?.sampleCount ?? picked.run.run.selectedSampleCount,
+				hasVocab: vocab.hasVocab,
+				hotwordCount: vocab.count,
 			}
 		}
 

@@ -39,7 +39,11 @@ import {
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
 import { type SettingsUpdatePatch, useSettingsController } from '../services/use-speedo-hooks.ts'
-import { formatLocationLabel, formatModelTagLabel } from '../viewmodels/badge-format.state.ts'
+import {
+	formatHotwordCapacityShort,
+	formatLocationLabel,
+	formatModelTagLabel,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	describeLocationTooltip,
 	describeProviderCapabilityTooltip,
@@ -701,15 +705,19 @@ export function ModelsView({
 												>
 													Streaming
 												</InfoBadge>
-												{provider.capabilities.supportsContextualBiasing ? (
-													<InfoBadge
-														tone="success"
-														variant="outline"
-														tooltip={describeProviderCapabilityTooltip('hotwords', true)}
-													>
-														Hotwords
-													</InfoBadge>
-												) : null}
+												<InfoBadge
+													tone={
+														provider.capabilities.supportsContextualBiasing ? 'success' : 'neutral'
+													}
+													variant="outline"
+													tooltip={describeProviderCapabilityTooltip(
+														'hotwords',
+														provider.capabilities.supportsContextualBiasing,
+														provider.capabilities,
+													)}
+												>
+													{formatHotwordCapacityShort(provider.capabilities)}
+												</InfoBadge>
 												{provider.capabilities.supportsPartials ? (
 													<InfoBadge
 														tone="info"

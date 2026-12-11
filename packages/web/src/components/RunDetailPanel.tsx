@@ -22,7 +22,6 @@ import {
 import {
 	describeAuditTagTooltip,
 	describeCallStatusTooltip,
-	describeHotwordsTooltip,
 	describeLanguageTooltip,
 	describeModeTooltip,
 	describeRedlineGuardTooltip,
@@ -46,7 +45,7 @@ import {
 	pickBestComparePeer,
 	summarizeRunSelector,
 } from '../viewmodels/run-detail.state.ts'
-import { formatRunTimestamp, hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 import { AiInsightCard } from './AiInsightCard.tsx'
 import { ListPager } from './ListPager.tsx'
 import {
@@ -57,6 +56,7 @@ import {
 	MetricPill,
 	RunBadge,
 	RunSelectOption,
+	VocabBadge,
 } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
 import { SearchInput } from './SearchInput.tsx'
@@ -460,11 +460,7 @@ export function RunDetailPanel({
 									{run.invokeConfig.vadMode === 'server_vad' ? 'Server VAD' : 'Client RMS'}
 								</InfoBadge>
 							) : null}
-							{hasHotwordsConfig(run) ? (
-								<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
-									+HW ({hotwords.length})
-								</InfoBadge>
-							) : null}
+							<VocabBadge run={run} showBaseline />
 						</div>
 					}
 				/>
@@ -566,8 +562,17 @@ export function RunDetailPanel({
 								{` · timeout=${Math.round((run.invokeConfig.timeoutMs ?? 90_000) / 1000)}s`}
 							</span>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Hotwords">
-							{hotwords.length > 0 ? hotwords.join(', ') : 'None'}
+						<DescriptionList.Item term="Vocabulary">
+							<div className="space-y-1.5">
+								<VocabBadge run={run} showBaseline />
+								{hotwords.length > 0 ? (
+									<div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto pr-1">
+										{hotwords.map((term) => (
+											<TagBadge key={term} name={term} size="sm" />
+										))}
+									</div>
+								) : null}
+							</div>
 						</DescriptionList.Item>
 						<DescriptionList.Item term="Normalizer">
 							<Code className="text-basalt-xs">{run.normalizerVersion}</Code>

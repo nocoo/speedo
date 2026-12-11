@@ -7,6 +7,7 @@ import type {
 	CaseCrossRunOutcome,
 	CompareRunsResponse,
 	DatasetDetailResponse,
+	DatasetGlossaryRecord,
 	DatasetRunSelector,
 	EvalGroupRecord,
 	EvalInvokeConfig,
@@ -24,6 +25,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
 	type SettingsUpdatePatch,
 	compareRuns,
+	deleteDatasetGlossary,
+	extractDatasetGlossaryApi,
 	fetchBadCases,
 	fetchCaseCrossRunHistory,
 	fetchDatasetDetail,
@@ -37,6 +40,7 @@ import {
 	probeProvider,
 	runPlaygroundAudio,
 	runPlaygroundCase,
+	saveDatasetGlossary,
 	saveDatasetNote,
 	saveSampleAudit,
 	syncFromRosoSettings,
@@ -496,4 +500,20 @@ export function useSampleAuditMutation(): {
 	}>
 } {
 	return { saveAudit: saveSampleAudit }
+}
+
+export function useDatasetGlossaryMutation(): {
+	saveGlossary: (
+		datasetId: string,
+		terms: readonly string[],
+		summary?: string,
+	) => Promise<{ glossary: DatasetGlossaryRecord | null }>
+	clearGlossary: (datasetId: string) => Promise<{ datasetId: string; deleted: boolean }>
+	extractGlossary: (datasetId: string) => Promise<{ glossary: DatasetGlossaryRecord }>
+} {
+	return {
+		saveGlossary: saveDatasetGlossary,
+		clearGlossary: deleteDatasetGlossary,
+		extractGlossary: extractDatasetGlossaryApi,
+	}
 }

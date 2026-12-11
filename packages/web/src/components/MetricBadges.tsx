@@ -8,7 +8,7 @@ import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
-import { ArrowRight } from '@nocoo/basalt/icons'
+import { ArrowRight, BookOpen } from '@nocoo/basalt/icons'
 import { type EvalRunRecord, type RunSummaryItem, resolvePrimarySliceMer } from '@speedo/shared'
 import type { ReactNode } from 'react'
 import {
@@ -17,6 +17,7 @@ import {
 	getRunStatusTone,
 } from '../viewmodels/badge-format.state.ts'
 import {
+	describeHotwordsTooltip,
 	describeMerTooltip,
 	describeMetricLabelTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
@@ -26,7 +27,7 @@ import { computeRunQualityScore5 } from '../viewmodels/models.state.ts'
 import {
 	formatRunTimestamp,
 	getRunSwatch,
-	hasHotwordsConfig,
+	getRunVocabInfo,
 } from '../viewmodels/run-identity.state.ts'
 import { useModelCatalog } from './ModelCatalogContext.tsx'
 import { SuiteLabel } from './SuiteChip.tsx'
@@ -172,13 +173,49 @@ export function CountPill({
 	)
 }
 
+export function VocabBadge({
+	run,
+	showBaseline = false,
+}: {
+	run: Pick<EvalRunRecord, 'invokeConfig'>
+	showBaseline?: boolean
+}) {
+	const info = getRunVocabInfo(run)
+	if (!info.hasVocab) {
+		if (!showBaseline) return null
+		return (
+			<InfoBadge
+				tone="neutral"
+				variant="outline"
+				tooltip={describeHotwordsTooltip(info)}
+				className="shrink-0 whitespace-nowrap"
+			>
+				Baseline
+			</InfoBadge>
+		)
+	}
+	return (
+		<InfoBadge
+			tone="info"
+			variant="soft"
+			tooltip={describeHotwordsTooltip(info)}
+			className="shrink-0 whitespace-nowrap border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:border-violet-400/35 dark:bg-violet-500/20 dark:text-violet-300 tabular-nums"
+		>
+			<BookOpen className="size-3 shrink-0" />
+			<span>{info.shortLabel}</span>
+		</InfoBadge>
+	)
+}
+
 function RunIdPill({
 	runId,
 	providerId,
+	hasVocab = false,
 	showTooltip = true,
 }: {
 	runId: string
 	providerId?: string
+	hasVocab?: boolean
 	showTooltip?: boolean
 }) {
 	const { providers, runProviderById } = useModelCatalog()
@@ -191,7 +228,7 @@ function RunIdPill({
 			title={showTooltip ? undefined : runId}
 			aria-label={identity ? `Run ${runId} (${identity.canonicalName})` : `Run ${runId}`}
 			data-run-swatch={swatch.id}
-			className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-basalt-card"
+			className="relative inline-flex size-6 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-card"
 			style={{
 				borderColor: swatch.cssColor,
 				boxShadow: `0 0 0 2px color-mix(in oklch, ${swatch.cssColor} 18%, transparent)`,
@@ -203,7 +240,15 @@ function RunIdPill({
 			}}
 		>
 			{identity ? (
-				<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={13} />
+				<span className="inline-flex size-full items-center justify-center overflow-hidden rounded-full">
+					<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={13} />
+				</span>
+			) : null}
+			{hasVocab ? (
+				<span
+					aria-hidden="true"
+					className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-basalt-card bg-violet-500"
+				/>
 			) : null}
 		</span>
 	)
@@ -340,7 +385,8 @@ export function RunBadge({
 				: overall?.rtfxThroughput != null
 					? `${overall.rtfxThroughput.toFixed(1)}x`
 					: '—'
-	const hasHw = hasHotwordsConfig(summary.run)
+	const vocabInfo = getRunVocabInfo(summary.run)
+	const hasHw = vocabInfo.hasVocab
 	const isExcluded = excludedRunIds.has(runId)
 
 	return (
@@ -352,7 +398,12 @@ export function RunBadge({
 						onClick={() => (onClick ? onClick() : onOpenRun(runId))}
 						className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
 					>
-						<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
+						<RunIdPill
+							runId={runId}
+							providerId={resolvedProviderId}
+							hasVocab={hasHw}
+							showTooltip={false}
+						/>
 						{displayText ? (
 							<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
 								{displayText}
@@ -361,7 +412,12 @@ export function RunBadge({
 					</button>
 				) : (
 					<span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap">
-						<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
+						<RunIdPill
+							runId={runId}
+							providerId={resolvedProviderId}
+							hasVocab={hasHw}
+							showTooltip={false}
+						/>
 						{displayText ? (
 							<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
 								{displayText}
@@ -393,7 +449,7 @@ export function RunBadge({
 							<div className="truncate text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
 								{formatRunTimestamp(summary.run.startedAt, runId)} ·{' '}
 								{formatEvalModeLabel(summary.run.mode)}
-								{hasHw ? ' · +HW' : ''}
+								{hasHw ? ` · ${vocabInfo.shortLabel}` : ' · Baseline'}
 							</div>
 							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
 								{identity.canonicalName}
@@ -481,6 +537,12 @@ export function RunBadge({
 								NE {(overall.neNormalizedMean * 100).toFixed(1)}%
 							</span>
 						) : null}
+						{hasHw ? (
+							<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300 tabular-nums">
+								<BookOpen className="size-3" />
+								{vocabInfo.shortLabel}
+							</span>
+						) : null}
 						{isExcluded ? (
 							<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
 								Excluded
@@ -518,15 +580,24 @@ export function RunSelectOption({
 	const { providers } = useModelCatalog()
 	const identity = resolveModelIdentity(run.providerId, providers)
 	const timeLabel = formatRunTimestamp(run.startedAt, run.runId)
-	const hasHw = hasHotwordsConfig(run)
+	const vocabInfo = getRunVocabInfo(run)
 	return (
 		<span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-			<RunIdPill runId={run.runId} providerId={run.providerId} showTooltip={false} />
+			<RunIdPill
+				runId={run.runId}
+				providerId={run.providerId}
+				hasVocab={vocabInfo.hasVocab}
+				showTooltip={false}
+			/>
 			<span className="truncate font-semibold">{identity.canonicalName}</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
 				{formatEvalModeLabel(run.mode)}
-				{hasHw ? ' +HW' : ''}
 			</span>
+			{vocabInfo.hasVocab ? (
+				<span className="shrink-0 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1 py-px text-[10px] font-medium text-violet-700 dark:text-violet-300 tabular-nums">
+					{vocabInfo.shortLabel}
+				</span>
+			) : null}
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 				· {timeLabel}
 			</span>

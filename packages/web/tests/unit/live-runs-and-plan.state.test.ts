@@ -154,8 +154,10 @@ import {
 	formatRunTimestamp,
 	formatShortRunId,
 	getRunSwatch,
+	getRunVocabInfo,
 	hasHotwordsConfig,
 	hashRunSwatchIndex,
+	matchesVocabFilter,
 } from '../../src/viewmodels/run-identity.state.ts'
 import {
 	buildEvalExecutionPlan,
@@ -747,6 +749,7 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 
 		const histA = runSummaryFixture('r_a', 0.05, 20)
 		histA.run.selectedSamplesSha256 = 'sha-match'
+		histA.run.invokeConfig = { ...histA.run.invokeConfig, hotwords: ['Speedo'] }
 		const histB = runSummaryFixture('r_b', 0.05, 30)
 		expect(
 			estimateSpecWallMs({
@@ -775,6 +778,15 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 				runs: [],
 			}).speedBasis,
 		).toContain('Est. 18x')
+		expect(
+			estimateSpecWallMs({
+				mode: 'batch',
+				totalDurationMs: 60_000,
+				matchedCount: 2,
+				provider: { ...geminiProv, adapterKind: 'gemini-transcribe-batch' },
+				runs: [],
+			}).speedBasis,
+		).toContain('Est. 22x')
 		expect(
 			estimateSpecWallMs({
 				mode: 'batch',
@@ -848,26 +860,79 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 				],
 			},
 			specs: [
-				{ id: 's1', providerId: 'azure-mai-2.5', mode: 'batch', hotwords: ['Speedo'] },
+				{
+					id: 's1',
+					providerId: 'azure-mai-2.5',
+					mode: 'batch',
+					hotwords: ['Speedo'],
+					hotwordSource: 'custom',
+				},
 				{ id: 's2', providerId: 'azure-mai-2-stream', mode: 'streaming', hotwords: [] },
 				{ id: 's3', providerId: 'local-whisper-http', mode: 'streaming', hotwords: ['AI'] },
 				{ id: 's4', providerId: 'custom-cloud', mode: 'batch', hotwords: [] },
 				{ id: 's5', providerId: 'custom-cloud', mode: 'batch', hotwords: [] },
+				{
+					id: 's6',
+					providerId: 'azure-mai-2.5',
+					mode: 'batch',
+					hotwords: ['A', 'B', 'C'],
+					hotwordSource: 'suite_glossary',
+				},
 			],
-			providers: [localProv, azureFastProv, azureStreamProv, geminiProv, otherCloudProv, mockProv],
+			providers: [
+				localProv,
+				{
+					...azureFastProv,
+					capabilities: { ...azureFastProv.capabilities, hotwordMaxTerms: 2 },
+				},
+				azureStreamProv,
+				geminiProv,
+				otherCloudProv,
+				mockProv,
+			],
 			runs: [histA],
 		})
 
 		expect(plan.isGroup).toBe(true)
 		expect(plan.canConfirm).toBe(false)
-		expect(plan.totalApiCalls).toBe(15)
+		expect(plan.totalApiCalls).toBe(18)
 		expect(plan.specEstimates[0]?.duplicateRunId).toBe('r_a')
+		expect(plan.specEstimates[5]?.duplicateRunId).toBeNull()
+		expect(plan.specEstimates[5]?.hotwordSource).toBe('suite_glossary')
 		expect(plan.specEstimates[0]?.estimatedCostUsd).toBe(0.06)
 		expect(plan.warnings.some((w) => w.id === 'streaming-no-mfa')).toBe(true)
 		expect(plan.warnings.some((w) => w.id === 'long-case')).toBe(true)
 		expect(plan.warnings.some((w) => w.id === 'long-wall-time')).toBe(true)
 		expect(plan.warnings.some((w) => w.id.startsWith('dup-spec-'))).toBe(true)
 		expect(plan.warnings.some((w) => w.id.startsWith('hotwords-unsupported-'))).toBe(true)
+		expect(plan.warnings.some((w) => w.id.startsWith('hotwords-exceed-limit-'))).toBe(true)
+
+		// Verify run-identity vocab helpers across all sources and filter modes
+		const noneInfo = getRunVocabInfo({ invokeConfig: {} })
+		expect(noneInfo.hasVocab).toBe(false)
+		expect(noneInfo.shortLabel).toBe('Baseline')
+		expect(matchesVocabFilter({ invokeConfig: {} }, 'all')).toBe(true)
+		expect(matchesVocabFilter({ invokeConfig: {} }, 'baseline')).toBe(true)
+		expect(matchesVocabFilter({ invokeConfig: {} }, 'vocab')).toBe(false)
+
+		const glossInfo = getRunVocabInfo({
+			invokeConfig: { hotwords: ['OneDrive', 'Han-Yi'], hotwordSource: 'suite_glossary' },
+		})
+		expect(glossInfo.shortLabel).toBe('Glossary · 2')
+		expect(glossInfo.label).toBe('Suite Glossary (2 terms)')
+
+		const comboInfo = getRunVocabInfo({
+			invokeConfig: { hotwords: ['OneDrive', 'Extra'], hotwordSource: 'suite_glossary+custom' },
+		})
+		expect(comboInfo.shortLabel).toBe('Glossary+ · 2')
+		expect(comboInfo.label).toBe('Suite Glossary + Custom (2 terms)')
+
+		const customInfo = getRunVocabInfo({
+			invokeConfig: { hotwords: ['Term1'] },
+		})
+		expect(customInfo.shortLabel).toBe('Vocab · 1')
+		expect(matchesVocabFilter({ invokeConfig: { hotwords: ['Term1'] } }, 'vocab')).toBe(true)
+		expect(matchesVocabFilter({ invokeConfig: { hotwords: ['Term1'] } }, 'baseline')).toBe(false)
 
 		const emptyPlan = buildEvalExecutionPlan({
 			suiteId: 'smoke-v1.0',

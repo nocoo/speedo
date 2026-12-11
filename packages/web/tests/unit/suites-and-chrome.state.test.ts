@@ -17,6 +17,9 @@ import {
 	formatCallStatusLabel,
 	formatEvalModeLabel,
 	formatEvalScopeLabel,
+	formatHotwordCapacityFull,
+	formatHotwordCapacityShort,
+	formatHotwordMechanismLabel,
 	formatKeySourceLabel,
 	formatLanguageBadgeLabel,
 	formatLocationLabel,
@@ -209,13 +212,56 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(describeRtfxTooltip(30)).toContain('30.00x')
 		expect(describeModeTooltip('streaming')).toContain('Streaming')
 		expect(describeModeTooltip('batch')).toContain('Batch')
-		expect(describeHotwordsTooltip()).toContain('+HW')
+		expect(describeHotwordsTooltip()).toContain('No Vocab')
+		expect(
+			describeHotwordsTooltip({
+				hasVocab: true,
+				count: 8,
+				source: 'suite_glossary',
+				label: 'Suite Glossary (8 terms)',
+				shortLabel: 'Glossary · 8',
+				previewTerms: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
+			}),
+		).toContain('Suite 固定词表')
+		expect(
+			describeHotwordsTooltip({
+				hasVocab: true,
+				count: 2,
+				source: 'suite_glossary+custom',
+				label: 'Suite Glossary + Custom (2 terms)',
+				shortLabel: 'Glossary+ · 2',
+				previewTerms: ['OneDrive', 'MSAI'],
+			}),
+		).toContain('自定义补充')
+		expect(
+			describeHotwordsTooltip({
+				hasVocab: true,
+				count: 1,
+				source: 'custom',
+				label: 'Custom Vocab (1 terms)',
+				shortLabel: 'Vocab · 1',
+				previewTerms: ['Speedo'],
+			}),
+		).toContain('自定义词表')
 		expect(describeLocationTooltip('local')).toContain('Local')
 		expect(describeLocationTooltip('cloud')).toContain('Cloud')
 		expect(describeProviderCapabilityTooltip('batch', true)).toContain('支持')
 		expect(describeProviderCapabilityTooltip('streaming', false)).toContain('不支持')
 		expect(describeProviderCapabilityTooltip('partials', true)).toContain('中间')
-		expect(describeProviderCapabilityTooltip('hotwords', false)).toContain('热词')
+		expect(describeProviderCapabilityTooltip('hotwords', false)).toContain('词表')
+		expect(
+			describeProviderCapabilityTooltip('hotwords', true, {
+				supportsBatch: true,
+				supportsStreaming: false,
+				supportsPartials: false,
+				supportsWordTimestamps: true,
+				supportsContextualBiasing: true,
+				outputsFormattedText: true,
+				hotwordMaxTerms: 10_000,
+				hotwordLimitLabel: 'Up to 10,000 phrases',
+				hotwordMechanism: 'phrase_list',
+			}),
+		).toContain('10,000')
 		expect(describeKeySourceTooltip('none', false)).toContain('未检测')
 		expect(describeKeySourceTooltip('settings', true)).toContain('本地配置库')
 		expect(describeKeySourceTooltip('env', true)).toContain('GEMINI_API_KEY')
@@ -595,7 +641,59 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(overviewStats.annotatedSuites).toBe(1)
 		expect(overviewStats.distinctLanguages).toBe(2)
 		expect(overviewStats.totalCases).toBe(16)
+		expect(overviewStats.glossarySuites).toBe(0)
 		expect(buildSuiteOverviewStats([]).avgSampleSec).toBe(0)
+
+		// Verify glossary matching, vocabFilter, and paired vocabLiftPct in suites.state
+		const datasetsWithGlossary: DatasetCatalogEntry[] = datasets.map((d) =>
+			d.datasetId === 'smoke-v1.0'
+				? {
+						...d,
+						glossary: {
+							datasetId: d.datasetId,
+							terms: ['OneDrive', 'Han-Yi'],
+							source: 'ai',
+							summary: 'Meeting terms',
+							modelUsed: 'group/workflow',
+							updatedAt: '2026-12-11T00:00:00Z',
+						},
+					}
+				: d,
+		)
+		const runsWithVocab: RunSummaryItem[] = [
+			...runs,
+			{
+				...(runs[0] as RunSummaryItem),
+				run: {
+					...(runs[0] as RunSummaryItem).run,
+					runId: 'run_5_vocab',
+					invokeConfig: { hotwords: ['OneDrive', 'Han-Yi'], hotwordSource: 'suite_glossary' },
+					startedAt: '2026-12-09T05:00:00Z',
+				},
+				overall: {
+					...(runs[0]?.overall as SliceAggregateRecord),
+					runId: 'run_5_vocab',
+					normMer: 0.032,
+				},
+			},
+		]
+		const rowsWithGloss = buildSuiteRows(datasetsWithGlossary, runsWithVocab)
+		expect(buildSuiteOverviewStats(rowsWithGloss).glossarySuites).toBe(1)
+		expect(filterSuiteRows(rowsWithGloss, 'han-yi').length).toBe(1)
+
+		const perfAll = buildSuiteModelPerformance('smoke-v1.0', runsWithVocab, 'all')
+		const maiPerf = perfAll.find((p) => p.providerId === 'azure-mai-2.5')
+		expect(maiPerf?.baselineRunCount).toBe(2)
+		expect(maiPerf?.vocabRunCount).toBe(1)
+		expect(maiPerf?.vocabLiftPct).toBeCloseTo(-3.6, 2)
+
+		const perfVocabOnly = buildSuiteModelPerformance('smoke-v1.0', runsWithVocab, 'vocab')
+		expect(perfVocabOnly).toHaveLength(1)
+		expect(perfVocabOnly[0]?.bestRunId).toBe('run_5_vocab')
+
+		const histVocab = buildSuiteRunHistory('smoke-v1.0', runsWithVocab, 'vocab')
+		expect(histVocab.map((h) => h.item.run.runId)).toEqual(['run_5_vocab'])
+		expect(histVocab[0]?.vocab.shortLabel).toBe('Glossary · 2')
 
 		const vol = buildSuiteVolumeChartData(rows)
 		expect(vol[0]?.shortLabel).toBe('smoke')
@@ -881,6 +979,52 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 
 		expect(formatModelTagLabel('word-timestamps')).toBe('Word Timestamps')
 		expect(formatModelTagLabel('mlx')).toBe('MLX')
+
+		expect(formatHotwordMechanismLabel('phrase_list')).toBe('Native Phrase List')
+		expect(formatHotwordMechanismLabel('custom_vocabulary')).toBe('Custom Vocabulary')
+		expect(formatHotwordMechanismLabel('prompt')).toBe('Prompt Conditioning')
+		expect(formatHotwordMechanismLabel('initial_prompt')).toBe('Decoder Initial Prompt')
+		expect(formatHotwordMechanismLabel('none')).toBe('Not Supported')
+		expect(formatHotwordMechanismLabel(undefined)).toBe('Not Supported')
+
+		const baseCaps = {
+			supportsBatch: true,
+			supportsStreaming: false,
+			supportsPartials: false,
+			supportsWordTimestamps: true,
+			supportsContextualBiasing: true,
+			outputsFormattedText: true,
+		}
+		expect(formatHotwordCapacityShort({ ...baseCaps, supportsContextualBiasing: false })).toBe(
+			'No Vocab',
+		)
+		expect(formatHotwordCapacityShort({ ...baseCaps, hotwordMaxTerms: 10_000 })).toBe('Vocab · 10k')
+		expect(formatHotwordCapacityShort({ ...baseCaps, hotwordMaxTerms: 1_500 })).toBe(
+			'Vocab · 1,500',
+		)
+		expect(formatHotwordCapacityShort({ ...baseCaps, hotwordMaxTerms: 200 })).toBe('Vocab · 200')
+		expect(formatHotwordCapacityShort({ ...baseCaps, hotwordMechanism: 'initial_prompt' })).toBe(
+			'Vocab · 224 tok',
+		)
+		expect(formatHotwordCapacityShort({ ...baseCaps, hotwordMechanism: 'prompt' })).toBe(
+			'Vocab · Prompt',
+		)
+		expect(formatHotwordCapacityShort(baseCaps)).toBe('Vocab')
+
+		expect(formatHotwordCapacityFull({ ...baseCaps, supportsContextualBiasing: false })).toBe(
+			'Not Supported',
+		)
+		expect(
+			formatHotwordCapacityFull({
+				...baseCaps,
+				hotwordLimitLabel: 'Up to 10,000 phrases',
+				hotwordMechanism: 'phrase_list',
+			}),
+		).toBe('Supported · Up to 10,000 phrases (Native Phrase List)')
+		expect(formatHotwordCapacityFull({ ...baseCaps, hotwordMaxTerms: 500 })).toBe(
+			'Supported · Up to 500 terms',
+		)
+		expect(formatHotwordCapacityFull(baseCaps)).toBe('Supported · Context Prompt')
 	})
 
 	test('resolves Suite visual identities and formats concise suite labels', () => {

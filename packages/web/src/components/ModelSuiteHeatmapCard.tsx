@@ -13,6 +13,7 @@ import {
 	type HeatmapMetricMode,
 	buildModelSuiteHeatmap,
 } from '../viewmodels/dashboards.state.ts'
+import type { VocabFilterMode } from '../viewmodels/run-identity.state.ts'
 import { CountPill, InfoTooltip } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
 import { SuiteChip } from './SuiteChip.tsx'
@@ -47,7 +48,8 @@ function describeCellTooltip(cell: HeatmapCell, metric: HeatmapMetricMode, mode:
 					? '最优流式延迟'
 					: '最优吞吐 RTFx'
 	const redlineNote = cell.redlinePassed ? '红线通过' : '触发红线告警'
-	return `${metricLabel}: ${cell.displayValue} · ${cell.sampleCount} cases · ${redlineNote}（点击查看 Run 详情）`
+	const vocabNote = cell.hasVocab ? `+Vocab (${cell.hotwordCount} terms)` : 'Baseline (No Vocab)'
+	return `${metricLabel}: ${cell.displayValue} · ${vocabNote} · ${cell.sampleCount} cases · ${redlineNote}（点击查看 Run 详情）`
 }
 
 export function ModelSuiteHeatmapCard({
@@ -68,10 +70,20 @@ export function ModelSuiteHeatmapCard({
 	onLaunchEval: (datasetId: string) => void
 }) {
 	const [metric, setMetric] = useState<HeatmapMetricMode>('norm_mer')
+	const [vocabFilter, setVocabFilter] = useState<VocabFilterMode>('baseline')
 
 	const matrix = useMemo(
-		() => buildModelSuiteHeatmap(providers, datasets, runs, excludedRunIds, trackMode, metric),
-		[providers, datasets, runs, excludedRunIds, trackMode, metric],
+		() =>
+			buildModelSuiteHeatmap(
+				providers,
+				datasets,
+				runs,
+				excludedRunIds,
+				trackMode,
+				metric,
+				vocabFilter,
+			),
+		[providers, datasets, runs, excludedRunIds, trackMode, metric, vocabFilter],
 	)
 
 	if (matrix.suites.length === 0 || matrix.rows.length === 0) {
@@ -89,19 +101,32 @@ export function ModelSuiteHeatmapCard({
 						tooltip="当前赛道下各模型 × Suite 的已测覆盖矩阵；绿→蓝→黄→红表示同 Suite 相对优劣，点击单元格可钻取 Run 或补测空白 Suite"
 					/>
 				</div>
-				<ToggleGroup
-					type="single"
-					value={metric}
-					onValueChange={(v) => {
-						if (v === 'norm_mer' || v === 'score5' || v === 'speed') setMetric(v)
-					}}
-				>
-					<ToggleGroupItem value="norm_mer">Unified MER</ToggleGroupItem>
-					<ToggleGroupItem value="score5">Score / 5</ToggleGroupItem>
-					<ToggleGroupItem value="speed">
-						{trackMode === 'streaming' ? 'Latency (ms)' : 'RTFx'}
-					</ToggleGroupItem>
-				</ToggleGroup>
+				<div className="flex flex-wrap items-center gap-2">
+					<ToggleGroup
+						type="single"
+						value={vocabFilter}
+						onValueChange={(v) => {
+							if (v === 'baseline' || v === 'vocab' || v === 'all') setVocabFilter(v)
+						}}
+					>
+						<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
+						<ToggleGroupItem value="vocab">+Vocab</ToggleGroupItem>
+						<ToggleGroupItem value="all">All</ToggleGroupItem>
+					</ToggleGroup>
+					<ToggleGroup
+						type="single"
+						value={metric}
+						onValueChange={(v) => {
+							if (v === 'norm_mer' || v === 'score5' || v === 'speed') setMetric(v)
+						}}
+					>
+						<ToggleGroupItem value="norm_mer">Unified MER</ToggleGroupItem>
+						<ToggleGroupItem value="score5">Score / 5</ToggleGroupItem>
+						<ToggleGroupItem value="speed">
+							{trackMode === 'streaming' ? 'Latency (ms)' : 'RTFx'}
+						</ToggleGroupItem>
+					</ToggleGroup>
+				</div>
 			</LayerCard.Header>
 			<LayerCard.Body className="p-0">
 				<div className="overflow-x-auto">
@@ -149,6 +174,12 @@ export function ModelSuiteHeatmapCard({
 															onClick={() => onOpenRunDetail(cell.runId as string)}
 															className={`relative flex w-full min-w-[96px] flex-col items-center justify-center rounded-basalt-md border px-2.5 py-1.5 transition-colors ${heatCellClass(cell.heat, cell.redlinePassed)}`}
 														>
+															{cell.hasVocab ? (
+																<span
+																	aria-hidden="true"
+																	className="absolute left-1.5 top-1.5 size-1.5 rounded-full bg-violet-500"
+																/>
+															) : null}
 															{!cell.redlinePassed ? (
 																<span
 																	aria-hidden="true"

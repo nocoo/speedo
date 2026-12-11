@@ -1,5 +1,6 @@
 import {
 	type EvalMode,
+	type HotwordSource,
 	type RunSummaryItem,
 	type SampleDiffOutcome,
 	type SliceAggregateRecord,
@@ -7,6 +8,7 @@ import {
 } from '@speedo/shared'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { buildScorecardRadarData, computeRunScorecard } from './model-scorecard.state.ts'
+import { type VocabFilterMode, getRunVocabInfo, matchesVocabFilter } from './run-identity.state.ts'
 
 export type MetricTrack = 'normalized' | 'formatted'
 export type LeaderboardScope = 'all' | 'best_per_model' | 'latest_per_model'
@@ -62,6 +64,12 @@ export interface LeaderboardRow {
 	paretoX: number | null
 	isParetoOptimal: boolean
 	redline: RedlineCheckResult
+	hasVocab: boolean
+	hotwordCount: number
+	hotwordSource: HotwordSource
+	vocabShortLabel: string
+	bWerPct: number | null
+	uWerPct: number | null
 	startedAt: string
 }
 
@@ -139,6 +147,7 @@ export function buildLeaderboardRows(params: {
 	redlineOnly?: boolean
 	excludedRunIds?: readonly string[]
 	hideExcluded?: boolean
+	vocabFilter?: VocabFilterMode
 	xMetric?: LeaderboardXMetric
 	providerPricingMap?: Readonly<Record<string, number>>
 }): LeaderboardRow[] {
@@ -162,6 +171,9 @@ export function buildLeaderboardRows(params: {
 			return false
 		}
 		if (excludedSet?.has(item.run.runId)) {
+			return false
+		}
+		if (!matchesVocabFilter(item.run, params.vocabFilter)) {
 			return false
 		}
 		return true
@@ -212,6 +224,7 @@ export function buildLeaderboardRows(params: {
 		const unifiedMerPct = pctOrNull(unifiedMerVal)
 		const criticalErrorRatePct = pctOrNull(sliceAgg?.extMetrics?.criticalErrorRate)
 		const overallScore5 = computeRunScorecard(item).overallScore5
+		const vocab = getRunVocabInfo(item.run)
 		const identity = resolveModelIdentity(
 			item.run.providerId,
 			item.provider ? [item.provider] : undefined,
@@ -262,6 +275,12 @@ export function buildLeaderboardRows(params: {
 			paretoX: latencyX,
 			isParetoOptimal: false,
 			redline: evaluateRedlines(item, overall),
+			hasVocab: vocab.hasVocab,
+			hotwordCount: vocab.count,
+			hotwordSource: vocab.source,
+			vocabShortLabel: vocab.shortLabel,
+			bWerPct: pctOrNull(sliceAgg?.extMetrics?.bWer),
+			uWerPct: pctOrNull(sliceAgg?.extMetrics?.uWer),
 			startedAt: item.run.startedAt,
 		}
 	})

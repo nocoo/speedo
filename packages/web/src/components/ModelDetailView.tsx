@@ -20,12 +20,13 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import {
 	formatEvalModeLabel,
+	formatHotwordCapacityFull,
+	formatHotwordCapacityShort,
 	formatLanguageBadgeLabel,
 	formatLocationLabel,
 	formatModelTagLabel,
 } from '../viewmodels/badge-format.state.ts'
 import {
-	describeHotwordsTooltip,
 	describeLanguageTooltip,
 	describeLocationTooltip,
 	describeModeTooltip,
@@ -42,9 +43,20 @@ import {
 	defaultModeForProvider,
 } from '../viewmodels/models.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
-import { hasHotwordsConfig } from '../viewmodels/run-identity.state.ts'
+import {
+	type VocabFilterMode,
+	hasHotwordsConfig,
+	matchesVocabFilter,
+} from '../viewmodels/run-identity.state.ts'
 import { AiInsightCard } from './AiInsightCard.tsx'
-import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
+import {
+	CountPill,
+	InfoBadge,
+	MerBadge,
+	MetricPill,
+	RunBadge,
+	VocabBadge,
+} from './MetricBadges.tsx'
 import { ModelInspectorPanel } from './ModelInspectorPanel.tsx'
 import { ModelScorecardSection } from './ModelScorecardSection.tsx'
 import { SuiteChip } from './SuiteChip.tsx'
@@ -116,6 +128,7 @@ export function ModelDetailView({
 		initialTab === 'specs' || initialTab === 'integration' ? initialTab : 'performance',
 	)
 	const [runFilter, setRunFilter] = useState<'all' | 'included' | 'excluded'>('all')
+	const [vocabFilter, setVocabFilter] = useState<VocabFilterMode>('all')
 
 	useEffect(() => {
 		setTab(initialTab === 'specs' || initialTab === 'integration' ? initialTab : 'performance')
@@ -124,16 +137,20 @@ export function ModelDetailView({
 	const { provider } = entry
 	const { integration, pricing, capabilities } = provider
 	const excludedSet = useMemo(() => new Set(excludedRunIds), [excludedRunIds])
+	const vocabRunCount = useMemo(
+		() => entry.allRuns.filter((r) => hasHotwordsConfig(r.run)).length,
+		[entry.allRuns],
+	)
 
 	const filteredRuns = useMemo(() => {
-		if (runFilter === 'included') {
-			return entry.allRuns.filter((r) => !excludedSet.has(r.run.runId))
-		}
-		if (runFilter === 'excluded') {
-			return entry.allRuns.filter((r) => excludedSet.has(r.run.runId))
-		}
-		return entry.allRuns
-	}, [entry.allRuns, excludedSet, runFilter])
+		const base =
+			runFilter === 'included'
+				? entry.allRuns.filter((r) => !excludedSet.has(r.run.runId))
+				: runFilter === 'excluded'
+					? entry.allRuns.filter((r) => excludedSet.has(r.run.runId))
+					: entry.allRuns
+		return base.filter((r) => matchesVocabFilter(r.run, vocabFilter))
+	}, [entry.allRuns, excludedSet, runFilter, vocabFilter])
 
 	const excludedForModel = useMemo(
 		() => entry.allRuns.filter((r) => excludedSet.has(r.run.runId)).map((r) => r.run.runId),
@@ -280,11 +297,7 @@ export function ModelDetailView({
 					>
 						{formatEvalModeLabel(r.run.mode)}
 					</InfoBadge>
-					{hasHotwordsConfig(r.run) ? (
-						<InfoBadge tone="info" variant="outline" tooltip={describeHotwordsTooltip()}>
-							+HW
-						</InfoBadge>
-					) : null}
+					<VocabBadge run={r.run} showBaseline={vocabRunCount > 0} />
 				</div>
 			),
 		},
@@ -583,6 +596,23 @@ export function ModelDetailView({
 										Excluded ({entry.excludedRunCount})
 									</ToggleGroupItem>
 								</ToggleGroup>
+								{vocabRunCount > 0 ? (
+									<ToggleGroup
+										type="single"
+										value={vocabFilter}
+										onValueChange={(v) => {
+											if (v === 'all' || v === 'baseline' || v === 'vocab') {
+												setVocabFilter(v)
+											}
+										}}
+									>
+										<ToggleGroupItem value="all">All Vocab</ToggleGroupItem>
+										<ToggleGroupItem value="baseline">
+											Baseline ({entry.runCount - vocabRunCount})
+										</ToggleGroupItem>
+										<ToggleGroupItem value="vocab">+Vocab ({vocabRunCount})</ToggleGroupItem>
+									</ToggleGroup>
+								) : null}
 								{excludedForModel.length > 0 ? (
 									<Button
 										type="button"
@@ -680,9 +710,10 @@ export function ModelDetailView({
 											tooltip={describeProviderCapabilityTooltip(
 												'hotwords',
 												capabilities.supportsContextualBiasing,
+												capabilities,
 											)}
 										>
-											Hotwords {capabilities.supportsContextualBiasing ? 'Yes' : 'No'}
+											{formatHotwordCapacityShort(capabilities)}
 										</InfoBadge>
 										<InfoBadge
 											tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
@@ -740,6 +771,9 @@ export function ModelDetailView({
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
 								<DescriptionList columns={1}>
+									<DescriptionList.Item term="Vocabulary">
+										{formatHotwordCapacityFull(capabilities)}
+									</DescriptionList.Item>
 									<DescriptionList.Item term="Billing Model">
 										{pricing.billingModel}
 									</DescriptionList.Item>

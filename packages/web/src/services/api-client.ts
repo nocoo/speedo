@@ -6,6 +6,7 @@ import type {
 	CaseCrossRunOutcome,
 	CompareRunsResponse,
 	DatasetDetailResponse,
+	DatasetGlossaryRecord,
 	DatasetRunSelector,
 	EvalGroupRecord,
 	EvalInvokeConfig,
@@ -62,6 +63,34 @@ export async function saveDatasetNote(
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ note }),
+	})
+}
+
+export async function saveDatasetGlossary(
+	datasetId: string,
+	terms: readonly string[],
+	summary = '',
+): Promise<{ glossary: DatasetGlossaryRecord | null }> {
+	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/glossary`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ terms, summary }),
+	})
+}
+
+export async function deleteDatasetGlossary(
+	datasetId: string,
+): Promise<{ datasetId: string; deleted: boolean }> {
+	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/glossary`, {
+		method: 'DELETE',
+	})
+}
+
+export async function extractDatasetGlossaryApi(
+	datasetId: string,
+): Promise<{ glossary: DatasetGlossaryRecord }> {
+	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/glossary/extract`, {
+		method: 'POST',
 	})
 }
 

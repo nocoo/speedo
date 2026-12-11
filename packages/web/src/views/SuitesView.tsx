@@ -22,7 +22,7 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { Textarea } from '@nocoo/basalt/components/textarea'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { ArrowLeftRight, Database, Play, Save } from '@nocoo/basalt/icons'
+import { ArrowLeftRight, BookOpen, Database, Play, Save, Sparkles } from '@nocoo/basalt/icons'
 import type { DatasetCatalogEntry, RunSummaryItem } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -43,12 +43,13 @@ import {
 	MerBadge,
 	MetricPill,
 	RunBadge,
+	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
-import { useDatasetNoteMutation } from '../services/use-speedo-hooks.ts'
+import { useDatasetGlossaryMutation, useDatasetNoteMutation } from '../services/use-speedo-hooks.ts'
 import {
 	formatEvalModeLabel,
 	formatLanguageBadgeLabel,
@@ -72,7 +73,11 @@ import {
 	formatPctValue,
 } from '../viewmodels/format-metrics.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
-import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
+import {
+	type VocabFilterMode,
+	formatRunTimestamp,
+	hasHotwordsConfig,
+} from '../viewmodels/run-identity.state.ts'
 import {
 	type CorpusLanguageDatum,
 	type SuiteModelPerformanceRow,
@@ -276,9 +281,15 @@ export function SuitesView({
 	const [historyMode, setHistoryMode] = useState<SuiteHistoryTab>(
 		initialTab === 'runs' ? 'runs' : 'models',
 	)
+	const [vocabFilter, setVocabFilter] = useState<VocabFilterMode>('all')
 	const [sliceChartMode, setSliceChartMode] = useState<'volume' | 'discrimination'>('volume')
 	const [noteDraft, setNoteDraft] = useState('')
 	const [savingNote, setSavingNote] = useState(false)
+	const [editingGlossary, setEditingGlossary] = useState(false)
+	const [glossaryDraft, setGlossaryDraft] = useState('')
+	const [glossarySummaryDraft, setGlossarySummaryDraft] = useState('')
+	const [savingGlossary, setSavingGlossary] = useState(false)
+	const [extractingGlossary, setExtractingGlossary] = useState(false)
 
 	useEffect(() => {
 		if (initialDatasetId && suiteRows.some((r) => r.datasetId === initialDatasetId)) {
@@ -311,18 +322,28 @@ export function SuitesView({
 
 	useEffect(() => {
 		setNoteDraft(selectedSuite?.note ?? '')
+		setGlossaryDraft((selectedSuite?.glossary?.terms ?? []).join(', '))
+		setGlossarySummaryDraft(selectedSuite?.glossary?.summary ?? '')
+		setEditingGlossary(false)
 	}, [selectedSuite])
 
 	const volumeData = useMemo(() => buildSuiteVolumeChartData(suiteRows), [suiteRows])
 	const corpusLangData = useMemo(() => buildCorpusLanguageChartData(suiteRows), [suiteRows])
 	const selectedCharts = useMemo(() => buildSelectedSuiteCharts(selectedSuite), [selectedSuite])
+	const suiteVocabRunCount = useMemo(() => {
+		if (!selectedSuite) return 0
+		return runs.filter(
+			(r) => r.run.datasetId === selectedSuite.datasetId && hasHotwordsConfig(r.run),
+		).length
+	}, [runs, selectedSuite])
 	const suiteModelPerf = useMemo(
-		() => (selectedSuite ? buildSuiteModelPerformance(selectedSuite.datasetId, runs) : []),
-		[runs, selectedSuite],
+		() =>
+			selectedSuite ? buildSuiteModelPerformance(selectedSuite.datasetId, runs, vocabFilter) : [],
+		[runs, selectedSuite, vocabFilter],
 	)
 	const suiteRunHistory = useMemo(
-		() => (selectedSuite ? buildSuiteRunHistory(selectedSuite.datasetId, runs) : []),
-		[runs, selectedSuite],
+		() => (selectedSuite ? buildSuiteRunHistory(selectedSuite.datasetId, runs, vocabFilter) : []),
+		[runs, selectedSuite, vocabFilter],
 	)
 	const suiteDiscrimination = useMemo(
 		() => (selectedSuite ? buildSuiteDiscriminationData(selectedSuite.datasetId, runs, []) : []),
@@ -330,6 +351,7 @@ export function SuitesView({
 	)
 
 	const { saveNote } = useDatasetNoteMutation()
+	const { saveGlossary, clearGlossary, extractGlossary } = useDatasetGlossaryMutation()
 	const handleSaveNote = async () => {
 		if (!selectedSuite) return
 		setSavingNote(true)
@@ -341,6 +363,48 @@ export function SuitesView({
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
 			setSavingNote(false)
+		}
+	}
+
+	const handleExtractGlossary = async () => {
+		if (!selectedSuite) return
+		setExtractingGlossary(true)
+		try {
+			const res = await extractGlossary(selectedSuite.datasetId)
+			toast.success(
+				`Extracted ${res.glossary.terms.length} glossary terms for ${selectedSuite.name}`,
+			)
+			onNoteSaved()
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setExtractingGlossary(false)
+		}
+	}
+
+	const handleSaveGlossary = async () => {
+		if (!selectedSuite) return
+		setSavingGlossary(true)
+		try {
+			const terms = glossaryDraft
+				.split(/[,\n]+/)
+				.map((s) => s.trim())
+				.filter(Boolean)
+			if (terms.length === 0) {
+				await clearGlossary(selectedSuite.datasetId)
+				toast.success(`Cleared glossary for ${selectedSuite.name}`)
+			} else {
+				const res = await saveGlossary(selectedSuite.datasetId, terms, glossarySummaryDraft)
+				toast.success(
+					`Saved ${res.glossary?.terms.length ?? terms.length} glossary terms for ${selectedSuite.name}`,
+				)
+			}
+			setEditingGlossary(false)
+			onNoteSaved()
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setSavingGlossary(false)
 		}
 	}
 
@@ -376,6 +440,17 @@ export function SuitesView({
 								{row.note?.trim() ? (
 									<InfoBadge tone="info" variant="soft" tooltip={row.note.trim()}>
 										Note
+									</InfoBadge>
+								) : null}
+								{(row.glossary?.terms.length ?? 0) > 0 ? (
+									<InfoBadge
+										tone="info"
+										variant="soft"
+										className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:border-violet-400/35 dark:bg-violet-500/20 dark:text-violet-300 tabular-nums"
+										tooltip={`已提取 ${row.glossary?.terms.length} 个固定词表（${row.glossary?.source === 'ai' ? 'AI 提取' : '手动维护'}）：${row.glossary?.terms.slice(0, 8).join(', ')}${(row.glossary?.terms.length ?? 0) > 8 ? '…' : ''}`}
+									>
+										<BookOpen className="size-3 shrink-0" />
+										<span>Glossary · {row.glossary?.terms.length}</span>
 									</InfoBadge>
 								) : null}
 							</div>
@@ -517,6 +592,26 @@ export function SuitesView({
 						>
 							{formatEvalModeLabel(r.mode)}
 						</InfoBadge>
+						{r.vocabLiftPct !== null ? (
+							<InfoBadge
+								tone={r.vocabLiftPct <= 0 ? 'success' : 'warning'}
+								variant="soft"
+								className="shrink-0 tabular-nums"
+								tooltip={`同一样本集下，加词表相比无词表基线的 Unified MER 变化（${r.vocabLiftPct > 0 ? '+' : ''}${r.vocabLiftPct.toFixed(2)}pp）`}
+							>
+								Vocab {r.vocabLiftPct > 0 ? '+' : ''}
+								{r.vocabLiftPct.toFixed(2)}pp
+							</InfoBadge>
+						) : r.vocabRunCount > 0 && r.baselineRunCount === 0 ? (
+							<InfoBadge
+								tone="info"
+								variant="soft"
+								className="shrink-0 border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300"
+								tooltip="当前仅有启用词表的 Run，尚未跑无词表基线"
+							>
+								+Vocab Only
+							</InfoBadge>
+						) : null}
 					</div>
 				)
 			},
@@ -676,6 +771,7 @@ export function SuitesView({
 					>
 						{formatEvalModeLabel(r.item.run.mode)}
 					</InfoBadge>
+					<VocabBadge run={r.item.run} showBaseline={suiteVocabRunCount > 0} />
 				</div>
 			),
 		},
@@ -1105,6 +1201,21 @@ export function SuitesView({
 								/>
 							</div>
 							<div className="flex shrink-0 flex-wrap items-center gap-2">
+								{suiteVocabRunCount > 0 ? (
+									<ToggleGroup
+										type="single"
+										value={vocabFilter}
+										onValueChange={(v) => {
+											if (v === 'all' || v === 'baseline' || v === 'vocab') {
+												setVocabFilter(v)
+											}
+										}}
+									>
+										<ToggleGroupItem value="all">All</ToggleGroupItem>
+										<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
+										<ToggleGroupItem value="vocab">+Vocab ({suiteVocabRunCount})</ToggleGroupItem>
+									</ToggleGroup>
+								) : null}
 								<ToggleGroup
 									type="single"
 									value={historyMode}
@@ -1270,6 +1381,107 @@ export function SuitesView({
 											{savingNote ? 'Saving...' : 'Save Note'}
 										</Button>
 									</div>
+								</div>
+
+								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="flex flex-wrap items-center justify-between gap-2">
+										<div className="flex flex-wrap items-center gap-1.5">
+											<span className="inline-flex items-center gap-1.5 whitespace-nowrap text-basalt-sm font-semibold text-basalt-foreground">
+												<BookOpen className="size-3.5 text-violet-600 dark:text-violet-400" />
+												<span>Suite Glossary</span>
+											</span>
+											{selectedSuite.glossary && selectedSuite.glossary.terms.length > 0 ? (
+												<InfoBadge
+													tone="info"
+													variant="soft"
+													className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300 tabular-nums"
+													tooltip={
+														selectedSuite.glossary.summary || '发起 Eval Run 时可一键开关注入此词表'
+													}
+												>
+													{selectedSuite.glossary.terms.length} terms ·{' '}
+													{selectedSuite.glossary.source === 'ai' ? 'AI' : 'Manual'}
+												</InfoBadge>
+											) : (
+												<InfoBadge tone="neutral" variant="outline">
+													None
+												</InfoBadge>
+											)}
+										</div>
+										<div className="flex items-center gap-1.5">
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												disabled={extractingGlossary}
+												onClick={() => void handleExtractGlossary()}
+											>
+												<Sparkles className="mr-1.5 size-3.5" />
+												{extractingGlossary
+													? 'Extracting...'
+													: selectedSuite.glossary
+														? 'Re-extract AI'
+														: 'AI Extract'}
+											</Button>
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												onClick={() => setEditingGlossary((v) => !v)}
+											>
+												{editingGlossary ? 'Cancel' : 'Edit'}
+											</Button>
+										</div>
+									</div>
+
+									{editingGlossary ? (
+										<div className="space-y-2">
+											<Textarea
+												rows={3}
+												value={glossaryDraft}
+												onChange={(e) => setGlossaryDraft(e.target.value)}
+												placeholder="逗号或换行分隔专有名词、人名与术语，如: Xukai, Jingyi, Qiongfang, ACS, LID"
+											/>
+											<div className="flex items-center justify-end gap-2">
+												<Button
+													type="button"
+													size="sm"
+													variant="ghost"
+													disabled={savingGlossary}
+													onClick={() => setGlossaryDraft('')}
+												>
+													Clear
+												</Button>
+												<Button
+													type="button"
+													size="sm"
+													disabled={savingGlossary}
+													onClick={() => void handleSaveGlossary()}
+												>
+													<Save className="mr-1.5 size-3.5" />
+													{savingGlossary ? 'Saving...' : 'Save Glossary'}
+												</Button>
+											</div>
+										</div>
+									) : selectedSuite.glossary && selectedSuite.glossary.terms.length > 0 ? (
+										<div className="space-y-2">
+											{selectedSuite.glossary.summary ? (
+												<p className="text-basalt-xs leading-relaxed text-basalt-muted-foreground">
+													{selectedSuite.glossary.summary}
+												</p>
+											) : null}
+											<div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto rounded-basalt-md border border-basalt-border/60 bg-basalt-background/50 p-2">
+												{selectedSuite.glossary.terms.map((term) => (
+													<TagBadge key={term} name={term} size="sm" />
+												))}
+											</div>
+										</div>
+									) : (
+										<p className="text-basalt-xs text-basalt-muted-foreground">
+											尚未配置固定词表。对于会议、企业或专业领域 Suite，可点击「AI
+											Extract」自动提取共性人名与术语。
+										</p>
+									)}
 								</div>
 							</LayerCard.Body>
 						</LayerCard>

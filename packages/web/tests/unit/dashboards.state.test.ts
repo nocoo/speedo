@@ -279,6 +279,70 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 			'streaming',
 			'speed',
 		)
+		expect(streamLatencyMatrix.rows.length).toBeGreaterThan(0)
+
+		// Vocab filtering isolates +Vocab runs from default baseline matrix
+		const vocabRun = makeRun({
+			runId: 'r_mai25_vocab',
+			providerId: 'azure-mai-2.5',
+			datasetId: 'baseline-100',
+			mode: 'batch',
+			normMer: 0.015,
+			rtfxThroughput: 12.0,
+		})
+		vocabRun.run.invokeConfig = {
+			...vocabRun.run.invokeConfig,
+			hotwords: ['OneDrive', 'Han-Yi'],
+			hotwordSource: 'suite_glossary',
+		}
+		const runsWithVocab = [...runs, vocabRun]
+		const baselineOnlyMatrix = buildModelSuiteHeatmap(
+			providers,
+			datasets,
+			runsWithVocab,
+			[],
+			'batch',
+			'norm_mer',
+			'baseline',
+		)
+		expect(
+			baselineOnlyMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')?.cells['baseline-100']
+				?.runId,
+		).toBe('r_mai25_b1')
+		expect(
+			baselineOnlyMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')?.cells['baseline-100']
+				?.hasVocab,
+		).toBe(false)
+
+		const vocabOnlyMatrix = buildModelSuiteHeatmap(
+			providers,
+			datasets,
+			runsWithVocab,
+			[],
+			'batch',
+			'norm_mer',
+			'vocab',
+		)
+		const vocabCell = vocabOnlyMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')?.cells[
+			'baseline-100'
+		]
+		expect(vocabCell?.runId).toBe('r_mai25_vocab')
+		expect(vocabCell?.hasVocab).toBe(true)
+		expect(vocabCell?.hotwordCount).toBe(2)
+
+		const allVocabMatrix = buildModelSuiteHeatmap(
+			providers,
+			datasets,
+			runsWithVocab,
+			[],
+			'batch',
+			'norm_mer',
+			'all',
+		)
+		expect(
+			allVocabMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')?.cells['baseline-100']
+				?.runId,
+		).toBe('r_mai25_vocab')
 		expect(
 			streamLatencyMatrix.rows.find((r) => r.providerId === 'azure-mai-2')?.cells['baseline-100']
 				?.displayValue,

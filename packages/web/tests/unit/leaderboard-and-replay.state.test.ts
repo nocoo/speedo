@@ -206,6 +206,36 @@ describe('Leaderboard, Compare, Replay & BadCases ViewModels', () => {
 		expect(rows[0]?.tail3ExactPct).toBe(100)
 		expect(rows[1]?.redline.passed).toBe(false)
 
+		// Vocab filtering and metadata on LeaderboardRow
+		const rVocab = runSummaryFixture('2026-12-08T04:00:00Z', 0.02, 40)
+		rVocab.run.invokeConfig = {
+			...rVocab.run.invokeConfig,
+			hotwords: ['OneDrive', 'MSAI'],
+			hotwordSource: 'suite_glossary',
+		}
+		if (rVocab.overall) {
+			rVocab.overall.extMetrics = { bWer: 0.05, uWer: 0.02 }
+		}
+		const vocabOnlyRows = buildLeaderboardRows({
+			runs: [rFastClean, rVocab],
+			mode: 'batch',
+			track: 'normalized',
+			vocabFilter: 'vocab',
+		})
+		expect(vocabOnlyRows).toHaveLength(1)
+		expect(vocabOnlyRows[0]?.hasVocab).toBe(true)
+		expect(vocabOnlyRows[0]?.hotwordCount).toBe(2)
+		expect(vocabOnlyRows[0]?.vocabShortLabel).toBe('Glossary · 2')
+		expect(vocabOnlyRows[0]?.bWerPct).toBe(5)
+		expect(vocabOnlyRows[0]?.uWerPct).toBe(2)
+		const baseOnlyRows = buildLeaderboardRows({
+			runs: [rFastClean, rVocab],
+			mode: 'batch',
+			track: 'normalized',
+			vocabFilter: 'baseline',
+		})
+		expect(baseOnlyRows.map((r) => r.runId)).toEqual([rFastClean.run.runId])
+
 		// Streaming-specific redlines: severe semantic flicker (NE > 25%) and slow endpoint (P95 > 1800ms)
 		const rStreamRed = runSummaryFixture('2026-12-08T03:00:00Z', 0.05, 1.0)
 		rStreamRed.run.mode = 'streaming'

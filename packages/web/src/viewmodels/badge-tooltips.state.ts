@@ -1,3 +1,6 @@
+import type { ProviderCapabilities } from '@speedo/shared'
+import type { RunVocabInfo } from './run-identity.state.ts'
+
 const METRIC_LABEL_TOOLTIPS: Record<string, string> = {
 	TTFT: '首字延迟 (Time To First Token)：从音频覆盖真实首词起算，到流式模型吐出第一个有效字符的时间。',
 	P90: 'P90 稳定延迟 (Stable Latency P90)：90% Case 的终稿前缀锁定延迟，衡量终稿真正不再回改的实时体验。',
@@ -145,8 +148,21 @@ export function describeModeTooltip(mode: string): string {
 	return 'Batch 批处理轨道：整句上传音频，重点评估全句精度、吞吐倍速 (RTFx) 与单句墙钟耗时。'
 }
 
-export function describeHotwordsTooltip(): string {
-	return '已启用上下文热词偏置 (+HW)：向模型传入特定人名、品牌或领域术语以提升识别命中率，不可与无热词 Run 直接混淆比较。'
+export function describeHotwordsTooltip(info?: RunVocabInfo | null): string {
+	if (!info || !info.hasVocab) {
+		return '无词表基线 (No Vocab)：未向模型提供外部词表或热词，用于衡量纯裸模型识别能力。'
+	}
+	const srcLabel =
+		info.source === 'suite_glossary'
+			? 'Suite 固定词表'
+			: info.source === 'suite_glossary+custom'
+				? 'Suite 固定词表 + 自定义补充'
+				: '自定义词表'
+	const preview =
+		info.previewTerms.length > 0
+			? ` 示例：${info.previewTerms.join(', ')}${info.count > info.previewTerms.length ? '…' : ''}。`
+			: ''
+	return `已启用词表偏置 (${srcLabel} · ${info.count} 词)：用于提升专有名词与人名命中率，对比时请留意与无词表基线区分。${preview}`
 }
 
 export function describeLocationTooltip(location: 'cloud' | 'local'): string {
@@ -158,7 +174,23 @@ export function describeLocationTooltip(location: 'cloud' | 'local'): string {
 export function describeProviderCapabilityTooltip(
 	cap: 'batch' | 'streaming' | 'partials' | 'hotwords',
 	supported: boolean,
+	capabilities?: ProviderCapabilities,
 ): string {
+	if (cap === 'hotwords' && capabilities) {
+		if (!supported || !capabilities.supportsContextualBiasing) {
+			return '词表偏置 (Vocabulary / Hotwords)：当前适配器不支持传入词表列表。'
+		}
+		const limitText = capabilities.hotwordLimitLabel ?? '支持上下文词表'
+		const mechNote =
+			capabilities.hotwordMechanism === 'phrase_list'
+				? '原生 phraseList 解码偏置，高精度、零幻觉风险。'
+				: capabilities.hotwordMechanism === 'custom_vocabulary'
+					? '原生 customVocabulary 偏置（批处理开启时与词级时间戳/说话人分离互斥）。'
+					: capabilities.hotwordMechanism === 'initial_prompt'
+						? '经 initial_prompt 软引导，严格受 224 tokens 上限约束。'
+						: '经多模态/系统 Prompt 软引导注入专有名词上下文。'
+		return `词表偏置 (Vocabulary / Hotwords)：支持（上限：${limitText}）。${mechNote}`
+	}
 	const labels: Record<typeof cap, { name: string; yes: string; no: string }> = {
 		batch: {
 			name: 'Batch 批处理',
@@ -176,9 +208,9 @@ export function describeProviderCapabilityTooltip(
 			no: '不返回流式中间结果',
 		},
 		hotwords: {
-			name: 'Hotwords 热词偏置',
-			yes: '支持注入专有名词/提示词进行上下文偏置',
-			no: '不支持传入热词偏置列表',
+			name: 'Hotwords 词表偏置',
+			yes: '支持注入专有名词/人名词表以提升识别准确率',
+			no: '不支持传入词表偏置列表',
 		},
 	}
 	const item = labels[cap]

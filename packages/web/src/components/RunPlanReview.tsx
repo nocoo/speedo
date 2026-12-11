@@ -95,10 +95,22 @@ export function RunPlanReview({
 							{formatLocationLabel(s.location)}
 						</InfoBadge>
 						{s.hotwordsCount > 0 ? (
-							<InfoBadge tone="info" variant="outline">
-								+{s.hotwordsCount} HW
+							<InfoBadge
+								tone={s.hotwordMaxTerms && s.hotwordsCount > s.hotwordMaxTerms ? 'warning' : 'info'}
+								variant="soft"
+								className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300 tabular-nums"
+							>
+								{s.hotwordSource === 'suite_glossary'
+									? `Glossary · ${s.hotwordsCount}`
+									: s.hotwordSource === 'suite_glossary+custom'
+										? `Glossary+ · ${s.hotwordsCount}`
+										: `Vocab · ${s.hotwordsCount}`}
 							</InfoBadge>
-						) : null}
+						) : (
+							<InfoBadge tone="neutral" variant="outline">
+								Baseline
+							</InfoBadge>
+						)}
 					</div>
 					{s.duplicateRunId ? (
 						<Button
