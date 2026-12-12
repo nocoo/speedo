@@ -282,6 +282,7 @@ export class EvalDatabase {
 		mkdirSync(dirname(this.dbPath), { recursive: true })
 		this.db = new Database(this.dbPath)
 		this.db.run('PRAGMA journal_mode = WAL;')
+		this.db.run('PRAGMA busy_timeout = 15000;')
 		this.db.run('PRAGMA synchronous = NORMAL;')
 		this.db.run('PRAGMA foreign_keys = ON;')
 		this.migrate()
