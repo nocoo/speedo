@@ -29,6 +29,11 @@ export class AzCliTokenProvider {
 		this.customFetch = customFetch
 	}
 
+	invalidate(): void {
+		this.cachedToken = ''
+		this.expiresAtMs = 0
+	}
+
 	async getToken(scope = AZURE_AI_SCOPE): Promise<string> {
 		if (this.cachedToken && Date.now() + 120_000 < this.expiresAtMs) {
 			return this.cachedToken

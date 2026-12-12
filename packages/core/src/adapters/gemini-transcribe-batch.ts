@@ -7,6 +7,7 @@ import type {
 	SampleInvokeMeta,
 	SpeakerTurnSegment,
 } from '@speedo/shared'
+import { type FetchRetryOptions, fetchWithRetry } from './http-retry.ts'
 
 export interface GeminiTranscribeBatchAdapterOptions {
 	providerId: string
@@ -15,6 +16,7 @@ export interface GeminiTranscribeBatchAdapterOptions {
 	apiKey: string
 	keySource?: 'settings' | 'env' | 'magpie' | 'none'
 	fetchImpl?: typeof globalThis.fetch
+	retryOptions?: Omit<FetchRetryOptions, 'signal' | 'onAuthExpired'>
 }
 
 interface GeminiTranscribeWord {
@@ -119,6 +121,7 @@ export class GeminiTranscribeBatchAdapter implements AsrModelAdapter {
 	private readonly apiKey: string
 	private readonly keySource: 'settings' | 'env' | 'magpie' | 'none'
 	private readonly fetchFn: typeof globalThis.fetch
+	private readonly retryOptions?: Omit<FetchRetryOptions, 'signal' | 'onAuthExpired'>
 
 	constructor(options: GeminiTranscribeBatchAdapterOptions) {
 		this.providerId = options.providerId.trim()
@@ -134,6 +137,7 @@ export class GeminiTranscribeBatchAdapter implements AsrModelAdapter {
 		this.apiKey = options.apiKey.trim()
 		this.keySource = options.keySource ?? (this.apiKey ? 'settings' : 'none')
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
+		this.retryOptions = options.retryOptions
 	}
 
 	async warmup(sampleWavBuffer: Uint8Array, config: EvalInvokeConfig): Promise<void> {
@@ -180,32 +184,41 @@ export class GeminiTranscribeBatchAdapter implements AsrModelAdapter {
 					}),
 		}
 
-		const res = await this.fetchFn(endpoint, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				'x-goog-api-key': this.apiKey,
-			},
-			body: JSON.stringify({
-				contents: [
-					{
-						role: 'user',
-						parts: [
-							{
-								inlineData: {
-									mimeType: 'audio/wav',
-									data: audioBase64,
-								},
+		const bodyJson = JSON.stringify({
+			contents: [
+				{
+					role: 'user',
+					parts: [
+						{
+							inlineData: {
+								mimeType: 'audio/wav',
+								data: audioBase64,
 							},
-						],
-					},
-				],
-				generationConfig: {
-					audioTranscriptionConfig,
+						},
+					],
 				},
-			}),
-			signal,
+			],
+			generationConfig: {
+				audioTranscriptionConfig,
+			},
 		})
+
+		const res = await fetchWithRetry(
+			() =>
+				this.fetchFn(endpoint, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						'x-goog-api-key': this.apiKey,
+					},
+					body: bodyJson,
+					signal,
+				}),
+			{
+				...this.retryOptions,
+				signal,
+			},
+		)
 
 		if (!res.ok) {
 			const errText = await res.text()

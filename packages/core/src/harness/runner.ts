@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus, freemem, hostname, platform, release, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import type {
@@ -48,6 +48,7 @@ export interface SampleProgressEvent {
 	fmtErrorRate: number | null
 	ttftMs: number | null
 	errorMessage?: string
+	resumed?: boolean
 }
 
 export interface RunEvaluationOptions {
@@ -60,6 +61,7 @@ export interface RunEvaluationOptions {
 	selector: DatasetRunSelector
 	invokeConfig?: EvalInvokeConfig
 	skipWarmup?: boolean
+	resumeRunId?: string
 	onRunCreated?: (run: EvalRunRecord) => void
 	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
@@ -68,6 +70,45 @@ export interface RunEvaluationOptions {
 export interface RunEvaluationResult {
 	run: EvalRunRecord
 	scored: ScoredRunOutput
+	resumeStats?: {
+		reused: number
+		executed: number
+	}
+}
+
+export function hasReusableSampleTrace(
+	traceDir: string,
+	mode: EvalMode,
+	sample: ManifestSample,
+): boolean {
+	if (mode === 'batch') {
+		const tracePath = join(traceDir, `${sample.sampleId}.batch.json`)
+		if (!existsSync(tracePath)) return false
+		try {
+			const parsed = JSON.parse(readFileSync(tracePath, 'utf8')) as Partial<BatchTraceFile>
+			if (parsed.callStatus === 'ok') return true
+			return parsed.callStatus === 'empty' && sample.groundTruth.isNonSpeechFixture
+		} catch {
+			return false
+		}
+	}
+
+	const tracePath = join(traceDir, `${sample.sampleId}.stream.jsonl`)
+	if (!existsSync(tracePath)) return false
+	try {
+		const lines = readFileSync(tracePath, 'utf8')
+			.split('\n')
+			.map((l) => l.trim())
+			.filter(Boolean)
+		const lastLine = lines[lines.length - 1]
+		if (!lastLine) return false
+		const last = JSON.parse(lastLine) as Partial<StreamTraceRecord>
+		if (last.kind !== 'session_close') return false
+		if (last.callStatus === 'ok') return true
+		return last.callStatus === 'empty' && sample.groundTruth.isNonSpeechFixture
+	} catch {
+		return false
+	}
 }
 
 export async function executeEvaluationRun(
@@ -134,10 +175,29 @@ export async function executeEvaluationRun(
 		}),
 	)
 
+	const existingRun = options.resumeRunId ? options.evalDb.getRun(options.resumeRunId) : null
+	if (options.resumeRunId) {
+		if (!existingRun) {
+			throw new Error(`Resume target run '${options.resumeRunId}' not found in eval.sqlite`)
+		}
+		if (existingRun.providerId !== options.adapter.providerId) {
+			throw new Error(
+				`Resume run '${existingRun.runId}' belongs to provider '${existingRun.providerId}', not '${options.adapter.providerId}'`,
+			)
+		}
+		if (existingRun.datasetId !== bundle.card.datasetId || existingRun.mode !== mode) {
+			throw new Error(
+				`Resume run '${existingRun.runId}' (${existingRun.datasetId}/${existingRun.mode}) does not match requested (${bundle.card.datasetId}/${mode})`,
+			)
+		}
+	}
+
 	const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
-	const runId = `run_${stamp}_${randomBytes(3).toString('hex')}`
-	const runDir = resolve(options.runsRoot, runId)
-	const traceDir = join(runDir, 'traces')
+	const runId = existingRun ? existingRun.runId : `run_${stamp}_${randomBytes(3).toString('hex')}`
+	const traceDir = existingRun
+		? existingRun.traceDir
+		: join(resolve(options.runsRoot, runId), 'traces')
+	const runDir = resolve(traceDir, '..')
 	mkdirSync(traceDir, { recursive: true })
 
 	const baseEnvSnapshot: Record<string, unknown> = {
@@ -151,28 +211,39 @@ export async function executeEvaluationRun(
 		bunVersion: Bun.version,
 	}
 
-	const startedAt = new Date().toISOString()
-	const initialRun: EvalRunRecord = {
-		runId,
-		datasetId: bundle.card.datasetId,
-		providerId: options.adapter.providerId,
-		mode,
-		groupId: options.groupId ?? null,
-		selector: options.selector,
-		selectedSampleCount: samples.length,
-		selectedSamplesSha256,
-		status: 'running',
-		configFingerprint,
-		invokeConfig,
-		normalizerVersion: NORMALIZER_VERSION,
-		envSnapshot: baseEnvSnapshot,
-		batchWallMs: null,
-		traceDir,
-		startedAt,
-		completedAt: null,
-		scoredAt: null,
+	const startedAt = existingRun ? existingRun.startedAt : new Date().toISOString()
+	const initialRun: EvalRunRecord = existingRun
+		? { ...existingRun, status: 'running' }
+		: {
+				runId,
+				datasetId: bundle.card.datasetId,
+				providerId: options.adapter.providerId,
+				mode,
+				groupId: options.groupId ?? null,
+				selector: options.selector,
+				selectedSampleCount: samples.length,
+				selectedSamplesSha256,
+				status: 'running',
+				configFingerprint,
+				invokeConfig,
+				normalizerVersion: NORMALIZER_VERSION,
+				envSnapshot: baseEnvSnapshot,
+				batchWallMs: null,
+				traceDir,
+				startedAt,
+				completedAt: null,
+				scoredAt: null,
+			}
+	if (existingRun) {
+		options.evalDb.updateRunExecutionState(
+			runId,
+			'running',
+			existingRun.batchWallMs,
+			existingRun.envSnapshot,
+		)
+	} else {
+		options.evalDb.insertRun(initialRun)
 	}
-	options.evalDb.insertRun(initialRun)
 	options.onRunCreated?.(initialRun)
 
 	if (!options.skipWarmup && options.adapter.warmup) {
@@ -194,10 +265,11 @@ export async function executeEvaluationRun(
 	let finalStatus: EvalRunStatus = 'completed'
 	let batchWallMs: number | null = null
 	let enrichedEnv = { ...baseEnvSnapshot }
+	let resumeStats: { reused: number; executed: number } | undefined
 
 	if (mode === 'batch') {
 		const batchStart = performance.now()
-		await runBatchTrack({
+		const batchStats = await runBatchTrack({
 			runId,
 			groupId: options.groupId ?? null,
 			datasetDir: bundle.datasetDir,
@@ -205,10 +277,19 @@ export async function executeEvaluationRun(
 			samples,
 			adapter: options.adapter,
 			invokeConfig,
+			resume: Boolean(existingRun),
 			onSampleStart: options.onSampleStart,
 			onProgress: options.onProgress,
 		})
-		batchWallMs = Number((performance.now() - batchStart).toFixed(3))
+		const elapsedBatchMs = Number((performance.now() - batchStart).toFixed(3))
+		batchWallMs = existingRun
+			? Number(
+					((existingRun.batchWallMs ?? 0) + (batchStats.executed > 0 ? elapsedBatchMs : 0)).toFixed(
+						3,
+					),
+				)
+			: elapsedBatchMs
+		if (existingRun) resumeStats = batchStats
 	} else {
 		const streamSummary = await runStreamingTrack({
 			runId,
@@ -218,9 +299,13 @@ export async function executeEvaluationRun(
 			samples,
 			adapter: options.adapter,
 			invokeConfig,
+			resume: Boolean(existingRun),
 			onSampleStart: options.onSampleStart,
 			onProgress: options.onProgress,
 		})
+		if (existingRun) {
+			resumeStats = { reused: streamSummary.reused, executed: streamSummary.executed }
+		}
 		enrichedEnv = {
 			...enrichedEnv,
 			streamConcurrency: resolvedConcurrency,
@@ -229,7 +314,10 @@ export async function executeEvaluationRun(
 			totalLateChunks: streamSummary.totalLateChunks,
 			lateChunkPct: streamSummary.lateChunkPct,
 		}
-		if (streamSummary.loopLag.p99Ms > 5.0 || streamSummary.lateChunkPct > 0.02) {
+		if (
+			streamSummary.totalSentChunks > 0 &&
+			(streamSummary.loopLag.p99Ms > 5.0 || streamSummary.lateChunkPct > 0.02)
+		) {
 			finalStatus = 'harness_saturated'
 		}
 	}
@@ -257,7 +345,11 @@ export async function executeEvaluationRun(
 	)
 
 	const updatedRun = options.evalDb.getRun(runId) ?? initialRun
-	return { run: updatedRun, scored }
+	return {
+		run: updatedRun,
+		scored,
+		...(resumeStats ? { resumeStats } : {}),
+	}
 }
 
 export function rescoreExistingRun(options: {
@@ -325,13 +417,16 @@ async function runBatchTrack(params: {
 	samples: readonly ManifestSample[]
 	adapter: AsrModelAdapter
 	invokeConfig: EvalInvokeConfig
+	resume?: boolean
 	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
-}): Promise<void> {
+}): Promise<{ reused: number; executed: number }> {
 	const concurrency = Math.max(1, params.invokeConfig.concurrency ?? 2)
 	const timeoutMs = params.invokeConfig.timeoutMs ?? 90_000
 	let cursor = 0
 	let finished = 0
+	let reused = 0
+	let executed = 0
 
 	const transcribeBatchFn = params.adapter.transcribeBatch
 	if (!transcribeBatchFn) {
@@ -343,6 +438,33 @@ async function runBatchTrack(params: {
 			const idx = cursor++
 			const sample = params.samples[idx]
 			if (!sample) return
+			if (params.resume && hasReusableSampleTrace(params.traceDir, 'batch', sample)) {
+				reused++
+				finished++
+				const liveScore = scoreSingleStreamOrBatchSample({
+					runId: params.runId,
+					mode: 'batch',
+					traceDir: params.traceDir,
+					sample,
+					supportsPartials: false,
+				})
+				params.onProgress?.({
+					runId: params.runId,
+					groupId: params.groupId,
+					index: finished,
+					total: params.samples.length,
+					sample,
+					callStatus: liveScore.callStatus,
+					elapsedMs: 0,
+					previewText: liveScore.hypRaw ?? '',
+					normErrorRate: liveScore.normErrorRate,
+					fmtErrorRate: liveScore.fmtErrorRate,
+					ttftMs: null,
+					resumed: true,
+				})
+				continue
+			}
+			executed++
 			const wavPath = join(params.datasetDir, sample.audio.relativePath)
 			const wavBytes = new Uint8Array(readFileSync(wavPath))
 			const parsed = parseRiffPcm16MonoWav(wavBytes)
@@ -441,6 +563,7 @@ async function runBatchTrack(params: {
 
 	const poolSize = Math.min(concurrency, params.samples.length)
 	await Promise.all(Array.from({ length: poolSize }, () => worker()))
+	return { reused, executed }
 }
 
 export function resolveStreamingSampleTimeoutMs(
@@ -459,6 +582,7 @@ async function runStreamingTrack(params: {
 	samples: readonly ManifestSample[]
 	adapter: AsrModelAdapter
 	invokeConfig: EvalInvokeConfig
+	resume?: boolean
 	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
 }): Promise<{
@@ -466,6 +590,8 @@ async function runStreamingTrack(params: {
 	totalSentChunks: number
 	totalLateChunks: number
 	lateChunkPct: number
+	reused: number
+	executed: number
 }> {
 	const chunkMs = params.invokeConfig.chunkMs ?? 100
 	const timeoutMs = params.invokeConfig.timeoutMs ?? 90_000
@@ -484,12 +610,41 @@ async function runStreamingTrack(params: {
 	let totalLateChunks = 0
 	let cursor = 0
 	let finished = 0
+	let reused = 0
+	let executed = 0
 
 	const worker = async () => {
 		for (;;) {
 			const idx = cursor++
 			const sample = params.samples[idx]
 			if (!sample) return
+			if (params.resume && hasReusableSampleTrace(params.traceDir, 'streaming', sample)) {
+				reused++
+				finished++
+				const liveScore = scoreSingleStreamOrBatchSample({
+					runId: params.runId,
+					mode: 'streaming',
+					traceDir: params.traceDir,
+					sample,
+					supportsPartials: params.adapter.capabilities.supportsPartials,
+				})
+				params.onProgress?.({
+					runId: params.runId,
+					groupId: params.groupId,
+					index: finished,
+					total: params.samples.length,
+					sample,
+					callStatus: liveScore.callStatus,
+					elapsedMs: 0,
+					previewText: liveScore.hypRaw ?? '',
+					normErrorRate: liveScore.normErrorRate,
+					fmtErrorRate: liveScore.fmtErrorRate,
+					ttftMs: liveScore.ttftMs,
+					resumed: true,
+				})
+				continue
+			}
+			executed++
 			const wavBytes = new Uint8Array(
 				readFileSync(join(params.datasetDir, sample.audio.relativePath)),
 			)
@@ -688,5 +843,7 @@ async function runStreamingTrack(params: {
 		totalSentChunks,
 		totalLateChunks,
 		lateChunkPct,
+		reused,
+		executed,
 	}
 }

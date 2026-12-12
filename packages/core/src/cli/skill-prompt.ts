@@ -50,6 +50,9 @@ bun run speedo -- run --provider azure-mai-2.5 --dataset golden-meetings-v1.0 --
 # Execute a Streaming evaluation (server_vad | client_rms, concurrency 1..8)
 bun run speedo -- run --provider gemini-transcribe-live-1 --dataset smoke-v1.0 --mode streaming --vad-mode server_vad --concurrency 2 --json
 
+# Resume an interrupted or partially-failed run (reuses existing OK traces at zero API cost)
+bun run speedo -- run --resume <runId> --concurrency 4 --json
+
 # List & filter runs (includes normMer, fmtMer, entityFnr, falseEmissionRate, rtfx, latencies, extMetrics, excluded)
 bun run speedo -- runs --dataset baseline-100-v1.0 --mode batch --json
 bun run speedo -- runs --provider azure-mai-2.5 --limit 10 --json

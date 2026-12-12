@@ -682,6 +682,7 @@ async function handleRun(
 			'vad-mode': { type: 'string' },
 			hotwords: { type: 'string' },
 			'use-suite-glossary': { type: 'boolean', default: false },
+			resume: { type: 'string' },
 			'no-warmup': { type: 'boolean', default: false },
 			'dry-run': { type: 'boolean', default: false },
 			json: { type: 'boolean', default: false },
@@ -726,11 +727,25 @@ async function handleRun(
 	const store = new AppSettingsStore(ctx.appDbPath, ctx.env)
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
+		const resumeRunId = values.resume?.trim() || undefined
+		const resumeRecord = resumeRunId ? evalDb.getRun(resumeRunId) : null
+		if (resumeRunId && !resumeRecord) {
+			throw new Error(`Run '${resumeRunId}' not found in eval.sqlite`)
+		}
+
+		const effectiveProviderId = resumeRecord
+			? resumeRecord.providerId
+			: (values.provider ?? 'azure-mai-2.5')
+		const effectiveMode: EvalMode = resumeRecord
+			? resumeRecord.mode
+			: ((values.mode ?? 'batch') as EvalMode)
+		const effectiveSelector: DatasetRunSelector = resumeRecord ? resumeRecord.selector : selector
+
 		let settings = store.get()
 		if (
-			(values.provider === 'azure-mai-2.5' ||
-				values.provider === 'azure-mai-2' ||
-				values.provider === 'azure-mai-2-stream') &&
+			(effectiveProviderId === 'azure-mai-2.5' ||
+				effectiveProviderId === 'azure-mai-2' ||
+				effectiveProviderId === 'azure-mai-2-stream') &&
 			!settings.azureMai.host
 		) {
 			if (store.syncAzureMaiFromRoso()) {
@@ -741,16 +756,18 @@ async function handleRun(
 			}
 		}
 
-		const adapter = resolveProviderAdapter(values.provider ?? 'azure-mai-2.5', settings, {
+		const adapter = resolveProviderAdapter(effectiveProviderId, settings, {
 			mockEnabled: ctx.mockEnabled,
 		})
-		const mode = (values.mode ?? 'batch') as EvalMode
-		const defaultConc = mode === 'batch' ? 3 : 1
-		const concurrency = values.concurrency ? Number.parseInt(values.concurrency, 10) : defaultConc
-		const chunkMs = Number.parseInt(values['chunk-ms'] ?? '100', 10)
+		const defaultConc = effectiveMode === 'batch' ? 3 : 1
+		const concurrency = values.concurrency
+			? Number.parseInt(values.concurrency, 10)
+			: (resumeRecord?.invokeConfig.concurrency ?? defaultConc)
+		const chunkMs =
+			resumeRecord?.invokeConfig.chunkMs ?? Number.parseInt(values['chunk-ms'] ?? '100', 10)
 		const customHotwords = values.hotwords ? splitCsv(values.hotwords) : []
 		const glossaryTerms = values['use-suite-glossary']
-			? (evalDb.getDatasetGlossary(selector.datasetId)?.terms ?? [])
+			? (evalDb.getDatasetGlossary(effectiveSelector.datasetId)?.terms ?? [])
 			: []
 		const mergedSeen = new Set<string>()
 		const mergedHotwords: string[] = []
@@ -761,24 +778,30 @@ async function handleRun(
 				mergedHotwords.push(term)
 			}
 		}
-		const hotwords = mergedHotwords.length > 0 ? mergedHotwords : undefined
-		const hotwordSource: HotwordSource | undefined =
-			glossaryTerms.length > 0 && customHotwords.length > 0
+		const hotwords = resumeRecord
+			? resumeRecord.invokeConfig.hotwords
+			: mergedHotwords.length > 0
+				? mergedHotwords
+				: undefined
+		const hotwordSource: HotwordSource | undefined = resumeRecord
+			? resumeRecord.invokeConfig.hotwordSource
+			: glossaryTerms.length > 0 && customHotwords.length > 0
 				? 'suite_glossary+custom'
 				: glossaryTerms.length > 0
 					? 'suite_glossary'
 					: customHotwords.length > 0
 						? 'custom'
 						: undefined
-		const vadMode =
-			mode === 'streaming' &&
-			(values['vad-mode'] === 'server_vad' || values['vad-mode'] === 'client_rms')
+		const vadMode = resumeRecord
+			? resumeRecord.invokeConfig.vadMode
+			: effectiveMode === 'streaming' &&
+					(values['vad-mode'] === 'server_vad' || values['vad-mode'] === 'client_rms')
 				? (values['vad-mode'] as StreamingVadMode)
 				: undefined
 
 		if (!values.json) {
 			ctx.write(
-				`Starting ${mode.toUpperCase()} EvalRun | provider=${adapter.providerId} (${adapter.modelVersion}) | dataset=${selector.datasetId} | concurrency=${concurrency}${hotwords ? ` | vocab=${hotwords.length}(${hotwordSource})` : ''}`,
+				`${resumeRecord ? `Resuming ${effectiveMode.toUpperCase()} EvalRun ${resumeRecord.runId}` : `Starting ${effectiveMode.toUpperCase()} EvalRun`} | provider=${adapter.providerId} (${adapter.modelVersion}) | dataset=${effectiveSelector.datasetId} | concurrency=${concurrency}${hotwords ? ` | vocab=${hotwords.length}(${hotwordSource})` : ''}`,
 			)
 		}
 
@@ -787,9 +810,11 @@ async function handleRun(
 			runsRoot: ctx.runsRoot,
 			evalDb,
 			adapter,
-			mode,
-			selector,
+			mode: effectiveMode,
+			selector: effectiveSelector,
+			resumeRunId,
 			invokeConfig: {
+				...(resumeRecord ? resumeRecord.invokeConfig : {}),
 				concurrency,
 				chunkMs,
 				...(vadMode ? { vadMode } : {}),
@@ -799,7 +824,7 @@ async function handleRun(
 			skipWarmup: Boolean(values['no-warmup']),
 			onProgress(ev) {
 				if (values.json) return
-				const tag = ev.callStatus.toUpperCase().padEnd(7)
+				const tag = (ev.resumed ? 'REUSED' : ev.callStatus.toUpperCase()).padEnd(7)
 				const durSec = (ev.sample.audio.durationMs / 1000).toFixed(1)
 				const preview = ev.errorMessage
 					? `ERR: ${ev.errorMessage.slice(0, 80)}`
@@ -817,6 +842,7 @@ async function handleRun(
 						run: result.run,
 						overall: result.scored.sliceAggregates.find((s) => s.sliceKey === 'ALL') ?? null,
 						slices: result.scored.sliceAggregates,
+						...(result.resumeStats ? { resumeStats: result.resumeStats } : {}),
 					},
 					null,
 					2,
@@ -824,7 +850,9 @@ async function handleRun(
 			)
 			return
 		}
-		ctx.write(`\nRun Completed: ${result.run.runId} (status=${result.run.status})`)
+		ctx.write(
+			`\nRun Completed: ${result.run.runId} (status=${result.run.status})${result.resumeStats ? ` | resumed: reused=${result.resumeStats.reused}, executed=${result.resumeStats.executed}` : ''}`,
+		)
 		ctx.write(`Traces Saved : ${result.run.traceDir}`)
 		printAggregateTable(result.scored.sliceAggregates, ctx.write)
 	} finally {
@@ -1575,7 +1603,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   probe <providerId | --all>      Live connectivity & auth check for one or all models
   settings [--set k=v ...]        Inspect redacted settings or update config via dot-paths
   sync-roso                       Import Azure MAI host & tenantId from ~/.roso/app.sqlite
-  run [options]                   Execute Batch or Streaming evaluation (--provider, --dataset, --mode, --vad-mode, --concurrency, --dry-run)
+  run [options]                   Execute or resume Batch/Streaming evaluation (--provider, --dataset, --mode, --resume <runId>, --concurrency, --dry-run)
   runs [filters]                  List runs (--dataset, --provider, --mode, --status, --limit)
   show <runId>                    Inspect slice aggregates, specialist extMetrics, and per-sample scores (--worst <n>)
   rescore [--run-id <id> | --all] Zero-cost offline rescore from immutable traces

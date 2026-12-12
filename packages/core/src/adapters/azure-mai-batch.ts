@@ -8,6 +8,7 @@ import type {
 	SpeakerTurnSegment,
 } from '@speedo/shared'
 import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
+import { type FetchRetryOptions, fetchWithRetry } from './http-retry.ts'
 
 export interface AzureMaiBatchAdapterOptions {
 	providerId?: string
@@ -19,6 +20,7 @@ export interface AzureMaiBatchAdapterOptions {
 	enableDiarization?: boolean
 	tokenProvider?: AzCliTokenProvider
 	fetchImpl?: typeof globalThis.fetch
+	retryOptions?: Omit<FetchRetryOptions, 'signal' | 'onAuthExpired'>
 }
 
 interface MaiFastTranscriptionPayload {
@@ -54,6 +56,7 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 	private readonly enableDiarization: boolean
 	private readonly tokens: AzCliTokenProvider
 	private readonly fetchFn: typeof globalThis.fetch
+	private readonly retryOptions?: Omit<FetchRetryOptions, 'signal' | 'onAuthExpired'>
 
 	constructor(options: AzureMaiBatchAdapterOptions) {
 		this.host = options.host.trim()
@@ -67,6 +70,7 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 		this.enableDiarization = options.enableDiarization ?? true
 		this.tokens = options.tokenProvider ?? new AzCliTokenProvider(options.tenantId)
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
+		this.retryOptions = options.retryOptions
 		this.capabilities = {
 			supportsBatch: true,
 			supportsStreaming: false,
@@ -107,11 +111,8 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 			)
 		}
 
-		const token = await this.tokens.getToken(AZURE_AI_SCOPE)
-		const form = new FormData()
 		const safeBytes = new Uint8Array(wavBuffer.byteLength)
 		safeBytes.set(wavBuffer)
-		form.append('audio', new Blob([safeBytes], { type: 'audio/wav' }), 'audio.wav')
 
 		// Verified MAI-Transcribe-2.5 contract:
 		// 1. Omit `locales` by default to activate native 65-language LID + code-switching.
@@ -136,22 +137,35 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 				phrases: config.hotwords.slice(0, this.maxHotwords),
 			}
 		}
-		form.append('definition', JSON.stringify(definition))
-
+		const definitionJson = JSON.stringify(definition)
 		const url = `https://${this.host}/speechtotext/transcriptions:transcribe?api-version=${encodeURIComponent(this.apiVersion)}`
-		const res = await this.fetchFn(url, {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${token}`,
+
+		const res = await fetchWithRetry(
+			async () => {
+				const token = await this.tokens.getToken(AZURE_AI_SCOPE)
+				const form = new FormData()
+				form.append('audio', new Blob([safeBytes], { type: 'audio/wav' }), 'audio.wav')
+				form.append('definition', definitionJson)
+				return this.fetchFn(url, {
+					method: 'POST',
+					headers: {
+						Authorization: `Bearer ${token}`,
+					},
+					redirect: 'manual',
+					body: form,
+					signal,
+				})
 			},
-			redirect: 'manual',
-			body: form,
-			signal,
-		})
+			{
+				...this.retryOptions,
+				signal,
+				onAuthExpired: () => this.tokens.invalidate(),
+			},
+		)
 
 		if (!res.ok) {
 			const detail = await res.text()
-			throw new Error(`MAI-Transcribe-2.5 HTTP ${res.status}: ${detail.slice(0, 300)}`)
+			throw new Error(`${this.modelName} HTTP ${res.status}: ${detail.slice(0, 300)}`)
 		}
 
 		const payload = (await res.json()) as MaiFastTranscriptionPayload
