@@ -174,6 +174,8 @@ export interface ModelStandingRow {
 	avgScore5: number | null
 	baselineAvgMerPct: number | null
 	vocabAvgMerPct: number | null
+	pairedBaselineAvgMerPct: number | null
+	pairedVocabAvgMerPct: number | null
 	avgVocabLiftPct: number | null
 	vocabPairedSuites: number
 	medianRtfx: number | null
@@ -323,8 +325,13 @@ export function buildModelStandings(params: {
 
 	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
 	const datasetMap = new Map(datasets.map((d) => [d.datasetId, d]))
+	const glossaryDatasets = datasets.filter((d) => (d.glossary?.terms.length ?? 0) > 0)
+	const glossaryDatasetIds = new Set(glossaryDatasets.map((d) => d.datasetId))
+	const useGlossaryScope = vocabFilter === 'vocab' && glossaryDatasets.length > 0
+	const activeDatasets = useGlossaryScope ? glossaryDatasets : datasets
 	const evaluatedSuitePool = new Set(eligible.map((r) => r.run.datasetId))
-	const totalSuiteCount = datasets.length > 0 ? datasets.length : evaluatedSuitePool.size
+	const totalSuiteCount =
+		activeDatasets.length > 0 ? activeDatasets.length : evaluatedSuitePool.size
 
 	const providerIds = new Set<string>()
 	for (const p of providers) {
@@ -359,16 +366,22 @@ export function buildModelStandings(params: {
 		const provider = providerMap.get(pid)
 		const identity = resolveModelIdentity(pid, providers)
 		const modelRuns = eligible.filter((r) => r.run.providerId === pid)
-		const filteredRuns = modelRuns.filter((r) => matchesVocabFilter(r.run, vocabFilter))
-		const bestBySuite = pickBestRunPerSuite(filteredRuns, datasets)
+		const filteredRuns = modelRuns.filter(
+			(r) =>
+				matchesVocabFilter(r.run, vocabFilter) &&
+				(!useGlossaryScope || glossaryDatasetIds.has(r.run.datasetId)),
+		)
+		const bestBySuite = pickBestRunPerSuite(filteredRuns, activeDatasets)
 		const baseBySuite = pickBestRunPerSuite(
 			modelRuns.filter((r) => !hasHotwordsConfig(r.run)),
 			datasets,
 		)
-		const vocabBySuite = pickBestRunPerSuite(
-			modelRuns.filter((r) => hasHotwordsConfig(r.run)),
-			datasets,
+		const vocabRunsForPair = modelRuns.filter(
+			(r) =>
+				hasHotwordsConfig(r.run) &&
+				(glossaryDatasetIds.size === 0 || glossaryDatasetIds.has(r.run.datasetId)),
 		)
+		const vocabBySuite = pickBestRunPerSuite(vocabRunsForPair, datasets)
 
 		const suiteItems = [...bestBySuite.values()]
 		const uniVals: number[] = []
@@ -455,6 +468,8 @@ export function buildModelStandings(params: {
 			.filter((v): v is number => v !== null)
 			.map((v) => v * 100)
 
+		const pairedBaseMers: number[] = []
+		const pairedVocabMers: number[] = []
 		const pairedDeltas: number[] = []
 		for (const [dsId, vItem] of vocabBySuite.entries()) {
 			const bItem = baseBySuite.get(dsId)
@@ -463,6 +478,8 @@ export function buildModelStandings(params: {
 			const bMer = resolvePrimarySliceMer(bItem.overall)
 			const vMer = resolvePrimarySliceMer(vItem.overall)
 			if (bMer !== null && vMer !== null) {
+				pairedBaseMers.push(bMer * 100)
+				pairedVocabMers.push(vMer * 100)
 				pairedDeltas.push((vMer - bMer) * 100)
 			}
 		}
@@ -497,6 +514,8 @@ export function buildModelStandings(params: {
 			avgScore5: meanOf(score5Vals),
 			baselineAvgMerPct: meanOf(baseMers),
 			vocabAvgMerPct: meanOf(vocabMers),
+			pairedBaselineAvgMerPct: meanOf(pairedBaseMers),
+			pairedVocabAvgMerPct: meanOf(pairedVocabMers),
 			avgVocabLiftPct: meanOf(pairedDeltas),
 			vocabPairedSuites: pairedDeltas.length,
 			medianRtfx: medianPositive(rtfxVals),

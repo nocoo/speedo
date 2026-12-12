@@ -373,8 +373,35 @@ describe('Leaderboard Multi-Scenario Insights ViewModel', () => {
 		expect(standings[0]?.providerId).toBe('azure-mai-2.5')
 		expect(standings[0]?.rank).toBe(1)
 		expect(standings[0]?.avgVocabLiftPct).toBeCloseTo(-2.8, 1)
+		expect(standings[0]?.pairedBaselineAvgMerPct).toBeCloseTo(11.0, 1)
+		expect(standings[0]?.pairedVocabAvgMerPct).toBeCloseTo(8.2, 1)
 		expect(standings[0]?.strengths.some((s) => s.label.includes('#1 Accuracy'))).toBe(true)
 		expect(standings[0]?.strengths.some((s) => s.label.includes('Vocab -2.80pp'))).toBe(true)
+
+		// +Vocab mode scopes denominator to glossary-configured suites and ignores ad-hoc hotword runs on non-glossary suites
+		const adHocNonGlossaryVocab = mkRun({
+			runId: 'r_mai_en_adhoc_vocab',
+			providerId: 'azure-mai-2.5',
+			datasetId: 'en-realworld-120-v1.0',
+			mode: 'batch',
+			sampleCount: 120,
+			mer: 0.04,
+			hotwords: ['AdHocTerm'],
+		})
+		const vocabStandings = buildModelStandings({
+			providers,
+			datasets,
+			runs: [...runs, adHocNonGlossaryVocab],
+			excludedRunIds: [],
+			trackMode: 'batch',
+			vocabFilter: 'vocab',
+		})
+		const maiVocab = vocabStandings.find((s) => s.providerId === 'azure-mai-2.5')
+		expect(maiVocab?.totalSuiteCount).toBe(1)
+		expect(maiVocab?.evaluatedSuiteCount).toBe(1)
+		expect(maiVocab?.avgUnifiedMerPct).toBeCloseTo(8.2, 1)
+		expect(maiVocab?.pairedBaselineAvgMerPct).toBeCloseTo(11.0, 1)
+		expect(maiVocab?.avgVocabLiftPct).toBeCloseTo(-2.8, 1)
 
 		const cohere = standings.find((s) => s.providerId === 'cohere-transcribe-2-nano')
 		expect(cohere?.strengths.some((s) => s.label.includes('Local'))).toBe(true)

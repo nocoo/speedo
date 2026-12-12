@@ -92,15 +92,15 @@ export function ScenarioChampionsStrip({
 					>
 						<div className="flex items-start justify-between gap-2">
 							<div className="min-w-0 space-y-0.5">
-								<div className="flex items-center gap-1.5">
+								<div className="flex flex-wrap items-center gap-1.5">
 									<span
-										className={`inline-flex items-center gap-1 rounded-basalt-sm border px-1.5 py-0.5 text-[11px] font-semibold ${accentBadgeClasses(card.accent)}`}
+										className={`inline-flex items-center gap-1 whitespace-nowrap rounded-basalt-sm border px-1.5 py-0.5 text-[11px] font-semibold ${accentBadgeClasses(card.accent)}`}
 									>
 										{renderScenarioIcon(card.id)}
 										<span>{card.title}</span>
 									</span>
 									{card.vocabBoosted ? (
-										<span className="inline-flex items-center rounded-basalt-sm border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
+										<span className="inline-flex items-center whitespace-nowrap rounded-basalt-sm border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
 											+Vocab
 										</span>
 									) : null}
@@ -120,7 +120,7 @@ export function ScenarioChampionsStrip({
 						</div>
 
 						<div className="flex items-center justify-between gap-2 border-t border-basalt-border/50 pt-2.5">
-							<div className="flex min-w-0 items-center gap-2">
+							<div className="flex min-w-0 flex-1 items-center gap-2">
 								<span className="inline-flex size-6 shrink-0 items-center justify-center rounded-basalt-sm border border-basalt-border/70 bg-basalt-background/80">
 									<VendorLogo vendorId={card.vendorId} vendorName={card.vendorName} size={15} />
 								</span>
@@ -128,7 +128,7 @@ export function ScenarioChampionsStrip({
 									{card.canonicalName}
 								</span>
 							</div>
-							<div className="min-w-0 shrink-0 text-right text-[11px] text-basalt-muted-foreground tabular-nums">
+							<div className="max-w-[54%] shrink-0 text-right text-[11px] text-basalt-muted-foreground tabular-nums">
 								<div className="truncate">{card.secondaryNote}</div>
 								{card.runnerUpText ? (
 									<div className="truncate opacity-80">{card.runnerUpText}</div>
@@ -192,8 +192,8 @@ export function ModelStandingsCard({
 					}}
 				>
 					<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
-					<ToggleGroupItem value="vocab">+Vocab</ToggleGroupItem>
-					<ToggleGroupItem value="all">All</ToggleGroupItem>
+					<ToggleGroupItem value="vocab">+Vocab (Glossary)</ToggleGroupItem>
+					<ToggleGroupItem value="all">Best Config</ToggleGroupItem>
 				</ToggleGroup>
 			</LayerCard.Header>
 			<LayerCard.Body className="p-0">
@@ -249,7 +249,8 @@ export function ModelStandingsCard({
 														<span>{row.vocabCapShort}</span>
 														<span>·</span>
 														<span>
-															{row.evaluatedSuiteCount}/{row.totalSuiteCount} suites
+															{row.evaluatedSuiteCount}/{row.totalSuiteCount}{' '}
+															{vocabMode === 'vocab' ? 'glossary' : 'suites'}
 														</span>
 													</div>
 												</div>
@@ -267,6 +268,12 @@ export function ModelStandingsCard({
 														>
 															<MerBadge pct={row.avgUnifiedMerPct} />
 														</button>
+														{vocabMode === 'vocab' && row.pairedBaselineAvgMerPct !== null ? (
+															<span className="text-[11px] font-medium text-violet-700 dark:text-violet-300">
+																vs {row.pairedBaselineAvgMerPct.toFixed(2)}% Base (
+																{row.vocabPairedSuites} paired)
+															</span>
+														) : null}
 														<span className="text-[11px] text-basalt-muted-foreground">
 															Rule{' '}
 															{row.avgRuleMerPct !== null
@@ -278,7 +285,7 @@ export function ModelStandingsCard({
 														{row.avgCerPct !== null ? (
 															<span
 																className={`text-[11px] ${
-																	row.avgCerPct >= 4.5
+																	row.avgCerPct >= 30
 																		? 'font-medium text-rose-600 dark:text-rose-400'
 																		: 'text-basalt-muted-foreground'
 																}`}
@@ -288,6 +295,10 @@ export function ModelStandingsCard({
 															</span>
 														) : null}
 													</div>
+												) : vocabMode === 'vocab' && !row.supportsVocab ? (
+													<span className="text-basalt-xs text-basalt-muted-foreground">
+														No Vocab
+													</span>
 												) : (
 													<span className="text-basalt-xs text-basalt-muted-foreground">
 														No runs
@@ -301,7 +312,7 @@ export function ModelStandingsCard({
 													</span>
 												) : row.avgVocabLiftPct !== null ? (
 													<InfoTooltip
-														tooltip={`跨 ${row.vocabPairedSuites} 个同批 Suite 对比：Baseline ${row.baselineAvgMerPct?.toFixed(2) ?? '—'}% vs +Vocab ${row.vocabAvgMerPct?.toFixed(2) ?? '—'}%（负值代表词表降低误识率）`}
+														tooltip={`跨 ${row.vocabPairedSuites} 个同批 Glossary Suite 配对对比：Baseline ${row.pairedBaselineAvgMerPct?.toFixed(2) ?? '—'}% → +Vocab ${row.pairedVocabAvgMerPct?.toFixed(2) ?? '—'}%（负值代表词表降低误识率）`}
 													>
 														<span
 															className={`inline-flex items-center gap-0.5 rounded-basalt-sm border px-1.5 py-0.5 text-[11px] font-semibold ${
