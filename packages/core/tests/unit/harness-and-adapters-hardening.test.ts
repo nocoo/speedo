@@ -21,6 +21,7 @@ import { EvalDatabase } from '../../src/db/eval-db.ts'
 import {
 	executeEvaluationRun,
 	rescoreExistingRun,
+	resolveBatchSampleTimeoutMs,
 	resolveStreamingSampleTimeoutMs,
 } from '../../src/harness/runner.ts'
 import { normalizeSpoken } from '../../src/scoring/normalizer.ts'
@@ -334,6 +335,9 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 			expect(streamTimeoutRun.scored.sampleScores[0]?.callStatus).toBe('timeout')
 
 			// Regression: mid-stream timeout during chunk pacing must abort & mark timeout, never silently 'ok'
+			expect(resolveBatchSampleTimeoutMs(15, 390_000)).toBe(15)
+			expect(resolveBatchSampleTimeoutMs(90_000, 30_000)).toBe(90_000)
+			expect(resolveBatchSampleTimeoutMs(90_000, 390_400)).toBeGreaterThanOrEqual(294_000)
 			expect(resolveStreamingSampleTimeoutMs(15, 160_000)).toBe(15)
 			expect(resolveStreamingSampleTimeoutMs(90_000, 15_000)).toBe(90_000)
 			expect(resolveStreamingSampleTimeoutMs(90_000, 167_500)).toBeGreaterThanOrEqual(270_000)

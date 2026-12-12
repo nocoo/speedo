@@ -309,6 +309,14 @@ export function rescoreExistingRun(options: {
 	return scored
 }
 
+export function resolveBatchSampleTimeoutMs(
+	configuredTimeoutMs: number,
+	audioDurationMs: number,
+): number {
+	if (configuredTimeoutMs < 10_000) return configuredTimeoutMs
+	return Math.max(configuredTimeoutMs, Math.ceil(audioDurationMs * 0.6) + 60_000)
+}
+
 async function runBatchTrack(params: {
 	runId: string
 	groupId: string | null
@@ -337,7 +345,7 @@ async function runBatchTrack(params: {
 			if (!sample) return
 			const wavPath = join(params.datasetDir, sample.audio.relativePath)
 			const wavBytes = new Uint8Array(readFileSync(wavPath))
-			parseRiffPcm16MonoWav(wavBytes)
+			const parsed = parseRiffPcm16MonoWav(wavBytes)
 
 			const startedAtIso = new Date().toISOString()
 			params.onSampleStart?.({
@@ -349,17 +357,19 @@ async function runBatchTrack(params: {
 				startedAt: startedAtIso,
 			})
 			const t0 = performance.now()
+			const sampleTimeoutMs = resolveBatchSampleTimeoutMs(timeoutMs, parsed.durationMs)
 			const controller = new AbortController()
 			let timedOut = false
 			const timer = setTimeout(() => {
 				timedOut = true
 				controller.abort()
-			}, timeoutMs)
+			}, sampleTimeoutMs)
 
 			let trace: BatchTraceFile
 			try {
 				const sampleConfig: EvalInvokeConfig = {
 					...params.invokeConfig,
+					timeoutMs: sampleTimeoutMs,
 					...(params.invokeConfig.hotwords ? { hotwords: params.invokeConfig.hotwords } : {}),
 				}
 				const output = await transcribeBatchFn.call(
