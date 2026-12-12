@@ -91,6 +91,7 @@ function makeRun(params: {
 	datasetId: string
 	mode: EvalMode
 	normMer: number
+	sampleCount?: number
 	fmtMer?: number
 	rtfxThroughput?: number | null
 	ttftP50Ms?: number | null
@@ -103,11 +104,14 @@ function makeRun(params: {
 	extraSlices?: Array<{ sliceKey: string; sampleCount: number; normMer: number }>
 }): RunSummaryItem {
 	const base = runSummaryFixture(params.runId, params.normMer, params.rtfxThroughput ?? 10)
+	const count = params.sampleCount ?? (params.datasetId === 'zh-en-mix' ? 60 : 100)
 	base.run.providerId = params.providerId
 	base.run.datasetId = params.datasetId
 	base.run.mode = params.mode
+	base.run.selectedSampleCount = count
 	base.run.selector = { datasetId: params.datasetId }
 	if (base.overall) {
+		base.overall.sampleCount = count
 		base.overall.fmtMer = params.fmtMer ?? params.normMer + 0.02
 		base.overall.rtfxThroughput = params.rtfxThroughput ?? null
 		base.overall.rtfxSampleP50 = params.rtfxThroughput ?? null
@@ -378,6 +382,27 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 			streamLatencyMatrix.rows.find((r) => r.providerId === 'azure-mai-2')?.cells['baseline-100']
 				?.displayValue,
 		).toBe('680ms')
+
+		// Partial-slice run (<90% of suite samples) must NOT fill a missing full-suite heatmap cell
+		const partialSliceRun = makeRun({
+			runId: 'r_gem_partial_10',
+			providerId: 'gemini-2.5-flash',
+			datasetId: 'zh-en-mix',
+			mode: 'batch',
+			sampleCount: 10,
+			normMer: 0.01,
+		})
+		const withPartial = buildModelSuiteHeatmap(
+			providers,
+			datasets,
+			[...runs, partialSliceRun],
+			[],
+			'batch',
+			'norm_mer',
+		)
+		expect(
+			withPartial.rows.find((r) => r.providerId === 'gemini-2.5-flash')?.cells['zh-en-mix']?.status,
+		).toBe('missing')
 	})
 
 	test('buildStreamingTrianglePoints extracts Latency × MER × Semantic NE Flicker bubbles with Pareto flags', () => {

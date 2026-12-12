@@ -7,6 +7,7 @@ import {
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
+import { isFullSuiteRun } from './leaderboard-insights.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { type DualTrackModelScorecard, computeModelScorecard } from './model-scorecard.state.ts'
 import {
@@ -64,11 +65,11 @@ function pickBestRunForCell(
 	datasetSampleCount = 0,
 ): { run: RunSummaryItem; value: number | null; display: string; sub: string | null } | null {
 	if (candidates.length === 0) return null
-	const fullCands =
+	const pool =
 		datasetSampleCount > 0
-			? candidates.filter((r) => r.run.selectedSampleCount >= datasetSampleCount)
+			? candidates.filter((r) => isFullSuiteRun(r, datasetSampleCount))
 			: candidates
-	const pool = fullCands.length > 0 ? fullCands : candidates
+	if (pool.length === 0) return null
 	const scored = pool.map((item) => {
 		const ov = item.overall
 		const primaryMer = resolvePrimarySliceMer(ov)
@@ -119,7 +120,7 @@ function pickBestRunForCell(
 
 	const withVal = scored.filter((s) => s.value !== null)
 	if (withVal.length === 0) {
-		const latest = [...candidates].sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))[0]
+		const latest = [...pool].sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))[0]
 		return latest ? { run: latest, value: null, display: '—', sub: null } : null
 	}
 	withVal.sort((a, b) => {

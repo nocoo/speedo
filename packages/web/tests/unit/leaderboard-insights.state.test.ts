@@ -9,6 +9,11 @@ import {
 	buildModelStandings,
 	buildOperatingRegimeMatrix,
 	buildScenarioChampions,
+	filterDatasetsByScope,
+	filterRunsByDatasets,
+	hasMixedSuiteSizes,
+	isFullSuiteRun,
+	resolveDefaultLeaderboardScope,
 } from '../../src/viewmodels/leaderboard-insights.state.ts'
 import { runSummaryFixture } from './_fixtures.ts'
 
@@ -451,5 +456,84 @@ describe('Leaderboard Multi-Scenario Insights ViewModel', () => {
 			'stream_stability',
 		])
 		expect(streamChamps[0]?.providerId).toBe('azure-mai-2-stream')
+	})
+
+	test('suite scope helpers split <300 vs 300+ suites and exclude partial-slice runs from full-suite standings', () => {
+		const mixedDatasets: DatasetCatalogEntry[] = [
+			...datasets,
+			mkDataset('multilingual-migration-v1.0', 557, true),
+			mkDataset('acs-teams-meetings-v1.0', 1760, true),
+		]
+		expect(hasMixedSuiteSizes(datasets)).toBe(false)
+		expect(hasMixedSuiteSizes(mixedDatasets)).toBe(true)
+		expect(resolveDefaultLeaderboardScope(datasets)).toBe('all')
+		expect(resolveDefaultLeaderboardScope(mixedDatasets)).toBe('core_small')
+		expect(resolveDefaultLeaderboardScope(mixedDatasets, 'acs-teams-meetings-v1.0')).toBe('large')
+		expect(resolveDefaultLeaderboardScope(mixedDatasets, 'en-realworld-120-v1.0')).toBe(
+			'core_small',
+		)
+		expect(filterDatasetsByScope(mixedDatasets, 'core_small')).toHaveLength(4)
+		expect(filterDatasetsByScope(mixedDatasets, 'large')).toHaveLength(2)
+		expect(filterDatasetsByScope(mixedDatasets, 'all')).toHaveLength(6)
+
+		// 10-clip slice on a 557-clip suite must NOT pollute full-suite standings or large scope
+		const partialLargeRun = mkRun({
+			runId: 'r_mai_partial_10',
+			providerId: 'azure-mai-2.5',
+			datasetId: 'multilingual-migration-v1.0',
+			mode: 'batch',
+			sampleCount: 10,
+			mer: 0.01,
+			rtfx: 80,
+		})
+		const fullLargeRun = mkRun({
+			runId: 'r_coh_full_557',
+			providerId: 'cohere-transcribe-2-nano',
+			datasetId: 'multilingual-migration-v1.0',
+			mode: 'batch',
+			sampleCount: 557,
+			mer: 0.14,
+			rtfx: 120,
+		})
+		expect(isFullSuiteRun(partialLargeRun, 557)).toBe(false)
+		expect(isFullSuiteRun(fullLargeRun, 557)).toBe(true)
+		expect(isFullSuiteRun(partialLargeRun, 0)).toBe(true)
+
+		const allWithLarge = [...runs, partialLargeRun, fullLargeRun]
+		expect(filterRunsByDatasets(allWithLarge, [])).toHaveLength(allWithLarge.length)
+		const largeDatasets = filterDatasetsByScope(mixedDatasets, 'large')
+		const largeRuns = filterRunsByDatasets(allWithLarge, largeDatasets)
+		expect(largeRuns.map((r) => r.run.runId)).toEqual(['r_mai_partial_10', 'r_coh_full_557'])
+
+		const largeStandings = buildModelStandings({
+			providers,
+			datasets: largeDatasets,
+			runs: largeRuns,
+			excludedRunIds: [],
+			trackMode: 'batch',
+			vocabFilter: 'baseline',
+		})
+		const maiLarge = largeStandings.find((s) => s.providerId === 'azure-mai-2.5')
+		const cohLarge = largeStandings.find((s) => s.providerId === 'cohere-transcribe-2-nano')
+		expect(maiLarge?.evaluatedSuiteCount).toBe(0)
+		expect(maiLarge?.avgUnifiedMerPct).toBeNull()
+		expect(cohLarge?.evaluatedSuiteCount).toBe(1)
+		expect(cohLarge?.totalSuiteCount).toBe(2)
+		expect(cohLarge?.avgUnifiedMerPct).toBe(14)
+
+		// Core <300 scope stays apples-to-apples and ignores large-suite runs even if passed in full runs list
+		const smallDatasets = filterDatasetsByScope(mixedDatasets, 'core_small')
+		const smallStandings = buildModelStandings({
+			providers,
+			datasets: smallDatasets,
+			runs: allWithLarge,
+			excludedRunIds: [],
+			trackMode: 'batch',
+			vocabFilter: 'baseline',
+		})
+		expect(smallStandings[0]?.totalSuiteCount).toBe(4)
+		expect(
+			smallStandings.find((s) => s.providerId === 'cohere-transcribe-2-nano')?.evaluatedSuiteCount,
+		).toBe(3)
 	})
 })

@@ -17,6 +17,60 @@ import {
 } from './run-identity.state.ts'
 import { formatShortSuiteName } from './suite-identity.state.ts'
 
+export type LeaderboardSuiteScope = 'core_small' | 'large' | 'all'
+
+export const LARGE_SUITE_THRESHOLD = 300
+export const FULL_SUITE_MIN_COVERAGE = 0.9
+
+export function isFullSuiteRun(item: RunSummaryItem, datasetSampleCount: number): boolean {
+	if (datasetSampleCount <= 0) return true
+	const minRequired = Math.ceil(datasetSampleCount * FULL_SUITE_MIN_COVERAGE)
+	return item.run.selectedSampleCount >= minRequired
+}
+
+export function hasMixedSuiteSizes(datasets: readonly DatasetCatalogEntry[]): boolean {
+	return (
+		datasets.some((d) => d.sampleCount < LARGE_SUITE_THRESHOLD) &&
+		datasets.some((d) => d.sampleCount >= LARGE_SUITE_THRESHOLD)
+	)
+}
+
+export function filterDatasetsByScope(
+	datasets: readonly DatasetCatalogEntry[],
+	scope: LeaderboardSuiteScope,
+): DatasetCatalogEntry[] {
+	if (scope === 'core_small') {
+		return datasets.filter((d) => d.sampleCount < LARGE_SUITE_THRESHOLD)
+	}
+	if (scope === 'large') {
+		return datasets.filter((d) => d.sampleCount >= LARGE_SUITE_THRESHOLD)
+	}
+	return [...datasets]
+}
+
+export function resolveDefaultLeaderboardScope(
+	datasets: readonly DatasetCatalogEntry[],
+	focusDatasetId?: string | null,
+): LeaderboardSuiteScope {
+	if (!hasMixedSuiteSizes(datasets)) return 'all'
+	if (focusDatasetId && focusDatasetId !== 'all') {
+		const target = datasets.find((d) => d.datasetId === focusDatasetId)
+		if (target) {
+			return target.sampleCount >= LARGE_SUITE_THRESHOLD ? 'large' : 'core_small'
+		}
+	}
+	return 'core_small'
+}
+
+export function filterRunsByDatasets(
+	runs: readonly RunSummaryItem[],
+	datasets: readonly DatasetCatalogEntry[],
+): RunSummaryItem[] {
+	if (datasets.length === 0) return [...runs]
+	const allowed = new Set(datasets.map((d) => d.datasetId))
+	return runs.filter((r) => allowed.has(r.run.datasetId))
+}
+
 export type OperatingRegimeId =
 	| 'en_realworld'
 	| 'zh_bilingual'
@@ -240,9 +294,8 @@ function pickBestRunPerSuite(
 	const picked = new Map<string, RunSummaryItem>()
 	for (const [datasetId, cands] of bySuite.entries()) {
 		const fullSize = sizeByDataset.get(datasetId) ?? 0
-		const fullCands =
-			fullSize > 0 ? cands.filter((r) => r.run.selectedSampleCount >= fullSize) : cands
-		const pool = fullCands.length > 0 ? fullCands : cands
+		const pool = fullSize > 0 ? cands.filter((r) => isFullSuiteRun(r, fullSize)) : cands
+		if (pool.length === 0) continue
 		const sorted = [...pool].sort((a, b) => {
 			const aMer = resolvePrimarySliceMer(a.overall) ?? Number.POSITIVE_INFINITY
 			const bMer = resolvePrimarySliceMer(b.overall) ?? Number.POSITIVE_INFINITY
@@ -265,12 +318,13 @@ export function buildModelStandings(params: {
 }): ModelStandingRow[] {
 	const { providers, datasets, runs, excludedRunIds, trackMode, vocabFilter = 'baseline' } = params
 	const excluded = new Set(excludedRunIds)
-	const eligible = runs.filter((r) => isValidCompletedRun(r, trackMode, excluded))
+	const scopedRuns = filterRunsByDatasets(runs, datasets)
+	const eligible = scopedRuns.filter((r) => isValidCompletedRun(r, trackMode, excluded))
 
 	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
 	const datasetMap = new Map(datasets.map((d) => [d.datasetId, d]))
 	const evaluatedSuitePool = new Set(eligible.map((r) => r.run.datasetId))
-	const totalSuiteCount = Math.max(evaluatedSuitePool.size, datasets.length)
+	const totalSuiteCount = datasets.length > 0 ? datasets.length : evaluatedSuitePool.size
 
 	const providerIds = new Set<string>()
 	for (const p of providers) {
@@ -684,7 +738,9 @@ export function buildOperatingRegimeMatrix(params: {
 }): OperatingRegimeMatrix {
 	const { providers, datasets, runs, excludedRunIds, trackMode } = params
 	const excluded = new Set(excludedRunIds)
-	const eligible = runs.filter((r) => isValidCompletedRun(r, trackMode, excluded))
+	const eligible = filterRunsByDatasets(runs, datasets).filter((r) =>
+		isValidCompletedRun(r, trackMode, excluded),
+	)
 	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
 
 	const providerIds = new Set<string>()

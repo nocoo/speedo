@@ -85,9 +85,15 @@ import {
 	summarizeLeaderboardFilterOptions,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import {
+	LARGE_SUITE_THRESHOLD,
+	type LeaderboardSuiteScope,
 	buildModelStandings,
 	buildOperatingRegimeMatrix,
 	buildScenarioChampions,
+	filterDatasetsByScope,
+	filterRunsByDatasets,
+	hasMixedSuiteSizes,
+	resolveDefaultLeaderboardScope,
 } from '../viewmodels/leaderboard-insights.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
@@ -548,6 +554,7 @@ export function LeaderboardView({
 }) {
 	const [trackMode, setTrackMode] = useState<EvalMode>(initialTrack ?? 'batch')
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
+	const [suiteScopeOverride, setSuiteScopeOverride] = useState<LeaderboardSuiteScope | null>(null)
 	const [leaderboardDataset, setLeaderboardDataset] = useState<string>(initialDatasetId ?? 'all')
 	const [standingsVocabMode, setStandingsVocabMode] = useState<VocabFilterMode>('baseline')
 	const [matrixView, setMatrixView] = useState<'regimes' | 'suites'>('regimes')
@@ -560,7 +567,32 @@ export function LeaderboardView({
 
 	useEffect(() => {
 		setLeaderboardDataset(initialDatasetId ?? 'all')
+		if (initialDatasetId && initialDatasetId !== 'all') {
+			setSuiteScopeOverride(null)
+		}
 	}, [initialDatasetId])
+
+	const mixedSuiteSizes = useMemo(() => hasMixedSuiteSizes(datasets), [datasets])
+	const smallSuiteCount = useMemo(
+		() => datasets.filter((d) => d.sampleCount < LARGE_SUITE_THRESHOLD).length,
+		[datasets],
+	)
+	const largeSuiteCount = useMemo(
+		() => datasets.filter((d) => d.sampleCount >= LARGE_SUITE_THRESHOLD).length,
+		[datasets],
+	)
+	const suiteScope: LeaderboardSuiteScope = useMemo(
+		() => suiteScopeOverride ?? resolveDefaultLeaderboardScope(datasets, leaderboardDataset),
+		[suiteScopeOverride, datasets, leaderboardDataset],
+	)
+	const scopedDatasets = useMemo(
+		() => filterDatasetsByScope(datasets, suiteScope),
+		[datasets, suiteScope],
+	)
+	const scopedRuns = useMemo(
+		() => (mixedSuiteSizes ? filterRunsByDatasets(runs, scopedDatasets) : [...runs]),
+		[runs, scopedDatasets, mixedSuiteSizes],
+	)
 
 	const syncLeaderboardUrl = (nextTrack: EvalMode, nextDataset: string) => {
 		onSyncUrl({
@@ -596,8 +628,8 @@ export function LeaderboardView({
 	}, [providers])
 
 	const filterOptions = useMemo(
-		() => summarizeLeaderboardFilterOptions(runs, trackMode),
-		[runs, trackMode],
+		() => summarizeLeaderboardFilterOptions(scopedRuns, trackMode),
+		[scopedRuns, trackMode],
 	)
 
 	const runsById = useMemo(() => {
@@ -611,7 +643,7 @@ export function LeaderboardView({
 	const leaderboardRows = useMemo(
 		() =>
 			buildLeaderboardRows({
-				runs,
+				runs: scopedRuns,
 				mode: trackMode,
 				track: metricTrack,
 				datasetId: leaderboardDataset,
@@ -626,7 +658,7 @@ export function LeaderboardView({
 				providerPricingMap,
 			}),
 		[
-			runs,
+			scopedRuns,
 			trackMode,
 			metricTrack,
 			leaderboardDataset,
@@ -989,51 +1021,59 @@ export function LeaderboardView({
 		() =>
 			buildScenarioChampions({
 				providers,
-				datasets,
-				runs,
+				datasets: scopedDatasets,
+				runs: scopedRuns,
 				excludedRunIds: effectiveExcluded,
 				trackMode,
 			}),
-		[providers, datasets, runs, effectiveExcluded, trackMode],
+		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode],
 	)
 
 	const modelStandings = useMemo(
 		() =>
 			buildModelStandings({
 				providers,
-				datasets,
-				runs,
+				datasets: scopedDatasets,
+				runs: scopedRuns,
 				excludedRunIds: effectiveExcluded,
 				trackMode,
 				vocabFilter: standingsVocabMode,
 			}),
-		[providers, datasets, runs, effectiveExcluded, trackMode, standingsVocabMode],
+		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode, standingsVocabMode],
 	)
 
 	const regimeMatrix = useMemo(
 		() =>
 			buildOperatingRegimeMatrix({
 				providers,
-				datasets,
-				runs,
+				datasets: scopedDatasets,
+				runs: scopedRuns,
 				excludedRunIds: effectiveExcluded,
 				trackMode,
 			}),
-		[providers, datasets, runs, effectiveExcluded, trackMode],
+		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode],
 	)
 
 	const suiteHeatmapMeta = useMemo(
 		() =>
 			buildModelSuiteHeatmap(
 				providers,
-				datasets,
-				runs,
+				scopedDatasets,
+				scopedRuns,
 				effectiveExcluded,
 				trackMode,
 				suiteMatrixMetric,
 				suiteMatrixVocab,
 			),
-		[providers, datasets, runs, effectiveExcluded, trackMode, suiteMatrixMetric, suiteMatrixVocab],
+		[
+			providers,
+			scopedDatasets,
+			scopedRuns,
+			effectiveExcluded,
+			trackMode,
+			suiteMatrixMetric,
+			suiteMatrixVocab,
+		],
 	)
 
 	const frontierNodeShape = useMemo(
@@ -1049,6 +1089,31 @@ export function LeaderboardView({
 				description="Multi-scenario ASR rankings, operating-regime diagnostics, and Baseline vs +Vocab model trade-offs."
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
+						{mixedSuiteSizes ? (
+							<ToggleGroup
+								type="single"
+								value={suiteScope}
+								onValueChange={(v) => {
+									if (v === 'core_small' || v === 'large' || v === 'all') {
+										setSuiteScopeOverride(v)
+										const nextDatasets = filterDatasetsByScope(datasets, v)
+										if (
+											leaderboardDataset !== 'all' &&
+											!nextDatasets.some((d) => d.datasetId === leaderboardDataset)
+										) {
+											setLeaderboardDataset('all')
+											syncLeaderboardUrl(trackMode, 'all')
+										}
+									}
+								}}
+							>
+								<ToggleGroupItem value="core_small">
+									Core &lt;300 ({smallSuiteCount})
+								</ToggleGroupItem>
+								<ToggleGroupItem value="large">Large 300+ ({largeSuiteCount})</ToggleGroupItem>
+								<ToggleGroupItem value="all">All ({datasets.length})</ToggleGroupItem>
+							</ToggleGroup>
+						) : null}
 						<ToggleGroup
 							type="single"
 							value={trackMode}
@@ -1088,7 +1153,7 @@ export function LeaderboardView({
 				onOpenRunDetail={onOpenRunDetail}
 			/>
 
-			{datasets.length > 0 ? (
+			{scopedDatasets.length > 0 ? (
 				<LayerCard className="w-full">
 					<LayerCard.Header divided>
 						<div className="flex flex-wrap items-center gap-2">
@@ -1169,8 +1234,8 @@ export function LeaderboardView({
 						) : (
 							<ModelSuiteHeatmapTable
 								providers={providers}
-								datasets={datasets}
-								runs={runs}
+								datasets={scopedDatasets}
+								runs={scopedRuns}
 								excludedRunIds={effectiveExcluded}
 								trackMode={trackMode}
 								metric={suiteMatrixMetric}
@@ -1184,7 +1249,7 @@ export function LeaderboardView({
 
 			{trackMode === 'streaming' ? (
 				<StreamingTriangleCard
-					runs={runs}
+					runs={scopedRuns}
 					providers={providers}
 					excludedRunIds={effectiveExcluded}
 					onOpenRunDetail={onOpenRunDetail}
