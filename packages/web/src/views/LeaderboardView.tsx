@@ -606,7 +606,7 @@ export function LeaderboardView({
 	const [vocabFilter, setVocabFilter] = useState<VocabFilterMode>('all')
 	const [minSamples, setMinSamples] = useState<string>('0')
 	const [redlineOnly, setRedlineOnly] = useState(false)
-	const [hideExcluded, setHideExcluded] = useState(false)
+	const [hideExcluded, setHideExcluded] = useState(true)
 	const [xMetric, setXMetric] = useState<LeaderboardXMetric>('decode_cost')
 	const [leaderboardPanel, setLeaderboardPanel] = useState<'anatomy' | 'metrics'>('anatomy')
 
@@ -627,9 +627,15 @@ export function LeaderboardView({
 		return map
 	}, [providers])
 
+	const visibleScopedRuns = useMemo(() => {
+		if (!hideExcluded || excludedRunIds.length === 0) return scopedRuns
+		const excludedSet = new Set(excludedRunIds)
+		return scopedRuns.filter((r) => !excludedSet.has(r.run.runId))
+	}, [scopedRuns, hideExcluded, excludedRunIds])
+
 	const filterOptions = useMemo(
-		() => summarizeLeaderboardFilterOptions(scopedRuns, trackMode),
-		[scopedRuns, trackMode],
+		() => summarizeLeaderboardFilterOptions(visibleScopedRuns, trackMode),
+		[visibleScopedRuns, trackMode],
 	)
 
 	const runsById = useMemo(() => {
@@ -681,7 +687,7 @@ export function LeaderboardView({
 		vocabFilter !== 'all' ||
 		minSamples !== '0' ||
 		redlineOnly ||
-		hideExcluded
+		!hideExcluded
 
 	const resetFilters = () => {
 		setLeaderboardDataset('all')
@@ -690,7 +696,7 @@ export function LeaderboardView({
 		setVocabFilter('all')
 		setMinSamples('0')
 		setRedlineOnly(false)
-		setHideExcluded(false)
+		setHideExcluded(true)
 		syncLeaderboardUrl(trackMode, 'all')
 	}
 
@@ -1334,10 +1340,12 @@ export function LeaderboardView({
 								<Button
 									type="button"
 									size="sm"
-									variant={hideExcluded ? 'default' : 'outline'}
+									variant={!hideExcluded ? 'default' : 'outline'}
 									onClick={() => setHideExcluded((v) => !v)}
 								>
-									Hide Excluded ({excludedRunIds.length})
+									{hideExcluded
+										? `Show Excluded (${excludedRunIds.length})`
+										: `Showing Excluded (${excludedRunIds.length})`}
 								</Button>
 							) : null}
 

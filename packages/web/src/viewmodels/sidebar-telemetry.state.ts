@@ -64,7 +64,8 @@ export function buildSidebarTelemetrySnapshot(
 ): SidebarTelemetrySnapshot {
 	const datasets = overview?.datasets ?? []
 	const providers = overview?.providers ?? []
-	const runs = overview?.runs ?? []
+	const excluded = new Set(overview?.excludedRunIds ?? [])
+	const runs = (overview?.runs ?? []).filter((r) => !excluded.has(r.run.runId))
 	const aiEvaluations = overview?.aiEvaluations ?? []
 
 	const totalSuites = datasets.length

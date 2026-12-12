@@ -329,9 +329,16 @@ export function App() {
 		[overview],
 	)
 
+	const activeRuns = useMemo(() => {
+		if (!overview) return []
+		if (overview.excludedRunIds.length === 0) return overview.runs
+		const excluded = new Set(overview.excludedRunIds)
+		return overview.runs.filter((r) => !excluded.has(r.run.runId))
+	}, [overview])
+
 	const suiteRows = useMemo(
-		() => (overview ? buildSuiteRows(overview.datasets, overview.runs) : []),
-		[overview],
+		() => (overview ? buildSuiteRows(overview.datasets, activeRuns) : []),
+		[overview, activeRuns],
 	)
 
 	const activeModelName = useMemo(() => {
@@ -418,7 +425,7 @@ export function App() {
 				return (
 					<SuitesView
 						datasets={overview.datasets}
-						runs={overview.runs}
+						runs={activeRuns}
 						initialDatasetId={nav.datasetId}
 						initialTab={nav.tab}
 						onSyncUrl={syncUrl}
