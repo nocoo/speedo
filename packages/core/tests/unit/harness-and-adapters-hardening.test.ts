@@ -18,7 +18,11 @@ import { GeminiSttAdapter } from '../../src/adapters/gemini-stt.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { sha256Hex } from '../../src/dataset/loader.ts'
 import { EvalDatabase } from '../../src/db/eval-db.ts'
-import { executeEvaluationRun, rescoreExistingRun } from '../../src/harness/runner.ts'
+import {
+	executeEvaluationRun,
+	rescoreExistingRun,
+	resolveStreamingSampleTimeoutMs,
+} from '../../src/harness/runner.ts'
 import { normalizeSpoken } from '../../src/scoring/normalizer.ts'
 
 function fakeTokens(): AzCliTokenProvider {
@@ -328,6 +332,48 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 				skipWarmup: true,
 			})
 			expect(streamTimeoutRun.scored.sampleScores[0]?.callStatus).toBe('timeout')
+
+			// Regression: mid-stream timeout during chunk pacing must abort & mark timeout, never silently 'ok'
+			expect(resolveStreamingSampleTimeoutMs(15, 160_000)).toBe(15)
+			expect(resolveStreamingSampleTimeoutMs(90_000, 15_000)).toBe(90_000)
+			expect(resolveStreamingSampleTimeoutMs(90_000, 167_500)).toBeGreaterThanOrEqual(270_000)
+			expect(resolveStreamingSampleTimeoutMs(90_000, 390_400)).toBeGreaterThanOrEqual(570_000)
+
+			let midStreamAborted = false
+			const midStreamSlowAdapter: AsrModelAdapter = {
+				...streamOnly,
+				providerId: 'stream-mid-timeout',
+				async openStreamSession() {
+					return {
+						async sendAudioChunk() {},
+						async finishAudio() {},
+						async abort() {
+							midStreamAborted = true
+						},
+						async *events() {
+							yield {
+								type: 'partial',
+								receivedAtMonoMs: performance.now(),
+								cumulativeText: 'partial only',
+								isFinal: false,
+								rawPayload: {},
+							}
+						},
+					}
+				},
+			}
+			const midStreamTimeoutRun = await executeEvaluationRun({
+				datasetsRoot,
+				runsRoot,
+				evalDb,
+				adapter: midStreamSlowAdapter,
+				mode: 'streaming',
+				selector: { datasetId: 'hardening-ds' },
+				invokeConfig: { timeoutMs: 30, chunkMs: 100 },
+				skipWarmup: true,
+			})
+			expect(midStreamAborted).toBe(true)
+			expect(midStreamTimeoutRun.scored.sampleScores[0]?.callStatus).toBe('timeout')
 
 			expect(() =>
 				rescoreExistingRun({ datasetsRoot, evalDb, runId: 'run_does_not_exist' }),

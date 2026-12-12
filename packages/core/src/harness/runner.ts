@@ -433,6 +433,14 @@ async function runBatchTrack(params: {
 	await Promise.all(Array.from({ length: poolSize }, () => worker()))
 }
 
+export function resolveStreamingSampleTimeoutMs(
+	configuredTimeoutMs: number,
+	audioDurationMs: number,
+): number {
+	if (configuredTimeoutMs < 10_000) return configuredTimeoutMs
+	return Math.max(configuredTimeoutMs, Math.ceil(audioDurationMs * 1.35) + 45_000)
+}
+
 async function runStreamingTrack(params: {
 	runId: string
 	groupId: string | null
@@ -482,12 +490,13 @@ async function runStreamingTrack(params: {
 				appendFileSync(tracePath, `${JSON.stringify(rec)}\n`)
 			}
 
+			const sampleTimeoutMs = resolveStreamingSampleTimeoutMs(timeoutMs, parsed.durationMs)
 			const controller = new AbortController()
 			let timedOut = false
 			const timer = setTimeout(() => {
 				timedOut = true
 				controller.abort()
-			}, timeoutMs)
+			}, sampleTimeoutMs)
 
 			const sampleStart = performance.now()
 			const startedAtIso = new Date().toISOString()
@@ -596,6 +605,14 @@ async function runStreamingTrack(params: {
 						lagMs: Number(lagMs.toFixed(3)),
 						isTailSilence: frame.isTail,
 					})
+				}
+
+				if (timedOut) {
+					await session.abort()
+					throw new DOMException(
+						`Streaming sample timed out after ${sampleTimeoutMs}ms`,
+						'AbortError',
+					)
 				}
 
 				await session.finishAudio()
