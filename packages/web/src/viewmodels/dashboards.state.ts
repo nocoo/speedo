@@ -18,9 +18,10 @@ import {
 } from './run-identity.state.ts'
 
 export type HeatmapMetricMode = 'norm_mer' | 'score5' | 'speed'
+export type HeatmapVocabMode = VocabFilterMode | 'vocab_delta'
 
 export interface HeatmapCell {
-	status: 'measured' | 'missing'
+	status: 'measured' | 'missing' | 'unsupported'
 	datasetId: string
 	providerId: string
 	runId: string | null
@@ -32,6 +33,7 @@ export interface HeatmapCell {
 	sampleCount: number
 	hasVocab: boolean
 	hotwordCount: number
+	vocabDeltaPp?: number | null
 }
 
 export interface HeatmapModelRow {
@@ -40,6 +42,8 @@ export interface HeatmapModelRow {
 	vendorId: string
 	vendorName: string
 	measuredCount: number
+	avgRawValue: number | null
+	avgDisplayValue: string
 	avgSortScore: number
 	cells: Record<string, HeatmapCell>
 }
@@ -128,17 +132,21 @@ export function buildModelSuiteHeatmap(
 	excludedRunIds: readonly string[],
 	trackMode: EvalMode,
 	metric: HeatmapMetricMode,
-	vocabFilter: VocabFilterMode = 'baseline',
+	vocabFilter: HeatmapVocabMode = 'baseline',
 ): ModelSuiteHeatmapData {
 	const excluded = new Set(excludedRunIds)
-	const eligibleRuns = runs.filter(
+	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
+	const trackRuns = runs.filter(
 		(r) =>
 			r.run.mode === trackMode &&
 			!excluded.has(r.run.runId) &&
 			r.run.status !== 'failed' &&
-			r.run.status !== 'running' &&
-			matchesVocabFilter(r.run, vocabFilter),
+			r.run.status !== 'running',
 	)
+	const isDeltaMode = vocabFilter === 'vocab_delta'
+	const eligibleRuns = isDeltaMode
+		? trackRuns
+		: trackRuns.filter((r) => matchesVocabFilter(r.run, vocabFilter))
 	const providerIds = new Set<string>()
 	for (const p of providers) {
 		if (trackMode === 'batch' ? p.capabilities.supportsBatch : p.capabilities.supportsStreaming) {
@@ -147,20 +155,72 @@ export function buildModelSuiteHeatmap(
 	}
 	for (const r of eligibleRuns) providerIds.add(r.run.providerId)
 
-	const suites = [...datasets]
-	const higherBetter = metric === 'score5' || (metric === 'speed' && trackMode === 'batch')
+	const suites = isDeltaMode
+		? datasets.filter(
+				(ds) =>
+					(ds.glossary?.terms.length ?? 0) > 0 ||
+					trackRuns.some(
+						(r) => r.run.datasetId === ds.datasetId && getRunVocabInfo(r.run).hasVocab,
+					),
+			)
+		: [...datasets]
+	const higherBetter =
+		!isDeltaMode && (metric === 'score5' || (metric === 'speed' && trackMode === 'batch'))
 
-	// First pass: pick best run per (provider, suite)
+	// First pass: pick best run (or paired vocab delta) per (provider, suite)
 	const rawMatrix = new Map<
 		string,
-		Map<string, { run: RunSummaryItem; value: number | null; display: string; sub: string | null }>
+		Map<
+			string,
+			{
+				run: RunSummaryItem
+				value: number | null
+				display: string
+				sub: string | null
+				vocabDeltaPp?: number | null
+			}
+		>
 	>()
 	for (const pid of providerIds) {
 		const rowMap = new Map<
 			string,
-			{ run: RunSummaryItem; value: number | null; display: string; sub: string | null }
+			{
+				run: RunSummaryItem
+				value: number | null
+				display: string
+				sub: string | null
+				vocabDeltaPp?: number | null
+			}
 		>()
 		for (const ds of suites) {
+			if (isDeltaMode) {
+				const baseCands = trackRuns.filter(
+					(r) =>
+						r.run.providerId === pid &&
+						r.run.datasetId === ds.datasetId &&
+						!getRunVocabInfo(r.run).hasVocab,
+				)
+				const vocabCands = trackRuns.filter(
+					(r) =>
+						r.run.providerId === pid &&
+						r.run.datasetId === ds.datasetId &&
+						getRunVocabInfo(r.run).hasVocab,
+				)
+				const bestBase = pickBestRunForCell(baseCands, 'norm_mer', trackMode)
+				const bestVocab = pickBestRunForCell(vocabCands, 'norm_mer', trackMode)
+				if (bestBase && bestVocab && bestBase.value !== null && bestVocab.value !== null) {
+					const delta = Number((bestVocab.value - bestBase.value).toFixed(2))
+					const sign = delta > 0 ? '+' : ''
+					rowMap.set(ds.datasetId, {
+						run: bestVocab.run,
+						value: delta,
+						display: `${sign}${delta.toFixed(1)}pp`,
+						sub: `${bestBase.value.toFixed(1)}→${bestVocab.value.toFixed(1)}%`,
+						vocabDeltaPp: delta,
+					})
+				}
+				continue
+			}
 			const cands = eligibleRuns.filter(
 				(r) => r.run.providerId === pid && r.run.datasetId === ds.datasetId,
 			)
@@ -186,44 +246,57 @@ export function buildModelSuiteHeatmap(
 	let measuredCells = 0
 	const rows: HeatmapModelRow[] = []
 	for (const pid of providerIds) {
+		const provider = providerMap.get(pid)
 		const identity = resolveModelIdentity(pid, providers)
 		const rowMap = rawMatrix.get(pid) ?? new Map()
 		const cells: Record<string, HeatmapCell> = {}
 		let measuredCount = 0
 		const heatVals: number[] = []
+		const rawVals: number[] = []
 
 		for (const ds of suites) {
 			const picked = rowMap.get(ds.datasetId)
 			if (!picked) {
+				const unsupported =
+					(isDeltaMode || vocabFilter === 'vocab') &&
+					provider !== undefined &&
+					!provider.capabilities.supportsContextualBiasing
 				cells[ds.datasetId] = {
-					status: 'missing',
+					status: unsupported ? 'unsupported' : 'missing',
 					datasetId: ds.datasetId,
 					providerId: pid,
 					runId: null,
 					rawValue: null,
-					displayValue: '—',
-					subLabel: null,
+					displayValue: unsupported ? 'N/A' : '—',
+					subLabel: unsupported ? 'No Vocab' : null,
 					heat: null,
 					redlinePassed: true,
 					sampleCount: 0,
 					hasVocab: false,
 					hotwordCount: 0,
+					vocabDeltaPp: null,
 				}
 				continue
 			}
 			measuredCount++
 			measuredCells++
+			if (picked.value !== null) rawVals.push(picked.value)
 			const range = suiteRanges.get(ds.datasetId)
 			let heat: number | null = null
-			if (picked.value !== null && range) {
-				const span = range.max - range.min
-				if (span <= 0) {
-					heat = 0.15
-				} else {
-					const norm = (picked.value - range.min) / span
-					heat = Number((higherBetter ? 1 - norm : norm).toFixed(3))
+			if (picked.value !== null) {
+				if (isDeltaMode) {
+					heat =
+						picked.value <= -1.0 ? 0.1 : picked.value < 0 ? 0.35 : picked.value <= 0.5 ? 0.6 : 0.9
+				} else if (range) {
+					const span = range.max - range.min
+					if (span <= 0) {
+						heat = 0.15
+					} else {
+						const norm = (picked.value - range.min) / span
+						heat = Number((higherBetter ? 1 - norm : norm).toFixed(3))
+					}
 				}
-				heatVals.push(heat)
+				if (heat !== null) heatVals.push(heat)
 			}
 			const redline = evaluateRedlines(picked.run, picked.run.overall)
 			const vocab = getRunVocabInfo(picked.run.run)
@@ -240,8 +313,26 @@ export function buildModelSuiteHeatmap(
 				sampleCount: picked.run.overall?.sampleCount ?? picked.run.run.selectedSampleCount,
 				hasVocab: vocab.hasVocab,
 				hotwordCount: vocab.count,
+				vocabDeltaPp: picked.vocabDeltaPp ?? null,
 			}
 		}
+
+		const avgRawValue =
+			rawVals.length > 0
+				? Number((rawVals.reduce((a, b) => a + b, 0) / rawVals.length).toFixed(2))
+				: null
+		const avgDisplayValue =
+			avgRawValue === null
+				? '—'
+				: isDeltaMode
+					? `${avgRawValue > 0 ? '+' : ''}${avgRawValue.toFixed(1)}pp`
+					: metric === 'norm_mer'
+						? `${avgRawValue.toFixed(1)}%`
+						: metric === 'score5'
+							? avgRawValue.toFixed(2)
+							: trackMode === 'streaming'
+								? `${Math.round(avgRawValue)}ms`
+								: `${avgRawValue.toFixed(1)}x`
 
 		const avgSortScore =
 			heatVals.length > 0
@@ -253,6 +344,8 @@ export function buildModelSuiteHeatmap(
 			vendorId: identity.vendorId,
 			vendorName: identity.vendorName,
 			measuredCount,
+			avgRawValue,
+			avgDisplayValue,
 			avgSortScore,
 			cells,
 		})

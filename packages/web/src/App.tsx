@@ -647,7 +647,6 @@ export function App() {
 								{ drillDown: true },
 							)
 						}
-						onLaunchEval={(datasetId) => navigate({ view: 'runs', datasetId })}
 					/>
 				)
 			case 'replay': {

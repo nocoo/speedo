@@ -15,6 +15,13 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 		await expect(
 			page.getByRole('heading', { name: 'Leaderboard', exact: true }).first(),
 		).toBeVisible()
+		await expect(page.getByText('Model Power Rankings · Strengths & Trade-offs')).toBeVisible()
+		await expect(page.getByText('Operating Regimes Matrix')).toBeVisible()
+		await page.getByRole('radio', { name: 'By Suite', exact: true }).click()
+		await expect(page.getByText('Model × Suite Coverage Matrix')).toBeVisible()
+		await page.getByRole('radio', { name: 'Vocab Δ', exact: true }).click()
+		await page.getByRole('radio', { name: 'By Condition', exact: true }).click()
+		expect(await page.getByRole('button', { name: '+ Run' }).count()).toBe(0)
 		await expect(page.getByText('Batch Frontier').first()).toBeVisible()
 		await expect(page.getByText('Multi-Dimensional Error Anatomy').first()).toBeVisible()
 

@@ -39,6 +39,11 @@ import {
 	ZAxis,
 } from 'recharts'
 import {
+	ModelStandingsCard,
+	OperatingRegimeMatrixTable,
+	ScenarioChampionsStrip,
+} from '../components/LeaderboardInsightsPanel.tsx'
+import {
 	CountPill,
 	InfoBadge,
 	MerBadge,
@@ -47,7 +52,7 @@ import {
 	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
-import { ModelSuiteHeatmapCard } from '../components/ModelSuiteHeatmapCard.tsx'
+import { ModelSuiteHeatmapTable } from '../components/ModelSuiteHeatmapCard.tsx'
 import {
 	Select,
 	SelectContent,
@@ -65,6 +70,11 @@ import {
 	describeRtfxTooltip,
 	describeScore5Tooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
+import {
+	type HeatmapMetricMode,
+	type HeatmapVocabMode,
+	buildModelSuiteHeatmap,
+} from '../viewmodels/dashboards.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import {
 	type LeaderboardRow,
@@ -74,6 +84,11 @@ import {
 	buildLeaderboardRows,
 	summarizeLeaderboardFilterOptions,
 } from '../viewmodels/leaderboard-compare.state.ts'
+import {
+	buildModelStandings,
+	buildOperatingRegimeMatrix,
+	buildScenarioChampions,
+} from '../viewmodels/leaderboard-insights.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
@@ -520,7 +535,6 @@ export function LeaderboardView({
 	onSyncUrl,
 	onOpenRunDetail,
 	onOpenReplay,
-	onLaunchEval,
 }: {
 	runs: readonly RunSummaryItem[]
 	providers: readonly ProviderDescriptor[]
@@ -531,11 +545,14 @@ export function LeaderboardView({
 	onSyncUrl: (next: NavigationState) => void
 	onOpenRunDetail: (runId: string) => void
 	onOpenReplay: (runId: string) => void
-	onLaunchEval?: (datasetId: string) => void
 }) {
 	const [trackMode, setTrackMode] = useState<EvalMode>(initialTrack ?? 'batch')
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
 	const [leaderboardDataset, setLeaderboardDataset] = useState<string>(initialDatasetId ?? 'all')
+	const [standingsVocabMode, setStandingsVocabMode] = useState<VocabFilterMode>('baseline')
+	const [matrixView, setMatrixView] = useState<'regimes' | 'suites'>('regimes')
+	const [suiteMatrixMetric, setSuiteMatrixMetric] = useState<HeatmapMetricMode>('norm_mer')
+	const [suiteMatrixVocab, setSuiteMatrixVocab] = useState<HeatmapVocabMode>('baseline')
 
 	useEffect(() => {
 		setTrackMode(initialTrack ?? 'batch')
@@ -963,6 +980,62 @@ export function LeaderboardView({
 		},
 	]
 
+	const effectiveExcluded = useMemo(
+		() => (hideExcluded ? excludedRunIds : []),
+		[hideExcluded, excludedRunIds],
+	)
+
+	const scenarioChampions = useMemo(
+		() =>
+			buildScenarioChampions({
+				providers,
+				datasets,
+				runs,
+				excludedRunIds: effectiveExcluded,
+				trackMode,
+			}),
+		[providers, datasets, runs, effectiveExcluded, trackMode],
+	)
+
+	const modelStandings = useMemo(
+		() =>
+			buildModelStandings({
+				providers,
+				datasets,
+				runs,
+				excludedRunIds: effectiveExcluded,
+				trackMode,
+				vocabFilter: standingsVocabMode,
+			}),
+		[providers, datasets, runs, effectiveExcluded, trackMode, standingsVocabMode],
+	)
+
+	const regimeMatrix = useMemo(
+		() =>
+			buildOperatingRegimeMatrix({
+				providers,
+				datasets,
+				runs,
+				excludedRunIds: effectiveExcluded,
+				trackMode,
+			}),
+		[providers, datasets, runs, effectiveExcluded, trackMode],
+	)
+
+	const suiteHeatmapMeta = useMemo(
+		() =>
+			buildModelSuiteHeatmap(
+				providers,
+				datasets,
+				runs,
+				effectiveExcluded,
+				trackMode,
+				suiteMatrixMetric,
+				suiteMatrixVocab,
+			),
+		[providers, datasets, runs, effectiveExcluded, trackMode, suiteMatrixMetric, suiteMatrixVocab],
+	)
+
 	const frontierNodeShape = useMemo(
 		() => renderVendorFrontierNode(onOpenRunDetail),
 		[onOpenRunDetail],
@@ -973,41 +1046,155 @@ export function LeaderboardView({
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
 				title="Leaderboard"
-				description="Multi-dimensional ASR accuracy, speed, pricing, and latency frontier across suites and models."
+				description="Multi-scenario ASR rankings, operating-regime diagnostics, and Baseline vs +Vocab model trade-offs."
 				actions={
-					<ToggleGroup
-						type="single"
-						value={metricTrack}
-						onValueChange={(v) => {
-							if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
-						}}
-					>
-						<ToggleGroupItem value="normalized">Unified MER</ToggleGroupItem>
-						<ToggleGroupItem value="formatted">Fmt MER</ToggleGroupItem>
-					</ToggleGroup>
+					<div className="flex flex-wrap items-center gap-2">
+						<ToggleGroup
+							type="single"
+							value={trackMode}
+							onValueChange={(v) => {
+								if (v === 'batch' || v === 'streaming') {
+									setTrackMode(v)
+									setSelectedProviders([])
+									setLeaderboardDataset('all')
+									syncLeaderboardUrl(v, 'all')
+								}
+							}}
+						>
+							<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
+							<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
+						</ToggleGroup>
+						<ToggleGroup
+							type="single"
+							value={metricTrack}
+							onValueChange={(v) => {
+								if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
+							}}
+						>
+							<ToggleGroupItem value="normalized">Unified MER</ToggleGroupItem>
+							<ToggleGroupItem value="formatted">Fmt MER</ToggleGroupItem>
+						</ToggleGroup>
+					</div>
 				}
 			/>
+
+			<ScenarioChampionsStrip champions={scenarioChampions} onOpenRunDetail={onOpenRunDetail} />
+
+			<ModelStandingsCard
+				standings={modelStandings}
+				trackMode={trackMode}
+				vocabMode={standingsVocabMode}
+				onVocabModeChange={setStandingsVocabMode}
+				onOpenRunDetail={onOpenRunDetail}
+			/>
+
+			{datasets.length > 0 ? (
+				<LayerCard className="w-full">
+					<LayerCard.Header divided>
+						<div className="flex flex-wrap items-center gap-2">
+							<LayerCard.Title>
+								{matrixView === 'regimes'
+									? 'Operating Regimes Matrix'
+									: 'Model × Suite Coverage Matrix'}
+							</LayerCard.Title>
+							<CountPill
+								count={
+									matrixView === 'regimes'
+										? `${regimeMatrix.regimes.length} regimes`
+										: `${suiteHeatmapMeta.measuredCells} / ${suiteHeatmapMeta.totalCells} covered`
+								}
+								tone="info"
+								tooltip={
+									matrixView === 'regimes'
+										? '按 6 大核心工况聚合各模型的宏平均 Unified MER，突出同工况 #1 与 Baseline / +Vocab 差异，点击已测单元格钻取最优 Run'
+										: '按单个 Suite 展开全量评测矩阵；切换到 Vocab Δ 可逐 Suite 查看词表增益，纯结果展示不含发起操作'
+								}
+							/>
+						</div>
+						<div className="flex flex-wrap items-center gap-2">
+							<ToggleGroup
+								type="single"
+								value={matrixView}
+								onValueChange={(v) => {
+									if (v === 'regimes' || v === 'suites') setMatrixView(v)
+								}}
+							>
+								<ToggleGroupItem value="regimes">By Condition</ToggleGroupItem>
+								<ToggleGroupItem value="suites">By Suite</ToggleGroupItem>
+							</ToggleGroup>
+							{matrixView === 'suites' ? (
+								<>
+									<ToggleGroup
+										type="single"
+										value={suiteMatrixVocab}
+										onValueChange={(v) => {
+											if (v === 'baseline' || v === 'vocab' || v === 'vocab_delta' || v === 'all') {
+												setSuiteMatrixVocab(v)
+											}
+										}}
+									>
+										<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
+										<ToggleGroupItem value="vocab">+Vocab</ToggleGroupItem>
+										<ToggleGroupItem value="vocab_delta">Vocab Δ</ToggleGroupItem>
+										<ToggleGroupItem value="all">All</ToggleGroupItem>
+									</ToggleGroup>
+									{suiteMatrixVocab !== 'vocab_delta' ? (
+										<ToggleGroup
+											type="single"
+											value={suiteMatrixMetric}
+											onValueChange={(v) => {
+												if (v === 'norm_mer' || v === 'score5' || v === 'speed') {
+													setSuiteMatrixMetric(v)
+												}
+											}}
+										>
+											<ToggleGroupItem value="norm_mer">Unified MER</ToggleGroupItem>
+											<ToggleGroupItem value="score5">Score / 5</ToggleGroupItem>
+											<ToggleGroupItem value="speed">
+												{trackMode === 'streaming' ? 'Latency' : 'RTFx'}
+											</ToggleGroupItem>
+										</ToggleGroup>
+									) : null}
+								</>
+							) : null}
+						</div>
+					</LayerCard.Header>
+					<LayerCard.Body className="p-0">
+						{matrixView === 'regimes' ? (
+							<OperatingRegimeMatrixTable
+								matrix={regimeMatrix}
+								trackMode={trackMode}
+								onOpenRunDetail={onOpenRunDetail}
+							/>
+						) : (
+							<ModelSuiteHeatmapTable
+								providers={providers}
+								datasets={datasets}
+								runs={runs}
+								excludedRunIds={effectiveExcluded}
+								trackMode={trackMode}
+								metric={suiteMatrixMetric}
+								vocabFilter={suiteMatrixVocab}
+								onOpenRunDetail={onOpenRunDetail}
+							/>
+						)}
+					</LayerCard.Body>
+				</LayerCard>
+			) : null}
+
+			{trackMode === 'streaming' ? (
+				<StreamingTriangleCard
+					runs={runs}
+					providers={providers}
+					excludedRunIds={effectiveExcluded}
+					onOpenRunDetail={onOpenRunDetail}
+				/>
+			) : null}
 
 			<LayerCard className="w-full">
 				<LayerCard.Body className="space-y-3">
 					<div className="flex flex-wrap items-center justify-between gap-2.5">
 						<div className="flex flex-wrap items-center gap-2">
-							<ToggleGroup
-								type="single"
-								value={trackMode}
-								onValueChange={(v) => {
-									if (v === 'batch' || v === 'streaming') {
-										setTrackMode(v)
-										setSelectedProviders([])
-										setLeaderboardDataset('all')
-										syncLeaderboardUrl(v, 'all')
-									}
-								}}
-							>
-								<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
-								<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
-							</ToggleGroup>
-
 							<Select
 								value={leaderboardDataset}
 								onValueChange={(ds) => {
@@ -1169,27 +1356,6 @@ export function LeaderboardView({
 					) : null}
 				</LayerCard.Body>
 			</LayerCard>
-
-			{datasets.length > 0 ? (
-				<ModelSuiteHeatmapCard
-					providers={providers}
-					datasets={datasets}
-					runs={runs}
-					excludedRunIds={hideExcluded ? excludedRunIds : []}
-					trackMode={trackMode}
-					onOpenRunDetail={onOpenRunDetail}
-					onLaunchEval={(datasetId) => onLaunchEval?.(datasetId)}
-				/>
-			) : null}
-
-			{trackMode === 'streaming' ? (
-				<StreamingTriangleCard
-					runs={runs}
-					providers={providers}
-					excludedRunIds={hideExcluded ? excludedRunIds : []}
-					onOpenRunDetail={onOpenRunDetail}
-				/>
-			) : null}
 
 			<LayerCard className="w-full">
 				<LayerCard.Header divided>

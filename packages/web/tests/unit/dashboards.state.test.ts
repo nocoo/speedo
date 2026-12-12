@@ -344,6 +344,37 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 				?.runId,
 		).toBe('r_mai25_vocab')
 		expect(
+			allVocabMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')?.avgDisplayValue,
+		).toMatch(/%$/)
+
+		// Vocab delta mode shows paired pp lift per glossary suite and marks non-biasing models unsupported
+		const baseProvider = providers[0] as ProviderDescriptor
+		const providersWithNoVocab: ProviderDescriptor[] = [
+			...providers,
+			{
+				...baseProvider,
+				providerId: 'cohere-no-vocab',
+				displayName: 'Cohere No Vocab',
+				capabilities: { ...baseProvider.capabilities, supportsContextualBiasing: false },
+			},
+		]
+		const deltaMatrix = buildModelSuiteHeatmap(
+			providersWithNoVocab,
+			datasets,
+			runsWithVocab,
+			[],
+			'batch',
+			'norm_mer',
+			'vocab_delta',
+		)
+		const maiDeltaRow = deltaMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')
+		expect(maiDeltaRow?.cells['baseline-100']?.displayValue).toBe('-2.5pp')
+		expect(maiDeltaRow?.avgDisplayValue).toBe('-2.5pp')
+		expect(
+			deltaMatrix.rows.find((r) => r.providerId === 'cohere-no-vocab')?.cells['baseline-100']
+				?.status,
+		).toBe('unsupported')
+		expect(
 			streamLatencyMatrix.rows.find((r) => r.providerId === 'azure-mai-2')?.cells['baseline-100']
 				?.displayValue,
 		).toBe('680ms')
