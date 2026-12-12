@@ -182,6 +182,22 @@ export interface OperatingRegimeMatrix {
 	rows: OperatingRegimeRow[]
 }
 
+function conciseSuitePillName(datasetId: string, name?: string | null): string {
+	const id = datasetId.toLowerCase()
+	if (id.includes('global-open')) return 'Global Multi 120'
+	if (id.includes('acoustic-redline')) return 'Acoustic Redline'
+	if (id.includes('golden-meetings')) return 'Golden Meetings'
+	if (id.includes('enterprise-core')) return 'Enterprise Core'
+	if (id.includes('hallucination-earnings')) return 'Earnings Halluc.'
+	if (id.includes('zh-realworld')) return 'ZH Realworld'
+	if (id.includes('en-realworld')) return 'EN Realworld'
+	const raw = formatShortSuiteName(datasetId, name)
+		.replace(/\s*\([^)]*\)\s*/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim()
+	return raw.length > 20 ? `${raw.slice(0, 19).trim()}…` : raw
+}
+
 function meanOf(values: readonly number[]): number | null {
 	if (values.length === 0) return null
 	return Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(2))
@@ -454,6 +470,8 @@ export function buildModelStandings(params: {
 	const maxRtfx = Math.max(0, ...rawRows.map((r) => r.medianRtfx ?? 0))
 	const measuredRows = rawRows.filter((r) => r.avgUnifiedMerPct !== null)
 	const cohortBestMer = measuredRows[0]?.avgUnifiedMerPct ?? null
+	const cerSamples = measuredRows.map((r) => r.avgCerPct).filter((v): v is number => v !== null)
+	const cohortBestCer = cerSamples.length > 0 ? Math.min(...cerSamples) : null
 
 	return rawRows.map((row, idx): ModelStandingRow => {
 		const rank = idx + 1
@@ -519,11 +537,15 @@ export function buildModelStandings(params: {
 			})
 		}
 
-		// Critical Semantic Error & Redline guardrails (high-priority weaknesses)
-		if (row.avgCerPct !== null && row.avgCerPct >= 4.5) {
+		// Critical Semantic Error & Redline guardrails (cohort-calibrated utterance CER)
+		const highCer =
+			row.avgCerPct !== null &&
+			(row.avgCerPct >= 30 ||
+				(cohortBestCer !== null && row.avgCerPct - cohortBestCer >= 7.0 && row.avgCerPct >= 6.0))
+		if (highCer && row.avgCerPct !== null) {
 			weaknesses.push({
 				label: `CER ${row.avgCerPct.toFixed(1)}%`,
-				detail: 'Elevated critical meaning/entity distortions',
+				detail: 'Elevated critical meaning/entity distortions vs cohort',
 				tone: 'weakness',
 			})
 		} else if (row.redlinePassRatePct !== null && row.redlinePassRatePct < 75) {
@@ -581,7 +603,7 @@ export function buildModelStandings(params: {
 		if (
 			row.redlinePassRatePct === 100 &&
 			row.evaluatedSuiteCount >= 3 &&
-			(row.avgCerPct === null || row.avgCerPct < 4.5) &&
+			!highCer &&
 			strengths.length < 3
 		) {
 			strengths.push({
@@ -596,7 +618,7 @@ export function buildModelStandings(params: {
 			const suiteBest = suiteBestBaselineMer.get(row.worstSuite.datasetId)
 			if (suiteBest && row.worstSuite.merPct - suiteBest.merPct >= 3.0) {
 				weaknesses.push({
-					label: `Weak: ${row.worstSuite.shortName}`,
+					label: `Weak: ${conciseSuitePillName(row.worstSuite.datasetId, datasetMap.get(row.worstSuite.datasetId)?.name)}`,
 					detail: `${row.worstSuite.merPct.toFixed(1)}% MER (+${(row.worstSuite.merPct - suiteBest.merPct).toFixed(1)}pp vs #1)`,
 					tone: 'weakness',
 				})

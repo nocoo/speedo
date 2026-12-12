@@ -61,9 +61,15 @@ function pickBestRunForCell(
 	candidates: readonly RunSummaryItem[],
 	metric: HeatmapMetricMode,
 	trackMode: EvalMode,
+	datasetSampleCount = 0,
 ): { run: RunSummaryItem; value: number | null; display: string; sub: string | null } | null {
 	if (candidates.length === 0) return null
-	const scored = candidates.map((item) => {
+	const fullCands =
+		datasetSampleCount > 0
+			? candidates.filter((r) => r.run.selectedSampleCount >= datasetSampleCount)
+			: candidates
+	const pool = fullCands.length > 0 ? fullCands : candidates
+	const scored = pool.map((item) => {
 		const ov = item.overall
 		const primaryMer = resolvePrimarySliceMer(ov)
 		if (metric === 'norm_mer') {
@@ -140,8 +146,8 @@ export function buildModelSuiteHeatmap(
 		(r) =>
 			r.run.mode === trackMode &&
 			!excluded.has(r.run.runId) &&
-			r.run.status !== 'failed' &&
-			r.run.status !== 'running',
+			r.run.status === 'completed' &&
+			(r.overall?.failureRate ?? 0) < 0.5,
 	)
 	const isDeltaMode = vocabFilter === 'vocab_delta'
 	const eligibleRuns = isDeltaMode
@@ -206,8 +212,8 @@ export function buildModelSuiteHeatmap(
 						r.run.datasetId === ds.datasetId &&
 						getRunVocabInfo(r.run).hasVocab,
 				)
-				const bestBase = pickBestRunForCell(baseCands, 'norm_mer', trackMode)
-				const bestVocab = pickBestRunForCell(vocabCands, 'norm_mer', trackMode)
+				const bestBase = pickBestRunForCell(baseCands, 'norm_mer', trackMode, ds.sampleCount)
+				const bestVocab = pickBestRunForCell(vocabCands, 'norm_mer', trackMode, ds.sampleCount)
 				if (bestBase && bestVocab && bestBase.value !== null && bestVocab.value !== null) {
 					const delta = Number((bestVocab.value - bestBase.value).toFixed(2))
 					const sign = delta > 0 ? '+' : ''
@@ -224,7 +230,7 @@ export function buildModelSuiteHeatmap(
 			const cands = eligibleRuns.filter(
 				(r) => r.run.providerId === pid && r.run.datasetId === ds.datasetId,
 			)
-			const picked = pickBestRunForCell(cands, metric, trackMode)
+			const picked = pickBestRunForCell(cands, metric, trackMode, ds.sampleCount)
 			if (picked) rowMap.set(ds.datasetId, picked)
 		}
 		rawMatrix.set(pid, rowMap)
@@ -251,7 +257,6 @@ export function buildModelSuiteHeatmap(
 		const rowMap = rawMatrix.get(pid) ?? new Map()
 		const cells: Record<string, HeatmapCell> = {}
 		let measuredCount = 0
-		const heatVals: number[] = []
 		const rawVals: number[] = []
 
 		for (const ds of suites) {
@@ -296,7 +301,6 @@ export function buildModelSuiteHeatmap(
 						heat = Number((higherBetter ? 1 - norm : norm).toFixed(3))
 					}
 				}
-				if (heat !== null) heatVals.push(heat)
 			}
 			const redline = evaluateRedlines(picked.run, picked.run.overall)
 			const vocab = getRunVocabInfo(picked.run.run)
@@ -335,9 +339,7 @@ export function buildModelSuiteHeatmap(
 								: `${avgRawValue.toFixed(1)}x`
 
 		const avgSortScore =
-			heatVals.length > 0
-				? heatVals.reduce((a, b) => a + b, 0) / heatVals.length
-				: Number.POSITIVE_INFINITY
+			avgRawValue === null ? Number.POSITIVE_INFINITY : higherBetter ? -avgRawValue : avgRawValue
 		rows.push({
 			providerId: pid,
 			canonicalName: identity.canonicalName,
