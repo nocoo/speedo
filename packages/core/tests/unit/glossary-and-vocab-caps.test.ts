@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
 import { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
-import { listProviderDescriptors } from '../../src/adapters/registry.ts'
+import { listProviderDescriptors, resolveProviderAdapter } from '../../src/adapters/registry.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { runSpeedoCli } from '../../src/cli/commands.ts'
 import { sha256Hex } from '../../src/dataset/loader.ts'
@@ -383,6 +383,63 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			expect(byId.get('gemini-2.5-flash')?.capabilities.hotwordMaxTerms).toBe(500)
 			expect(byId.get('local-whisper-http')?.capabilities.hotwordLimitLabel).toContain('224')
 			expect(byId.get('qwen3-asr')?.capabilities.hotwordMechanism).toBe('prompt')
+			expect(byId.get('cohere-transcribe-2')?.displayName).toBe('Cohere Transcribe 2')
+			expect(byId.get('cohere-transcribe-2')?.capabilities.supportsWordTimestamps).toBe(true)
+			expect(byId.get('cohere-transcribe-2')?.capabilities.supportsContextualBiasing).toBe(false)
+			expect(byId.get('cohere-transcribe-2')?.capabilities.hotwordMaxTerms).toBe(0)
+			expect(byId.get('cohere-transcribe-2')?.supportedLanguages).toHaveLength(14)
+			expect(byId.get('cohere-transcribe-2-nano')?.displayName).toBe('Cohere Transcribe 2 Nano')
+			expect(byId.get('cohere-transcribe-2-nano')?.modelName).toBe('cohere-transcribe-2.0-nano')
+			expect(byId.get('cohere-transcribe-2-nano')?.capabilities.supportsWordTimestamps).toBe(true)
+			expect(byId.get('cohere-transcribe-2-nano')?.capabilities.supportsContextualBiasing).toBe(
+				false,
+			)
+
+			// Exercise custom and blank Cohere model formatting + adapter hotword omission
+			const customSettings = settingsStore.get()
+			customSettings.localEngines['cohere-transcribe-2'] = {
+				baseUrl: 'http://127.0.0.1:18082/v1',
+				model: 'cohere-transcribe-3-beta',
+			}
+			customSettings.localEngines['cohere-transcribe-2-nano'] = {
+				baseUrl: 'http://127.0.0.1:18082/v1',
+				model: '',
+			}
+			const customDescs = new Map(
+				listProviderDescriptors(customSettings, true).map((d) => [d.providerId, d]),
+			)
+			expect(customDescs.get('cohere-transcribe-2')?.displayName).toBe('Cohere Transcribe 3 Beta')
+			expect(customDescs.get('cohere-transcribe-2-nano')?.displayName).toBe('Cohere Transcribe 2')
+
+			let coherePromptSent: FormDataEntryValue | null = null
+			const cohereAdapter = resolveProviderAdapter('cohere-transcribe-2', settingsStore.get(), {
+				fetchImpl: (async (_url: URL | RequestInfo, init?: RequestInit) => {
+					const fd = init?.body as FormData
+					coherePromptSent = fd.get('prompt')
+					return new Response(
+						JSON.stringify({
+							text: 'Hello Cohere',
+							duration: 0.5,
+							words: [{ word: 'Hello', start: 0.05, end: 0.2 }],
+						}),
+						{
+							status: 200,
+							headers: { 'Content-Type': 'application/json', 'X-Decode-Ms': '12.5' },
+						},
+					)
+				}) as unknown as typeof globalThis.fetch,
+			})
+			expect(cohereAdapter.capabilities.hotwordMaxTerms).toBe(0)
+			const cohereRes = await cohereAdapter.transcribeBatch?.(
+				buildCanonicalPcm16MonoWav(new Uint8Array(1600), 16000),
+				{ sampleId: 'coh1', durationMs: 50, sampleRate: 16000 },
+				{ hotwords: ['ShouldNotSend'], timeoutMs: 5000 },
+				AbortSignal.timeout(5000),
+			)
+			expect(coherePromptSent).toBeNull()
+			expect(cohereRes?.text).toBe('Hello Cohere')
+			expect(cohereRes?.words?.[0]?.word).toBe('Hello')
+			expect(cohereRes?.engineReportedDecodeMs).toBe(12.5)
 
 			// Verify MAI-Transcribe-2 caps phraseList.phrases at 200
 			let sentPhraseCount = -1

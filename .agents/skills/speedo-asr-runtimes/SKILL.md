@@ -19,7 +19,8 @@ Speedo keeps heavy inference servers, Python virtual environments (`uv`, `mlx-wh
 ├── asrctl                     # Auto-discovers engines/*/engine.env + run.sh
 ├── engines/
 │   ├── whisper/               # 127.0.0.1:18080 (mlx-whisper)
-│   └── qwen3-asr/             # 127.0.0.1:18081 (mlx-audio)
+│   ├── qwen3-asr/             # 127.0.0.1:18081 (mlx-audio)
+│   └── cohere-transcribe/     # 127.0.0.1:18082 (mlx-audio: 2B & Nano 450M)
 ├── weights/                   # Shared caches (gitignored)
 │   └── hf/                    # Shared HF_HOME across HF-based engines
 └── logs/                      # Runtime <engine>.pid and <engine>.log
@@ -29,7 +30,9 @@ Speedo keeps heavy inference servers, Python virtual environments (`uv`, `mlx-wh
 | --- | --- | --- | --- | :---: |
 | `whisper` | `local-whisper-http` | `http://127.0.0.1:18080/v1` | `whisper-large-v3-turbo` | `true` |
 | `qwen3-asr` | `qwen3-asr` | `http://127.0.0.1:18081/v1` | `qwen3-asr-1.7b` | `false` |
-| _future_ | `<engine-id>` | `http://127.0.0.1:18082+/v1` | Declared in `engine.env` | Honest per engine |
+| `cohere-transcribe` | `cohere-transcribe-2` | `http://127.0.0.1:18082/v1` | `cohere-transcribe-2.0` | `true` |
+| `cohere-transcribe` | `cohere-transcribe-2-nano` | `http://127.0.0.1:18082/v1` | `cohere-transcribe-2.0-nano` | `true` |
+| _future_ | `<engine-id>` | `http://127.0.0.1:18083+/v1` | Declared in `engine.env` | Honest per engine |
 
 ## Daily Runtime Operations
 

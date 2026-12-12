@@ -95,6 +95,22 @@ function formatCanonicalQwen3AsrName(rawModel: string): string {
 		.join(' ')
 }
 
+function formatCanonicalCohereTranscribeName(rawModel: string): string {
+	const cleaned = rawModel.trim()
+	if (!cleaned) return 'Cohere Transcribe 2'
+	const lower = cleaned.toLowerCase()
+	if (lower === 'cohere-transcribe-2.0' || lower === 'cohere-transcribe-2') {
+		return 'Cohere Transcribe 2'
+	}
+	if (lower === 'cohere-transcribe-2.0-nano' || lower === 'cohere-transcribe-2-nano') {
+		return 'Cohere Transcribe 2 Nano'
+	}
+	return cleaned
+		.split(/[-_]+/)
+		.map((part) => (/^\d/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+		.join(' ')
+}
+
 function makeLocalOpenAiHttpRegistration(opts: {
 	providerId: string
 	formatDisplayName: (model: string) => string
@@ -715,6 +731,94 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			s.localEngines['qwen3-asr'] ?? {
 				baseUrl: 'http://127.0.0.1:18081/v1',
 				model: 'qwen3-asr-1.7b',
+			},
+	}),
+	makeLocalOpenAiHttpRegistration({
+		providerId: 'cohere-transcribe-2',
+		formatDisplayName: formatCanonicalCohereTranscribeName,
+		capabilities: {
+			supportsBatch: true,
+			supportsStreaming: false,
+			supportsPartials: false,
+			supportsWordTimestamps: true,
+			supportsContextualBiasing: false,
+			hotwordMaxTerms: 0,
+			hotwordLimitLabel: 'Not Supported',
+			hotwordMechanism: 'none',
+			outputsFormattedText: true,
+		},
+		description:
+			'Local Apple Silicon MLX Cohere Transcribe 2 (2B BF16, ~4.3 GB, ~79x RTFx) Apache 2.0 Conformer ASR with 14-language auto-LID and native word-level timestamps.',
+		tags: ['local', 'offline', 'mlx', 'word-timestamps', 'multilingual', 'free'],
+		supportedLanguages: [
+			'ar',
+			'de',
+			'el',
+			'en',
+			'es',
+			'fr',
+			'it',
+			'ja',
+			'ko',
+			'nl',
+			'pl',
+			'pt',
+			'vi',
+			'zh',
+		],
+		vendorId: 'cohere',
+		vendorName: 'Cohere',
+		family: 'Cohere Transcribe 2 (MLX)',
+		configGroup: 'localEngine',
+		probeLabel: 'Cohere Transcribe 2',
+		pickConfig: (s) =>
+			s.localEngines['cohere-transcribe-2'] ?? {
+				baseUrl: 'http://127.0.0.1:18082/v1',
+				model: 'cohere-transcribe-2.0',
+			},
+	}),
+	makeLocalOpenAiHttpRegistration({
+		providerId: 'cohere-transcribe-2-nano',
+		formatDisplayName: formatCanonicalCohereTranscribeName,
+		capabilities: {
+			supportsBatch: true,
+			supportsStreaming: false,
+			supportsPartials: false,
+			supportsWordTimestamps: true,
+			supportsContextualBiasing: false,
+			hotwordMaxTerms: 0,
+			hotwordLimitLabel: 'Not Supported',
+			hotwordMechanism: 'none',
+			outputsFormattedText: true,
+		},
+		description:
+			'Local Apple Silicon MLX Cohere Transcribe 2 Nano (450M BF16, ~933 MB, ~162x RTFx) ultra-fast Apache 2.0 Conformer ASR with 14-language auto-LID and native word-level timestamps.',
+		tags: ['local', 'offline', 'mlx', 'word-timestamps', 'multilingual', 'nano', 'free'],
+		supportedLanguages: [
+			'ar',
+			'de',
+			'el',
+			'en',
+			'es',
+			'fr',
+			'it',
+			'ja',
+			'ko',
+			'nl',
+			'pl',
+			'pt',
+			'vi',
+			'zh',
+		],
+		vendorId: 'cohere',
+		vendorName: 'Cohere',
+		family: 'Cohere Transcribe 2 (MLX)',
+		configGroup: 'localEngine',
+		probeLabel: 'Cohere Transcribe 2 Nano',
+		pickConfig: (s) =>
+			s.localEngines['cohere-transcribe-2-nano'] ?? {
+				baseUrl: 'http://127.0.0.1:18082/v1',
+				model: 'cohere-transcribe-2.0-nano',
 			},
 	}),
 	{

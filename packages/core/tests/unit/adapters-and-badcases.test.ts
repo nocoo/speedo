@@ -815,6 +815,8 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				'gemini-3.8-flash',
 				'local-whisper-http',
 				'qwen3-asr',
+				'cohere-transcribe-2',
+				'cohere-transcribe-2-nano',
 			])
 			expect(withoutMock.find((p) => p.providerId === 'gemini-2.5-flash')?.configured).toBe(true)
 			expect(withoutMock.find((p) => p.providerId === 'qwen3-asr')?.displayName).toBe(

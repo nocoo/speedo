@@ -351,6 +351,8 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		expect(resolveCanonicalModelName('gemini-3.8-flash')).toBe('Gemini 3.8 Flash')
 		expect(resolveCanonicalModelName('local-whisper-http')).toBe('Whisper Large v3 Turbo')
 		expect(resolveCanonicalModelName('qwen3-asr')).toBe('Qwen3-ASR 1.7B')
+		expect(resolveCanonicalModelName('cohere-transcribe-2')).toBe('Cohere Transcribe 2')
+		expect(resolveCanonicalModelName('cohere-transcribe-2-nano')).toBe('Cohere Transcribe 2 Nano')
 		expect(resolveCanonicalModelName('mock')).toBe('Speedo Mock ASR')
 		expect(resolveCanonicalModelName('unknown-x')).toBe('unknown-x')
 
@@ -411,6 +413,12 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 			vendorId: 'qwen',
 			vendorName: 'Qwen',
 			family: 'Qwen3-ASR (MLX)',
+			location: 'local',
+		})
+		expect(inferVendorFromProviderId('cohere-transcribe-2')).toEqual({
+			vendorId: 'cohere',
+			vendorName: 'Cohere',
+			family: 'Cohere Transcribe 2 (MLX)',
 			location: 'local',
 		})
 		expect(inferVendorFromProviderId('mock').vendorId).toBe('speedo')

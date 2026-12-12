@@ -164,6 +164,20 @@ export function defaultSpeedoSettings(
 				),
 				model: env.QWEN3_ASR_MODEL?.trim() || 'qwen3-asr-1.7b',
 			},
+			'cohere-transcribe-2': {
+				baseUrl: (env.COHERE_ASR_BASE_URL?.trim() || 'http://127.0.0.1:18082/v1').replace(
+					/\/+$/,
+					'',
+				),
+				model: env.COHERE_ASR_2_MODEL?.trim() || 'cohere-transcribe-2.0',
+			},
+			'cohere-transcribe-2-nano': {
+				baseUrl: (env.COHERE_ASR_BASE_URL?.trim() || 'http://127.0.0.1:18082/v1').replace(
+					/\/+$/,
+					'',
+				),
+				model: env.COHERE_ASR_2_NANO_MODEL?.trim() || 'cohere-transcribe-2.0-nano',
+			},
 		},
 		magpie: {
 			baseUrl: (env.MAGPIE_BASE_URL?.trim() || 'http://127.0.0.1:3425/v1').replace(/\/+$/, ''),

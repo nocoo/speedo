@@ -19,6 +19,8 @@ const CANONICAL_FALLBACK_NAMES: Record<string, string> = {
 	'gemini-3.8-flash': 'Gemini 3.8 Flash',
 	'local-whisper-http': 'Whisper Large v3 Turbo',
 	'qwen3-asr': 'Qwen3-ASR 1.7B',
+	'cohere-transcribe-2': 'Cohere Transcribe 2',
+	'cohere-transcribe-2-nano': 'Cohere Transcribe 2 Nano',
 	mock: 'Speedo Mock ASR',
 }
 
@@ -99,6 +101,14 @@ export function inferVendorFromProviderId(providerId: string): {
 			vendorName: 'Qwen',
 			family: id.includes('qwen3-asr') ? 'Qwen3-ASR (MLX)' : 'Qwen Audio',
 			location: id.includes('qwen3-asr') ? 'local' : 'cloud',
+		}
+	}
+	if (id.includes('cohere')) {
+		return {
+			vendorId: 'cohere',
+			vendorName: 'Cohere',
+			family: 'Cohere Transcribe 2 (MLX)',
+			location: 'local',
 		}
 	}
 	if (id === 'mock') {

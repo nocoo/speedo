@@ -29,6 +29,8 @@ function getVendorAccentStyle(vendorId: string): string {
 			return '#2563EB'
 		case 'qwen':
 			return 'linear-gradient(90deg, #6D4AFF 0%, #937BFF 100%)'
+		case 'cohere':
+			return 'linear-gradient(90deg, #39594D 0%, #D18EE2 55%, #FF7759 100%)'
 		default:
 			return 'var(--basalt-primary)'
 	}

@@ -47,6 +47,15 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 			supportsPartials: false,
 			supportsWordTimestamps: options.capabilities?.supportsWordTimestamps ?? true,
 			supportsContextualBiasing: options.capabilities?.supportsContextualBiasing ?? true,
+			...(options.capabilities?.hotwordMaxTerms !== undefined
+				? { hotwordMaxTerms: options.capabilities.hotwordMaxTerms }
+				: {}),
+			...(options.capabilities?.hotwordLimitLabel !== undefined
+				? { hotwordLimitLabel: options.capabilities.hotwordLimitLabel }
+				: {}),
+			...(options.capabilities?.hotwordMechanism !== undefined
+				? { hotwordMechanism: options.capabilities.hotwordMechanism }
+				: {}),
 			outputsFormattedText: options.capabilities?.outputsFormattedText ?? true,
 		}
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
@@ -70,7 +79,11 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 		if (config.language && config.language !== 'multi' && config.language !== 'zh-en') {
 			form.append('language', config.language)
 		}
-		if (config.hotwords && config.hotwords.length > 0) {
+		if (
+			this.capabilities.supportsContextualBiasing &&
+			config.hotwords &&
+			config.hotwords.length > 0
+		) {
 			form.append('prompt', config.hotwords.join(', '))
 		}
 
