@@ -1,86 +1,72 @@
 ---
 name: speedo-asr-runtimes
-description: "Manage external local ASR runtimes under ~/workspace/references/asr-study and onboard new models into Speedo."
+description: "Manage local ASR runtimes via the unified Kiwy loopback gateway and onboard new local ASR models into Speedo."
 ---
 
-# Speedo External ASR Runtimes & Model Onboarding
+# Speedo Local ASR Runtimes (via Kiwy) & Model Onboarding
 
-Speedo keeps heavy inference servers, Python virtual environments (`uv`, `mlx-whisper`, `mlx-audio`), and multi-GB model weights outside this repository under `~/workspace/references/asr-study/`, while Speedo itself stays pure TypeScript communicating over loopback OpenAI-compatible HTTP.
+Speedo keeps heavy inference servers, isolated Python virtual environments (`uv`, `mlx-whisper`, `mlx-audio`), and multi-GB model weights outside this repository under **Kiwy** (`~/workspace/personal/kiwy`, unified loopback gateway at `http://127.0.0.1:37070/v1`), while Speedo itself stays pure TypeScript communicating over loopback OpenAI-compatible HTTP.
 
 ## Boundary & Architecture
 
-- **Outside Speedo (`~/workspace/references/asr-study/`)**: Isolated per-engine Python/MLX runtimes, downloaded Hugging Face / GGUF / ONNX caches, daemon PID files, and server logs. Never copy `.venv/`, weights, or inference servers into Speedo.
-- **Inside Speedo (`packages/core`, `packages/shared`, `packages/web`)**: Pure-TypeScript adapters (`OpenAiWhisperHttpAdapter`), provider registry, persistent `data/app.sqlite` integration settings (`localWhisper` + generic `localEngines`), and MVVM catalog/inspector UI.
+- **Outside Speedo (Kiwy — `http://127.0.0.1:37070/v1`, UI `https://kiwy.dev.hexly.ai`)**: Unified weight store (`~/.kiwy/weights/`), isolated per-backend `uv` workers (`~/.kiwy/runtimes/`), OpenAI-compatible data plane (`/v1/models`, `/v1/audio/transcriptions`), and usage/memory governance. Never reference host weight paths or `.venv/` inside Speedo.
+- **Inside Speedo (`packages/core`, `packages/shared`, `packages/web`)**: Pure-TypeScript adapter (`OpenAiWhisperHttpAdapter`, sending `X-Kiwy-Caller: speedo`), provider registry, persistent `data/app.sqlite` integration settings (`localWhisper` + generic `localEngines`), and MVVM catalog/inspector UI.
 
-## Runtime Layout & Port Registry
+## Unified Kiwy Endpoint & Model Registry
 
-```text
-~/workspace/references/asr-study/
-├── asrctl                     # Auto-discovers engines/*/engine.env + run.sh
-├── engines/
-│   ├── whisper/               # 127.0.0.1:18080 (mlx-whisper)
-│   ├── qwen3-asr/             # 127.0.0.1:18081 (mlx-audio)
-│   └── cohere-transcribe/     # 127.0.0.1:18082 (mlx-audio: 2B & Nano 450M)
-├── weights/                   # Shared caches (gitignored)
-│   └── hf/                    # Shared HF_HOME across HF-based engines
-└── logs/                      # Runtime <engine>.pid and <engine>.log
-```
+All local ASR engines in Speedo route through the single Kiwy loopback gateway (`http://127.0.0.1:37070/v1`) and identify models strictly by Kiwy logical model ID:
 
-| Engine ID | Speedo `providerId` | Default Endpoint | Default Model | `WordTimestamps` |
-| --- | --- | --- | --- | :---: |
-| `whisper` | `local-whisper-http` | `http://127.0.0.1:18080/v1` | `whisper-large-v3-turbo` | `true` |
-| `qwen3-asr` | `qwen3-asr` | `http://127.0.0.1:18081/v1` | `qwen3-asr-1.7b` | `false` |
-| `cohere-transcribe` | `cohere-transcribe-2` | `http://127.0.0.1:18082/v1` | `cohere-transcribe-2.0` | `true` |
-| `cohere-transcribe` | `cohere-transcribe-2-nano` | `http://127.0.0.1:18082/v1` | `cohere-transcribe-2.0-nano` | `true` |
-| _future_ | `<engine-id>` | `http://127.0.0.1:18083+/v1` | Declared in `engine.env` | Honest per engine |
+| Speedo `providerId` | Default Endpoint | Kiwy Logical Model ID | `WordTimestamps` |
+| --- | --- | --- | :---: |
+| `local-whisper-http` | `http://127.0.0.1:37070/v1` | `whisper-large-v3-turbo` | `true` |
+| `qwen3-asr` | `http://127.0.0.1:37070/v1` | `qwen3-asr-1.7b` | `false` |
+| `cohere-transcribe-2` | `http://127.0.0.1:37070/v1` | `cohere-transcribe-2.0` | `true` |
+| `cohere-transcribe-2-nano` | `http://127.0.0.1:37070/v1` | `cohere-transcribe-2.0-nano` | `true` |
+| _future_ | `http://127.0.0.1:37070/v1` | Logical model ID from `GET /v1/models` | Honest per model |
 
-## Daily Runtime Operations
+## Daily Runtime Operations (Kiwy)
 
-Run from `~/workspace/references/asr-study/`:
+Run from `~/workspace/personal/kiwy/` or manage visually at `https://kiwy.dev.hexly.ai`:
 
 ```sh
-./asrctl list                  # Discover engines, ports, PIDs, and default models
-./asrctl start <engine|all>    # Launch background daemon and wait for /health
-./asrctl start <engine> --fg   # Foreground mode for launchd / tmux / IDE daemon
-./asrctl status [engine]       # Show PID, URL, and live /health JSON
-./asrctl health [engine]       # Query /health and /v1/models
-./asrctl smoke <engine> [wav]  # POST 0.5s 16kHz WAV (or custom path) + print X-Decode-Ms
-./asrctl logs <engine> [-f]    # Tail runtime logs
-./asrctl restart <engine|all>  # Stop + start
-./asrctl stop <engine|all>     # Graceful SIGTERM -> SIGKILL fallback
+bun run dev                        # Start Kiwy daemon (:37070) + Web UI (https://kiwy.dev.hexly.ai)
+bun run kiwy -- status             # Inspect managed models, weights, voices, and disk usage
+bun run kiwy -- models             # List registered local models and runtime status
+bun run kiwy -- smoke              # Run end-to-end local MLX inference smoke check
+```
+
+Discover live models and capability metadata over HTTP:
+
+```sh
+curl -s http://127.0.0.1:37070/v1/models | jq '.data[] | {id, task: .kiwy.task, status: .kiwy.runtimeStatus, capabilities: .kiwy.capabilities}'
 ```
 
 ## Unified HTTP Contract & Capability Honesty
 
-Every external engine exposes three loopback endpoints:
+Kiwy exposes OpenAI-compatible loopback endpoints with caller attribution and honest capability reporting:
 
-- `GET /health` -> `{ "status": "ok", "engine": "<id>", "model": "<default>", "hf_home": "..." }`
-- `GET /v1/models` -> `{ "object": "list", "data": [{ "id": "...", "object": "model", "owned_by": "..." }] }`
-- `POST /v1/audio/transcriptions` -> `multipart/form-data` (`file`, `model`, optional `language`, optional `prompt`, `response_format=verbose_json`), returning `{ text, language, duration, words: [{ word, start, end }] }` and header `X-Decode-Ms`.
+- `GET /v1/models` -> `{ "object": "list", "data": [{ "id": "...", "kiwy": { "task", "runtimeStatus", "capabilities" } }] }`
+- `POST /v1/audio/transcriptions` -> `multipart/form-data` (`file`, `model`, optional `language`, optional `prompt`, `response_format=verbose_json`), with header `X-Kiwy-Caller: speedo`, returning `{ text, language, duration, words: [{ word, start, end }] }` and headers `X-Decode-Ms` (engine decode latency for `RTFx_engine`) and optional `X-Kiwy-Warnings`.
 
 Strict capability rules in Speedo:
 - Never fake streaming via sliding windows on batch-only models (`supportsStreaming: false`, `supportsPartials: false`).
-- Set `supportsWordTimestamps: true` only when the engine actually emits populated word timings; set `false` when `words` is always empty (like `qwen3-asr`).
+- Set `supportsWordTimestamps: true` only when the model actually emits populated word timings; set `false` when `words` is unsupported (like `qwen3-asr`).
+- Always attach `X-Kiwy-Caller: speedo` on requests to Kiwy.
 
-## SOP 1 — Add a New External Runtime to `asr-study`
+## SOP 1 — Add a New Local Model in Kiwy
 
-1. Create `~/workspace/references/asr-study/engines/<id>/` with 4 required files:
-   - `engine.env`: `ENGINE_ID`, `ENGINE_NAME`, `ENGINE_HOST="127.0.0.1"`, `ENGINE_PORT="1808N"`, `ENGINE_DEFAULT_MODEL`, `ENGINE_DESCRIPTION`.
-   - `pyproject.toml`: isolated dependencies (`fastapi`, `uvicorn`, `python-multipart`, inference backend).
-   - `server.py`: resolve `HF_HOME` to `../../weights/hf` before importing HF/MLX libs, protect Metal execution with `asyncio.Lock()`, warm up on FastAPI `lifespan`, emit `X-Decode-Ms`.
-   - `run.sh` (`chmod +x`): source `engine.env`, export weight env vars, `exec uv run uvicorn server:app --host "${HOST}" --port "${PORT}"`.
-2. Add a concise `engines/<id>/README.md`, then install inside the engine folder:
+1. Register/import the model weights and worker in `~/workspace/personal/kiwy` (or via `https://kiwy.dev.hexly.ai/models`).
+2. Verify availability and capability flags via:
    ```sh
-   cd ~/workspace/references/asr-study/engines/<id> && uv sync
+   cd ~/workspace/personal/kiwy && bun run kiwy -- models && bun run kiwy -- smoke
    ```
-3. Verify discovery and endpoints with `asrctl` (`list`, `start`, `health`, `smoke`), and register the port in `~/workspace/references/asr-study/README.md`.
 
-## SOP 2 — Onboard a Runtime into Speedo
+## SOP 2 — Onboard a Kiwy Model into Speedo
 
-1. **Settings default ([`app-settings.ts`](../../../packages/core/src/db/app-settings.ts))**: Add `<providerId>: { baseUrl, model }` under `defaultSpeedoSettings().localEngines`.
-2. **Provider registry ([`registry.ts`](../../../packages/core/src/adapters/registry.ts))**: Register via `makeLocalOpenAiHttpRegistration({ providerId, ..., configGroup: 'localEngine' })` with honest `capabilities`, `pricing` (`local_free`), `vendorId`, and `pickConfig`.
+1. **Settings default ([`app-settings.ts`](../../../packages/core/src/db/app-settings.ts))**: Add `<providerId>: { baseUrl: DEFAULT_KIWY_BASE_URL, model }` under `defaultSpeedoSettings().localEngines`.
+2. **Provider registry ([`registry.ts`](../../../packages/core/src/adapters/registry.ts))**: Register via `makeLocalOpenAiHttpRegistration({ providerId, ..., configGroup: 'localEngine' })` with honest `capabilities`, `pricing` (`local_free`), `vendorId`, and `pickConfig` falling back to `DEFAULT_KIWY_BASE_URL`.
 3. **Model identity ([`model-identity.state.ts`](../../../packages/web/src/viewmodels/model-identity.state.ts))**: Add canonical fallback display name in `CANONICAL_FALLBACK_NAMES` and local vendor/family inference in `inferVendorFromProviderId`. Only add SVG branding to `VendorLogo.tsx` and `ModelChip.tsx` if introducing a brand-new vendor.
-4. **CLI & tests**: Update `--provider` help in [`cli/index.ts`](../../../packages/core/src/cli/index.ts) and add unit coverage in `adapters-and-badcases.test.ts`, `db-and-server.test.ts`, and `viewmodels.test.ts`.
+4. **CLI & tests**: Update `--provider` help in [`cli/index.ts`](../../../packages/core/src/cli/index.ts) and add unit coverage in `adapters-and-badcases.test.ts`, `db-and-server.test.ts`, and `models-and-scorecard.state.test.ts`.
    - `ModelInspectorPanel`, `ModelDetailView`, and `api-client` require zero changes because `configGroup: 'localEngine'` manages `settings.localEngines[providerId]` generically.
 5. **Verify**:
    ```sh
@@ -90,7 +76,6 @@ Strict capability rules in Speedo:
 
 ## Pitfalls & Rules
 
-- **Never move `.venv/` across directories**: console script shebangs hardcode absolute paths; always rebuild with `uv sync` at the target path.
-- **Serialize Apple Silicon MLX inference**: guard `mlx_whisper` / `mlx_audio` calls with `asyncio.Lock()` to prevent Metal command-buffer races.
-- **Omit `language` for bilingual/auto samples**: do not send `language=zh-en` or `language=multi` to local HTTP servers so bilingual code-switching auto-detects cleanly.
-- **Zero repo leakage**: keep `weights/`, `logs/`, and `.venv/` strictly outside Speedo's Git tree.
+- **Zero host-path leakage**: Never reference `~/.kiwy/`, `~/workspace/references/`, or absolute weight paths in Speedo code or configs; always use Kiwy logical model IDs.
+- **Omit `language` for bilingual/auto samples**: Do not send `language=zh-en` or `language=multi` to local HTTP servers so bilingual code-switching auto-detects cleanly.
+- **Zero repo leakage**: Keep weights, logs, and `.venv/` strictly outside Speedo's Git tree.

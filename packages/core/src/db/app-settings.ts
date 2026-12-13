@@ -44,6 +44,7 @@ export interface ResolvedGeminiCredentials {
 
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 const DEFAULT_SPERO_BASE_URL = 'https://api.spero.audio/v1'
+export const DEFAULT_KIWY_BASE_URL = 'http://127.0.0.1:37070/v1'
 
 export type SperoKeySource = 'settings' | 'env' | 'none'
 
@@ -258,32 +259,20 @@ export function defaultSpeedoSettings(
 			apiKey: env.SPERO_API_KEY?.trim() || '',
 		},
 		localWhisper: {
-			baseUrl: (env.LOCAL_WHISPER_BASE_URL?.trim() || 'http://127.0.0.1:18080/v1').replace(
-				/\/+$/,
-				'',
-			),
+			baseUrl: (env.LOCAL_WHISPER_BASE_URL?.trim() || DEFAULT_KIWY_BASE_URL).replace(/\/+$/, ''),
 			model: env.LOCAL_WHISPER_MODEL?.trim() || 'whisper-large-v3-turbo',
 		},
 		localEngines: {
 			'qwen3-asr': {
-				baseUrl: (env.QWEN3_ASR_BASE_URL?.trim() || 'http://127.0.0.1:18081/v1').replace(
-					/\/+$/,
-					'',
-				),
+				baseUrl: (env.QWEN3_ASR_BASE_URL?.trim() || DEFAULT_KIWY_BASE_URL).replace(/\/+$/, ''),
 				model: env.QWEN3_ASR_MODEL?.trim() || 'qwen3-asr-1.7b',
 			},
 			'cohere-transcribe-2': {
-				baseUrl: (env.COHERE_ASR_BASE_URL?.trim() || 'http://127.0.0.1:18082/v1').replace(
-					/\/+$/,
-					'',
-				),
+				baseUrl: (env.COHERE_ASR_BASE_URL?.trim() || DEFAULT_KIWY_BASE_URL).replace(/\/+$/, ''),
 				model: env.COHERE_ASR_2_MODEL?.trim() || 'cohere-transcribe-2.0',
 			},
 			'cohere-transcribe-2-nano': {
-				baseUrl: (env.COHERE_ASR_BASE_URL?.trim() || 'http://127.0.0.1:18082/v1').replace(
-					/\/+$/,
-					'',
-				),
+				baseUrl: (env.COHERE_ASR_BASE_URL?.trim() || DEFAULT_KIWY_BASE_URL).replace(/\/+$/, ''),
 				model: env.COHERE_ASR_2_NANO_MODEL?.trim() || 'cohere-transcribe-2.0-nano',
 			},
 		},

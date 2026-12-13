@@ -135,7 +135,7 @@ export function ModelInspectorPanel({
 	const [speroApiKey, setSperoApiKey] = useState('')
 
 	const [whisperUrl, setWhisperUrl] = useState(
-		settings?.localWhisper.baseUrl ?? 'http://127.0.0.1:18080/v1',
+		settings?.localWhisper.baseUrl ?? 'http://127.0.0.1:37070/v1',
 	)
 	const [whisperModel, setWhisperModel] = useState(
 		settings?.localWhisper.model ?? 'whisper-large-v3-turbo',
@@ -528,7 +528,7 @@ export function ModelInspectorPanel({
 							<Input
 								value={localEngineUrl}
 								onChange={(e) => setLocalEngineUrl(e.target.value)}
-								placeholder="http://127.0.0.1:18081/v1"
+								placeholder="http://127.0.0.1:37070/v1"
 							/>
 						</Field>
 						<Field label="Model Alias / HF Repo">

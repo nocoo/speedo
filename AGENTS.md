@@ -18,7 +18,7 @@ Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Provide
 - Anchor streaming latencies (`TTFT`/`WFC`/`Stable`/`Endpoint`) to forced-alignment ground truth; parse WAV via RIFF chunks, never fixed 44B offsets.
 - Keep SQLite DBs (`data/app.sqlite` `0600`, `data/eval.sqlite` WAL), datasets, traces, and `.env` Git-ignored; never commit audio, traces, or GUIDs.
 - Preserve multi-dataset coexistence (`data/datasets/catalog.json`, hard-linked `_audio_pool/`) and arbitrary-granularity `DatasetRunSelector` execution.
-- Install external inference servers, forced aligners, and weights under `~/workspace/references/`; offline seeding uses `uv`, while evaluation stays pure TS.
+- Route local ASR runtimes through Kiwy (`http://127.0.0.1:37070/v1`) and keep the offline forced aligner under `~/workspace/references/forced-aligner`; offline seeding uses `uv`, while evaluation stays pure TS.
 - Enforce MVVM in `packages/web` (`@nocoo/basalt`): read-only Cases Explorer, zero-DOM `*.state.ts` ViewModels, and Views without raw controls or `fetch`.
 - Isolate tests from `./data/` and dev ports (`7069`/`37069`): unit/L3 use `mkdtempSync` + port `0`; L4 uses `127.0.0.1:27069` (`SPEEDO_MOCK_PROVIDERS=1`).
 
@@ -32,12 +32,12 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 ## Skills
 
 - `speedo-datasets` ([SKILL.md](.agents/skills/speedo-datasets/SKILL.md)): backup, restore, and verify Git-ignored datasets and eval state on Google Drive.
-- `speedo-asr-runtimes` ([SKILL.md](.agents/skills/speedo-asr-runtimes/SKILL.md)): manage external `asr-study` runtimes and onboard new local ASR models.
+- `speedo-asr-runtimes` ([SKILL.md](.agents/skills/speedo-asr-runtimes/SKILL.md)): manage local ASR runtimes via Kiwy (`http://127.0.0.1:37070/v1`) and onboard new local ASR models.
 
 ## Resources & Isolation
 
 | Lane | Endpoint / State | Boundary |
 | --- | --- | --- |
 | Dev | `https://speedo.dev.hexly.ai` (`:7069`), daemon `:37069`, `./data/` | Daily evaluation DBs, datasets, and traces (Git-ignored) |
-| External Refs | `~/workspace/references/` (`asr-study`, `forced-aligner`) | Local inference servers, weights, and offline aligner |
+| Local ASR / Refs | Kiwy (`127.0.0.1:37070/v1`, `kiwy.dev.hexly.ai`), `~/workspace/references/forced-aligner` | Unified local ASR gateway and offline aligner |
 | Tests | Unit/L3: port `0` + `mkdtempSync`; L4: `127.0.0.1:27069` | Synthetic WAV fixtures & deterministic mock adapter only |

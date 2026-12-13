@@ -227,7 +227,7 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 					protocol: 'HTTP',
 					authMethod: 'None',
 					configGroup: 'localWhisper',
-					endpointSummary: 'http://127.0.0.1:18080/v1',
+					endpointSummary: 'http://127.0.0.1:37070/v1',
 				},
 			},
 		]
@@ -657,7 +657,7 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 				protocol: 'HTTP',
 				authMethod: 'None',
 				configGroup: 'localWhisper',
-				endpointSummary: 'http://127.0.0.1:18080/v1',
+				endpointSummary: 'http://127.0.0.1:37070/v1',
 			},
 		}
 		const azureFastProv: ProviderDescriptor = {

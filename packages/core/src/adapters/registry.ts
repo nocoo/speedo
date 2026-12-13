@@ -8,6 +8,7 @@ import type {
 	SpeedoAppSettings,
 } from '@speedo/shared'
 import {
+	DEFAULT_KIWY_BASE_URL,
 	resolveGeminiCredentials,
 	resolveLarkyMaiCredentials,
 	resolveSperoCredentials,
@@ -187,6 +188,7 @@ function makeLocalOpenAiHttpRegistration(opts: {
 			const cfg = opts.pickConfig(settings)
 			try {
 				const res = await fetchImpl(`${cfg.baseUrl}/models`, {
+					headers: { 'X-Kiwy-Caller': 'speedo' },
 					signal: AbortSignal.timeout(3000),
 				})
 				const latencyMs = Number((performance.now() - t0).toFixed(1))
@@ -884,7 +886,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		probeLabel: 'Qwen3-ASR',
 		pickConfig: (s) =>
 			s.localEngines['qwen3-asr'] ?? {
-				baseUrl: 'http://127.0.0.1:18081/v1',
+				baseUrl: DEFAULT_KIWY_BASE_URL,
 				model: 'qwen3-asr-1.7b',
 			},
 	}),
@@ -928,7 +930,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		probeLabel: 'Cohere Transcribe 2',
 		pickConfig: (s) =>
 			s.localEngines['cohere-transcribe-2'] ?? {
-				baseUrl: 'http://127.0.0.1:18082/v1',
+				baseUrl: DEFAULT_KIWY_BASE_URL,
 				model: 'cohere-transcribe-2.0',
 			},
 	}),
@@ -972,7 +974,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		probeLabel: 'Cohere Transcribe 2 Nano',
 		pickConfig: (s) =>
 			s.localEngines['cohere-transcribe-2-nano'] ?? {
-				baseUrl: 'http://127.0.0.1:18082/v1',
+				baseUrl: DEFAULT_KIWY_BASE_URL,
 				model: 'cohere-transcribe-2.0-nano',
 			},
 	}),

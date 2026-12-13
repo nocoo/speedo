@@ -388,11 +388,13 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 describe('OpenAiWhisperHttpAdapter', () => {
 	test('honestly declares supportsStreaming=false and converts word timestamps to ms', async () => {
 		let postedUrl = ''
+		let callerHeader = ''
 		const adapter = new OpenAiWhisperHttpAdapter({
-			baseUrl: 'http://127.0.0.1:18080/v1/',
+			baseUrl: 'http://127.0.0.1:37070/v1/',
 			model: 'whisper-large-v3-turbo',
-			fetchImpl: (async (url) => {
+			fetchImpl: (async (url, init) => {
 				postedUrl = String(url)
+				callerHeader = new Headers(init?.headers).get('x-kiwy-caller') ?? ''
 				return new Response(
 					JSON.stringify({
 						text: 'hello local whisper',
@@ -417,7 +419,8 @@ describe('OpenAiWhisperHttpAdapter', () => {
 			new AbortController().signal,
 		)
 
-		expect(postedUrl).toBe('http://127.0.0.1:18080/v1/audio/transcriptions')
+		expect(postedUrl).toBe('http://127.0.0.1:37070/v1/audio/transcriptions')
+		expect(callerHeader).toBe('speedo')
 		expect(out.text).toBe('hello local whisper')
 		expect(out.words?.[0]).toEqual({ word: 'hello', startMs: 120, endMs: 450 })
 	})
@@ -428,7 +431,7 @@ describe('OpenAiWhisperHttpAdapter', () => {
 		const adapter = new OpenAiWhisperHttpAdapter({
 			providerId: 'qwen3-asr',
 			displayName: 'Qwen3-ASR 1.7B',
-			baseUrl: 'http://127.0.0.1:18081/v1',
+			baseUrl: 'http://127.0.0.1:37070/v1',
 			model: 'qwen3-asr-1.7b',
 			capabilities: { supportsWordTimestamps: false },
 			fetchImpl: (async (_url, init) => {
@@ -955,7 +958,7 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 							...settings,
 							localEngines: {
 								...settings.localEngines,
-								'qwen3-asr': { baseUrl: 'http://127.0.0.1:18081/v1', model },
+								'qwen3-asr': { baseUrl: 'http://127.0.0.1:37070/v1', model },
 							},
 						},
 						false,

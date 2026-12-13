@@ -65,7 +65,7 @@ function mkProvider(params: {
 			protocol: 'REST',
 			authMethod: 'None',
 			configGroup: 'localEngine',
-			endpointSummary: 'http://127.0.0.1:18082/v1',
+			endpointSummary: 'http://127.0.0.1:37070/v1',
 		},
 	}
 }

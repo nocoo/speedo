@@ -56,7 +56,7 @@ describe('Phase 1: Batch & Streaming Measurement Accuracy (TDD)', () => {
 	test('OpenAiWhisperHttpAdapter sets engineReportedDecodeMs ONLY when X-Decode-Ms header is present', async () => {
 		const wav = makeToneWav(200)
 		const withoutHeader = new OpenAiWhisperHttpAdapter({
-			baseUrl: 'http://127.0.0.1:18080/v1',
+			baseUrl: 'http://127.0.0.1:37070/v1',
 			model: 'whisper-large-v3-turbo',
 			fetchImpl: (async () =>
 				new Response(JSON.stringify({ text: 'clean transcript' }), {
@@ -73,7 +73,7 @@ describe('Phase 1: Batch & Streaming Measurement Accuracy (TDD)', () => {
 		expect(outNoHeader.engineReportedDecodeMs).toBeUndefined()
 
 		const withHeader = new OpenAiWhisperHttpAdapter({
-			baseUrl: 'http://127.0.0.1:18080/v1',
+			baseUrl: 'http://127.0.0.1:37070/v1',
 			model: 'whisper-large-v3-turbo',
 			fetchImpl: (async () =>
 				new Response(JSON.stringify({ text: 'clean transcript' }), {

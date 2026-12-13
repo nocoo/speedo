@@ -89,6 +89,7 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 
 		const res = await this.fetchFn(`${this.baseUrl}/audio/transcriptions`, {
 			method: 'POST',
+			headers: { 'X-Kiwy-Caller': 'speedo' },
 			body: form,
 			signal,
 		})

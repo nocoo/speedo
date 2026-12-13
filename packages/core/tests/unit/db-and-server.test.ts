@@ -190,6 +190,15 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 		expect(maskLarkyApiKey('short')).toBe('sh****')
 		expect(masked).toBe('lky_test****')
 
+		expect(store.get().localWhisper.baseUrl).toBe('http://127.0.0.1:37070/v1')
+		expect(store.get().localEngines['qwen3-asr']?.baseUrl).toBe('http://127.0.0.1:37070/v1')
+		expect(store.get().localEngines['cohere-transcribe-2']?.baseUrl).toBe(
+			'http://127.0.0.1:37070/v1',
+		)
+		expect(store.get().localEngines['cohere-transcribe-2-nano']?.baseUrl).toBe(
+			'http://127.0.0.1:37070/v1',
+		)
+
 		store.update({
 			azureMai: {
 				apiKey: masked,
@@ -197,9 +206,9 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 				mai2Model: 'MAI-Transcribe-2',
 			},
 			gemini: { apiKey: 'saved-gemini-key', flashModel: 'gemini-2.5-flash' },
-			localWhisper: { baseUrl: 'http://127.0.0.1:18080/v1/' },
+			localWhisper: { baseUrl: 'http://127.0.0.1:37070/v1/' },
 			localEngines: {
-				'qwen3-asr': { baseUrl: 'http://127.0.0.1:18081/v1/', model: 'qwen3-asr-0.6b' },
+				'qwen3-asr': { baseUrl: 'http://127.0.0.1:37070/v1/', model: 'qwen3-asr-0.6b' },
 			},
 			magpie: { baseUrl: 'http://127.0.0.1:3425/v1/', apiKey: 'new-key' },
 		})
@@ -211,7 +220,7 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 			/Invalid Larky MAI gateway URL/,
 		)
 		expect(store.get().localEngines['qwen3-asr']).toEqual({
-			baseUrl: 'http://127.0.0.1:18081/v1',
+			baseUrl: 'http://127.0.0.1:37070/v1',
 			model: 'qwen3-asr-0.6b',
 		})
 		expect(store.getRedacted().gemini.keySource).toBe('settings')

@@ -214,7 +214,7 @@ describe('Speedo Agent CLI (runSpeedoCli) Unit Tests', () => {
 					'--set',
 					'gemini.transcribeModel=gemini-transcribe-1',
 					'--set',
-					'localEngines.qwen3-asr.baseUrl=http://127.0.0.1:18081/v1',
+					'localEngines.qwen3-asr.baseUrl=http://127.0.0.1:37070/v1',
 					'--json',
 				],
 				dataDir,

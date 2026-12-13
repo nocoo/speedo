@@ -397,11 +397,11 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			// Exercise custom and blank Cohere model formatting + adapter hotword omission
 			const customSettings = settingsStore.get()
 			customSettings.localEngines['cohere-transcribe-2'] = {
-				baseUrl: 'http://127.0.0.1:18082/v1',
+				baseUrl: 'http://127.0.0.1:37070/v1',
 				model: 'cohere-transcribe-3-beta',
 			}
 			customSettings.localEngines['cohere-transcribe-2-nano'] = {
-				baseUrl: 'http://127.0.0.1:18082/v1',
+				baseUrl: 'http://127.0.0.1:37070/v1',
 				model: '',
 			}
 			const customDescs = new Map(
