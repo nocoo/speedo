@@ -13,14 +13,14 @@ import type {
 	SpeedoAppSettings,
 	StreamingVadMode,
 } from '@speedo/shared'
-import { AzCliTokenProvider } from '../adapters/azure-auth.ts'
+import { isAllowedLarkyGatewayUrl, maskLarkyApiKey } from '../adapters/larky-auth.ts'
 import {
 	listProviderDescriptors,
 	probeProviderConnection,
 	resolveProviderAdapter,
 } from '../adapters/registry.ts'
 import { loadDatasetBundle, loadDatasetCatalog, selectDatasetSamples } from '../dataset/loader.ts'
-import { AppSettingsStore } from '../db/app-settings.ts'
+import { AppSettingsStore, resolveLarkyMaiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
 import { extractDatasetGlossary } from '../judge/glossary-extractor.ts'
@@ -36,6 +36,8 @@ export interface CliRuntimeDeps {
 	dataDir?: string
 	env?: Record<string, string | undefined>
 	fetchImpl?: typeof globalThis.fetch
+	larkyConfigPath?: string
+	rosoDbPath?: string
 	write?: (line: string) => void
 }
 
@@ -87,13 +89,39 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		case 'cases':
 			return handleCases(restArgs, { datasetsRoot, evalDbPath, write })
 		case 'models':
-			return handleModels(restArgs, { appDbPath, env, mockEnabled, write })
+			return handleModels(restArgs, {
+				appDbPath,
+				env,
+				mockEnabled,
+				larkyConfigPath: deps?.larkyConfigPath,
+				write,
+			})
 		case 'probe':
-			return handleProbe(restArgs, { appDbPath, env, mockEnabled, fetchImpl, write })
+			return handleProbe(restArgs, {
+				appDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				larkyConfigPath: deps?.larkyConfigPath,
+				write,
+			})
 		case 'settings':
-			return handleSettings(restArgs, { appDbPath, env, write })
+			return handleSettings(restArgs, {
+				appDbPath,
+				env,
+				larkyConfigPath: deps?.larkyConfigPath,
+				write,
+			})
 		case 'sync-roso':
-			return handleSyncRoso({ appDbPath, env, write })
+			return handleSyncRoso({
+				appDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				larkyConfigPath: deps?.larkyConfigPath,
+				rosoDbPath: deps?.rosoDbPath,
+				write,
+			})
 		case 'status':
 			return handleStatus(restArgs, {
 				dataDir,
@@ -102,6 +130,7 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				evalDbPath,
 				env,
 				mockEnabled,
+				larkyConfigPath: deps?.larkyConfigPath,
 				write,
 			})
 		case 'run':
@@ -112,6 +141,8 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				evalDbPath,
 				env,
 				mockEnabled,
+				larkyConfigPath: deps?.larkyConfigPath,
+				rosoDbPath: deps?.rosoDbPath,
 				write,
 			})
 		case 'runs':
@@ -400,6 +431,7 @@ function handleModels(
 		appDbPath: string
 		env: Record<string, string | undefined>
 		mockEnabled: boolean
+		larkyConfigPath?: string
 		write: (s: string) => void
 	},
 ): void {
@@ -412,9 +444,11 @@ function handleModels(
 		},
 		strict: true,
 	})
-	const store = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
 	try {
-		let providers = listProviderDescriptors(store.get(), ctx.mockEnabled)
+		let providers = listProviderDescriptors(store.get(), ctx.mockEnabled, {
+			larkyConfigPath: ctx.larkyConfigPath,
+		})
 		if (values.mode === 'batch') {
 			providers = providers.filter((p) => p.capabilities.supportsBatch)
 		} else if (values.mode === 'streaming') {
@@ -451,6 +485,7 @@ async function handleProbe(
 		env: Record<string, string | undefined>
 		mockEnabled: boolean
 		fetchImpl: typeof globalThis.fetch
+		larkyConfigPath?: string
 		write: (s: string) => void
 	},
 ): Promise<void> {
@@ -463,17 +498,23 @@ async function handleProbe(
 		allowPositionals: true,
 		strict: true,
 	})
-	const store = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
 	try {
 		const settings = store.get()
 		const targetIds = values.all
-			? listProviderDescriptors(settings, ctx.mockEnabled).map((p) => p.providerId)
+			? listProviderDescriptors(settings, ctx.mockEnabled, {
+					larkyConfigPath: ctx.larkyConfigPath,
+				}).map((p) => p.providerId)
 			: positionals[0]
 				? [positionals[0]]
 				: []
 		if (targetIds.length === 0) throw new Error('Usage: speedo probe <providerId | --all> [--json]')
 		const results = await Promise.all(
-			targetIds.map((id) => probeProviderConnection(id, settings, ctx.mockEnabled, ctx.fetchImpl)),
+			targetIds.map((id) =>
+				probeProviderConnection(id, settings, ctx.mockEnabled, ctx.fetchImpl, {
+					larkyConfigPath: ctx.larkyConfigPath,
+				}),
+			),
 		)
 		if (values.json) {
 			ctx.write(JSON.stringify({ results }, null, 2))
@@ -494,6 +535,7 @@ function handleSettings(
 	ctx: {
 		appDbPath: string
 		env: Record<string, string | undefined>
+		larkyConfigPath?: string
 		write: (s: string) => void
 	},
 ): void {
@@ -505,7 +547,7 @@ function handleSettings(
 		},
 		strict: true,
 	})
-	const store = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
 	try {
 		const sets = values.set ?? []
 		if (sets.length > 0) {
@@ -574,22 +616,36 @@ function applySettingDotPath(patch: Record<string, unknown>, dotKey: string, raw
 async function handleSyncRoso(ctx: {
 	appDbPath: string
 	env: Record<string, string | undefined>
+	mockEnabled: boolean
+	fetchImpl: typeof globalThis.fetch
+	larkyConfigPath?: string
+	rosoDbPath?: string
 	write: (s: string) => void
 }): Promise<void> {
-	const store = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
 	try {
-		const synced = store.syncAzureMaiFromRoso()
+		const synced = store.syncAzureMaiFromRoso(ctx.rosoDbPath)
 		const current = store.get()
-		if (!synced && !current.azureMai.host) {
-			throw new Error('Could not find MAI settings in ~/.roso/app.sqlite')
+		const creds = resolveLarkyMaiCredentials(current, ctx.env, ctx.larkyConfigPath)
+		if (!synced && (!isAllowedLarkyGatewayUrl(creds.baseUrl) || !creds.apiKey)) {
+			throw new Error(
+				'Could not find Larky MAI settings in ~/.roso/app.sqlite, env, or ~/.config/larky/keys/speedo.env',
+			)
 		}
-		const hostSuffix = current.azureMai.host.split('.').slice(1).join('.')
+		const gatewayOrigin = isAllowedLarkyGatewayUrl(creds.baseUrl)
+			? new URL(creds.baseUrl).origin
+			: '<unconfigured>'
 		ctx.write(
-			`Synced Azure MAI config into ${ctx.appDbPath} (0600): host=*.${hostSuffix}, model=${current.azureMai.fastModel}, tenantConfigured=${Boolean(current.azureMai.tenantId)}`,
+			`Synced Larky MAI config into ${ctx.appDbPath} (0600): gateway=${gatewayOrigin}, model=${current.azureMai.fastModel}, deployment=${current.azureMai.streamingDeployment}, keySource=${creds.source}, key=${maskLarkyApiKey(creds.apiKey) || 'unset'}`,
 		)
-		const tokenProvider = new AzCliTokenProvider(current.azureMai.tenantId)
-		const tok = await tokenProvider.getToken()
-		ctx.write(`Entra ID (az) token check: OK (bearer length=${tok.length})`)
+		const probeRes = await probeProviderConnection(
+			'azure-mai-2.5',
+			current,
+			ctx.mockEnabled,
+			ctx.fetchImpl,
+			{ larkyConfigPath: ctx.larkyConfigPath },
+		)
+		ctx.write(`Larky gateway probe: ${probeRes.ok ? 'OK' : 'FAIL'} (${probeRes.detail})`)
 	} finally {
 		store.close()
 	}
@@ -604,6 +660,7 @@ function handleStatus(
 		evalDbPath: string
 		env: Record<string, string | undefined>
 		mockEnabled: boolean
+		larkyConfigPath?: string
 		write: (s: string) => void
 	},
 ): void {
@@ -613,11 +670,14 @@ function handleStatus(
 		strict: true,
 	})
 	const catalog = loadDatasetCatalog(ctx.datasetsRoot)
-	const store = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
 		const cfg = store.get()
-		const providers = listProviderDescriptors(cfg, ctx.mockEnabled)
+		const redacted = store.getRedacted()
+		const providers = listProviderDescriptors(cfg, ctx.mockEnabled, {
+			larkyConfigPath: ctx.larkyConfigPath,
+		})
 		const runs = evalDb.listRuns()
 		const groups = evalDb.listGroups()
 		const aiEvals = evalDb.listAiEvaluations()
@@ -630,10 +690,13 @@ function handleStatus(
 					datasets: catalog.datasets.map((d) => ({ id: d.datasetId, samples: d.sampleCount })),
 					providersConfigured: providers.filter((p) => p.configured).length,
 					providersTotal: providers.length,
-					azureMaiConfigured: Boolean(cfg.azureMai.host),
+					azureMaiConfigured: Boolean(
+						isAllowedLarkyGatewayUrl(redacted.azureMai.baseUrl) && redacted.azureMai.hasApiKey,
+					),
+					larkyKeySource: redacted.azureMai.keySource,
 					azureFastModel: cfg.azureMai.fastModel,
 					azureMai2Model: cfg.azureMai.mai2Model,
-					geminiKeySource: store.getRedacted().gemini.keySource,
+					geminiKeySource: redacted.gemini.keySource,
 					totalRuns: runs.length,
 					totalGroups: groups.length,
 					totalAiEvaluations: aiEvals.length,
@@ -658,6 +721,8 @@ async function handleRun(
 		evalDbPath: string
 		env: Record<string, string | undefined>
 		mockEnabled: boolean
+		larkyConfigPath?: string
+		rosoDbPath?: string
 		write: (s: string) => void
 	},
 ): Promise<void> {
@@ -724,7 +789,7 @@ async function handleRun(
 		return
 	}
 
-	const store = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
 		const resumeRunId = values.resume?.trim() || undefined
@@ -742,22 +807,24 @@ async function handleRun(
 		const effectiveSelector: DatasetRunSelector = resumeRecord ? resumeRecord.selector : selector
 
 		let settings = store.get()
+		const maiCreds = resolveLarkyMaiCredentials(settings, ctx.env, ctx.larkyConfigPath)
 		if (
 			(effectiveProviderId === 'azure-mai-2.5' ||
 				effectiveProviderId === 'azure-mai-2' ||
 				effectiveProviderId === 'azure-mai-2-stream') &&
-			!settings.azureMai.host
+			(!maiCreds.baseUrl || !maiCreds.apiKey)
 		) {
-			if (store.syncAzureMaiFromRoso()) {
+			if (store.syncAzureMaiFromRoso(ctx.rosoDbPath)) {
 				settings = store.get()
 				if (!values.json) {
-					ctx.write('Auto-imported Azure MAI host & tenant configuration from ~/.roso/app.sqlite')
+					ctx.write('Auto-imported Larky MAI gateway configuration from ~/.roso/app.sqlite')
 				}
 			}
 		}
 
 		const adapter = resolveProviderAdapter(effectiveProviderId, settings, {
 			mockEnabled: ctx.mockEnabled,
+			larkyConfigPath: ctx.larkyConfigPath,
 		})
 		const defaultConc = effectiveMode === 'batch' ? 3 : 1
 		const concurrency = values.concurrency
@@ -1602,7 +1669,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   models                          List ASR models, capabilities, pricing, and readiness (--mode batch|streaming)
   probe <providerId | --all>      Live connectivity & auth check for one or all models
   settings [--set k=v ...]        Inspect redacted settings or update config via dot-paths
-  sync-roso                       Import Azure MAI host & tenantId from ~/.roso/app.sqlite
+  sync-roso                       Import Larky MAI gateway config from ~/.roso/app.sqlite
   run [options]                   Execute or resume Batch/Streaming evaluation (--provider, --dataset, --mode, --resume <runId>, --concurrency, --dry-run)
   runs [filters]                  List runs (--dataset, --provider, --mode, --status, --limit)
   show <runId>                    Inspect slice aggregates, specialist extMetrics, and per-sample scores (--worst <n>)

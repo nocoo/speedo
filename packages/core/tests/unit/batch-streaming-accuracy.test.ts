@@ -8,7 +8,6 @@ import type {
 	ManifestSample,
 	StreamSessionHandle,
 } from '@speedo/shared'
-import type { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
 import {
 	AzureMaiStreamAdapter,
 	type StreamSocketLike,
@@ -19,10 +18,6 @@ import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { sha256Hex } from '../../src/dataset/loader.ts'
 import { EvalDatabase } from '../../src/db/eval-db.ts'
 import { executeEvaluationRun } from '../../src/harness/runner.ts'
-
-function fakeTokens(): AzCliTokenProvider {
-	return { getToken: async () => 'tok' } as unknown as AzCliTokenProvider
-}
 
 function makeToneWav(durationMs = 300, amplitude = 8000): Uint8Array {
 	const count = Math.floor((16000 * durationMs) / 1000)
@@ -121,12 +116,11 @@ describe('Phase 1: Batch & Streaming Measurement Accuracy (TDD)', () => {
 		}
 
 		const adapter = new AzureMaiStreamAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '11111111-1111-1111-1111-111111111111',
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			drainQuietMs: 5,
 			drainEmptyMs: 5,
 			drainMaxMs: 30,
-			tokenProvider: fakeTokens(),
 			wsFactory: () => {
 				queueMicrotask(() => emit('open'))
 				return socket

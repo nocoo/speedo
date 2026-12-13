@@ -103,8 +103,8 @@ export function ModelDetailView({
 	onIncludeAllRuns: (runIds: readonly string[]) => void
 	onSaveIntegration: (patch: {
 		azureMai?: Partial<{
-			host: string
-			tenantId: string
+			baseUrl: string
+			apiKey: string
 			fastModel: string
 			mai2Model: string
 			streamingDeployment: string
@@ -115,6 +115,11 @@ export function ModelDetailView({
 			latestModel: string
 			transcribeModel: string
 			transcribeLiveModel: string
+			apiKey: string
+		}>
+		spero?: Partial<{
+			baseUrl: string
+			model: string
 			apiKey: string
 		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>

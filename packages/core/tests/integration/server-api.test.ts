@@ -192,13 +192,16 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					azureMai: {
-						host: 'test.services.ai.azure.com',
-						tenantId: '11112222-3333-4444-5555-666677778888',
+						baseUrl: 'https://larky.example.com/mai',
+						apiKey: 'lky_test_secret_key',
 					},
 				}),
 			})
 			const getSettings = await fetch(`${handle.url}/api/settings`).then((r) => r.json())
-			expect(getSettings.settings.azureMai.tenantIdMasked).toBe('11112222-****-****-8888')
+			expect(getSettings.settings.azureMai.baseUrl).toBe('https://larky.example.com/mai')
+			expect(getSettings.settings.azureMai.hasApiKey).toBe(true)
+			expect(getSettings.settings.azureMai.apiKeyMasked).toBe('lky_test****')
+			expect(getSettings.settings.azureMai.apiKey).toBeUndefined()
 
 			// 4. Launch EvalGroup via POST /api/groups & wait via SSE for group_completed
 			const sseAbort = new AbortController()

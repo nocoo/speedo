@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ManifestSample, SampleScoreRecord, StreamTraceRecord } from '@speedo/shared'
 import {
-	AzCliTokenProvider,
 	AzureMaiBatchAdapter,
 	alignMerUnits,
 	analyzeStreamTrace,
@@ -12,7 +11,7 @@ import {
 	countEntityHits,
 	detect5GramLooping,
 	evaluateComparabilityGuard,
-	isAllowedAzureAiHost,
+	isAllowedLarkyGatewayUrl,
 	normalizeAnyPcmWavTo16kMono,
 	normalizeFormatted,
 	normalizeSpoken,
@@ -418,29 +417,22 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 		expect(r1.ci95High).toBeLessThan(0)
 	})
 
-	test('validates Azure MAI host allowlist, omits multi-locales & maxSpeakers, and caches az tokens', async () => {
-		expect(isAllowedAzureAiHost('demo-res.services.ai.azure.com')).toBe(true)
-		expect(isAllowedAzureAiHost('evil.example.com')).toBe(false)
-		expect(isAllowedAzureAiHost('demo.services.ai.azure.com/path')).toBe(false)
-
-		let tokenCalls = 0
-		const tokenProvider = new AzCliTokenProvider(
-			'00000000-0000-0000-0000-000000000000',
-			async () => {
-				tokenCalls++
-				return { accessToken: 'mock-entra-bearer', expiresAtMs: Date.now() + 600_000 }
-			},
-		)
+	test('validates Larky MAI gateway URL, omits multi-locales & maxSpeakers, and sends api-key header', async () => {
+		expect(isAllowedLarkyGatewayUrl('https://larky.example.com/mai')).toBe(true)
+		expect(isAllowedLarkyGatewayUrl('http://127.0.0.1:37071/mai')).toBe(true)
+		expect(isAllowedLarkyGatewayUrl('http://169.254.169.254/latest')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('http://remote.example.com/mai')).toBe(false)
 
 		let capturedDefinition: unknown = null
-		let capturedAuth = ''
+		let capturedApiKey = ''
+		let capturedUrl = ''
 		const adapter = new AzureMaiBatchAdapter({
-			host: 'unit-test.services.ai.azure.com',
-			tenantId: '00000000-0000-0000-0000-000000000000',
-			tokenProvider,
-			fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_unit_secret',
+			fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+				capturedUrl = String(input)
 				const headers = init?.headers as Record<string, string>
-				capturedAuth = headers.Authorization ?? ''
+				capturedApiKey = headers['api-key'] ?? ''
 				const fd = init?.body as FormData
 				capturedDefinition = JSON.parse(String(fd.get('definition')))
 				return new Response(
@@ -475,6 +467,9 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 			{ hotwords: ['Speedo', 'Basalt'] },
 			ac.signal,
 		)
+		expect(capturedUrl).toBe(
+			'https://larky.example.com/mai/speechtotext/transcriptions:transcribe?api-version=2025-10-15',
+		)
 		expect(capturedDefinition).toEqual({
 			enhancedMode: { enabled: true, model: 'MAI-Transcribe-2.5' },
 			diarization: { enabled: true },
@@ -488,8 +483,7 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 			ac.signal,
 		)
 
-		expect(tokenCalls).toBe(1)
-		expect(capturedAuth).toBe('Bearer mock-entra-bearer')
+		expect(capturedApiKey).toBe('lky_unit_secret')
 		expect(out1.text).toBe('Hello MAI 2.5!')
 		expect(capturedDefinition).toEqual({
 			enhancedMode: { enabled: true, model: 'MAI-Transcribe-2.5' },
@@ -498,11 +492,10 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 		})
 
 		await adapter.warmup(wav, {})
-		expect(tokenCalls).toBe(1)
 
 		const badAdapter = new AzureMaiBatchAdapter({
-			host: 'bad.example.com',
-			tenantId: '0000',
+			baseUrl: 'http://bad.example.com/mai',
+			apiKey: 'lky_unit_secret',
 		})
 		await expect(
 			badAdapter.transcribeBatch(
@@ -511,7 +504,7 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 				{},
 				ac.signal,
 			),
-		).rejects.toThrow(/Invalid Azure AI Foundry host/)
+		).rejects.toThrow(/Invalid or unconfigured Larky MAI gateway URL/)
 	})
 
 	test('evaluates comparability guards, disclosures, and paired compare responses', () => {

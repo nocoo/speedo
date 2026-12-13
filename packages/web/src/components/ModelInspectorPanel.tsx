@@ -4,6 +4,7 @@ import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { SensitiveInput } from '@nocoo/basalt/components/sensitive-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
@@ -34,6 +35,7 @@ import {
 	describeCallStatusTooltip,
 	describeKeySourceTooltip,
 	describeLanguageTooltip,
+	describeLarkyKeySourceTooltip,
 	describeLocationTooltip,
 	describeProviderCapabilityTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
@@ -68,8 +70,8 @@ export function ModelInspectorPanel({
 	onProbe: (providerId: string) => void
 	onSaveIntegration: (patch: {
 		azureMai?: Partial<{
-			host: string
-			tenantId: string
+			baseUrl: string
+			apiKey: string
 			fastModel: string
 			mai2Model: string
 			streamingDeployment: string
@@ -99,8 +101,8 @@ export function ModelInspectorPanel({
 	const [saving, setSaving] = useState(false)
 
 	// Scoped integration form state hydrated from loaded settings
-	const [azureHost, setAzureHost] = useState(settings?.azureMai.host ?? '')
-	const [azureTenantId, setAzureTenantId] = useState(settings?.azureMai.tenantIdMasked ?? '')
+	const [azureBaseUrl, setAzureBaseUrl] = useState(settings?.azureMai.baseUrl ?? '')
+	const [azureApiKey, setAzureApiKey] = useState('')
 	const [azureFastModel, setAzureFastModel] = useState(
 		settings?.azureMai.fastModel ?? 'MAI-Transcribe-2.5',
 	)
@@ -154,8 +156,8 @@ export function ModelInspectorPanel({
 
 	useEffect(() => {
 		if (!settings) return
-		setAzureHost(settings.azureMai.host)
-		setAzureTenantId(settings.azureMai.tenantIdMasked)
+		setAzureBaseUrl(settings.azureMai.baseUrl)
+		setAzureApiKey('')
 		setAzureFastModel(settings.azureMai.fastModel)
 		setAzureMai2Model(settings.azureMai.mai2Model)
 		setAzureStreamDeploy(settings.azureMai.streamingDeployment)
@@ -225,13 +227,14 @@ export function ModelInspectorPanel({
 			if (integration.configGroup === 'azureMai') {
 				await onSaveIntegration({
 					azureMai: {
-						host: azureHost,
-						tenantId: azureTenantId,
+						baseUrl: azureBaseUrl,
+						...(azureApiKey.trim() ? { apiKey: azureApiKey.trim() } : {}),
 						fastModel: azureFastModel,
 						mai2Model: azureMai2Model,
 						streamingDeployment: azureStreamDeploy,
 					},
 				})
+				setAzureApiKey('')
 			} else if (integration.configGroup === 'gemini') {
 				await onSaveIntegration({
 					gemini: {
@@ -324,34 +327,45 @@ export function ModelInspectorPanel({
 			<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 				{integration.configGroup === 'azureMai' ? (
 					<>
-						<Field label="Azure AI Host">
+						<Field label="Larky MAI Gateway Base URL">
 							<Input
-								value={azureHost}
-								onChange={(e) => setAzureHost(e.target.value)}
-								placeholder="*.services.ai.azure.com"
+								value={azureBaseUrl}
+								onChange={(e) => setAzureBaseUrl(e.target.value)}
+								placeholder="https://larky.example.com/mai"
 							/>
 						</Field>
 						<Field
 							label={
 								<span className="inline-flex items-center gap-2">
-									<span>Azure Tenant ID</span>
-									{settings?.azureMai.hasTenantId ? (
-										<InfoBadge
-											tone="success"
-											variant="soft"
-											dot
-											tooltip="Azure Tenant GUID 已加密隔离保存在本地 data/app.sqlite (0600)，界面仅展示脱敏掩码"
-										>
-											Configured
-										</InfoBadge>
-									) : null}
+									<span>Larky API Key</span>
+									<InfoBadge
+										tone={settings?.azureMai.hasApiKey ? 'success' : 'neutral'}
+										variant="soft"
+										dot
+										tooltip={describeLarkyKeySourceTooltip(
+											settings?.azureMai.keySource,
+											Boolean(settings?.azureMai.hasApiKey),
+											settings?.azureMai.apiKeyMasked,
+										)}
+									>
+										{settings?.azureMai.hasApiKey
+											? `${formatKeySourceLabel(settings.azureMai.keySource)} · ${settings.azureMai.apiKeyMasked}`
+											: 'Not Set'}
+									</InfoBadge>
 								</span>
 							}
 						>
-							<Input
-								value={azureTenantId}
-								onChange={(e) => setAzureTenantId(e.target.value)}
-								placeholder="Tenant GUID"
+							<SensitiveInput
+								value={azureApiKey}
+								onChange={(e) => setAzureApiKey(e.target.value)}
+								revealLabel="Show Larky API key"
+								hideLabel="Hide Larky API key"
+								passwordManagerIgnore
+								placeholder={
+									settings?.azureMai.hasApiKey
+										? `Configured (${settings.azureMai.apiKeyMasked}, leave blank to keep)`
+										: 'lky_... (or auto from ~/.config/larky/keys/speedo.env)'
+								}
 							/>
 						</Field>
 						{provider.providerId === 'azure-mai-2.5' ? (

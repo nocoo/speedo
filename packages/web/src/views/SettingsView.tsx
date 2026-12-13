@@ -4,6 +4,7 @@ import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { SensitiveInput } from '@nocoo/basalt/components/sensitive-input'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Cpu, RefreshCw, Save, Sparkles } from '@nocoo/basalt/icons'
@@ -19,7 +20,11 @@ import {
 } from '../components/Select.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useSettingsController } from '../services/use-speedo-hooks.ts'
-import { describeNormalizerTooltip } from '../viewmodels/badge-tooltips.state.ts'
+import { formatKeySourceLabel } from '../viewmodels/badge-format.state.ts'
+import {
+	describeLarkyKeySourceTooltip,
+	describeNormalizerTooltip,
+} from '../viewmodels/badge-tooltips.state.ts'
 
 export function SettingsView({
 	providers,
@@ -36,6 +41,9 @@ export function SettingsView({
 	onSettingsChanged: () => void
 	onOpenModels: () => void
 }) {
+	const [larkyBaseUrl, setLarkyBaseUrl] = useState('')
+	const [larkyApiKey, setLarkyApiKey] = useState('')
+	const [savingLarky, setSavingLarky] = useState(false)
 	const [magpieUrl, setMagpieUrl] = useState('http://127.0.0.1:3425/v1')
 	const [magpieModel, setMagpieModel] = useState('group/workflow')
 	const [autoAnalyzeRun, setAutoAnalyzeRun] = useState(true)
@@ -51,12 +59,33 @@ export function SettingsView({
 
 	useEffect(() => {
 		if (!settings) return
+		setLarkyBaseUrl(settings.azureMai.baseUrl)
+		setLarkyApiKey('')
 		setMagpieUrl(settings.magpie.baseUrl)
 		setMagpieModel(settings.magpie.model)
 		setAutoAnalyzeRun(settings.aiAutomation.autoAnalyzeRun)
 		setAutoAnalyzeGroup(settings.aiAutomation.autoAnalyzeGroup)
 		setAiMaxConcurrency(String(settings.aiAutomation.maxConcurrency))
 	}, [settings])
+
+	const handleSaveLarky = async () => {
+		setSavingLarky(true)
+		try {
+			await save({
+				azureMai: {
+					baseUrl: larkyBaseUrl,
+					...(larkyApiKey.trim() ? { apiKey: larkyApiKey.trim() } : {}),
+				},
+			})
+			setLarkyApiKey('')
+			onSettingsChanged()
+			toast.success('Larky MAI gateway settings saved to data/app.sqlite (0600)')
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setSavingLarky(false)
+		}
+	}
 
 	const handleProbeMagpie = async () => {
 		setProbingMagpie(true)
@@ -95,13 +124,15 @@ export function SettingsView({
 	const handleSyncRoso = async () => {
 		try {
 			const res = await syncRoso()
+			setLarkyBaseUrl(res.settings.azureMai.baseUrl)
+			setLarkyApiKey('')
 			setMagpieUrl(res.settings.magpie.baseUrl)
 			setMagpieModel(res.settings.magpie.model)
 			onSettingsChanged()
 			toast.success(
 				res.synced
-					? 'Imported MAI & Magpie settings from ~/.roso/app.sqlite'
-					: 'No settings found in ~/.roso/app.sqlite',
+					? 'Imported Larky MAI & Magpie settings from ~/.roso/app.sqlite'
+					: 'No Larky MAI settings found in ~/.roso/app.sqlite',
 			)
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -152,6 +183,60 @@ export function SettingsView({
 						vendors are managed in the dedicated <strong>Models</strong> workspace.
 					</p>
 				</LayerCard.Body>
+			</LayerCard>
+
+			<LayerCard>
+				<LayerCard.Header divided>
+					<LayerCard.Title className="flex items-center gap-2">
+						<span>Larky MAI Gateway</span>
+						<Code className="text-basalt-sm">~/.config/larky/keys/speedo.env</Code>
+					</LayerCard.Title>
+					<InfoBadge
+						tone={settings?.azureMai.hasApiKey ? 'success' : 'neutral'}
+						variant="soft"
+						dot
+						tooltip={describeLarkyKeySourceTooltip(
+							settings?.azureMai.keySource,
+							Boolean(settings?.azureMai.hasApiKey),
+							settings?.azureMai.apiKeyMasked,
+						)}
+					>
+						{settings?.azureMai.hasApiKey
+							? `${formatKeySourceLabel(settings.azureMai.keySource)} · ${settings.azureMai.apiKeyMasked}`
+							: 'Not Set'}
+					</InfoBadge>
+				</LayerCard.Header>
+				<LayerCard.Body className="space-y-4">
+					<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
+						<Field label="Larky MAI Base URL">
+							<Input
+								value={larkyBaseUrl}
+								onChange={(e) => setLarkyBaseUrl(e.target.value)}
+								placeholder="https://larky.example.com/mai"
+							/>
+						</Field>
+						<Field label="Larky API Key">
+							<SensitiveInput
+								value={larkyApiKey}
+								onChange={(e) => setLarkyApiKey(e.target.value)}
+								revealLabel="Show Larky API key"
+								hideLabel="Hide Larky API key"
+								passwordManagerIgnore
+								placeholder={
+									settings?.azureMai.hasApiKey
+										? `Configured (${settings.azureMai.apiKeyMasked}, leave blank to keep)`
+										: 'lky_... (or auto from ~/.config/larky/keys/speedo.env)'
+								}
+							/>
+						</Field>
+					</div>
+				</LayerCard.Body>
+				<LayerCard.Footer>
+					<Button type="button" disabled={savingLarky} onClick={handleSaveLarky}>
+						<Save className="mr-1.5 size-3.5" />
+						{savingLarky ? 'Saving...' : 'Save Gateway'}
+					</Button>
+				</LayerCard.Footer>
 			</LayerCard>
 
 			<LayerCard>
@@ -260,8 +345,13 @@ export function SettingsView({
 						<DescriptionList.Item term="Evaluation Store">
 							<Code className="text-basalt-xs">data/eval.sqlite (WAL)</Code>
 						</DescriptionList.Item>
+						<DescriptionList.Item term="Larky Key Fallback">
+							Reuses <Code className="text-basalt-xs">LARKY_MAI_BASE_URL</Code> /{' '}
+							<Code className="text-basalt-xs">LARKY_API_KEY</Code> or{' '}
+							<Code className="text-basalt-xs">~/.config/larky/keys/speedo.env</Code>
+						</DescriptionList.Item>
 						<DescriptionList.Item term="External Roso Sync">
-							Reads MAI host & tenantId from{' '}
+							Reads Larky MAI gateway config from{' '}
 							<Code className="text-basalt-xs">~/.roso/app.sqlite</Code>
 						</DescriptionList.Item>
 						<DescriptionList.Item term="Gemini Key Fallback">

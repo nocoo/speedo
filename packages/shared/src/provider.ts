@@ -115,10 +115,12 @@ export interface AiAutomationSettings {
 	maxConcurrency: number
 }
 
+export type LarkyKeySource = 'settings' | 'env' | 'file' | 'none'
+
 export interface SpeedoAppSettings {
 	azureMai: {
-		host: string
-		tenantId: string
+		baseUrl: string
+		apiKey: string
 		fastModel: string
 		mai2Model: string
 		streamingDeployment: string
@@ -151,9 +153,10 @@ export interface SpeedoAppSettings {
 
 export interface RedactedAppSettings {
 	azureMai: {
-		host: string
-		tenantIdMasked: string
-		hasTenantId: boolean
+		baseUrl: string
+		apiKeyMasked: string
+		hasApiKey: boolean
+		keySource: LarkyKeySource
 		fastModel: string
 		mai2Model: string
 		streamingDeployment: string

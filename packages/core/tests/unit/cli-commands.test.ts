@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -227,6 +228,52 @@ describe('Speedo Agent CLI (runSpeedoCli) Unit Tests', () => {
 		const st = JSON.parse(await execCli(['status', '--json'], dataDir))
 		expect(st.totalRuns).toBe(0)
 		expect(st.datasets).toHaveLength(1)
+		expect(st.larkyKeySource).toBe('none')
+
+		// Sync Roso (isolated temp SQLite DB + probe)
+		const missingRoso = join(dataDir, 'missing-roso.sqlite')
+		await expect(
+			runSpeedoCli(['sync-roso'], {
+				dataDir,
+				env: { SPEEDO_MOCK_PROVIDERS: '1' },
+				rosoDbPath: missingRoso,
+				larkyConfigPath: '',
+				write: () => {},
+			}),
+		).rejects.toThrow(/Could not find Larky MAI settings/)
+
+		const fakeRoso = join(dataDir, 'fake-roso.sqlite')
+		const rdb = new Database(fakeRoso)
+		rdb.run(
+			'CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)',
+		)
+		rdb.query('INSERT INTO app_settings VALUES (?, ?, ?)').run(
+			'primary',
+			JSON.stringify({
+				stt: {
+					maiBaseUrl: 'https://larky.example.com/mai',
+					maiApiKey: 'lky_roso_secret_key',
+					streamingDeployment: 'mai-transcribe-2-streaming',
+				},
+			}),
+			new Date().toISOString(),
+		)
+		rdb.close()
+
+		const syncLines: string[] = []
+		await runSpeedoCli(['sync-roso'], {
+			dataDir,
+			env: { SPEEDO_MOCK_PROVIDERS: '1' },
+			rosoDbPath: fakeRoso,
+			larkyConfigPath: '',
+			fetchImpl: okFetch,
+			write: (l) => syncLines.push(l),
+		})
+		const syncOut = syncLines.join('\n')
+		expect(syncOut).toContain('Synced Larky MAI config')
+		expect(syncOut).toContain('lky_roso****')
+		expect(syncOut).not.toContain('lky_roso_secret_key')
+		expect(syncOut).toContain('Larky gateway probe: OK')
 	})
 
 	test('supports full eval lifecycle: run, runs, show, cases+history, compare, bad-cases, audit, exclude, rescore, groups, and ai', async () => {

@@ -10,6 +10,15 @@ import {
 	joinStreamSegments,
 } from '../../src/adapters/azure-mai-stream.ts'
 import { GeminiSttAdapter, buildGeminiSttPrompt } from '../../src/adapters/gemini-stt.ts'
+import {
+	buildLarkyAuthHeaders,
+	buildLarkyMaiBatchUrl,
+	buildLarkyMaiStreamUrl,
+	isAllowedLarkyGatewayUrl,
+	maskLarkyApiKey,
+	readLarkyConfigFromEnvFile,
+	resolveDefaultLarkyConfigPath,
+} from '../../src/adapters/larky-auth.ts'
 import { OpenAiWhisperHttpAdapter } from '../../src/adapters/openai-whisper-http.ts'
 import {
 	listProviderDescriptors,
@@ -19,9 +28,9 @@ import {
 import { buildCanonicalPcm16MonoWav, normalizeAnyPcmWavTo16kMono } from '../../src/audio/wav.ts'
 import {
 	defaultSpeedoSettings,
-	maskTenantId,
 	readGeminiConfigFromMagpie,
 	resolveGeminiCredentials,
+	resolveLarkyMaiCredentials,
 } from '../../src/db/app-settings.ts'
 import {
 	type MagpieGroupEvidenceInput,
@@ -80,14 +89,17 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 			},
 		}
 
+		let seenWsUrl = ''
+		let seenWsHeaders: Record<string, string> = {}
 		const adapter = new AzureMaiStreamAdapter({
-			host: 'example.services.ai.azure.com',
-			tenantId: '00000000-0000-0000-0000-000000000000',
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			drainQuietMs: 5,
 			drainEmptyMs: 5,
 			drainMaxMs: 50,
-			tokenProvider: { getToken: async () => 'fake-token' } as never,
-			wsFactory: () => {
+			wsFactory: (url, headers) => {
+				seenWsUrl = url
+				seenWsHeaders = headers
 				queueMicrotask(() => emit('open'))
 				return fakeSocket
 			},
@@ -99,6 +111,8 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 			{ language: 'en' },
 			ac.signal,
 		)
+		expect(seenWsUrl).toBe('wss://larky.example.com/mai/mai/v1/realtime?intent=transcription')
+		expect(seenWsHeaders).toEqual({ 'api-key': 'lky_test_secret' })
 
 		const pcm = new Uint8Array(3200)
 		await session.sendAudioChunk(pcm, 0)
@@ -138,10 +152,9 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 			addEventListener() {},
 		}
 		const timeoutAdapter = new AzureMaiStreamAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '0000',
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			handshakeTimeoutMs: 5,
-			tokenProvider: { getToken: async () => 'tok' } as never,
 			wsFactory: () => noopSocket,
 		})
 		await expect(
@@ -154,9 +167,8 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 
 		const closeListeners: Array<() => void> = []
 		const closingAdapter = new AzureMaiStreamAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '0000',
-			tokenProvider: { getToken: async () => 'tok' } as never,
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			wsFactory: () => {
 				queueMicrotask(() => {
 					for (const fn of closeListeners) fn()
@@ -184,9 +196,8 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 			Array<(ev: { data?: unknown; message?: unknown }) => void>
 		> = {}
 		const postErrAdapter = new AzureMaiStreamAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '0000',
-			tokenProvider: { getToken: async () => 'tok' } as never,
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			wsFactory: () => {
 				queueMicrotask(() => {
 					for (const fn of errListeners.open ?? []) fn({})
@@ -222,10 +233,9 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 
 		const ac = new AbortController()
 		const abortAdapter = new AzureMaiStreamAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '0000',
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			handshakeTimeoutMs: 500,
-			tokenProvider: { getToken: async () => 'tok' } as never,
 			wsFactory: () => noopSocket,
 		})
 		setTimeout(() => ac.abort(), 5)
@@ -246,12 +256,11 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 
 		const createAdapter = () =>
 			new AzureMaiStreamAdapter({
-				host: 'example.services.ai.azure.com',
-				tenantId: '00000000-0000-0000-0000-000000000000',
+				baseUrl: 'https://larky.example.com/mai',
+				apiKey: 'lky_test_secret',
 				drainQuietMs: 5,
 				drainEmptyMs: 5,
 				drainMaxMs: 40,
-				tokenProvider: { getToken: async () => 'fake-token' } as never,
 				wsFactory: () => {
 					listeners.clear()
 					queueMicrotask(() => emit('open'))
@@ -349,10 +358,10 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 		expect(events2[events2.length - 1]?.cumulativeText).toBe('First part. Second part.')
 	})
 
-	test('rejects disallowed MAI streaming hosts cleanly', async () => {
+	test('rejects disallowed Larky gateway URLs and missing API keys cleanly', async () => {
 		const badAdapter = new AzureMaiStreamAdapter({
-			host: 'evil.example.com',
-			tenantId: '0000',
+			baseUrl: 'http://169.254.169.254/latest',
+			apiKey: 'lky_test_secret',
 		})
 		await expect(
 			badAdapter.openStreamSession(
@@ -360,7 +369,19 @@ describe('AzureMaiStreamAdapter & Helpers', () => {
 				{},
 				new AbortController().signal,
 			),
-		).rejects.toThrow(/Invalid or unconfigured Azure AI host/)
+		).rejects.toThrow(/Invalid or unconfigured Larky MAI gateway URL/)
+
+		const missingKeyAdapter = new AzureMaiStreamAdapter({
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: '',
+		})
+		await expect(
+			missingKeyAdapter.openStreamSession(
+				{ sampleId: 's1', durationMs: 200, sampleRate: 16000 },
+				{},
+				new AbortController().signal,
+			),
+		).rejects.toThrow(/Larky API key is not configured/)
 	})
 })
 
@@ -477,9 +498,105 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 		expect(res.parsed.durationMs).toBe(100)
 	})
 
-	test('masks tenant GUID without leaking middle characters', () => {
-		const masked = maskTenantId('72f988bf-86f1-41af-91ab-2d7cd011db47')
-		expect(masked).toBe('72f988bf-****-****-db47')
+	test('validates Larky gateway URLs, masks API keys, and reads isolated env files safely', () => {
+		expect(isAllowedLarkyGatewayUrl('https://larky.example.com/mai')).toBe(true)
+		expect(isAllowedLarkyGatewayUrl('http://127.0.0.1:37071/mai')).toBe(true)
+		expect(isAllowedLarkyGatewayUrl('http://localhost:8080/mai')).toBe(true)
+		expect(isAllowedLarkyGatewayUrl('http://[::1]:8080/mai')).toBe(true)
+		expect(isAllowedLarkyGatewayUrl('http://larky.example.com/mai')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('http://169.254.169.254/latest')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('https://169.254.169.254/mai')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('https://metadata.google.internal/mai')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('https://[fe80::1]/mai')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('https://[::ffff:169.254.169.254]/mai')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('https://user:pass@larky.example.com/mai')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('ftp://larky.example.com/mai')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('not-a-url')).toBe(false)
+		expect(isAllowedLarkyGatewayUrl('')).toBe(false)
+
+		expect(buildLarkyMaiBatchUrl('https://larky.example.com/mai/')).toBe(
+			'https://larky.example.com/mai/speechtotext/transcriptions:transcribe?api-version=2025-10-15',
+		)
+		expect(buildLarkyMaiStreamUrl('https://larky.example.com/mai/')).toBe(
+			'wss://larky.example.com/mai/mai/v1/realtime?intent=transcription',
+		)
+		expect(buildLarkyMaiStreamUrl('http://127.0.0.1:37071/mai/')).toBe(
+			'ws://127.0.0.1:37071/mai/mai/v1/realtime?intent=transcription',
+		)
+		expect(buildLarkyAuthHeaders(' lky_test_secret ')).toEqual({ 'api-key': 'lky_test_secret' })
+
+		expect(maskLarkyApiKey('')).toBe('')
+		expect(maskLarkyApiKey('short')).toBe('sh****')
+		expect(maskLarkyApiKey('lky_test_secret')).toBe('lky_test****')
+		expect(maskLarkyApiKey('custom_secret_token')).toBe('cust****')
+
+		// Test isolation: inside bun test (NODE_ENV=test), default path returns null
+		expect(resolveDefaultLarkyConfigPath({})).toBeNull()
+		expect(resolveDefaultLarkyConfigPath({ LARKY_CONFIG_PATH: '/tmp/custom.env' })).toBe(
+			'/tmp/custom.env',
+		)
+		expect(resolveDefaultLarkyConfigPath({ LARKY_CONFIG_DIR: '/tmp/larky-dir' })).toBe(
+			'/tmp/larky-dir/keys/speedo.env',
+		)
+
+		const tmpDir = mkdtempSync(join(tmpdir(), 'speedo-larky-env-'))
+		try {
+			const envFile = join(tmpDir, 'speedo.env')
+			writeFileSync(
+				envFile,
+				'# comment\nINVALID_LINE\nLARKY_MAI_BASE_URL="https://larky.example.com/mai/"\nLARKY_API_KEY=\'lky_file_secret\'\n',
+			)
+			const emptyFile = join(tmpDir, 'empty.env')
+			writeFileSync(emptyFile, '# only comments\nOTHER=1\n')
+
+			expect(readLarkyConfigFromEnvFile(join(tmpDir, 'missing.env'))).toBeNull()
+			expect(readLarkyConfigFromEnvFile(emptyFile)).toBeNull()
+			expect(readLarkyConfigFromEnvFile(envFile)).toEqual({
+				baseUrl: 'https://larky.example.com/mai',
+				apiKey: 'lky_file_secret',
+			})
+			// Cache hit branch
+			expect(readLarkyConfigFromEnvFile(envFile)?.apiKey).toBe('lky_file_secret')
+
+			const baseSettings = defaultSpeedoSettings({})
+			expect(resolveLarkyMaiCredentials(baseSettings, {}, envFile)).toEqual({
+				baseUrl: 'https://larky.example.com/mai',
+				apiKey: 'lky_file_secret',
+				source: 'file',
+			})
+			expect(
+				resolveLarkyMaiCredentials(
+					baseSettings,
+					{ LARKY_MAI_BASE_URL: 'https://env.larky.example.com/mai', LARKY_API_KEY: 'lky_env_key' },
+					envFile,
+				),
+			).toEqual({
+				baseUrl: 'https://env.larky.example.com/mai',
+				apiKey: 'lky_env_key',
+				source: 'env',
+			})
+			expect(
+				resolveLarkyMaiCredentials(
+					{
+						...baseSettings,
+						azureMai: {
+							...baseSettings.azureMai,
+							baseUrl: 'https://saved.larky.example.com/mai',
+							apiKey: 'lky_saved_key',
+						},
+					},
+					{ LARKY_API_KEY: 'lky_env_key' },
+					envFile,
+				),
+			).toEqual({
+				baseUrl: 'https://saved.larky.example.com/mai',
+				apiKey: 'lky_saved_key',
+				source: 'settings',
+			})
+			expect(resolveLarkyMaiCredentials(baseSettings, {}, '').source).toBe('none')
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true })
+		}
 	})
 
 	test('analyzes Bad Cases across redlines, format divergence, entities, and confusions', () => {
@@ -779,8 +896,8 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 			writeFileSync(badMagpieFile, '{not valid json')
 
 			const settings = defaultSpeedoSettings({})
-			settings.azureMai.host = 'demo.services.ai.azure.com'
-			settings.azureMai.tenantId = '11112222-3333-4444-5555-666677778888'
+			settings.azureMai.baseUrl = 'https://larky.example.com/mai'
+			settings.azureMai.apiKey = 'lky_test_secret'
 
 			expect(readGeminiConfigFromMagpie(missingMagpiePath)).toBeNull()
 			expect(readGeminiConfigFromMagpie(badMagpieFile)).toBeNull()
@@ -1108,29 +1225,69 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 			)
 			expect(throwQwen.ok).toBe(false)
 
-			const unconfiguredMai = { ...settings, azureMai: { ...settings.azureMai, host: '' } }
+			const unconfiguredMai = {
+				...settings,
+				azureMai: { ...settings.azureMai, baseUrl: '', apiKey: '' },
+			}
 			expect((await probeProviderConnection('azure-mai-2.5', unconfiguredMai, false)).ok).toBe(
 				false,
 			)
+			const missingKeyMai = {
+				...settings,
+				azureMai: { ...settings.azureMai, apiKey: '' },
+			}
+			expect((await probeProviderConnection('azure-mai-2.5', missingKeyMai, false)).ok).toBe(false)
+			expect((await probeProviderConnection('azure-mai-2-stream', unconfiguredMai, false)).ok).toBe(
+				false,
+			)
+			expect((await probeProviderConnection('azure-mai-2-stream', missingKeyMai, false)).ok).toBe(
+				false,
+			)
 
-			const okMaiBatch = await probeProviderConnection('azure-mai-2.5', settings, false, fetch, {
-				getToken: async () => 'fake-mai-bearer',
-			})
+			const okMaiBatch = await probeProviderConnection(
+				'azure-mai-2.5',
+				settings,
+				false,
+				mockFetch(async () => new Response('{"status":"ok"}', { status: 200 })),
+			)
 			expect(okMaiBatch.ok).toBe(true)
-			const okMai2Batch = await probeProviderConnection('azure-mai-2', settings, false, fetch, {
-				getToken: async () => 'fake-mai-bearer',
-			})
+			const badMaiBatch = await probeProviderConnection(
+				'azure-mai-2.5',
+				settings,
+				false,
+				mockFetch(async () => new Response('down', { status: 503 })),
+			)
+			expect(badMaiBatch.ok).toBe(false)
+			const throwMaiBatch = await probeProviderConnection(
+				'azure-mai-2.5',
+				settings,
+				false,
+				mockFetch(async () => {
+					throw new Error('ECONNREFUSED')
+				}),
+			)
+			expect(throwMaiBatch.ok).toBe(false)
+
+			const okMai2Batch = await probeProviderConnection(
+				'azure-mai-2',
+				settings,
+				false,
+				mockFetch(async () => new Response('{"status":"ok"}', { status: 200 })),
+			)
 			expect(okMai2Batch.ok).toBe(true)
 
 			const wsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
+			let probeWsUrl = ''
+			let probeWsHeaders: Record<string, string> = {}
 			const okMaiStream = await probeProviderConnection(
 				'azure-mai-2-stream',
 				settings,
 				false,
 				fetch,
 				{
-					getToken: async () => 'fake-mai-bearer',
-					wsFactory: () => {
+					wsFactory: (url, headers) => {
+						probeWsUrl = url
+						probeWsHeaders = headers
 						queueMicrotask(() => {
 							for (const fn of wsListeners.open ?? []) fn({})
 						})
@@ -1152,6 +1309,8 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				},
 			)
 			expect(okMaiStream.ok).toBe(true)
+			expect(probeWsUrl).toBe('wss://larky.example.com/mai/mai/v1/realtime?intent=transcription')
+			expect(probeWsHeaders).toEqual({ 'api-key': 'lky_test_secret' })
 
 			const errWsListeners: Record<string, Array<(ev: { data?: unknown }) => void>> = {}
 			const failMaiStream = await probeProviderConnection(
@@ -1160,7 +1319,6 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				false,
 				fetch,
 				{
-					getToken: async () => 'tok',
 					wsFactory: () => {
 						queueMicrotask(() => {
 							for (const fn of errWsListeners.error ?? []) fn({})

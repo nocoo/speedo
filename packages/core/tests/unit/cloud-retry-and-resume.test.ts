@@ -8,7 +8,6 @@ import type {
 	ManifestSample,
 	StreamSessionHandle,
 } from '@speedo/shared'
-import { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import { GeminiSttAdapter } from '../../src/adapters/gemini-stt.ts'
 import { GeminiTranscribeBatchAdapter } from '../../src/adapters/gemini-transcribe-batch.ts'
@@ -225,6 +224,27 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 		expect(exhausted.status).toBe(429)
 		expect(exhaustedCalls).toBe(2)
 
+		// 401 refresh callback hook in fetchWithRetry
+		let authRefreshCalls = 0
+		let authAttempt = 0
+		const authRes = await fetchWithRetry(
+			async () => {
+				authAttempt++
+				if (authAttempt === 1) return new Response('unauthorized', { status: 401 })
+				return new Response('ok', { status: 200 })
+			},
+			{
+				maxAttempts: 3,
+				baseDelayMs: 5,
+				sleepFn: async () => {},
+				onAuthExpired: () => {
+					authRefreshCalls++
+				},
+			},
+		)
+		expect(authRes.status).toBe(200)
+		expect(authRefreshCalls).toBe(1)
+
 		// Exhausted network errors throw
 		await expect(
 			fetchWithRetry(
@@ -236,35 +256,24 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 		).rejects.toThrow('socket closed')
 	})
 
-	test('cloud Batch adapters retry 429/503 and AzureMaiBatchAdapter refreshes token on 401', async () => {
+	test('cloud Batch adapters retry 429/503 and AzureMaiBatchAdapter routes via Larky with api-key header', async () => {
 		const wav = makeToneWav(120)
-		let tokenFetchCount = 0
-		const tokenProvider = new AzCliTokenProvider(
-			'11111111-1111-1111-1111-111111111111',
-			async () => {
-				tokenFetchCount++
-				return {
-					accessToken: `tok-${tokenFetchCount}`,
-					expiresAtMs: Date.now() + 60 * 60_000,
-				}
-			},
-		)
-
-		const authHeaders: string[] = []
+		const seenUrls: string[] = []
+		const apiKeyHeaders: string[] = []
 		let azCalls = 0
 		const mai2 = new AzureMaiBatchAdapter({
 			providerId: 'azure-mai-2',
 			model: 'MAI-Transcribe-2',
-			host: 'demo.services.ai.azure.com',
-			tenantId: '11111111-1111-1111-1111-111111111111',
-			tokenProvider,
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			retryOptions: { maxAttempts: 4, baseDelayMs: 5, sleepFn: async () => {} },
-			fetchImpl: (async (_url: string, init?: RequestInit) => {
+			fetchImpl: (async (url: string, init?: RequestInit) => {
 				azCalls++
-				const h = (init?.headers as Record<string, string>)?.Authorization ?? ''
-				authHeaders.push(h)
-				if (azCalls === 1) return new Response('expired', { status: 401 })
-				if (azCalls === 2)
+				seenUrls.push(String(url))
+				expect(init?.redirect).toBe('manual')
+				const h = (init?.headers as Record<string, string>)?.['api-key'] ?? ''
+				apiKeyHeaders.push(h)
+				if (azCalls === 1)
 					return new Response('throttled', { status: 429, headers: { 'Retry-After': '0' } })
 				return Response.json({ combinedPhrases: [{ text: 'hello recovered' }] })
 			}) as unknown as typeof globalThis.fetch,
@@ -276,16 +285,45 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 			new AbortController().signal,
 		)
 		expect(azOut.text).toBe('hello recovered')
-		expect(tokenFetchCount).toBe(2)
-		expect(authHeaders).toEqual(['Bearer tok-1', 'Bearer tok-2', 'Bearer tok-2'])
+		expect(seenUrls).toEqual([
+			'https://larky.example.com/mai/speechtotext/transcriptions:transcribe?api-version=2025-10-15',
+			'https://larky.example.com/mai/speechtotext/transcriptions:transcribe?api-version=2025-10-15',
+		])
+		expect(apiKeyHeaders).toEqual(['lky_test_secret', 'lky_test_secret'])
+
+		// Rejects missing API key and disallowed URL
+		const noKeyMai = new AzureMaiBatchAdapter({
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: '',
+		})
+		await expect(
+			noKeyMai.transcribeBatch(
+				wav,
+				{ sampleId: 's1', durationMs: 120, sampleRate: 16000 },
+				{},
+				new AbortController().signal,
+			),
+		).rejects.toThrow(/Larky API key is not configured/)
+
+		const badUrlMai = new AzureMaiBatchAdapter({
+			baseUrl: 'http://169.254.169.254/latest',
+			apiKey: 'lky_test_secret',
+		})
+		await expect(
+			badUrlMai.transcribeBatch(
+				wav,
+				{ sampleId: 's1', durationMs: 120, sampleRate: 16000 },
+				{},
+				new AbortController().signal,
+			),
+		).rejects.toThrow(/Invalid or unconfigured Larky MAI gateway URL/)
 
 		// Error message uses actual modelName (MAI-Transcribe-2, not hardcoded 2.5)
 		const mai2Err = new AzureMaiBatchAdapter({
 			providerId: 'azure-mai-2',
 			model: 'MAI-Transcribe-2',
-			host: 'demo.services.ai.azure.com',
-			tenantId: '11111111-1111-1111-1111-111111111111',
-			tokenProvider,
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			retryOptions: { maxAttempts: 1, baseDelayMs: 5, sleepFn: async () => {} },
 			fetchImpl: (async () =>
 				new Response('bad req', { status: 400 })) as unknown as typeof globalThis.fetch,

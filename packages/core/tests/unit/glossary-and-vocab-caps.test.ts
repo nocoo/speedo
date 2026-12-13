@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
-import { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import { listProviderDescriptors, resolveProviderAdapter } from '../../src/adapters/registry.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
@@ -443,17 +442,12 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 
 			// Verify MAI-Transcribe-2 caps phraseList.phrases at 200
 			let sentPhraseCount = -1
-			const fakeTokenProvider = new AzCliTokenProvider('tenant-1', async () => ({
-				accessToken: 'fake-token',
-				expiresAtMs: Date.now() + 3600_000,
-			}))
 			const adapter2 = new AzureMaiBatchAdapter({
 				providerId: 'azure-mai-2',
 				model: 'MAI-Transcribe-2',
 				maxHotwords: 200,
-				host: 'demo.services.ai.azure.com',
-				tenantId: 'tenant-1',
-				tokenProvider: fakeTokenProvider,
+				baseUrl: 'https://larky.example.com/mai',
+				apiKey: 'lky_test_secret',
 				fetchImpl: (async (_url: URL | RequestInfo, init?: RequestInit) => {
 					const fd = init?.body as FormData
 					const def = JSON.parse(String(fd.get('definition') ?? '{}')) as {

@@ -168,7 +168,7 @@ export function describeHotwordsTooltip(info?: RunVocabInfo | null): string {
 export function describeLocationTooltip(location: 'cloud' | 'local'): string {
 	return location === 'local'
 		? '本地推理引擎 (Local)：运行在当前本机/局域网端口（如 MLX Whisper），数据不出本机，不产生云端 API 费用。'
-		: '云端 API (Cloud)：通过网络调用 Azure AI Foundry 或 Google Gemini 远端推理服务。'
+		: '云端 API (Cloud)：通过网络调用 Larky 网关（Azure MAI）或 Google Gemini / Spero 远端推理服务。'
 }
 
 export function describeProviderCapabilityTooltip(
@@ -215,6 +215,24 @@ export function describeProviderCapabilityTooltip(
 	}
 	const item = labels[cap]
 	return `${item.name}：${supported ? item.yes : item.no}。`
+}
+
+export function describeLarkyKeySourceTooltip(
+	source: string | undefined,
+	hasKey: boolean,
+	maskedPrefix?: string,
+): string {
+	if (!hasKey || source === 'none' || !source) {
+		return '未检测到 Larky API Key：可在当前输入框填入，或配置 LARKY_API_KEY / 本机 ~/.config/larky/keys/speedo.env。'
+	}
+	const prefixNote = maskedPrefix ? `（前缀 ${maskedPrefix}，明文永不回传浏览器）` : ''
+	if (source === 'settings') {
+		return `当前使用 Speedo 本地配置库（data/app.sqlite 0600 权限）中保存的 Larky API Key${prefixNote}。`
+	}
+	if (source === 'env') {
+		return `当前从进程环境变量 LARKY_API_KEY 读取 Larky 网关凭据${prefixNote}。`
+	}
+	return `当前自动读取本机 ~/.config/larky/keys/speedo.env 中的 Larky 网关凭据${prefixNote}。`
 }
 
 export function describeKeySourceTooltip(source: string | undefined, hasKey: boolean): string {

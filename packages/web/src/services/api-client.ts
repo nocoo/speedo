@@ -355,8 +355,8 @@ export async function fetchSettings(): Promise<{ settings: RedactedAppSettings }
 
 export type SettingsUpdatePatch = {
 	azureMai?: Partial<{
-		host: string
-		tenantId: string
+		baseUrl: string
+		apiKey: string
 		fastModel: string
 		mai2Model: string
 		streamingDeployment: string
@@ -367,6 +367,11 @@ export type SettingsUpdatePatch = {
 		latestModel: string
 		transcribeModel: string
 		transcribeLiveModel: string
+		apiKey: string
+	}>
+	spero?: Partial<{
+		baseUrl: string
+		model: string
 		apiKey: string
 	}>
 	localWhisper?: Partial<{ baseUrl: string; model: string }>

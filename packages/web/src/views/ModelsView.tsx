@@ -205,8 +205,8 @@ export function ModelsView({
 			onSettingsChanged()
 			toast.success(
 				res.synced
-					? 'Imported MAI & Magpie settings from ~/.roso/app.sqlite'
-					: 'No settings found in ~/.roso/app.sqlite',
+					? 'Imported Larky MAI & Magpie settings from ~/.roso/app.sqlite'
+					: 'No Larky MAI settings found in ~/.roso/app.sqlite',
 			)
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))

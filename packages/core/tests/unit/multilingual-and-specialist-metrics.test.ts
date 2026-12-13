@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BatchTraceFile, ManifestSample } from '@speedo/shared'
-import type { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { scoreRunFromTraces } from '../../src/scoring/engine.ts'
@@ -167,9 +166,8 @@ describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpW
 
 	test('AzureMaiBatchAdapter preserves speakerTurns & words and ScoringEngine populates extMetrics on sample & slice', async () => {
 		const adapter = new AzureMaiBatchAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '11111111-1111-1111-1111-111111111111',
-			tokenProvider: { getToken: async () => 'tok' } as unknown as AzCliTokenProvider,
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			fetchImpl: (async () =>
 				new Response(
 					JSON.stringify({

@@ -7,13 +7,22 @@ import type {
 	ProviderProbeResult,
 	SpeedoAppSettings,
 } from '@speedo/shared'
-import { resolveGeminiCredentials, resolveSperoCredentials } from '../db/app-settings.ts'
-import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
+import {
+	resolveGeminiCredentials,
+	resolveLarkyMaiCredentials,
+	resolveSperoCredentials,
+} from '../db/app-settings.ts'
 import { AzureMaiBatchAdapter } from './azure-mai-batch.ts'
 import { AzureMaiStreamAdapter, type StreamSocketLike } from './azure-mai-stream.ts'
 import { GeminiSttAdapter } from './gemini-stt.ts'
 import { GeminiTranscribeBatchAdapter } from './gemini-transcribe-batch.ts'
 import { GeminiTranscribeLiveAdapter } from './gemini-transcribe-live.ts'
+import {
+	buildLarkyAuthHeaders,
+	buildLarkyMaiBatchUrl,
+	buildLarkyMaiStreamUrl,
+	isAllowedLarkyGatewayUrl,
+} from './larky-auth.ts'
 import { DeterministicMockAdapter } from './mock.ts'
 import { OpenAiWhisperHttpAdapter } from './openai-whisper-http.ts'
 import { SperoOdesaAdapter } from './spero-odesa.ts'
@@ -21,6 +30,7 @@ import { SperoOdesaAdapter } from './spero-odesa.ts'
 export interface RegistryResolveOptions {
 	mockEnabled?: boolean
 	magpieProvidersPath?: string
+	larkyConfigPath?: string
 	fetchImpl?: typeof globalThis.fetch
 	behaviors?: Record<
 		string,
@@ -32,9 +42,9 @@ export interface RegistryResolveOptions {
 }
 
 export interface RegistryProbeDeps {
-	getToken?: (tenantId: string) => Promise<string>
 	wsFactory?: (url: string, headers: Record<string, string>) => StreamSocketLike
 	magpieProvidersPath?: string
+	larkyConfigPath?: string
 }
 
 interface ProviderRegistration {
@@ -42,7 +52,7 @@ interface ProviderRegistration {
 	includeInList?: (mockEnabled: boolean) => boolean
 	describe: (
 		settings: SpeedoAppSettings,
-		options?: { magpieProvidersPath?: string },
+		options?: { magpieProvidersPath?: string; larkyConfigPath?: string },
 	) => ProviderDescriptor
 	create: (settings: SpeedoAppSettings, options?: RegistryResolveOptions) => AsrModelAdapter
 	probe: (
@@ -219,8 +229,9 @@ function makeAzureBatchRegistration(opts: {
 
 	return {
 		providerId: opts.providerId,
-		describe: (settings) => {
-			const azureConfigured = isAllowedAzureAiHost(settings.azureMai.host)
+		describe: (settings, options) => {
+			const creds = resolveLarkyMaiCredentials(settings, process.env, options?.larkyConfigPath)
+			const larkyConfigured = isAllowedLarkyGatewayUrl(creds.baseUrl) && Boolean(creds.apiKey)
 			const model = resolveModel(settings)
 			return {
 				providerId: opts.providerId,
@@ -240,8 +251,10 @@ function makeAzureBatchRegistration(opts: {
 					hotwordMechanism: 'phrase_list',
 					outputsFormattedText: true,
 				},
-				configured: azureConfigured,
-				statusNote: azureConfigured ? 'Entra ID (az CLI) ready' : 'Azure host not configured',
+				configured: larkyConfigured,
+				statusNote: larkyConfigured
+					? `Larky Gateway (${creds.source})`
+					: 'Larky MAI gateway URL or API key missing',
 				description: opts.description,
 				tags: opts.tags,
 				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'fr', 'es', 'de'],
@@ -255,41 +268,66 @@ function makeAzureBatchRegistration(opts: {
 					vendorId: 'microsoft',
 					vendorName: 'Microsoft Azure',
 					family: 'MAI-Transcribe',
-					protocol: 'REST Multipart (Fast Transcription)',
-					authMethod: 'Entra ID (az CLI)',
+					protocol: 'REST Multipart via Larky Gateway',
+					authMethod: `Larky API Key (api-key · ${creds.source})`,
 					configGroup: 'azureMai',
-					endpointSummary: `https://${settings.azureMai.host || '<unconfigured>'}/speechtotext/transcriptions:transcribe`,
+					endpointSummary: creds.baseUrl
+						? buildLarkyMaiBatchUrl(creds.baseUrl)
+						: '<unconfigured>/speechtotext/transcriptions:transcribe',
 				},
 			}
 		},
-		create: (settings, options) =>
-			new AzureMaiBatchAdapter({
+		create: (settings, options) => {
+			const creds = resolveLarkyMaiCredentials(settings, process.env, options?.larkyConfigPath)
+			return new AzureMaiBatchAdapter({
 				providerId: opts.providerId,
-				host: settings.azureMai.host,
-				tenantId: settings.azureMai.tenantId,
+				baseUrl: creds.baseUrl,
+				apiKey: creds.apiKey,
+				keySource: creds.source,
 				model: resolveModel(settings),
 				maxHotwords: opts.maxHotwords,
 				fetchImpl: options?.fetchImpl,
-			}),
-		probe: async (settings, _mockEnabled, _fetchImpl, deps) => {
+			})
+		},
+		probe: async (settings, _mockEnabled, fetchImpl, deps) => {
 			const t0 = performance.now()
-			if (!isAllowedAzureAiHost(settings.azureMai.host)) {
+			const creds = resolveLarkyMaiCredentials(settings, process.env, deps?.larkyConfigPath)
+			if (!isAllowedLarkyGatewayUrl(creds.baseUrl)) {
 				return {
 					providerId: opts.providerId,
 					ok: false,
 					latencyMs: Number((performance.now() - t0).toFixed(1)),
-					detail: 'Azure MAI host is not configured or invalid',
+					detail: 'Larky MAI gateway URL is not configured or invalid',
+				}
+			}
+			if (!creds.apiKey) {
+				return {
+					providerId: opts.providerId,
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: 'Larky API key is missing',
 				}
 			}
 			try {
-				const token = deps?.getToken
-					? await deps.getToken(settings.azureMai.tenantId)
-					: await new AzCliTokenProvider(settings.azureMai.tenantId).getToken(AZURE_AI_SCOPE)
+				const healthUrl = `${new URL(creds.baseUrl).origin}/healthz`
+				const res = await fetchImpl(healthUrl, {
+					redirect: 'manual',
+					signal: AbortSignal.timeout(4000),
+				})
+				const latencyMs = Number((performance.now() - t0).toFixed(1))
+				if (!res.ok) {
+					return {
+						providerId: opts.providerId,
+						ok: false,
+						latencyMs,
+						detail: `Larky gateway HTTP ${res.status} at ${healthUrl} (key=${creds.source})`,
+					}
+				}
 				return {
 					providerId: opts.providerId,
 					ok: true,
-					latencyMs: Number((performance.now() - t0).toFixed(1)),
-					detail: `Entra ID token OK (len=${token.length}), model=${resolveModel(settings)}`,
+					latencyMs,
+					detail: `Larky gateway OK (key=${creds.source}, model=${resolveModel(settings)})`,
 				}
 			} catch (err) {
 				return {
@@ -519,8 +557,9 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 	}),
 	{
 		providerId: 'azure-mai-2-stream',
-		describe: (settings) => {
-			const azureConfigured = isAllowedAzureAiHost(settings.azureMai.host)
+		describe: (settings, options) => {
+			const creds = resolveLarkyMaiCredentials(settings, process.env, options?.larkyConfigPath)
+			const larkyConfigured = isAllowedLarkyGatewayUrl(creds.baseUrl) && Boolean(creds.apiKey)
 			return {
 				providerId: 'azure-mai-2-stream',
 				adapterKind: 'azure-mai-realtime-ws',
@@ -539,10 +578,10 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 					hotwordMechanism: 'none',
 					outputsFormattedText: true,
 				},
-				configured: azureConfigured,
-				statusNote: azureConfigured
-					? `WebSocket (${settings.azureMai.streamingDeployment})`
-					: 'Azure host not configured',
+				configured: larkyConfigured,
+				statusNote: larkyConfigured
+					? `Larky WebSocket (${settings.azureMai.streamingDeployment} · ${creds.source})`
+					: 'Larky MAI gateway URL or API key missing',
 				description:
 					'Azure MAI-Transcribe 2 realtime WebSocket streaming deployment emitting partial deltas and final turns at 16kHz PCM16.',
 				tags: ['streaming', 'partials', 'realtime', 'websocket'],
@@ -557,39 +596,51 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 					vendorId: 'microsoft',
 					vendorName: 'Microsoft Azure',
 					family: 'MAI-Transcribe',
-					protocol: 'WebSocket Realtime (16kHz PCM16)',
-					authMethod: 'Entra ID (az CLI)',
+					protocol: 'WebSocket Realtime via Larky Gateway (16kHz PCM16)',
+					authMethod: `Larky API Key (api-key · ${creds.source})`,
 					configGroup: 'azureMai',
-					endpointSummary: `wss://${settings.azureMai.host || '<unconfigured>'}/mai/v1/realtime?intent=transcription`,
+					endpointSummary: creds.baseUrl
+						? buildLarkyMaiStreamUrl(creds.baseUrl)
+						: '<unconfigured>/mai/v1/realtime?intent=transcription',
 				},
 			}
 		},
-		create: (settings) =>
-			new AzureMaiStreamAdapter({
-				host: settings.azureMai.host,
-				tenantId: settings.azureMai.tenantId,
+		create: (settings, options) => {
+			const creds = resolveLarkyMaiCredentials(settings, process.env, options?.larkyConfigPath)
+			return new AzureMaiStreamAdapter({
+				baseUrl: creds.baseUrl,
+				apiKey: creds.apiKey,
+				keySource: creds.source,
 				streamingDeployment: settings.azureMai.streamingDeployment,
-			}),
+			})
+		},
 		probe: async (settings, _mockEnabled, _fetchImpl, deps) => {
 			const t0 = performance.now()
-			if (!isAllowedAzureAiHost(settings.azureMai.host)) {
+			const creds = resolveLarkyMaiCredentials(settings, process.env, deps?.larkyConfigPath)
+			if (!isAllowedLarkyGatewayUrl(creds.baseUrl)) {
 				return {
 					providerId: 'azure-mai-2-stream',
 					ok: false,
 					latencyMs: Number((performance.now() - t0).toFixed(1)),
-					detail: 'Azure MAI host is not configured or invalid',
+					detail: 'Larky MAI gateway URL is not configured or invalid',
+				}
+			}
+			if (!creds.apiKey) {
+				return {
+					providerId: 'azure-mai-2-stream',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: 'Larky API key is missing',
 				}
 			}
 			try {
-				const token = deps?.getToken
-					? await deps.getToken(settings.azureMai.tenantId)
-					: await new AzCliTokenProvider(settings.azureMai.tenantId).getToken(AZURE_AI_SCOPE)
-				const wsUrl = `wss://${settings.azureMai.host}/mai/v1/realtime?intent=transcription`
+				const wsUrl = buildLarkyMaiStreamUrl(creds.baseUrl)
+				const headers = buildLarkyAuthHeaders(creds.apiKey)
 				const ws = deps?.wsFactory
-					? deps.wsFactory(wsUrl, { Authorization: `Bearer ${token}` })
+					? deps.wsFactory(wsUrl, headers)
 					: (new WebSocket(wsUrl, {
-							headers: { Authorization: `Bearer ${token}` },
-						} as unknown as string) as unknown as StreamSocketLike)
+							headers,
+						} as unknown as string[]) as unknown as StreamSocketLike)
 				const detail = await new Promise<string>((resolve, reject) => {
 					const timer = setTimeout(() => {
 						ws.close()
@@ -619,7 +670,9 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 							if (msg.type === 'session.updated') {
 								clearTimeout(timer)
 								ws.close(1000, 'probe-ok')
-								resolve(`WebSocket session.updated OK (${settings.azureMai.streamingDeployment})`)
+								resolve(
+									`Larky WS session.updated OK (${settings.azureMai.streamingDeployment}, key=${creds.source})`,
+								)
 							}
 						} catch {
 							// Ignore non-JSON frames during probe
@@ -989,7 +1042,7 @@ const REGISTRATION_MAP = new Map<string, ProviderRegistration>(
 export function listProviderDescriptors(
 	settings: SpeedoAppSettings,
 	mockEnabled = false,
-	options?: { magpieProvidersPath?: string },
+	options?: { magpieProvidersPath?: string; larkyConfigPath?: string },
 ): ProviderDescriptor[] {
 	return PROVIDER_REGISTRATIONS.filter(
 		(reg) => !reg.includeInList || reg.includeInList(mockEnabled),

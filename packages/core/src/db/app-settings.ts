@@ -4,10 +4,17 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type {
 	AiAutomationSettings,
+	LarkyKeySource,
 	LocalEngineSettings,
 	RedactedAppSettings,
 	SpeedoAppSettings,
 } from '@speedo/shared'
+import {
+	isAllowedLarkyGatewayUrl,
+	maskLarkyApiKey,
+	normalizeLarkyGatewayUrl,
+	readLarkyConfigFromEnvFile,
+} from '../adapters/larky-auth.ts'
 
 function clampAiConcurrency(value: number | undefined, fallback = 1): number {
 	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
@@ -45,6 +52,35 @@ export interface ResolvedSperoCredentials {
 	baseUrl: string
 	model: string
 	source: SperoKeySource
+}
+
+export interface ResolvedLarkyMaiCredentials {
+	baseUrl: string
+	apiKey: string
+	source: LarkyKeySource
+}
+
+export function resolveLarkyMaiCredentials(
+	settings: SpeedoAppSettings,
+	env: Record<string, string | undefined> = process.env,
+	larkyConfigPath?: string,
+): ResolvedLarkyMaiCredentials {
+	const fileConfig = readLarkyConfigFromEnvFile(larkyConfigPath, env)
+	const baseUrl = normalizeLarkyGatewayUrl(
+		settings.azureMai.baseUrl.trim() || env.LARKY_MAI_BASE_URL?.trim() || fileConfig?.baseUrl || '',
+	)
+	const savedKey = settings.azureMai.apiKey.trim()
+	if (savedKey) {
+		return { baseUrl, apiKey: savedKey, source: 'settings' }
+	}
+	const envKey = env.LARKY_API_KEY?.trim() || ''
+	if (envKey) {
+		return { baseUrl, apiKey: envKey, source: 'env' }
+	}
+	if (fileConfig?.apiKey) {
+		return { baseUrl, apiKey: fileConfig.apiKey, source: 'file' }
+	}
+	return { baseUrl, apiKey: '', source: 'none' }
 }
 
 interface MagpieConfigCacheEntry {
@@ -201,8 +237,8 @@ export function defaultSpeedoSettings(
 ): SpeedoAppSettings {
 	return {
 		azureMai: {
-			host: env.AZURE_MAI_HOST?.trim() || '',
-			tenantId: env.AZURE_TENANT_ID?.trim() || '',
+			baseUrl: normalizeLarkyGatewayUrl(env.LARKY_MAI_BASE_URL?.trim() || ''),
+			apiKey: env.LARKY_API_KEY?.trim() || '',
 			fastModel: env.AZURE_MAI_FAST_MODEL?.trim() || 'MAI-Transcribe-2.5',
 			mai2Model: env.AZURE_MAI_2_MODEL?.trim() || 'MAI-Transcribe-2',
 			streamingDeployment:
@@ -267,25 +303,21 @@ export function defaultSpeedoSettings(
 	}
 }
 
-export function maskTenantId(tenantId: string): string {
-	const trimmed = tenantId.trim()
-	if (!trimmed) return ''
-	if (trimmed.length <= 8) return `${trimmed.slice(0, 2)}****`
-	return `${trimmed.slice(0, 8)}-****-****-${trimmed.slice(-4)}`
-}
-
 export function redactSpeedoSettings(
 	settings: SpeedoAppSettings,
 	env: Record<string, string | undefined> = process.env,
 	magpieProvidersPath?: string,
+	larkyConfigPath?: string,
 ): RedactedAppSettings {
+	const resolvedLarky = resolveLarkyMaiCredentials(settings, env, larkyConfigPath)
 	const resolvedGemini = resolveGeminiCredentials(settings, env, magpieProvidersPath)
 	const resolvedSpero = resolveSperoCredentials(settings, env)
 	return {
 		azureMai: {
-			host: settings.azureMai.host,
-			tenantIdMasked: maskTenantId(settings.azureMai.tenantId),
-			hasTenantId: Boolean(settings.azureMai.tenantId.trim()),
+			baseUrl: resolvedLarky.baseUrl,
+			apiKeyMasked: maskLarkyApiKey(resolvedLarky.apiKey),
+			hasApiKey: Boolean(resolvedLarky.apiKey),
+			keySource: resolvedLarky.source,
 			fastModel: settings.azureMai.fastModel,
 			mai2Model: settings.azureMai.mai2Model,
 			streamingDeployment: settings.azureMai.streamingDeployment,
@@ -320,6 +352,7 @@ export class AppSettingsStore {
 	private readonly db: Database
 	private readonly env: Record<string, string | undefined>
 	private readonly magpieProvidersPath?: string
+	private readonly larkyConfigPath?: string
 	private current: SpeedoAppSettings
 	private version = 1
 
@@ -327,10 +360,12 @@ export class AppSettingsStore {
 		dbPath: string,
 		env: Record<string, string | undefined> = process.env,
 		magpieProvidersPath?: string,
+		larkyConfigPath?: string,
 	) {
 		this.db = new Database(dbPath)
 		this.env = env
 		this.magpieProvidersPath = magpieProvidersPath
+		this.larkyConfigPath = larkyConfigPath
 		this.db.run(`
 			CREATE TABLE IF NOT EXISTS app_settings (
 				key TEXT PRIMARY KEY,
@@ -346,8 +381,16 @@ export class AppSettingsStore {
 
 		if (row) {
 			const saved = JSON.parse(row.value_json) as Partial<SpeedoAppSettings>
+			const savedAzure = saved.azureMai as Partial<SpeedoAppSettings['azureMai']> | undefined
 			this.current = {
-				azureMai: { ...defaults.azureMai, ...saved.azureMai },
+				azureMai: {
+					baseUrl: normalizeLarkyGatewayUrl(savedAzure?.baseUrl || defaults.azureMai.baseUrl),
+					apiKey: (savedAzure?.apiKey ?? defaults.azureMai.apiKey).trim(),
+					fastModel: savedAzure?.fastModel?.trim() || defaults.azureMai.fastModel,
+					mai2Model: savedAzure?.mai2Model?.trim() || defaults.azureMai.mai2Model,
+					streamingDeployment:
+						savedAzure?.streamingDeployment?.trim() || defaults.azureMai.streamingDeployment,
+				},
 				gemini: { ...defaults.gemini, ...saved.gemini },
 				spero: { ...defaults.spero, ...saved.spero },
 				localWhisper: { ...defaults.localWhisper, ...saved.localWhisper },
@@ -370,7 +413,12 @@ export class AppSettingsStore {
 	}
 
 	getRedacted(): RedactedAppSettings {
-		return redactSpeedoSettings(this.current, this.env, this.magpieProvidersPath)
+		return redactSpeedoSettings(
+			this.current,
+			this.env,
+			this.magpieProvidersPath,
+			this.larkyConfigPath,
+		)
 	}
 
 	update(patch: {
@@ -382,22 +430,28 @@ export class AppSettingsStore {
 		magpie?: Partial<SpeedoAppSettings['magpie']>
 		aiAutomation?: Partial<AiAutomationSettings>
 	}): SpeedoAppSettings {
-		const rawTenantPatch = patch.azureMai?.tenantId
-		const shouldKeepMaskedTenant =
-			rawTenantPatch !== undefined &&
-			rawTenantPatch.trim() === maskTenantId(this.current.azureMai.tenantId)
+		const rawBaseUrl = patch.azureMai?.baseUrl
+		const nextBaseUrl =
+			rawBaseUrl === undefined
+				? this.current.azureMai.baseUrl
+				: normalizeLarkyGatewayUrl(rawBaseUrl)
+		if (nextBaseUrl && !isAllowedLarkyGatewayUrl(nextBaseUrl)) {
+			throw new Error(
+				`Invalid Larky MAI gateway URL '${nextBaseUrl}': use https:// or loopback http:// without credentials or metadata IPs`,
+			)
+		}
+		const rawAzureKey = patch.azureMai?.apiKey?.trim()
+		const shouldKeepMaskedAzureKey =
+			Boolean(rawAzureKey) && rawAzureKey === maskLarkyApiKey(this.current.azureMai.apiKey)
+		const nextAzureKey =
+			!rawAzureKey || shouldKeepMaskedAzureKey ? this.current.azureMai.apiKey : rawAzureKey
 		const nextGeminiKey = patch.gemini?.apiKey?.trim()
 		const nextSperoKey = patch.spero?.apiKey?.trim()
 		const nextMagpieKey = patch.magpie?.apiKey?.trim()
 		this.current = {
 			azureMai: {
-				...this.current.azureMai,
-				...patch.azureMai,
-				host: (patch.azureMai?.host ?? this.current.azureMai.host).trim(),
-				tenantId:
-					rawTenantPatch === undefined || shouldKeepMaskedTenant
-						? this.current.azureMai.tenantId
-						: rawTenantPatch.trim(),
+				baseUrl: nextBaseUrl,
+				apiKey: nextAzureKey,
 				fastModel: patch.azureMai?.fastModel?.trim() || this.current.azureMai.fastModel,
 				mai2Model: patch.azureMai?.mai2Model?.trim() || this.current.azureMai.mai2Model,
 				streamingDeployment:
@@ -458,10 +512,12 @@ export class AppSettingsStore {
 			if (!row) return false
 			const parsed = JSON.parse(row.value_json) as {
 				stt?: {
-					maiHost?: string
-					azureTenantId?: string
+					maiBaseUrl?: string
+					maiApiKey?: string
 					fastModel?: string
+					maiFastModel?: string
 					streamingDeployment?: string
+					maiStreamingDeployment?: string
 				}
 				llm?: {
 					baseUrl?: string
@@ -469,13 +525,18 @@ export class AppSettingsStore {
 				}
 			}
 			const stt = parsed.stt
-			if (!stt?.maiHost) return false
+			const nextBaseUrl = normalizeLarkyGatewayUrl(stt?.maiBaseUrl ?? '')
+			if (!nextBaseUrl || !isAllowedLarkyGatewayUrl(nextBaseUrl)) return false
 			this.update({
 				azureMai: {
-					host: stt.maiHost,
-					tenantId: stt.azureTenantId ?? this.current.azureMai.tenantId,
-					fastModel: stt.fastModel || this.current.azureMai.fastModel,
-					streamingDeployment: stt.streamingDeployment || this.current.azureMai.streamingDeployment,
+					baseUrl: nextBaseUrl,
+					...(stt?.maiApiKey?.trim() ? { apiKey: stt.maiApiKey.trim() } : {}),
+					fastModel:
+						stt?.fastModel?.trim() || stt?.maiFastModel?.trim() || this.current.azureMai.fastModel,
+					streamingDeployment:
+						stt?.streamingDeployment?.trim() ||
+						stt?.maiStreamingDeployment?.trim() ||
+						this.current.azureMai.streamingDeployment,
 				},
 				...(parsed.llm?.baseUrl
 					? {

@@ -11,7 +11,7 @@ import {
 	buildCanonicalPcm16MonoWav,
 	createSpeedoRouter,
 	executeEvaluationRun,
-	maskTenantId,
+	maskLarkyApiKey,
 } from '../../src/index.ts'
 
 const cleanupDirs: string[] = []
@@ -177,21 +177,22 @@ function seedIsolatedWorkspace(): {
 }
 
 describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
-	test('preserves masked tenant on save, handles missing roso DB, and manages EvalDatabase entities', () => {
+	test('preserves masked Larky key on save, rejects SSRF gateway URLs, handles missing roso DB, and manages EvalDatabase entities', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'speedo-db-unit-'))
 		cleanupDirs.push(dir)
 
 		const store = new AppSettingsStore(join(dir, 'app.sqlite'), {
-			AZURE_MAI_HOST: 'demo.services.ai.azure.com',
-			AZURE_TENANT_ID: '11112222-3333-4444-5555-666677778888',
+			LARKY_MAI_BASE_URL: 'https://larky.example.com/mai',
+			LARKY_API_KEY: 'lky_test_secret_value',
 		})
-		const masked = maskTenantId('11112222-3333-4444-5555-666677778888')
-		expect(maskTenantId('')).toBe('')
-		expect(maskTenantId('short')).toBe('sh****')
+		const masked = maskLarkyApiKey('lky_test_secret_value')
+		expect(maskLarkyApiKey('')).toBe('')
+		expect(maskLarkyApiKey('short')).toBe('sh****')
+		expect(masked).toBe('lky_test****')
 
 		store.update({
 			azureMai: {
-				tenantId: masked,
+				apiKey: masked,
 				fastModel: 'MAI-Transcribe-2.5',
 				mai2Model: 'MAI-Transcribe-2',
 			},
@@ -202,7 +203,13 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 			},
 			magpie: { baseUrl: 'http://127.0.0.1:3425/v1/', apiKey: 'new-key' },
 		})
-		expect(store.get().azureMai.tenantId).toBe('11112222-3333-4444-5555-666677778888')
+		expect(store.get().azureMai.apiKey).toBe('lky_test_secret_value')
+		expect(store.getRedacted().azureMai.hasApiKey).toBe(true)
+		expect(store.getRedacted().azureMai.apiKeyMasked).toBe('lky_test****')
+		expect(store.getRedacted().azureMai.keySource).toBe('settings')
+		expect(() => store.update({ azureMai: { baseUrl: 'http://169.254.169.254/latest' } })).toThrow(
+			/Invalid Larky MAI gateway URL/,
+		)
 		expect(store.get().localEngines['qwen3-asr']).toEqual({
 			baseUrl: 'http://127.0.0.1:18081/v1',
 			model: 'qwen3-asr-0.6b',
@@ -215,7 +222,7 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 		store.close()
 
 		const reopened = new AppSettingsStore(join(dir, 'app.sqlite'), {})
-		expect(reopened.get().azureMai.host).toBe('demo.services.ai.azure.com')
+		expect(reopened.get().azureMai.baseUrl).toBe('https://larky.example.com/mai')
 		reopened.close()
 
 		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
@@ -357,6 +364,17 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect((await call(`/api/datasets/${datasetId}/audio/missing`)).status).toBe(404)
 
 			expect((await call('/api/settings')).status).toBe(200)
+			expect(
+				(
+					await call('/api/settings', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							azureMai: { baseUrl: 'http://169.254.169.254/latest' },
+						}),
+					})
+				).status,
+			).toBe(400)
 			expect(
 				(
 					await call('/api/settings', {

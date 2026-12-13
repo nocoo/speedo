@@ -2,23 +2,29 @@ import type {
 	AsrModelAdapter,
 	BatchRawOutput,
 	EvalInvokeConfig,
+	LarkyKeySource,
 	ProviderCapabilities,
 	ReportedWordTiming,
 	SampleInvokeMeta,
 	SpeakerTurnSegment,
 } from '@speedo/shared'
-import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
 import { type FetchRetryOptions, fetchWithRetry } from './http-retry.ts'
+import {
+	buildLarkyAuthHeaders,
+	buildLarkyMaiBatchUrl,
+	isAllowedLarkyGatewayUrl,
+	normalizeLarkyGatewayUrl,
+} from './larky-auth.ts'
 
 export interface AzureMaiBatchAdapterOptions {
 	providerId?: string
-	host: string
-	tenantId: string
+	baseUrl: string
+	apiKey: string
+	keySource?: LarkyKeySource
 	model?: string
 	maxHotwords?: number
 	apiVersion?: string
 	enableDiarization?: boolean
-	tokenProvider?: AzCliTokenProvider
 	fetchImpl?: typeof globalThis.fetch
 	retryOptions?: Omit<FetchRetryOptions, 'signal' | 'onAuthExpired'>
 }
@@ -50,25 +56,25 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 	readonly location = 'cloud' as const
 	readonly capabilities: ProviderCapabilities
 
-	private readonly host: string
+	private readonly baseUrl: string
+	private readonly apiKey: string
 	private readonly maxHotwords: number
 	private readonly apiVersion: string
 	private readonly enableDiarization: boolean
-	private readonly tokens: AzCliTokenProvider
 	private readonly fetchFn: typeof globalThis.fetch
 	private readonly retryOptions?: Omit<FetchRetryOptions, 'signal' | 'onAuthExpired'>
 
 	constructor(options: AzureMaiBatchAdapterOptions) {
-		this.host = options.host.trim()
+		this.baseUrl = normalizeLarkyGatewayUrl(options.baseUrl)
+		this.apiKey = options.apiKey.trim()
 		this.modelName = options.model?.trim() || 'MAI-Transcribe-2.5'
 		this.maxHotwords =
 			options.maxHotwords ?? (this.modelName.toLowerCase().includes('2.5') ? 10_000 : 200)
 		this.apiVersion = options.apiVersion?.trim() || '2025-10-15'
 		this.modelVersion = `${this.modelName}@${this.apiVersion}`
 		this.providerId = options.providerId?.trim() || 'azure-mai-2.5'
-		this.displayName = `Azure AI Foundry (${this.modelName})`
+		this.displayName = `Azure MAI via Larky (${this.modelName})`
 		this.enableDiarization = options.enableDiarization ?? true
-		this.tokens = options.tokenProvider ?? new AzCliTokenProvider(options.tenantId)
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
 		this.retryOptions = options.retryOptions
 		this.capabilities = {
@@ -105,9 +111,14 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 		config: EvalInvokeConfig,
 		signal: AbortSignal,
 	): Promise<BatchRawOutput> {
-		if (!isAllowedAzureAiHost(this.host)) {
+		if (!isAllowedLarkyGatewayUrl(this.baseUrl)) {
 			throw new Error(
-				`Invalid Azure AI Foundry host '${this.host}'; expected *.services.ai.azure.com`,
+				`Invalid or unconfigured Larky MAI gateway URL '${this.baseUrl}'. Set LARKY_MAI_BASE_URL or configure ~/.config/larky/keys/speedo.env.`,
+			)
+		}
+		if (!this.apiKey) {
+			throw new Error(
+				'Larky API key is not configured. Set LARKY_API_KEY, configure Settings, or provision ~/.config/larky/keys/speedo.env.',
 			)
 		}
 
@@ -138,19 +149,17 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 			}
 		}
 		const definitionJson = JSON.stringify(definition)
-		const url = `https://${this.host}/speechtotext/transcriptions:transcribe?api-version=${encodeURIComponent(this.apiVersion)}`
+		const url = buildLarkyMaiBatchUrl(this.baseUrl, this.apiVersion)
+		const headers = buildLarkyAuthHeaders(this.apiKey)
 
 		const res = await fetchWithRetry(
 			async () => {
-				const token = await this.tokens.getToken(AZURE_AI_SCOPE)
 				const form = new FormData()
 				form.append('audio', new Blob([safeBytes], { type: 'audio/wav' }), 'audio.wav')
 				form.append('definition', definitionJson)
 				return this.fetchFn(url, {
 					method: 'POST',
-					headers: {
-						Authorization: `Bearer ${token}`,
-					},
+					headers,
 					redirect: 'manual',
 					body: form,
 					signal,
@@ -159,7 +168,6 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 			{
 				...this.retryOptions,
 				signal,
-				onAuthExpired: () => this.tokens.invalidate(),
 			},
 		)
 

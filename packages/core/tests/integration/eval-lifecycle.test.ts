@@ -175,9 +175,9 @@ describe('Isolated End-to-End Evaluation Lifecycle, Granular Selector & Zero-Cos
 
 		try {
 			appStore.update({
-				azureMai: { host: 'example.services.ai.azure.com', tenantId: '1111' },
+				azureMai: { baseUrl: 'https://larky.example.com/mai', apiKey: 'lky_test_secret' },
 			})
-			expect(appStore.get().azureMai.host).toBe('example.services.ai.azure.com')
+			expect(appStore.get().azureMai.baseUrl).toBe('https://larky.example.com/mai')
 
 			const bundle = loadDatasetBundle(datasetsRoot, 'synth-v1.0')
 			const speechOnly = selectDatasetSamples(bundle, {

@@ -8,7 +8,6 @@ import type {
 	ManifestSample,
 	StreamSessionHandle,
 } from '@speedo/shared'
-import type { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import {
 	AzureMaiStreamAdapter,
@@ -25,12 +24,6 @@ import {
 	resolveStreamingSampleTimeoutMs,
 } from '../../src/harness/runner.ts'
 import { normalizeSpoken } from '../../src/scoring/normalizer.ts'
-
-function fakeTokens(): AzCliTokenProvider {
-	return {
-		getToken: async () => 'fake-token',
-	} as unknown as AzCliTokenProvider
-}
 
 function makeToneWav(durationMs = 300): Uint8Array {
 	const count = Math.floor((16000 * durationMs) / 1000)
@@ -153,9 +146,8 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 
 		const wav = makeToneWav(100)
 		const mai = new AzureMaiBatchAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '11111111-1111-1111-1111-111111111111',
-			tokenProvider: fakeTokens(),
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			fetchImpl: hangFetch,
 		})
 		await expect(mai.warmup(wav, { timeoutMs: 15 })).rejects.toThrow(/Aborted|AbortError/i)
@@ -172,9 +164,8 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 	test('AzureMaiStreamAdapter handles post-handshake abort signal and explicit session.abort()', async () => {
 		const fake1 = makeFakeWs()
 		const adapter1 = new AzureMaiStreamAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '11111111-1111-1111-1111-111111111111',
-			tokenProvider: fakeTokens(),
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			wsFactory: () => fake1.socket,
 		})
 		const ac1 = new AbortController()
@@ -195,9 +186,8 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 
 		const fake2 = makeFakeWs()
 		const adapter2 = new AzureMaiStreamAdapter({
-			host: 'demo.services.ai.azure.com',
-			tenantId: '11111111-1111-1111-1111-111111111111',
-			tokenProvider: fakeTokens(),
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
 			wsFactory: () => ({
 				...fake2.socket,
 				close() {

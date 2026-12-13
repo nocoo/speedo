@@ -678,9 +678,9 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 				vendorName: 'Microsoft Azure',
 				family: 'MAI-Transcribe',
 				protocol: 'REST',
-				authMethod: 'Entra ID',
+				authMethod: 'Larky API Key',
 				configGroup: 'azureMai',
-				endpointSummary: 'https://example.services.ai.azure.com',
+				endpointSummary: 'https://larky.example.com/mai',
 			},
 		}
 		const azureStreamProv: ProviderDescriptor = {

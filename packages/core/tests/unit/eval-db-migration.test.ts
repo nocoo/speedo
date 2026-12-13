@@ -570,7 +570,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 			);
 		`)
 		raw.run(
-			`INSERT INTO app_settings VALUES ('primary', '{"azureMai":{"host":"demo.services.ai.azure.com"}}', '2026-01-01T00:00:00Z')`,
+			`INSERT INTO app_settings VALUES ('primary', '{"azureMai":{"baseUrl":"https://larky.example.com/mai"}}', '2026-01-01T00:00:00Z')`,
 		)
 		raw.close()
 

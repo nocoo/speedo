@@ -387,7 +387,7 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 				vendorName: 'Microsoft Azure',
 				family: 'MAI-Transcribe',
 				protocol: 'REST',
-				authMethod: 'Entra',
+				authMethod: 'Larky API Key',
 				configGroup: 'azureMai',
 				endpointSummary: 'https://x',
 			},

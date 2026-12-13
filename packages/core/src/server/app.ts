@@ -26,6 +26,7 @@ import type {
 	SelectorPreviewResponse,
 	StreamTraceRecord,
 } from '@speedo/shared'
+import { isAllowedLarkyGatewayUrl } from '../adapters/larky-auth.ts'
 import {
 	listProviderDescriptors,
 	probeProviderConnection,
@@ -1226,6 +1227,13 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 
 			if (req.method === 'PUT' && pathname === '/api/settings') {
 				const patch = (await req.json()) as Parameters<AppSettingsStore['update']>[0]
+				const rawBaseUrl = patch.azureMai?.baseUrl?.trim()
+				if (rawBaseUrl && !isAllowedLarkyGatewayUrl(rawBaseUrl)) {
+					return errorResponse(
+						'Invalid Larky MAI gateway URL: use https:// or loopback http:// without credentials or metadata IPs',
+						400,
+					)
+				}
 				settingsStore.update(patch)
 				return jsonResponse({ settings: settingsStore.getRedacted() })
 			}

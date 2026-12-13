@@ -254,6 +254,8 @@ export function formatStreamEventLabel(eventType: string): string {
 export function formatKeySourceLabel(source: string | undefined): string {
 	if (!source) return 'Not Set'
 	switch (source.toLowerCase()) {
+		case 'file':
+			return 'Larky File'
 		case 'magpie':
 			return 'Magpie'
 		case 'env':

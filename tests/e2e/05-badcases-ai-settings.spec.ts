@@ -180,6 +180,14 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await expect(
 			page.getByRole('button', { name: 'Open Models Catalog', exact: true }),
 		).toBeVisible()
+		await expect(page.getByText('Larky MAI Gateway').first()).toBeVisible()
+		await page
+			.getByPlaceholder('https://larky.example.com/mai')
+			.fill('https://larky.example.com/mai')
+		await page.getByPlaceholder(/lky_\.\.\./i).fill('lky_e2e_secret_token')
+		await page.getByRole('button', { name: 'Save Gateway', exact: true }).click()
+		await expect(page.getByText(/Larky MAI gateway settings saved/i).first()).toBeVisible()
+		await expect(page.getByText(/lky_e2e_\*\*\*\*/i).first()).toBeVisible()
 		await page.getByRole('button', { name: 'Test Magpie', exact: true }).click()
 		await expect(page.getByText(/Magpie:/i).first()).toBeVisible()
 		await page.getByRole('button', { name: 'Save', exact: true }).click()

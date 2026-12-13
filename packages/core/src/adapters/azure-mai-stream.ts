@@ -1,12 +1,18 @@
 import type {
 	AsrModelAdapter,
 	EvalInvokeConfig,
+	LarkyKeySource,
 	ProviderCapabilities,
 	SampleInvokeMeta,
 	StreamNormalizedEvent,
 	StreamSessionHandle,
 } from '@speedo/shared'
-import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
+import {
+	buildLarkyAuthHeaders,
+	buildLarkyMaiStreamUrl,
+	isAllowedLarkyGatewayUrl,
+	normalizeLarkyGatewayUrl,
+} from './larky-auth.ts'
 
 export interface StreamSocketLike {
 	readonly readyState: number
@@ -20,10 +26,10 @@ export interface StreamSocketLike {
 
 export interface AzureMaiStreamAdapterOptions {
 	providerId?: string
-	host: string
-	tenantId: string
+	baseUrl: string
+	apiKey: string
+	keySource?: LarkyKeySource
 	streamingDeployment?: string
-	tokenProvider?: AzCliTokenProvider
 	wsFactory?: (url: string, headers: Record<string, string>) => StreamSocketLike
 	drainQuietMs?: number
 	drainEmptyMs?: number
@@ -116,9 +122,9 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 		outputsFormattedText: true,
 	}
 
-	private readonly host: string
+	private readonly baseUrl: string
+	private readonly apiKey: string
 	private readonly streamingDeployment: string
-	private readonly tokens: AzCliTokenProvider
 	private readonly wsFactory: (url: string, headers: Record<string, string>) => StreamSocketLike
 	private readonly drainQuietMs: number
 	private readonly drainEmptyMs: number
@@ -126,16 +132,16 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 	private readonly handshakeTimeoutMs: number
 
 	constructor(options: AzureMaiStreamAdapterOptions) {
-		this.host = options.host.trim()
+		this.baseUrl = normalizeLarkyGatewayUrl(options.baseUrl)
+		this.apiKey = options.apiKey.trim()
 		this.streamingDeployment = options.streamingDeployment?.trim() || 'mai-transcribe-2-streaming'
 		this.providerId = options.providerId?.trim() || 'azure-mai-2-stream'
 		this.modelVersion = this.streamingDeployment
 		this.displayName = 'Azure MAI-Transcribe-2 (Streaming)'
-		this.tokens = options.tokenProvider ?? new AzCliTokenProvider(options.tenantId)
 		this.wsFactory =
 			options.wsFactory ??
 			((url, headers) =>
-				new WebSocket(url, { headers } as unknown as string) as unknown as StreamSocketLike)
+				new WebSocket(url, { headers } as unknown as string[]) as unknown as StreamSocketLike)
 		this.drainQuietMs = options.drainQuietMs ?? 350
 		this.drainEmptyMs = options.drainEmptyMs ?? 700
 		this.drainMaxMs = options.drainMaxMs ?? 4500
@@ -147,15 +153,19 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 		config: EvalInvokeConfig,
 		signal: AbortSignal,
 	): Promise<StreamSessionHandle> {
-		if (!isAllowedAzureAiHost(this.host)) {
+		if (!isAllowedLarkyGatewayUrl(this.baseUrl)) {
 			throw new Error(
-				`Invalid or unconfigured Azure AI host '${this.host}'. Configure it via speedo sync-roso or Settings.`,
+				`Invalid or unconfigured Larky MAI gateway URL '${this.baseUrl}'. Configure it via LARKY_MAI_BASE_URL, ~/.config/larky/keys/speedo.env, or Settings.`,
+			)
+		}
+		if (!this.apiKey) {
+			throw new Error(
+				'Larky API key is not configured. Set LARKY_API_KEY, configure Settings, or provision ~/.config/larky/keys/speedo.env.',
 			)
 		}
 
-		const token = await this.tokens.getToken(AZURE_AI_SCOPE)
-		const url = `wss://${this.host}/mai/v1/realtime?intent=transcription`
-		const ws = this.wsFactory(url, { Authorization: `Bearer ${token}` })
+		const url = buildLarkyMaiStreamUrl(this.baseUrl)
+		const ws = this.wsFactory(url, buildLarkyAuthHeaders(this.apiKey))
 
 		const queue: StreamNormalizedEvent[] = []
 		let closed = false

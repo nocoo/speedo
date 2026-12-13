@@ -43,6 +43,7 @@ import {
 	describeHotwordsTooltip,
 	describeKeySourceTooltip,
 	describeLanguageTooltip,
+	describeLarkyKeySourceTooltip,
 	describeLocationTooltip,
 	describeLoopLagTooltip,
 	describeMerTooltip,
@@ -262,6 +263,14 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 				hotwordMechanism: 'phrase_list',
 			}),
 		).toContain('10,000')
+		expect(describeLarkyKeySourceTooltip('none', false)).toContain('LARKY_API_KEY')
+		expect(describeLarkyKeySourceTooltip('settings', true, 'lky_test****')).toContain(
+			'lky_test****',
+		)
+		expect(describeLarkyKeySourceTooltip('env', true)).toContain('LARKY_API_KEY')
+		expect(describeLarkyKeySourceTooltip('file', true, 'lky_file****')).toContain(
+			'~/.config/larky/keys/speedo.env',
+		)
 		expect(describeKeySourceTooltip('none', false)).toContain('未检测')
 		expect(describeKeySourceTooltip('settings', true)).toContain('本地配置库')
 		expect(describeKeySourceTooltip('env', true)).toContain('GEMINI_API_KEY')
@@ -964,6 +973,7 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 
 		expect(formatKeySourceLabel(undefined)).toBe('Not Set')
 		expect(formatKeySourceLabel('none')).toBe('Not Set')
+		expect(formatKeySourceLabel('file')).toBe('Larky File')
 		expect(formatKeySourceLabel('magpie')).toBe('Magpie')
 		expect(formatKeySourceLabel('env')).toBe('Env')
 		expect(formatKeySourceLabel('settings')).toBe('Settings')

@@ -294,8 +294,8 @@ describe('Dataset Catalog, Granular Selector & Guardrail Isolation', () => {
 			'primary',
 			JSON.stringify({
 				stt: {
-					maiHost: 'synced.services.ai.azure.com',
-					azureTenantId: '22222222-2222-2222-2222-222222222222',
+					maiBaseUrl: 'https://larky.example.com/mai',
+					maiApiKey: 'lky_roso_secret',
 					fastModel: 'MAI-Transcribe-2.5',
 					streamingDeployment: 'mai-transcribe-2-streaming',
 				},
@@ -306,7 +306,8 @@ describe('Dataset Catalog, Granular Selector & Guardrail Isolation', () => {
 
 		const store = new AppSettingsStore(join(root, 'app.sqlite'), {})
 		expect(store.syncAzureMaiFromRoso(fakeRosoPath)).toBe(true)
-		expect(store.get().azureMai.host).toBe('synced.services.ai.azure.com')
+		expect(store.get().azureMai.baseUrl).toBe('https://larky.example.com/mai')
+		expect(store.get().azureMai.apiKey).toBe('lky_roso_secret')
 		store.close()
 
 		const probe = new LoopLagProbe(2)
