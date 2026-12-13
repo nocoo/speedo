@@ -38,12 +38,20 @@ interface SperoTranscriptEvent {
 	error?: { message?: string } | string
 }
 
-export function buildSperoStreamWsUrl(baseUrl: string): string {
+export function buildSperoStreamWsUrl(
+	baseUrl: string,
+	params?: { model?: string; language?: string; smartFormat?: boolean },
+): string {
 	const cleaned = (baseUrl.trim() || 'https://api.spero.audio/v1').replace(/\/+$/, '')
 	const parsed = new URL(cleaned)
 	const proto = parsed.protocol === 'http:' ? 'ws:' : 'wss:'
 	const basePath = parsed.pathname.replace(/\/+$/, '')
-	return `${proto}//${parsed.host}${basePath}/audio/stream`
+	const qs = new URLSearchParams()
+	if (params?.model) qs.set('model', params.model)
+	if (params?.language) qs.set('language', params.language)
+	if (params?.smartFormat !== undefined) qs.set('smart_format', String(params.smartFormat))
+	const query = qs.toString()
+	return `${proto}//${parsed.host}${basePath}/audio/stream${query ? `?${query}` : ''}`
 }
 
 export function upsamplePcm16Mono8kTo16k(pcm8k: Uint8Array): Uint8Array {
@@ -192,7 +200,7 @@ export class SperoOdesaAdapter implements AsrModelAdapter {
 
 	async openStreamSession(
 		sampleMeta: SampleInvokeMeta,
-		_config: EvalInvokeConfig,
+		config: EvalInvokeConfig,
 		signal: AbortSignal,
 	): Promise<StreamSessionHandle> {
 		if (!this.apiKey) {
@@ -201,7 +209,11 @@ export class SperoOdesaAdapter implements AsrModelAdapter {
 			)
 		}
 
-		const wsUrl = buildSperoStreamWsUrl(this.baseUrl)
+		const wsUrl = buildSperoStreamWsUrl(this.baseUrl, {
+			model: this.modelName,
+			language: resolveSperoLanguageParam(config.language),
+			smartFormat: config.enableItn ?? true,
+		})
 		const ws = this.wsFactory(wsUrl, { Authorization: `Bearer ${this.apiKey}` })
 
 		const queue: StreamNormalizedEvent[] = []
@@ -309,9 +321,12 @@ export class SperoOdesaAdapter implements AsrModelAdapter {
 					})
 					return
 				}
-				if (msg.type !== 'transcript') return
+				const isTranscriptEvent =
+					msg.type === 'transcript' || msg.type === 'partial' || msg.type === 'final'
+				if (!isTranscriptEvent) return
+				const isFinal = msg.type === 'final' || (msg.type === 'transcript' && Boolean(msg.is_final))
 				const segText = (msg.text ?? '').trim()
-				if (msg.is_final) {
+				if (isFinal) {
 					if (segText) committedSegments.push(segText)
 					activeText = ''
 					pushEvent({

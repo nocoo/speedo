@@ -203,6 +203,17 @@ export function VendorLogoGlyph({
 		)
 	}
 
+	if (id === 'spero') {
+		return (
+			<g>
+				<rect width="24" height="24" rx="5.25" fill="#343632" />
+				<circle cx="6.375" cy="12" r="2.625" fill="#F7F7F5" />
+				<circle cx="12" cy="12" r="2.25" fill="none" stroke="#85877F" strokeWidth="0.9" />
+				<circle cx="17.625" cy="12" r="2.625" fill="#F7F7F5" />
+			</g>
+		)
+	}
+
 	if (id === 'speedo') {
 		return (
 			<g>

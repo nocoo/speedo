@@ -27,9 +27,13 @@ const mockFetch = (fn: (url: string, init?: RequestInit) => Promise<Response>): 
 
 describe('SperoOdesaAdapter & Integration', () => {
 	test('builds wss stream URL and upsamples 8kHz PCM16 cleanly', () => {
-		expect(buildSperoStreamWsUrl('https://api.spero.audio/v1')).toBe(
-			'wss://api.spero.audio/v1/audio/stream',
-		)
+		expect(
+			buildSperoStreamWsUrl('https://api.spero.audio/v1', {
+				model: 'odesa-1-pro',
+				language: 'en',
+				smartFormat: true,
+			}),
+		).toBe('wss://api.spero.audio/v1/audio/stream?model=odesa-1-pro&language=en&smart_format=true')
 		expect(buildSperoStreamWsUrl('http://127.0.0.1:9000/v1/')).toBe(
 			'ws://127.0.0.1:9000/v1/audio/stream',
 		)
@@ -184,7 +188,9 @@ describe('SperoOdesaAdapter & Integration', () => {
 			new AbortController().signal,
 		)
 
-		expect(capturedWsUrl).toBe('wss://api.spero.audio/v1/audio/stream')
+		expect(capturedWsUrl).toBe(
+			'wss://api.spero.audio/v1/audio/stream?model=odesa-1-pro&language=auto&smart_format=true',
+		)
 		expect(capturedHeaders.Authorization).toBe('Bearer sp_live_ws')
 
 		const events: StreamNormalizedEvent[] = []
@@ -197,18 +203,14 @@ describe('SperoOdesaAdapter & Integration', () => {
 		await session.sendAudioChunk(new Uint8Array(1600), 0) // 8kHz -> upsampled to 3200 bytes
 		emit('message', {
 			data: JSON.stringify({
-				type: 'transcript',
-				is_final: false,
+				type: 'partial',
 				text: 'Hello',
-				stable: 'Hello',
 			}),
 		})
 		emit('message', {
 			data: JSON.stringify({
-				type: 'transcript',
-				is_final: true,
+				type: 'final',
 				text: 'Hello',
-				stable: 'Hello',
 			}),
 		})
 
