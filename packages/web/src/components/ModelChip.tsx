@@ -66,12 +66,14 @@ export function ModelLabel({
 	const logoSize = size === 'sm' ? 15 : 18
 
 	return (
-		<span className={`inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap ${className}`}>
+		<span
+			className={`inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none ${className}`}
+		>
 			<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={logoSize} />
 			{showVendor ? (
 				<span className="text-basalt-xs text-basalt-muted-foreground">{identity.vendorName}</span>
 			) : null}
-			<span className="truncate font-semibold">{identity.canonicalName}</span>
+			<span className="truncate font-semibold leading-snug">{identity.canonicalName}</span>
 		</span>
 	)
 }
@@ -145,13 +147,13 @@ export function ModelChip({
 							<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={24} />
 						</div>
 						<div className="min-w-0 space-y-0.5">
-							<div className="truncate text-[11px] font-medium text-basalt-muted-foreground">
+							<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground">
 								{identity.vendorName} · {identity.family}
 							</div>
 							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
 								{identity.canonicalName}
 							</div>
-							<div className="flex items-center gap-1.5 text-[11px] text-basalt-muted-foreground">
+							<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
 								<span className="truncate font-mono">{providerId}</span>
 								<span>·</span>
 								<span>{identity.location === 'local' ? 'Local' : 'Cloud'}</span>
@@ -184,7 +186,7 @@ export function ModelChip({
 							>
 								{avgScore5 !== null ? `${avgScore5.toFixed(2)}/5` : '—'}
 							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Score</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Score</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div
@@ -192,13 +194,13 @@ export function ModelChip({
 							>
 								{avgMerPct !== null ? `${avgMerPct.toFixed(2)}%` : '—'}
 							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Avg MER</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Avg MER</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{speedValue}
 							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">{speedLabel}</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">{speedLabel}</div>
 						</div>
 					</div>
 
@@ -208,13 +210,13 @@ export function ModelChip({
 								{capabilityLabels.map((cap) => (
 									<span
 										key={cap}
-										className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85"
+										className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85"
 									>
 										{cap}
 									</span>
 								))}
 							</div>
-							<span className="text-[11px] text-basalt-muted-foreground tabular-nums">
+							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 								{provider.supportedLanguages.length} langs
 							</span>
 						</div>
@@ -222,7 +224,7 @@ export function ModelChip({
 				</div>
 
 				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
-					<span className="text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
+					<span className="text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 						{provider ? `${provider.pricing.unitLabel} · ${runsValue} runs` : 'Historical model'}
 					</span>
 					<Button
@@ -231,7 +233,7 @@ export function ModelChip({
 						size="sm"
 						onClick={() => onOpenModel(providerId)}
 						aria-label="View Model Details"
-						className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-[11px] font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+						className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
 					>
 						<span>Details</span>
 						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />

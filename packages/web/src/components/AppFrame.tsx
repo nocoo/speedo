@@ -66,6 +66,7 @@ export function AppFrame({
 	onOpenRun,
 	collapsed,
 	onCollapsedChange,
+	loading = false,
 	telemetry,
 	normalizerVersion,
 	rescoring,
@@ -81,6 +82,7 @@ export function AppFrame({
 	onOpenRun: (runId: string) => void
 	collapsed: boolean
 	onCollapsedChange: (next: boolean) => void
+	loading?: boolean
 	telemetry: SidebarTelemetrySnapshot
 	normalizerVersion: string
 	rescoring: boolean
@@ -227,6 +229,7 @@ export function AppFrame({
 							telemetry={telemetry}
 							normalizerVersion={normalizerVersion}
 							collapsed={collapsed}
+							loading={loading}
 							rescoring={rescoring}
 							onNavigate={onNavigate}
 							onOpenRun={onOpenRun}

@@ -71,6 +71,11 @@ import {
 	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import {
+	AlignmentDiffSkeleton,
+	CompareContentSkeleton,
+	ReplayCaseSkeleton,
+} from '../components/PageSkeletons.tsx'
 import { RunDetailPanel } from '../components/RunDetailPanel.tsx'
 import {
 	Select,
@@ -316,7 +321,7 @@ export function ReplayCompareView({
 		return baseVocab !== candVocab
 	}, [baselineRunSummary, candidateRunSummary])
 
-	const compareResult = useRunComparison(
+	const { result: compareResult, loading: loadingCompare } = useRunComparison(
 		{
 			baselineRunId,
 			candidateRunId,
@@ -330,7 +335,9 @@ export function ReplayCompareView({
 		loading: loadingSamples,
 		reload: reloadRunSamples,
 	} = useRunSamples(inspectRunId, (err) => toast.danger(err.message), { lite: true })
-	const detailedRunSummary = useRunDetail(tab === 'detail' ? inspectRunId : null)
+	const { summary: detailedRunSummary, loading: loadingRunDetail } = useRunDetail(
+		tab === 'detail' ? inspectRunId : null,
+	)
 	const { runSemanticJudge, semanticJudging } = useSemanticJudgeTrigger()
 
 	const handleRunSemanticJudge = async (runId: string) => {
@@ -376,7 +383,7 @@ export function ReplayCompareView({
 	)
 	const activeSampleIdForFetch =
 		tab === 'replay' ? (activeSummaryDetail?.sample.sampleId ?? null) : null
-	const fullSampleDetail = useRunSampleDetail(
+	const { detail: fullSampleDetail, loading: loadingSampleDetail } = useRunSampleDetail(
 		tab === 'replay' ? inspectRunId : null,
 		activeSampleIdForFetch,
 	)
@@ -554,7 +561,7 @@ export function ReplayCompareView({
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						{onOpenLeaderboard ? (
-							<Button type="button" size="sm" variant="outline" onClick={onOpenLeaderboard}>
+							<Button type="button" variant="outline" onClick={onOpenLeaderboard}>
 								<Trophy className="mr-1.5 size-3.5" />
 								Leaderboard
 							</Button>
@@ -572,7 +579,6 @@ export function ReplayCompareView({
 						{inspectRunId ? (
 							<Button
 								type="button"
-								size="sm"
 								variant="secondary"
 								onClick={() => onOpenAiEval('run', inspectRunId)}
 							>
@@ -605,6 +611,7 @@ export function ReplayCompareView({
 						selectedRun={inspectRunSummary}
 						runSamples={runSamples}
 						loadingSamples={loadingSamples}
+						loadingSlices={loadingRunDetail}
 						onSelectRun={(nextRunId) => {
 							setInspectRunId(nextRunId)
 							onSyncUrl(buildNavForTab('detail', { runId: nextRunId }))
@@ -690,7 +697,9 @@ export function ReplayCompareView({
 						</Field>
 					</div>
 
-					{compareResult ? (
+					{loadingCompare && !compareResult ? (
+						<CompareContentSkeleton />
+					) : compareResult ? (
 						<div className="space-y-basalt-layout">
 							<div className="flex flex-wrap items-center justify-between gap-2">
 								<div className="flex flex-wrap items-center gap-2">
@@ -715,7 +724,7 @@ export function ReplayCompareView({
 									{baselineRunSummary && candidateRunSummary ? (
 										<div className="inline-flex items-center gap-1.5 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/30 px-2 py-0.5">
 											<VocabBadge run={baselineRunSummary.run} showBaseline />
-											<span className="text-[11px] text-basalt-muted-foreground">vs</span>
+											<span className="text-basalt-xs text-basalt-muted-foreground">vs</span>
 											<VocabBadge run={candidateRunSummary.run} showBaseline />
 											{isVocabAbPair ? (
 												<InfoBadge
@@ -1033,7 +1042,6 @@ export function ReplayCompareView({
 							{inspectRunId ? (
 								<Button
 									type="button"
-									size="sm"
 									variant="outline"
 									className="shrink-0"
 									onClick={() => {
@@ -1113,7 +1121,9 @@ export function ReplayCompareView({
 						</div>
 					</div>
 
-					{activeDetail && inspectRunMeta ? (
+					{loadingSamples && !activeDetail ? (
+						<ReplayCaseSkeleton />
+					) : activeDetail && inspectRunMeta ? (
 						<div className="space-y-basalt-layout">
 							<LayerCard>
 								<LayerCard.Header divided>
@@ -1233,16 +1243,20 @@ export function ReplayCompareView({
 												Click token to play ±1.5s clip
 											</span>
 										</div>
-										<AlignmentTokenList
-											steps={
-												metricTrack === 'formatted'
-													? activeDetail.score.fmtAlignment
-													: activeDetail.score.normAlignment
-											}
-											sample={activeDetail.sample}
-											onPlayWindow={handlePlayTokenWindow}
-											activeRangeLabel={activeSliceLabel}
-										/>
+										{loadingSampleDetail && !fullSampleDetail ? (
+											<AlignmentDiffSkeleton />
+										) : (
+											<AlignmentTokenList
+												steps={
+													metricTrack === 'formatted'
+														? activeDetail.score.fmtAlignment
+														: activeDetail.score.normAlignment
+												}
+												sample={activeDetail.sample}
+												onPlayWindow={handlePlayTokenWindow}
+												activeRangeLabel={activeSliceLabel}
+											/>
+										)}
 									</div>
 								</LayerCard.Body>
 							</LayerCard>
@@ -1264,7 +1278,6 @@ export function ReplayCompareView({
 											</ToggleGroup>
 											<Button
 												type="button"
-												size="sm"
 												variant="secondary"
 												onClick={() => {
 													if (!scrubberPlaying && cursorMs >= streamTimeline.maxOffsetMs) {

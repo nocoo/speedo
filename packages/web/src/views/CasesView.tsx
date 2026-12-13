@@ -33,6 +33,7 @@ import {
 	MetricPill,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { CasesListSkeleton, CrossModelHistorySkeleton } from '../components/PageSkeletons.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
@@ -414,7 +415,6 @@ export function CasesView({
 						</Select>
 						<Button
 							type="button"
-							size="sm"
 							onClick={() => onLaunchSelector(casesFilterToRunSelector(filter))}
 							disabled={filteredSamples.length === 0}
 						>
@@ -499,7 +499,6 @@ export function CasesView({
 						{isFiltered ? (
 							<Button
 								type="button"
-								size="sm"
 								variant="ghost"
 								onClick={() => {
 									setFilter(defaultCasesFilter(filter.datasetId))
@@ -634,7 +633,7 @@ export function CasesView({
 						</div>
 					) : null}
 					{loading ? (
-						<LayerCard.Loading label="Loading suite cases..." />
+						<CasesListSkeleton rows={8} />
 					) : pagedSamples.length === 0 ? (
 						<LayerCard.Empty
 							title="No matching cases"
@@ -955,9 +954,7 @@ export function CasesView({
 										) : null}
 									</div>
 									{loadingCaseHistory ? (
-										<p className="text-basalt-xs text-basalt-muted-foreground">
-											Loading cross-model outcomes...
-										</p>
+										<CrossModelHistorySkeleton rows={3} />
 									) : caseOutcomes.length === 0 ? (
 										<p className="text-basalt-xs text-basalt-muted-foreground">
 											No evaluation runs have scored this case yet.
@@ -1036,7 +1033,7 @@ export function CasesView({
 									/>
 								</div>
 
-								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-2.5 text-[11px] text-basalt-muted-foreground">
+								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-2.5 text-basalt-xs text-basalt-muted-foreground">
 									<span>Shortcuts: ↑ ↓ / J K switch case · Space play · / search</span>
 								</div>
 							</LayerCard.Body>

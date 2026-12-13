@@ -46,6 +46,7 @@ import {
 	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { SliceChartSkeleton } from '../components/PageSkeletons.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
@@ -349,7 +350,9 @@ export function SuitesView({
 		() => (selectedSuite ? buildSuiteRunHistory(selectedSuite.datasetId, runs, vocabFilter) : []),
 		[runs, selectedSuite, vocabFilter],
 	)
-	const suiteSlicesByRun = useDatasetSliceAggregates(selectedSuite?.datasetId)
+	const { slicesByRun: suiteSlicesByRun, loading: loadingSuiteSlices } = useDatasetSliceAggregates(
+		selectedSuite?.datasetId,
+	)
 	const suiteDiscrimination = useMemo(() => {
 		if (!selectedSuite) return []
 		const enrichedRuns = runs.map((r) => {
@@ -885,14 +888,13 @@ export function SuitesView({
 						<div className="flex flex-wrap items-center gap-2">
 							<Button
 								type="button"
-								size="sm"
 								variant="outline"
 								onClick={() => onBrowseCases(selectedSuite.datasetId)}
 							>
 								<Database className="mr-1.5 size-3.5" />
 								Browse Cases
 							</Button>
-							<Button type="button" size="sm" onClick={() => onLaunchRun(selectedSuite.datasetId)}>
+							<Button type="button" onClick={() => onLaunchRun(selectedSuite.datasetId)}>
 								<Play className="mr-1.5 size-3.5" />
 								Run Eval
 							</Button>
@@ -1242,7 +1244,6 @@ export function SuitesView({
 								{suiteModelPerf.length >= 2 && suiteModelPerf[0] && suiteModelPerf[1] ? (
 									<Button
 										type="button"
-										size="sm"
 										variant="outline"
 										onClick={() => {
 											const first = suiteModelPerf[0]
@@ -1515,7 +1516,7 @@ export function SuitesView({
 										}
 									/>
 								</div>
-								{suiteDiscrimination.length > 0 ? (
+								{suiteDiscrimination.length > 0 || loadingSuiteSlices ? (
 									<ToggleGroup
 										type="single"
 										value={sliceChartMode}
@@ -1529,7 +1530,11 @@ export function SuitesView({
 								) : null}
 							</LayerCard.Header>
 							<LayerCard.Body>
-								{sliceChartMode === 'discrimination' && suiteDiscrimination.length > 0 ? (
+								{sliceChartMode === 'discrimination' &&
+								loadingSuiteSlices &&
+								suiteDiscrimination.length === 0 ? (
+									<SliceChartSkeleton height={280} />
+								) : sliceChartMode === 'discrimination' && suiteDiscrimination.length > 0 ? (
 									<ChartFrame
 										ariaLabel="Selected suite slice discrimination and difficulty chart"
 										size="md"

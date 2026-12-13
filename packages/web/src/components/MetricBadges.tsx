@@ -446,7 +446,7 @@ export function RunBadge({
 							<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={22} />
 						</div>
 						<div className="min-w-0 space-y-0.5">
-							<div className="truncate text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
+							<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 								{formatRunTimestamp(summary.run.startedAt, runId)} ·{' '}
 								{formatEvalModeLabel(summary.run.mode)}
 								{hasHw ? ` · ${vocabInfo.shortLabel}` : ' · Baseline'}
@@ -454,7 +454,7 @@ export function RunBadge({
 							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
 								{identity.canonicalName}
 							</div>
-							<div className="truncate font-mono text-[11px] text-basalt-muted-foreground">
+							<div className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
 								{runId}
 							</div>
 						</div>
@@ -473,7 +473,7 @@ export function RunBadge({
 					<div className="flex items-center justify-between gap-2">
 						<SuiteLabel datasetId={summary.run.datasetId} size="sm" className="min-w-0" />
 						<div className="flex shrink-0 items-center gap-1.5">
-							<span className="text-[11px] text-basalt-muted-foreground tabular-nums">
+							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 								{summary.run.selectedSampleCount} cases
 							</span>
 							<InfoBadge
@@ -497,7 +497,7 @@ export function RunBadge({
 							>
 								{normMerPct !== null ? `${normMerPct.toFixed(2)}%` : '—'}
 							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
 								{semMerPct !== null ? 'Unified MER' : 'Rule MER'}
 							</div>
 						</div>
@@ -507,44 +507,44 @@ export function RunBadge({
 							>
 								{score5 !== null ? `${score5.toFixed(2)}/5` : '—'}
 							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">Score</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Score</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{speedValue}
 							</div>
-							<div className="mt-0.5 text-[11px] text-basalt-muted-foreground">{speedLabel}</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">{speedLabel}</div>
 						</div>
 					</div>
 
 					<div className="flex flex-wrap items-center gap-1">
 						{fmtMerPct !== null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								Fmt {fmtMerPct.toFixed(2)}%
 							</span>
 						) : null}
 						{isStreaming && overall?.stableLatencyP90Ms != null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								Stable P90 {Math.round(overall.stableLatencyP90Ms)}ms
 							</span>
 						) : overall?.entityFnr != null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								Entity FNR {(overall.entityFnr * 100).toFixed(1)}%
 							</span>
 						) : null}
 						{overall?.neNormalizedMean != null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-[11px] font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								NE {(overall.neNormalizedMean * 100).toFixed(1)}%
 							</span>
 						) : null}
 						{hasHw ? (
-							<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300 tabular-nums">
+							<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-basalt-xs font-medium text-violet-700 dark:text-violet-300 tabular-nums">
 								<BookOpen className="size-3" />
 								{vocabInfo.shortLabel}
 							</span>
 						) : null}
 						{isExcluded ? (
-							<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+							<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-amber-600 dark:text-amber-400">
 								Excluded
 							</span>
 						) : null}
@@ -552,7 +552,7 @@ export function RunBadge({
 				</div>
 
 				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
-					<span className="truncate text-[11px] font-medium text-basalt-muted-foreground">
+					<span className="truncate text-basalt-xs font-medium text-basalt-muted-foreground">
 						{formatRunSelectorSummary(summary)}
 					</span>
 					<Button
@@ -561,7 +561,7 @@ export function RunBadge({
 						size="sm"
 						onClick={() => onOpenRun(runId)}
 						aria-label="View Run Details"
-						className="group !h-auto !min-h-0 shrink-0 gap-1 !px-1 !py-0.5 text-[11px] font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+						className="group !h-auto !min-h-0 shrink-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
 					>
 						<span>Details</span>
 						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
@@ -582,19 +582,19 @@ export function RunSelectOption({
 	const timeLabel = formatRunTimestamp(run.startedAt, run.runId)
 	const vocabInfo = getRunVocabInfo(run)
 	return (
-		<span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+		<span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
 			<RunIdPill
 				runId={run.runId}
 				providerId={run.providerId}
 				hasVocab={vocabInfo.hasVocab}
 				showTooltip={false}
 			/>
-			<span className="truncate font-semibold">{identity.canonicalName}</span>
+			<span className="truncate font-semibold leading-snug">{identity.canonicalName}</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
 				{formatEvalModeLabel(run.mode)}
 			</span>
 			{vocabInfo.hasVocab ? (
-				<span className="shrink-0 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1 py-px text-[10px] font-medium text-violet-700 dark:text-violet-300 tabular-nums">
+				<span className="shrink-0 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1 py-0 text-basalt-xs font-medium leading-tight text-violet-700 dark:text-violet-300 tabular-nums">
 					{vocabInfo.shortLabel}
 				</span>
 			) : null}

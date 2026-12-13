@@ -193,7 +193,6 @@ export function RunPlanReview({
 				actions={
 					<Button
 						type="button"
-						size="sm"
 						disabled={launching || activeRunLocked || !plan.canConfirm}
 						onClick={onConfirm}
 					>

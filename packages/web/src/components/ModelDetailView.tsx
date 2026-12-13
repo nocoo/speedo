@@ -430,7 +430,6 @@ export function ModelDetailView({
 					<div className="flex flex-wrap items-center gap-2">
 						<Button
 							type="button"
-							size="sm"
 							variant="secondary"
 							disabled={probing}
 							onClick={() => onProbe(provider.providerId)}
@@ -444,7 +443,6 @@ export function ModelDetailView({
 						</Button>
 						<Button
 							type="button"
-							size="sm"
 							onClick={() =>
 								onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))
 							}
@@ -616,7 +614,6 @@ export function ModelDetailView({
 								{excludedForModel.length > 0 ? (
 									<Button
 										type="button"
-										size="sm"
 										variant="outline"
 										onClick={() => onIncludeAllRuns(excludedForModel)}
 									>

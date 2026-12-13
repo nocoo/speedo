@@ -120,17 +120,17 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 			<table className="w-full border-collapse text-left">
 				<thead>
 					<tr className="border-b border-basalt-border/70 bg-basalt-muted/30">
-						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
+						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
 							Model ({trackMode})
 						</th>
-						<th className="min-w-[82px] px-2.5 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+						<th className="min-w-[82px] px-2.5 py-2.5 text-center text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 							{vocabFilter === 'vocab_delta' ? 'Avg Δ' : 'Avg'}
 						</th>
 						{matrix.suites.map((suite) => (
 							<th key={suite.datasetId} className="min-w-[132px] px-2.5 py-2.5 text-center">
 								<div className="flex flex-col items-center gap-0.5">
 									<SuiteChip datasetId={suite.datasetId} dataset={suite} size="sm" />
-									<span className="text-[10px] font-normal text-basalt-muted-foreground tabular-nums">
+									<span className="text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums">
 										{suite.sampleCount} cases
 										{(suite.glossary?.terms.length ?? 0) > 0
 											? ` · ${suite.glossary?.terms.length}w`
@@ -147,7 +147,7 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 							<td className="sticky left-0 z-10 bg-basalt-card/95 px-4 py-2.5 backdrop-blur">
 								<div className="flex items-center justify-between gap-2">
 									<ModelChip providerId={row.providerId} size="md" />
-									<span className="shrink-0 text-[11px] text-basalt-muted-foreground tabular-nums">
+									<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 										{row.measuredCount}/{matrix.suites.length}
 									</span>
 								</div>
@@ -198,18 +198,18 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 														{cell.displayValue}
 													</span>
 													{cell.subLabel ? (
-														<span className="text-[10px] font-medium opacity-90 tabular-nums">
+														<span className="text-basalt-xs font-medium opacity-90 tabular-nums">
 															{cell.subLabel}
 														</span>
 													) : null}
 												</button>
 											) : (
 												<div
-													className={`flex w-full min-w-[96px] flex-col items-center justify-center rounded-basalt-md border px-2.5 py-2 text-[11px] ${heatCellClass(cell)}`}
+													className={`flex w-full min-w-[96px] flex-col items-center justify-center rounded-basalt-md border px-2.5 py-2 text-basalt-xs ${heatCellClass(cell)}`}
 												>
 													<span>{cell.displayValue}</span>
 													{cell.subLabel ? (
-														<span className="text-[10px] opacity-75">{cell.subLabel}</span>
+														<span className="text-basalt-xs opacity-75">{cell.subLabel}</span>
 													) : null}
 												</div>
 											)}

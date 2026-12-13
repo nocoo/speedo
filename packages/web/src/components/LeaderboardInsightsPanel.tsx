@@ -95,13 +95,13 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 							<div className="min-w-0 space-y-0.5">
 								<div className="flex flex-wrap items-center gap-1.5">
 									<span
-										className={`inline-flex items-center gap-1 whitespace-nowrap rounded-basalt-sm border px-1.5 py-0.5 text-[11px] font-semibold ${accentBadgeClasses(card.accent)}`}
+										className={`inline-flex items-center gap-1 whitespace-nowrap rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-semibold ${accentBadgeClasses(card.accent)}`}
 									>
 										{renderScenarioIcon(card.id)}
 										<span>{card.title}</span>
 									</span>
 									{card.vocabBoosted ? (
-										<span className="inline-flex items-center whitespace-nowrap rounded-basalt-sm border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
+										<span className="inline-flex items-center whitespace-nowrap rounded-basalt-sm border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-violet-700 dark:text-violet-300">
 											+Vocab
 										</span>
 									) : null}
@@ -114,7 +114,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 								<div className="text-basalt-xl font-bold tracking-tight text-basalt-foreground tabular-nums">
 									{card.primaryMetricValue}
 								</div>
-								<div className="text-[11px] text-basalt-muted-foreground">
+								<div className="text-basalt-xs text-basalt-muted-foreground">
 									{card.primaryMetricLabel}
 								</div>
 							</div>
@@ -129,7 +129,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 									{card.canonicalName}
 								</span>
 							</div>
-							<div className="max-w-[54%] shrink-0 text-right text-[11px] text-basalt-muted-foreground tabular-nums">
+							<div className="max-w-[54%] shrink-0 text-right text-basalt-xs text-basalt-muted-foreground tabular-nums">
 								<div className="truncate">{card.secondaryNote}</div>
 								{card.runnerUpText ? (
 									<div className="truncate opacity-80">{card.runnerUpText}</div>
@@ -206,7 +206,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 					<div className="overflow-x-auto">
 						<table className="w-full border-collapse text-left">
 							<thead>
-								<tr className="border-b border-basalt-border/70 bg-basalt-muted/30 text-[11px] font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+								<tr className="border-b border-basalt-border/70 bg-basalt-muted/30 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 									<th className="w-12 px-3 py-2.5 text-center">#</th>
 									<th className="min-w-[215px] px-3 py-2.5">Model &amp; Profile</th>
 									<th className="min-w-[145px] px-3 py-2.5 text-right">Macro Unified MER</th>
@@ -244,7 +244,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 															{row.roleTag}
 														</InfoBadge>
 													</div>
-													<div className="flex flex-wrap items-center gap-1.5 text-[11px] text-basalt-muted-foreground tabular-nums">
+													<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 														<span>{row.priceLabel}</span>
 														<span>·</span>
 														<span>{row.vocabCapShort}</span>
@@ -270,12 +270,12 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 															<MerBadge pct={row.avgUnifiedMerPct} />
 														</button>
 														{vocabMode === 'vocab' && row.pairedBaselineAvgMerPct !== null ? (
-															<span className="text-[11px] font-medium text-violet-700 dark:text-violet-300">
+															<span className="text-basalt-xs font-medium text-violet-700 dark:text-violet-300">
 																vs {row.pairedBaselineAvgMerPct.toFixed(2)}% Base (
 																{row.vocabPairedSuites} paired)
 															</span>
 														) : null}
-														<span className="text-[11px] text-basalt-muted-foreground">
+														<span className="text-basalt-xs text-basalt-muted-foreground">
 															Rule{' '}
 															{row.avgRuleMerPct !== null
 																? `${row.avgRuleMerPct.toFixed(1)}%`
@@ -285,7 +285,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														</span>
 														{row.avgCerPct !== null ? (
 															<span
-																className={`text-[11px] ${
+																className={`text-basalt-xs ${
 																	row.avgCerPct >= 30
 																		? 'font-medium text-rose-600 dark:text-rose-400'
 																		: 'text-basalt-muted-foreground'
@@ -308,7 +308,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 											</td>
 											<td className="px-3 py-3 text-right align-top tabular-nums">
 												{!row.supportsVocab ? (
-													<span className="inline-flex rounded-basalt-sm border border-basalt-border/60 bg-basalt-muted/40 px-1.5 py-0.5 text-[11px] text-basalt-muted-foreground">
+													<span className="inline-flex rounded-basalt-sm border border-basalt-border/60 bg-basalt-muted/40 px-1.5 py-0.5 text-basalt-xs text-basalt-muted-foreground">
 														No Vocab
 													</span>
 												) : row.avgVocabLiftPct !== null ? (
@@ -316,7 +316,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														tooltip={`跨 ${row.vocabPairedSuites} 个同批 Glossary Suite 配对对比：Baseline ${row.pairedBaselineAvgMerPct?.toFixed(2) ?? '—'}% → +Vocab ${row.pairedVocabAvgMerPct?.toFixed(2) ?? '—'}%（负值代表词表降低误识率）`}
 													>
 														<span
-															className={`inline-flex items-center gap-0.5 rounded-basalt-sm border px-1.5 py-0.5 text-[11px] font-semibold ${
+															className={`inline-flex items-center gap-0.5 rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-semibold ${
 																row.avgVocabLiftPct <= -0.3
 																	? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
 																	: row.avgVocabLiftPct >= 0.3
@@ -334,7 +334,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 											</td>
 											<td className="px-3 py-3 text-right align-top tabular-nums">
 												{trackMode === 'streaming' ? (
-													<div className="space-y-0.5 text-[11px]">
+													<div className="space-y-0.5 text-basalt-xs">
 														<div className="font-semibold text-basalt-foreground">
 															{row.bestStableP90Ms !== null ? `P90 ${row.bestStableP90Ms}ms` : '—'}
 														</div>
@@ -350,7 +350,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														) : null}
 													</div>
 												) : (
-													<div className="space-y-0.5 text-[11px]">
+													<div className="space-y-0.5 text-basalt-xs">
 														<div className="font-semibold text-basalt-foreground">
 															{row.medianRtfx !== null ? `${row.medianRtfx.toFixed(1)}x RTFx` : '—'}
 														</div>
@@ -377,7 +377,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													<div className="flex flex-wrap gap-1.5">
 														{row.strengths.map((item) => (
 															<InfoTooltip key={item.label} tooltip={item.detail}>
-																<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+																<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-basalt-xs font-medium text-emerald-700 dark:text-emerald-300">
 																	<CheckCircle2 className="size-3 shrink-0" />
 																	<span>{item.label}</span>
 																</span>
@@ -393,7 +393,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													<div className="flex flex-wrap gap-1.5">
 														{row.weaknesses.map((item) => (
 															<InfoTooltip key={item.label} tooltip={item.detail}>
-																<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+																<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-basalt-xs font-medium text-amber-800 dark:text-amber-300">
 																	<AlertTriangle className="size-3 shrink-0" />
 																	<span>{item.label}</span>
 																</span>
@@ -401,7 +401,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														))}
 													</div>
 												) : hasData ? (
-													<span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+													<span className="text-basalt-xs text-emerald-700 dark:text-emerald-400">
 														No major trade-offs flagged
 													</span>
 												) : (
@@ -462,10 +462,10 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 			<table className="w-full border-collapse text-left">
 				<thead>
 					<tr className="border-b border-basalt-border/70 bg-basalt-muted/30">
-						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
+						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
 							Model ({trackMode})
 						</th>
-						<th className="min-w-[84px] px-2.5 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+						<th className="min-w-[84px] px-2.5 py-2.5 text-center text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 							Avg MER
 						</th>
 						{matrix.regimes.map((reg) => (
@@ -478,7 +478,7 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 											) : null}
 											<span>{reg.shortLabel}</span>
 										</span>
-										<span className="text-[10px] font-normal text-basalt-muted-foreground">
+										<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
 											{reg.vocabMode === 'vocab' ? '+Glossary' : 'Baseline'}
 										</span>
 									</div>
@@ -493,7 +493,7 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 							<td className="sticky left-0 z-10 bg-basalt-card/95 px-4 py-2.5 backdrop-blur">
 								<div className="flex items-center justify-between gap-2">
 									<ModelChip providerId={row.providerId} size="md" />
-									<span className="shrink-0 text-[11px] text-basalt-muted-foreground tabular-nums">
+									<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 										{row.measuredRegimes}/{matrix.regimes.length}
 									</span>
 								</div>
@@ -541,18 +541,18 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 														{cell.displayValue}
 													</span>
 													{cell.subLabel ? (
-														<span className="text-[10px] opacity-80 tabular-nums">
+														<span className="text-basalt-xs opacity-80 tabular-nums">
 															{cell.subLabel}
 														</span>
 													) : null}
 												</button>
 											) : (
 												<div
-													className={`flex w-full min-w-[96px] flex-col items-center justify-center rounded-basalt-md border px-2.5 py-2 text-[11px] ${regimeHeatClass(cell)}`}
+													className={`flex w-full min-w-[96px] flex-col items-center justify-center rounded-basalt-md border px-2.5 py-2 text-basalt-xs ${regimeHeatClass(cell)}`}
 												>
 													<span>{cell.displayValue}</span>
 													{cell.subLabel ? (
-														<span className="text-[10px] opacity-75">{cell.subLabel}</span>
+														<span className="text-basalt-xs opacity-75">{cell.subLabel}</span>
 													) : null}
 												</div>
 											)}

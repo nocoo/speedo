@@ -375,7 +375,7 @@ export function ModelInspectorPanel({
 								<Save className="mr-1.5 size-3.5" />
 								{saving ? 'Saving...' : 'Save Config'}
 							</Button>
-							<Button type="button" size="sm" variant="outline" onClick={onSyncRoso}>
+							<Button type="button" variant="outline" onClick={onSyncRoso}>
 								<RefreshCw className="mr-1.5 size-3.5" />
 								Sync Roso
 							</Button>

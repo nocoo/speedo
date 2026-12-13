@@ -1,5 +1,6 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { Skeleton } from '@nocoo/basalt/components/skeleton'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ChevronDown, ChevronRight, ExternalLink, RefreshCw, Sparkles } from '@nocoo/basalt/icons'
 import type {
@@ -212,7 +213,7 @@ export function AiInsightCard({
 			</LayerCard.Header>
 
 			{isRunning ? (
-				<LayerCard.Body className="space-y-2">
+				<LayerCard.Body className="space-y-2.5">
 					<p className="text-basalt-sm text-basalt-muted-foreground">
 						Magpie AI is analyzing evidence for <span className="font-mono">{targetId}</span>...
 					</p>
@@ -220,7 +221,16 @@ export function AiInsightCard({
 						<pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-basalt-md border border-basalt-border/60 bg-basalt-background/60 p-2.5 font-mono text-basalt-xs text-basalt-muted-foreground">
 							{streamPreview.slice(-600)}
 						</pre>
-					) : null}
+					) : (
+						<output
+							aria-busy="true"
+							aria-label="AI analysis in progress"
+							className="block space-y-2"
+						>
+							<Skeleton variant="line" width="84%" height={14} />
+							<Skeleton variant="line" width="62%" height={14} />
+						</output>
+					)}
 				</LayerCard.Body>
 			) : latest?.status === 'failed' ? (
 				<LayerCard.Body>

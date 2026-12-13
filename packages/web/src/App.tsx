@@ -1,4 +1,3 @@
-import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { Toaster, toast } from '@nocoo/basalt/components/toast'
 import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
@@ -17,6 +16,7 @@ import {
 } from 'react'
 import { AppFrame, type AppScrollIntent } from './components/AppFrame.tsx'
 import { ModelCatalogProvider } from './components/ModelCatalogContext.tsx'
+import { WorkspaceRouteSkeleton } from './components/PageSkeletons.tsx'
 import type { WorkspacePageBackAction } from './components/WorkspacePageHeader.tsx'
 import {
 	fetchOverview,
@@ -456,11 +456,7 @@ export function App() {
 
 	const renderBody = () => {
 		if (loading || !overview) {
-			return (
-				<LayerCard>
-					<LayerCard.Loading label="Loading Speedo workbench..." />
-				</LayerCard>
-			)
+			return <WorkspaceRouteSkeleton route={nav.view} />
 		}
 
 		switch (nav.view) {
@@ -827,18 +823,13 @@ export function App() {
 								}
 								collapsed={collapsed}
 								onCollapsedChange={setCollapsed}
+								loading={loading || !overview}
 								telemetry={telemetry}
 								normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v2.0.0'}
 								rescoring={rescoring}
 								onRescoreAll={handleRescoreAll}
 							>
-								<Suspense
-									fallback={
-										<LayerCard>
-											<LayerCard.Loading label="Loading view..." />
-										</LayerCard>
-									}
-								>
+								<Suspense fallback={<WorkspaceRouteSkeleton route={nav.view} />}>
 									{renderBody()}
 								</Suspense>
 							</AppFrame>

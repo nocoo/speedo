@@ -25,6 +25,7 @@ import {
 	MerBadge,
 	RunSelectOption,
 } from '../components/MetricBadges.tsx'
+import { BadCasesContentSkeleton } from '../components/PageSkeletons.tsx'
 import {
 	Select,
 	SelectContent,
@@ -81,7 +82,11 @@ export function BadCasesView({
 		if (!runId && runs[0]) setRunId(runs[0].run.runId)
 	}, [runs, runId])
 
-	const { report, saveAudit } = useBadCases(runId, (err) => toast.danger(err.message))
+	const {
+		report,
+		loading: loadingReport,
+		saveAudit,
+	} = useBadCases(runId, (err) => toast.danger(err.message))
 
 	useEffect(() => {
 		if (!report) return
@@ -356,7 +361,9 @@ export function BadCasesView({
 				}
 			/>
 
-			{report ? (
+			{loadingReport && !report ? (
+				<BadCasesContentSkeleton />
+			) : report ? (
 				<>
 					<StatGrid columns={4}>
 						<StatCard label="Redlines" value={report.summary.redlineCount} />

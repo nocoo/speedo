@@ -27,6 +27,7 @@ import {
 	RunBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { ExecutedCasesListSkeleton } from '../components/PageSkeletons.tsx'
 import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
@@ -225,18 +226,12 @@ export function RunProgressView({
 						</InfoBadge>
 						{isFinished && targetRunId ? (
 							<>
-								<Button
-									type="button"
-									size="sm"
-									variant="default"
-									onClick={() => onOpenReplay(targetRunId)}
-								>
+								<Button type="button" variant="default" onClick={() => onOpenReplay(targetRunId)}>
 									<Activity className="mr-1.5 size-3.5" />
 									Open Replay & Compare
 								</Button>
 								<Button
 									type="button"
-									size="sm"
 									variant="secondary"
 									onClick={() => onOpenBadCases(targetRunId)}
 								>
@@ -245,7 +240,6 @@ export function RunProgressView({
 								</Button>
 								<Button
 									type="button"
-									size="sm"
 									variant="secondary"
 									onClick={() =>
 										onOpenAiEval(
@@ -546,7 +540,7 @@ export function RunProgressView({
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-2.5">
 					{hydrating ? (
-						<LayerCard.Loading label="Loading completed cases..." />
+						<ExecutedCasesListSkeleton rows={5} />
 					) : filteredFeed.length === 0 ? (
 						<div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-basalt-md text-basalt-muted-foreground">
 							{isLiveRunning ? (

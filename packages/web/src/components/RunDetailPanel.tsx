@@ -59,6 +59,7 @@ import {
 	VocabBadge,
 } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
+import { ExecutedCasesListSkeleton, SliceBreakdownSkeleton } from './PageSkeletons.tsx'
 import { SearchInput } from './SearchInput.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
 import { SuiteChip } from './SuiteChip.tsx'
@@ -86,6 +87,7 @@ export function RunDetailPanel({
 	selectedRun,
 	runSamples,
 	loadingSamples,
+	loadingSlices = false,
 	onSelectRun,
 	onReplayCase,
 	onCompareWith,
@@ -98,6 +100,7 @@ export function RunDetailPanel({
 	selectedRun: RunSummaryItem | null
 	runSamples: readonly EvaluatedSampleDetail[]
 	loadingSamples: boolean
+	loadingSlices?: boolean
 	onSelectRun: (runId: string) => void
 	onReplayCase: (sampleId: string) => void
 	onCompareWith: (baselineRunId: string, candidateRunId: string) => void
@@ -307,7 +310,6 @@ export function RunDetailPanel({
 					{comparePeerId ? (
 						<Button
 							type="button"
-							size="sm"
 							variant="outline"
 							onClick={() => onCompareWith(run.runId, comparePeerId)}
 						>
@@ -315,18 +317,12 @@ export function RunDetailPanel({
 							Compare
 						</Button>
 					) : null}
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						onClick={() => onOpenBadCases(run.runId)}
-					>
+					<Button type="button" variant="outline" onClick={() => onOpenBadCases(run.runId)}>
 						<FileWarning className="mr-1.5 size-3.5" />
 						Bad Cases
 					</Button>
 					<Button
 						type="button"
-						size="sm"
 						variant="outline"
 						onClick={() => {
 							const firstId = runSamples[0]?.sample.sampleId
@@ -340,7 +336,6 @@ export function RunDetailPanel({
 					{onTriggerSemanticJudge ? (
 						<Button
 							type="button"
-							size="sm"
 							variant="outline"
 							disabled={semanticJudging}
 							onClick={() => onTriggerSemanticJudge(run.runId)}
@@ -353,12 +348,7 @@ export function RunDetailPanel({
 									: 'Semantic Judge'}
 						</Button>
 					) : null}
-					<Button
-						type="button"
-						size="sm"
-						variant="secondary"
-						onClick={() => onOpenAiEval('run', run.runId)}
-					>
+					<Button type="button" variant="secondary" onClick={() => onOpenAiEval('run', run.runId)}>
 						<Sparkles className="mr-1.5 size-3.5" />
 						AI Judge
 					</Button>
@@ -495,7 +485,7 @@ export function RunDetailPanel({
 								>
 									<div className="flex w-full flex-col justify-between rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 p-3 transition-colors hover:border-basalt-primary/40">
 										<div className="flex items-center justify-between gap-1.5">
-											<span className="truncate text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
+											<span className="truncate text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 												{card.label}
 											</span>
 											<InfoBadge tone={card.tone} variant="soft" dot>
@@ -511,7 +501,7 @@ export function RunDetailPanel({
 										<div className="mt-1.5 text-basalt-lg font-semibold text-basalt-foreground tabular-nums">
 											{card.value}
 										</div>
-										<div className="mt-0.5 truncate text-[11px] text-basalt-muted-foreground tabular-nums">
+										<div className="mt-0.5 truncate text-basalt-xs text-basalt-muted-foreground tabular-nums">
 											{card.subLabel}
 										</div>
 									</div>
@@ -629,7 +619,9 @@ export function RunDetailPanel({
 				</LayerCard.Body>
 			</LayerCard>
 
-			{sliceRows.length > 0 ? (
+			{loadingSlices && sliceRows.length === 0 ? (
+				<SliceBreakdownSkeleton rows={5} />
+			) : sliceRows.length > 0 ? (
 				<LayerCard>
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
@@ -755,7 +747,7 @@ export function RunDetailPanel({
 					) : null}
 					<LayerCard.Body className="space-y-2.5">
 						{loadingSamples ? (
-							<LayerCard.Loading label="Loading executed cases..." />
+							<ExecutedCasesListSkeleton rows={5} />
 						) : pagedCases.length === 0 ? (
 							<LayerCard.Empty
 								title="No matching cases"

@@ -178,12 +178,7 @@ export function AiReportsView({
 				title="AI Reports"
 				description="LLM-assisted qualitative run and group evaluations with structured error taxonomy and recommendations."
 				actions={
-					<Button
-						type="button"
-						size="sm"
-						disabled={evaluating || !targetId}
-						onClick={handleEvaluate}
-					>
+					<Button type="button" disabled={evaluating || !targetId} onClick={handleEvaluate}>
 						<Sparkles className="mr-1.5 size-3.5" />
 						{evaluating ? 'Analyzing...' : 'Run AI Judge'}
 					</Button>

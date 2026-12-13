@@ -49,7 +49,6 @@ export function WorkspacePageHeader({
 										type="button"
 										variant="outline"
 										size="icon"
-										className="size-8 shrink-0"
 										aria-label={back.label}
 										disabled={back.disabled}
 										onClick={back.onClick}
@@ -68,9 +67,7 @@ export function WorkspacePageHeader({
 						</h1>
 					</div>
 					{actions ? (
-						<div className="flex shrink-0 flex-wrap items-center justify-end gap-basalt-space-lg">
-							{actions}
-						</div>
+						<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
 					) : null}
 				</div>
 
@@ -78,7 +75,7 @@ export function WorkspacePageHeader({
 					<p
 						className={
 							back
-								? 'w-full max-w-none pl-11 text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
+								? 'w-full max-w-none pl-[46px] text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
 								: 'w-full max-w-none text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
 						}
 					>
@@ -87,9 +84,7 @@ export function WorkspacePageHeader({
 				) : null}
 			</div>
 
-			{filters ? (
-				<div className="flex flex-wrap items-center gap-basalt-space-lg">{filters}</div>
-			) : null}
+			{filters ? <div className="flex flex-wrap items-center gap-2.5">{filters}</div> : null}
 		</header>
 	)
 }

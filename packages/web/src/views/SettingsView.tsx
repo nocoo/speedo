@@ -118,13 +118,12 @@ export function SettingsView({
 				description="AI Judge gateway, local SQLite storage, and cross-tool configuration sync."
 				actions={
 					<div className="flex items-center gap-2">
-						<Button type="button" size="sm" variant="outline" onClick={handleSyncRoso}>
+						<Button type="button" variant="outline" onClick={handleSyncRoso}>
 							<RefreshCw className="mr-1.5 size-3.5" />
 							Sync Roso
 						</Button>
 						<Button
 							type="button"
-							size="sm"
 							variant="secondary"
 							disabled={probingMagpie}
 							onClick={handleProbeMagpie}

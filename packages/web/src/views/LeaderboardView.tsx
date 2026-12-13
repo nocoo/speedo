@@ -53,6 +53,7 @@ import {
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
 import { ModelSuiteHeatmapTable } from '../components/ModelSuiteHeatmapCard.tsx'
+import { LeaderboardChartCardSkeleton } from '../components/PageSkeletons.tsx'
 import {
 	Select,
 	SelectContent,
@@ -1754,7 +1755,6 @@ export function LeaderboardView({
 
 							<Button
 								type="button"
-								size="sm"
 								variant={redlineOnly ? 'default' : 'outline'}
 								onClick={() => setRedlineOnly((v) => !v)}
 							>
@@ -1765,7 +1765,6 @@ export function LeaderboardView({
 							{excludedRunIds.length > 0 ? (
 								<Button
 									type="button"
-									size="sm"
 									variant={!hideExcluded ? 'default' : 'outline'}
 									onClick={() => setHideExcluded((v) => !v)}
 								>
@@ -1776,7 +1775,7 @@ export function LeaderboardView({
 							) : null}
 
 							{hasActiveFilters ? (
-								<Button type="button" size="sm" variant="ghost" onClick={resetFilters}>
+								<Button type="button" variant="ghost" onClick={resetFilters}>
 									<RotateCcw className="mr-1.5 size-3.5" />
 									Reset
 								</Button>
@@ -1816,30 +1815,26 @@ export function LeaderboardView({
 							<span className="mr-1 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 								Models:
 							</span>
-							<button
+							<Button
 								type="button"
+								size="sm"
+								variant={selectedProviders.length === 0 ? 'secondary' : 'outline'}
 								onClick={() => setSelectedProviders([])}
-								className={`inline-flex h-7 items-center rounded-basalt-full border px-2.5 text-basalt-xs font-medium transition-colors ${
-									selectedProviders.length === 0
-										? 'border-basalt-primary/60 bg-basalt-primary/15 text-basalt-primary'
-										: 'border-basalt-border/70 bg-basalt-control text-basalt-muted-foreground hover:text-basalt-foreground'
-								}`}
+								className="rounded-basalt-full"
 							>
 								All Models
-							</button>
+							</Button>
 							{filterOptions.providers.map((item) => {
 								const identity = resolveModelIdentity(item.providerId, providers)
 								const active = selectedProviders.includes(item.providerId)
 								return (
-									<button
+									<Button
 										key={item.providerId}
 										type="button"
+										size="sm"
+										variant={active ? 'secondary' : 'outline'}
 										onClick={() => toggleProviderFilter(item.providerId)}
-										className={`inline-flex h-7 items-center gap-1.5 rounded-basalt-full border px-2.5 text-basalt-xs font-medium transition-colors ${
-											active
-												? 'border-basalt-primary/60 bg-basalt-primary/15 text-basalt-foreground'
-												: 'border-basalt-border/70 bg-basalt-control text-basalt-muted-foreground hover:text-basalt-foreground'
-										}`}
+										className="gap-1.5 rounded-basalt-full"
 									>
 										<VendorLogo
 											vendorId={identity.vendorId}
@@ -1848,7 +1843,7 @@ export function LeaderboardView({
 										/>
 										<span>{identity.canonicalName}</span>
 										<span className="tabular-nums opacity-70">{item.count}</span>
-									</button>
+									</Button>
 								)
 							})}
 						</div>
@@ -1879,16 +1874,8 @@ export function LeaderboardView({
 				</>
 			) : (
 				<>
-					<LayerCard className="w-full">
-						<LayerCard.Body>
-							<div className="h-[520px] w-full" />
-						</LayerCard.Body>
-					</LayerCard>
-					<LayerCard className="w-full">
-						<LayerCard.Body>
-							<div className="h-[440px] w-full" />
-						</LayerCard.Body>
-					</LayerCard>
+					<LeaderboardChartCardSkeleton variant="frontier" />
+					<LeaderboardChartCardSkeleton variant="anatomy" />
 				</>
 			)}
 

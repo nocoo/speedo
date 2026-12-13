@@ -121,61 +121,91 @@ export function useDatasetSelectorPreview(
 	return preview
 }
 
-export function useRunDetail(runId: string | null | undefined): RunSummaryItem | null {
-	const [summary, setSummary] = useState<RunSummaryItem | null>(null)
+export function useRunDetail(runId: string | null | undefined): {
+	summary: RunSummaryItem | null
+	loading: boolean
+} {
+	const [state, setState] = useState<{
+		runId: string | null
+		summary: RunSummaryItem | null
+	}>({ runId: null, summary: null })
+	const [loading, setLoading] = useState(false)
 
 	useEffect(() => {
 		if (!runId) {
-			setSummary(null)
+			setState({ runId: null, summary: null })
+			setLoading(false)
 			return
 		}
 		let cancelled = false
+		setLoading(true)
 		fetchRunDetail(runId)
 			.then((res) => {
-				if (!cancelled) setSummary(res.summary)
+				if (!cancelled) setState({ runId, summary: res.summary })
 			})
 			.catch(() => {
-				if (!cancelled) setSummary(null)
+				if (!cancelled) setState({ runId, summary: null })
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
 			})
 		return () => {
 			cancelled = true
 		}
 	}, [runId])
 
-	return summary
+	return {
+		summary: state.runId === runId ? state.summary : null,
+		loading: Boolean(runId) && (loading || state.runId !== runId),
+	}
 }
 
-export function useDatasetSliceAggregates(
-	datasetId: string | null | undefined,
-): Record<string, SliceAggregateRecord[]> {
-	const [slicesByRun, setSlicesByRun] = useState<Record<string, SliceAggregateRecord[]>>({})
+export function useDatasetSliceAggregates(datasetId: string | null | undefined): {
+	slicesByRun: Record<string, SliceAggregateRecord[]>
+	loading: boolean
+} {
+	const [state, setState] = useState<{
+		datasetId: string | null
+		slicesByRun: Record<string, SliceAggregateRecord[]>
+	}>({ datasetId: null, slicesByRun: {} })
+	const [loading, setLoading] = useState(false)
 
 	useEffect(() => {
 		if (!datasetId) {
-			setSlicesByRun({})
+			setState({ datasetId: null, slicesByRun: {} })
+			setLoading(false)
 			return
 		}
 		let cancelled = false
+		setLoading(true)
 		fetchDatasetSliceAggregates(datasetId)
 			.then((res) => {
-				if (!cancelled) setSlicesByRun(res.slicesByRun)
+				if (!cancelled) setState({ datasetId, slicesByRun: res.slicesByRun })
 			})
 			.catch(() => {
-				if (!cancelled) setSlicesByRun({})
+				if (!cancelled) setState({ datasetId, slicesByRun: {} })
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
 			})
 		return () => {
 			cancelled = true
 		}
 	}, [datasetId])
 
-	return slicesByRun
+	return {
+		slicesByRun: state.datasetId === datasetId ? state.slicesByRun : {},
+		loading: Boolean(datasetId) && (loading || state.datasetId !== datasetId),
+	}
 }
 
 export function usePlaygroundSessions(initialSessions: readonly PlaygroundSessionRecord[]): {
 	sessions: PlaygroundSessionRecord[]
+	loading: boolean
 	reload: () => void
 } {
 	const [sessions, setSessions] = useState<PlaygroundSessionRecord[]>(() => [...initialSessions])
+	const [loading, setLoading] = useState(initialSessions.length === 0)
 	const [reloadSeq, setReloadSeq] = useState(0)
 
 	const reload = useCallback(() => {
@@ -192,12 +222,15 @@ export function usePlaygroundSessions(initialSessions: readonly PlaygroundSessio
 			.catch(() => {
 				// Preserve existing sessions on transient fetch error
 			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
+			})
 		return () => {
 			cancelled = true
 		}
 	}, [reloadSeq])
 
-	return { sessions, reload }
+	return { sessions, loading, reload }
 }
 
 export function useRunSamples(
@@ -254,28 +287,45 @@ export function useRunSamples(
 export function useRunSampleDetail(
 	runId: string | null | undefined,
 	sampleId: string | null | undefined,
-): EvaluatedSampleDetail | null {
-	const [detail, setDetail] = useState<EvaluatedSampleDetail | null>(null)
+): {
+	detail: EvaluatedSampleDetail | null
+	loading: boolean
+} {
+	const targetKey = runId && sampleId ? `${runId}::${sampleId}` : null
+	const [state, setState] = useState<{
+		key: string | null
+		detail: EvaluatedSampleDetail | null
+	}>({ key: null, detail: null })
+	const [loading, setLoading] = useState(false)
 
 	useEffect(() => {
-		if (!runId || !sampleId) {
-			setDetail(null)
+		if (!runId || !sampleId || !targetKey) {
+			setState({ key: null, detail: null })
+			setLoading(false)
 			return
 		}
 		let cancelled = false
+		setLoading(true)
 		fetchRunSampleDetail(runId, sampleId)
 			.then((res) => {
-				if (!cancelled) setDetail({ sample: res.sample, score: res.score })
+				if (!cancelled)
+					setState({ key: targetKey, detail: { sample: res.sample, score: res.score } })
 			})
 			.catch(() => {
-				if (!cancelled) setDetail(null)
+				if (!cancelled) setState({ key: targetKey, detail: null })
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
 			})
 		return () => {
 			cancelled = true
 		}
-	}, [runId, sampleId])
+	}, [runId, sampleId, targetKey])
 
-	return detail
+	return {
+		detail: state.key === targetKey ? state.detail : null,
+		loading: Boolean(targetKey) && (loading || state.key !== targetKey),
+	}
 }
 
 export function useSemanticJudgeTrigger() {
@@ -325,32 +375,51 @@ export function useRunComparison(
 		metric: 'norm' | 'fmt'
 	},
 	onError?: (err: Error) => void,
-): CompareRunsResponse | null {
-	const [result, setResult] = useState<CompareRunsResponse | null>(null)
+): {
+	result: CompareRunsResponse | null
+	loading: boolean
+} {
 	const { baselineRunId, candidateRunId, metric } = params
+	const activeKey =
+		baselineRunId && candidateRunId && baselineRunId !== candidateRunId
+			? `${baselineRunId}::${candidateRunId}::${metric}`
+			: null
+	const [state, setState] = useState<{
+		key: string | null
+		result: CompareRunsResponse | null
+	}>({ key: null, result: null })
+	const [loading, setLoading] = useState(false)
 	const onErrorRef = useLatestRef(onError)
 
 	useEffect(() => {
-		if (!baselineRunId || !candidateRunId || baselineRunId === candidateRunId) {
-			setResult(null)
+		if (!activeKey) {
+			setState({ key: null, result: null })
+			setLoading(false)
 			return
 		}
 		let cancelled = false
+		setLoading(true)
 		compareRuns({ baselineRunId, candidateRunId, metric })
 			.then((res) => {
-				if (!cancelled) setResult(res)
+				if (!cancelled) setState({ key: activeKey, result: res })
 			})
 			.catch((err) => {
 				if (!cancelled && onErrorRef.current) {
 					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
 				}
 			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
+			})
 		return () => {
 			cancelled = true
 		}
-	}, [baselineRunId, candidateRunId, metric, onErrorRef])
+	}, [activeKey, baselineRunId, candidateRunId, metric, onErrorRef])
 
-	return result
+	return {
+		result: state.key === activeKey ? state.result : null,
+		loading: Boolean(activeKey) && (loading || state.key !== activeKey),
+	}
 }
 
 export function useBadCases(
@@ -358,6 +427,7 @@ export function useBadCases(
 	onError?: (err: Error) => void,
 ): {
 	report: BadCaseAnalysisReport | null
+	loading: boolean
 	reload: () => void
 	saveAudit: (
 		sampleId: string,
@@ -365,16 +435,20 @@ export function useBadCases(
 		auditNote: string | null,
 	) => Promise<void>
 } {
-	const [report, setReport] = useState<BadCaseAnalysisReport | null>(null)
+	const [state, setState] = useState<{
+		runId: string
+		report: BadCaseAnalysisReport | null
+	}>({ runId: '', report: null })
+	const [loading, setLoading] = useState(false)
 	const onErrorRef = useLatestRef(onError)
 
 	const reload = useCallback(() => {
 		if (!runId) {
-			setReport(null)
+			setState({ runId: '', report: null })
 			return
 		}
 		fetchBadCases(runId)
-			.then((res) => setReport(res))
+			.then((res) => setState({ runId, report: res }))
 			.catch((err) => {
 				if (onErrorRef.current) {
 					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
@@ -384,18 +458,23 @@ export function useBadCases(
 
 	useEffect(() => {
 		if (!runId) {
-			setReport(null)
+			setState({ runId: '', report: null })
+			setLoading(false)
 			return
 		}
 		let cancelled = false
+		setLoading(true)
 		fetchBadCases(runId)
 			.then((res) => {
-				if (!cancelled) setReport(res)
+				if (!cancelled) setState({ runId, report: res })
 			})
 			.catch((err) => {
 				if (!cancelled && onErrorRef.current) {
 					onErrorRef.current(err instanceof Error ? err : new Error(String(err)))
 				}
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
 			})
 		return () => {
 			cancelled = true
@@ -410,7 +489,12 @@ export function useBadCases(
 		[runId, reload],
 	)
 
-	return { report, reload, saveAudit }
+	return {
+		report: state.runId === runId ? state.report : null,
+		loading: Boolean(runId) && (loading || state.runId !== runId),
+		reload,
+		saveAudit,
+	}
 }
 
 export function useSettingsController(onError?: (err: Error) => void): {

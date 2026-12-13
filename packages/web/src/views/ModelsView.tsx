@@ -379,13 +379,12 @@ export function ModelsView({
 				description="Multi-vendor ASR model catalog, hourly pricing, capabilities, benchmarks, and integration setup."
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
-						<Button type="button" size="sm" variant="outline" onClick={handleSyncRoso}>
+						<Button type="button" variant="outline" onClick={handleSyncRoso}>
 							<RefreshCw className="mr-1.5 size-3.5" />
 							Sync Roso
 						</Button>
 						<Button
 							type="button"
-							size="sm"
 							variant="secondary"
 							disabled={probingAll || filteredEntries.every((e) => !e.provider.configured)}
 							onClick={handleProbeVisible}
@@ -540,7 +539,6 @@ export function ModelsView({
 							{hasActiveFilter ? (
 								<Button
 									type="button"
-									size="sm"
 									variant="ghost"
 									onClick={() => {
 										setFilter(defaultModelCatalogFilter())
@@ -621,7 +619,7 @@ export function ModelsView({
 													/>
 												</div>
 												<div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-													<div className="truncate text-[11px] leading-tight text-basalt-muted-foreground">
+													<div className="truncate text-basalt-xs leading-tight text-basalt-muted-foreground">
 														<span className="font-medium">{provider.integration.vendorName}</span>
 														<span className="mx-1 opacity-60">·</span>
 														<span>{provider.integration.family}</span>

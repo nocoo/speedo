@@ -31,6 +31,7 @@ import {
 	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
+import { ExecutionPlanSkeleton } from '../components/PageSkeletons.tsx'
 import { RunPlanReview } from '../components/RunPlanReview.tsx'
 import {
 	Select,
@@ -592,11 +593,7 @@ export function LiveRunsView({
 
 	if (stage === 'plan') {
 		if (!executionPlan) {
-			return (
-				<LayerCard>
-					<LayerCard.Loading label="Preparing execution plan..." />
-				</LayerCard>
-			)
+			return <ExecutionPlanSkeleton />
 		}
 		return (
 			<RunPlanReview
@@ -802,7 +799,8 @@ export function LiveRunsView({
 												}
 											>
 												<SelectTrigger
-													className="h-8 text-basalt-xs [&>span]:truncate"
+													size="sm"
+													className="[&>span]:truncate"
 													aria-label={`VAD mode for ${spec.providerId}`}
 												>
 													<SelectValue />
@@ -825,7 +823,8 @@ export function LiveRunsView({
 												}
 											>
 												<SelectTrigger
-													className="h-8 text-basalt-xs [&>span]:truncate"
+													size="sm"
+													className="[&>span]:truncate"
 													aria-label={`Stream concurrency for ${spec.providerId}`}
 												>
 													<SelectValue />
@@ -855,7 +854,7 @@ export function LiveRunsView({
 																</span>
 															</div>
 															{capLabel ? (
-																<div className="pl-5 text-[11px] text-basalt-muted-foreground">
+																<div className="pl-5 text-basalt-xs text-basalt-muted-foreground">
 																	{supportsVocab ? capLabel : 'Not supported by this model'}
 																</div>
 															) : null}

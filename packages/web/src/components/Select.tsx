@@ -15,11 +15,20 @@ import { forwardRef } from 'react'
 export { Select, SelectGroup, SelectLabel, SelectValue }
 
 export const SelectTrigger = forwardRef<HTMLButtonElement, SelectTriggerProps>(
-	function SelectTrigger({ className, ...props }, ref) {
+	function SelectTrigger({ className, size, ...props }, ref) {
+		const spanHeightClass =
+			size === 'sm' ? '[&>span]:h-[18px]' : size === 'lg' ? '[&>span]:h-7' : '[&>span]:h-6'
 		return (
 			<BasaltSelectTrigger
 				ref={ref}
-				className={['whitespace-nowrap [&>span]:truncate', className].filter(Boolean).join(' ')}
+				size={size}
+				className={[
+					'whitespace-nowrap [&>span]:inline-flex [&>span]:min-w-0 [&>span]:items-center [&>span]:truncate',
+					spanHeightClass,
+					className,
+				]
+					.filter(Boolean)
+					.join(' ')}
 				{...props}
 			/>
 		)

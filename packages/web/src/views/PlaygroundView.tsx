@@ -16,6 +16,7 @@ import type {
 import { useEffect, useState } from 'react'
 import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
 import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
+import { PlaygroundHistorySkeleton } from '../components/PageSkeletons.tsx'
 import {
 	Select,
 	SelectContent,
@@ -91,7 +92,11 @@ export function PlaygroundView({
 			: [{ providerId: providers[0]?.providerId ?? 'mock', mode: 'batch' }]
 	})
 
-	const { sessions: loadedSessions, reload: reloadSessions } = usePlaygroundSessions(sessions)
+	const {
+		sessions: loadedSessions,
+		loading: loadingSessions,
+		reload: reloadSessions,
+	} = usePlaygroundSessions(sessions)
 	const [uploadedFile, setUploadedFile] = useState<File | null>(null)
 	const [micHandle, setMicHandle] = useState<MicRecordingHandle | null>(null)
 	const [micWavBlob, setMicWavBlob] = useState<Blob | null>(null)
@@ -546,7 +551,9 @@ export function PlaygroundView({
 							</LayerCard.Title>
 						</LayerCard.Header>
 						<LayerCard.Body className="space-y-2">
-							{loadedSessions.length === 0 ? (
+							{loadingSessions && loadedSessions.length === 0 ? (
+								<PlaygroundHistorySkeleton rows={4} />
+							) : loadedSessions.length === 0 ? (
 								<p className="text-basalt-md text-basalt-muted-foreground">No saved runs yet.</p>
 							) : (
 								loadedSessions.slice(0, 8).map((sess) => (

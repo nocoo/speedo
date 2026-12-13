@@ -68,7 +68,7 @@ function ScorecardRadarTooltip({
 				<span className="text-basalt-sm font-semibold text-basalt-popover-foreground">
 					{datum.dimension}
 				</span>
-				<span className="rounded-basalt-sm bg-basalt-muted/80 px-1.5 py-0.5 text-[11px] font-medium text-basalt-muted-foreground tabular-nums">
+				<span className="rounded-basalt-sm bg-basalt-muted/80 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 					{Math.round(datum.weight * 100)}% wt
 				</span>
 			</div>
@@ -89,7 +89,7 @@ function ScorecardRadarTooltip({
 							<span className="text-basalt-xs font-normal text-basalt-muted-foreground"> / 5</span>
 						</span>
 					</div>
-					<div className="pl-3.5 text-[11px] text-basalt-muted-foreground tabular-nums">
+					<div className="pl-3.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{datum.primaryRaw}
 					</div>
 				</div>
@@ -115,7 +115,7 @@ function ScorecardRadarTooltip({
 								</span>
 								{delta !== null && delta !== 0 ? (
 									<span
-										className={`rounded-basalt-sm px-1 py-0.5 text-[10px] font-semibold ${
+										className={`rounded-basalt-sm px-1 py-0.5 text-basalt-xs font-semibold ${
 											delta > 0
 												? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
 												: 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
@@ -126,14 +126,14 @@ function ScorecardRadarTooltip({
 								) : null}
 							</span>
 						</div>
-						<div className="pl-3.5 text-[11px] text-basalt-muted-foreground tabular-nums">
+						<div className="pl-3.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 							{datum.compareRaw ?? 'N/A'}
 						</div>
 					</div>
 				) : null}
 			</div>
 			<ChartTooltipDivider className="my-2" />
-			<p className="text-[11px] leading-snug text-basalt-muted-foreground">
+			<p className="text-basalt-xs leading-snug text-basalt-muted-foreground">
 				{datum.formulaSummary}
 			</p>
 		</ChartTooltip>
@@ -395,7 +395,7 @@ export function ModelScorecardSection({
 							{strongestDim ? (
 								<div className="grid grid-cols-2 gap-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
-										<div className="text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
+										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 											Strongest
 										</div>
 										<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
@@ -411,7 +411,7 @@ export function ModelScorecardSection({
 									</div>
 									{focusDim ? (
 										<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
-											<div className="text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
+											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 												Focus Area
 											</div>
 											<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
@@ -529,7 +529,7 @@ export function ModelScorecardSection({
 								tooltip={`${dim.label} (权重 ${Math.round(dim.weight * 100)}%)：${dim.formulaSummary}`}
 							>
 								<div className="flex h-full w-full min-w-0 flex-col justify-between rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 p-3 transition-colors hover:border-basalt-primary/40 hover:bg-basalt-background/80">
-									<div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wide text-basalt-muted-foreground">
+									<div className="flex items-center justify-between gap-1 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 										<span className="truncate">{dim.shortLabel}</span>
 										<span className="shrink-0 tabular-nums opacity-75">
 											{Math.round(dim.weight * 100)}%
@@ -540,7 +540,7 @@ export function ModelScorecardSection({
 									>
 										{dim.score5 !== null ? dim.score5.toFixed(2) : 'N/A'}
 									</div>
-									<div className="mt-0.5 truncate text-[11px] text-basalt-muted-foreground tabular-nums">
+									<div className="mt-0.5 truncate text-basalt-xs text-basalt-muted-foreground tabular-nums">
 										{dim.rawLabel}
 									</div>
 								</div>
@@ -553,7 +553,7 @@ export function ModelScorecardSection({
 							<span className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								Unexpected Behavior Analysis
 							</span>
-							<span className="text-[11px] text-basalt-muted-foreground tabular-nums">
+							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 								{scorecard.totalAffectedPct.toFixed(1)}% total affected
 							</span>
 						</div>
@@ -582,7 +582,7 @@ export function ModelScorecardSection({
 												style={{ width: `${barWidthPct}%` }}
 											/>
 										</div>
-										<p className="mt-1 text-[11px] text-basalt-muted-foreground">
+										<p className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 											{item.description}
 										</p>
 									</div>

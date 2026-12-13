@@ -1,5 +1,6 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Progress } from '@nocoo/basalt/components/progress'
+import { Skeleton } from '@nocoo/basalt/components/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { Activity, RefreshCw } from '@nocoo/basalt/icons'
 import {
@@ -59,6 +60,7 @@ export function SidebarTelemetryPanel({
 	telemetry,
 	normalizerVersion,
 	collapsed,
+	loading = false,
 	rescoring,
 	onNavigate,
 	onOpenRun,
@@ -67,12 +69,60 @@ export function SidebarTelemetryPanel({
 	telemetry: SidebarTelemetrySnapshot
 	normalizerVersion: string
 	collapsed: boolean
+	loading?: boolean
 	rescoring: boolean
 	onNavigate: (route: WorkspaceRoute) => void
 	onOpenRun: (runId: string) => void
 	onRescoreAll: () => void
 }) {
-	const isRunning = telemetry.status === 'running'
+	const isRunning = !loading && telemetry.status === 'running'
+
+	if (loading && !collapsed) {
+		return (
+			<section aria-label="Workbench telemetry loading" className="speedo-telemetry-shell">
+				<div className="relative z-[1] overflow-hidden rounded-[inherit] border border-basalt-border/80 bg-basalt-card shadow-basalt-card">
+					<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1.5">
+						<div className="flex items-center gap-1.5">
+							<Skeleton variant="circle" width={8} height={8} />
+							<Skeleton variant="line" width={54} height={11} />
+						</div>
+						<Skeleton variant="line" width={64} height={11} />
+					</div>
+					<div className="space-y-1.5 border-b border-basalt-border/60 px-2.5 py-1.5">
+						<div className="flex items-center justify-between gap-2">
+							<Skeleton variant="line" width={72} height={10} />
+							<Skeleton variant="line" width={58} height={10} />
+						</div>
+						<Skeleton variant="block" width="100%" height={14} className="rounded-basalt-sm" />
+					</div>
+					<div className="grid grid-cols-2 divide-x divide-basalt-border/60 border-b border-basalt-border/60">
+						<div className="space-y-1 px-2.5 py-1.5">
+							<Skeleton variant="line" width={42} height={10} />
+							<Skeleton variant="line" width={68} height={13} />
+						</div>
+						<div className="space-y-1 px-2.5 py-1.5">
+							<Skeleton variant="line" width={42} height={10} />
+							<Skeleton variant="line" width={68} height={13} />
+						</div>
+					</div>
+					<div className="grid grid-cols-2 divide-x divide-basalt-border/60 border-b border-basalt-border/60">
+						<div className="space-y-1 px-2.5 py-1.5">
+							<Skeleton variant="line" width={44} height={10} />
+							<Skeleton variant="line" width={68} height={13} />
+						</div>
+						<div className="space-y-1 px-2.5 py-1.5">
+							<Skeleton variant="line" width={36} height={10} />
+							<Skeleton variant="line" width={60} height={13} />
+						</div>
+					</div>
+					<div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+						<Skeleton variant="line" width={88} height={11} />
+						<Skeleton variant="circle" width={14} height={14} />
+					</div>
+				</div>
+			</section>
+		)
+	}
 
 	if (collapsed) {
 		return (
@@ -143,7 +193,7 @@ export function SidebarTelemetryPanel({
 				<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1">
 					<div className="flex items-center gap-1.5">
 						<span className={`size-2 shrink-0 rounded-full ${statusDotClass(telemetry)}`} />
-						<span className="font-mono text-[10px] font-semibold tracking-wider text-basalt-foreground uppercase">
+						<span className="font-mono text-basalt-xs font-semibold tracking-wider text-basalt-foreground uppercase">
 							{telemetry.statusLabel}
 						</span>
 					</div>
@@ -153,7 +203,7 @@ export function SidebarTelemetryPanel({
 								<button
 									type="button"
 									onClick={() => onNavigate('run-progress')}
-									className="cursor-pointer font-mono text-[10px] font-medium text-emerald-600 tabular-nums transition-colors hover:underline dark:text-emerald-400"
+									className="cursor-pointer font-mono text-basalt-xs font-medium text-emerald-600 tabular-nums transition-colors hover:underline dark:text-emerald-400"
 								>
 									{telemetry.activeCompleted}/{telemetry.activeTotal}
 									{telemetry.lagP99Ms !== null ? ` · ${telemetry.lagP99Ms.toFixed(1)}ms` : ''}
@@ -164,7 +214,7 @@ export function SidebarTelemetryPanel({
 							</TooltipContent>
 						</Tooltip>
 					) : (
-						<span className="font-mono text-[10px] text-basalt-muted-foreground tabular-nums">
+						<span className="font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
 							{telemetry.bestNormMerPct !== null
 								? `BEST ${formatPctValue(telemetry.bestNormMerPct, 2)}`
 								: `${telemetry.readyModels}/${telemetry.totalModels} READY`}
@@ -185,7 +235,7 @@ export function SidebarTelemetryPanel({
 										? resolveCanonicalModelName(telemetry.activeProviderId)
 										: 'Active evaluation'}
 								</span>
-								<span className="shrink-0 font-mono text-[10px] text-basalt-muted-foreground tabular-nums">
+								<span className="shrink-0 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
 									{telemetry.activeProgressPct}%
 								</span>
 							</div>
@@ -193,7 +243,7 @@ export function SidebarTelemetryPanel({
 						</button>
 					) : (
 						<div className="space-y-1">
-							<div className="flex items-center justify-between gap-2 font-mono text-[10px] text-basalt-muted-foreground">
+							<div className="flex items-center justify-between gap-2 font-mono text-basalt-xs text-basalt-muted-foreground">
 								<span className="tracking-wider uppercase">Recent Runs</span>
 								<span className="tabular-nums">
 									{telemetry.avgScore5 !== null
@@ -250,14 +300,14 @@ export function SidebarTelemetryPanel({
 						onClick={() => onNavigate('suites')}
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
-						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Suites
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
 								{telemetry.totalSuites}
 							</span>
-							<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							<span className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
 								{telemetry.evaluatedSuites} tested
 							</span>
 						</div>
@@ -268,14 +318,14 @@ export function SidebarTelemetryPanel({
 						onClick={() => onNavigate('cases')}
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
-						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Cases
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
 								{telemetry.totalCases.toLocaleString()}
 							</span>
-							<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							<span className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
 								{formatHoursCompact(telemetry.totalAudioMs)}
 							</span>
 						</div>
@@ -286,14 +336,14 @@ export function SidebarTelemetryPanel({
 						onClick={() => onNavigate('models')}
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
-						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Models
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
 								{telemetry.readyModels}/{telemetry.totalModels}
 							</span>
-							<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							<span className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
 								ready
 							</span>
 						</div>
@@ -304,14 +354,14 @@ export function SidebarTelemetryPanel({
 						onClick={() => onNavigate('runs')}
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
-						<span className="font-mono text-[10px] leading-tight tracking-wider text-basalt-muted-foreground uppercase">
+						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							Runs
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
 								{telemetry.totalRuns}
 							</span>
-							<span className="truncate font-mono text-[10px] text-basalt-muted-foreground">
+							<span className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
 								{telemetry.totalAiReports} AI
 							</span>
 						</div>
@@ -321,7 +371,7 @@ export function SidebarTelemetryPanel({
 				<div className="flex items-center justify-between gap-2 border-t border-basalt-border/60 px-2.5 py-1">
 					<Tooltip disableHoverableContent>
 						<TooltipTrigger asChild>
-							<span className="min-w-0 cursor-help truncate font-mono text-[10px] text-basalt-muted-foreground">
+							<span className="min-w-0 cursor-help truncate font-mono text-basalt-xs text-basalt-muted-foreground">
 								{normalizerVersion}
 							</span>
 						</TooltipTrigger>
