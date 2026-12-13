@@ -13,6 +13,14 @@ import { type VocabFilterMode, getRunVocabInfo, matchesVocabFilter } from './run
 export type MetricTrack = 'normalized' | 'formatted'
 export type LeaderboardScope = 'all' | 'best_per_model' | 'latest_per_model'
 export type LeaderboardXMetric = 'decode_cost' | 'hourly_price' | 'stable_p90' | 'ttft_p50'
+export type FrontierScaleMode = 'focused' | 'full'
+
+export interface FrontierAxisRange {
+	domain: [number, number]
+	clampMax: number | null
+	clippedCount: number
+	median: number | null
+}
 
 export interface LeaderboardFilterSummary {
 	datasets: string[]
@@ -409,4 +417,73 @@ export function buildAsrRadarData(
 		...(pt.compare !== undefined ? { candidate: pt.compare } : {}),
 		fullMark: 5,
 	}))
+}
+
+function sortedQuantile(sorted: readonly number[], p: number): number {
+	if (sorted.length === 0) return 0
+	const idx = (sorted.length - 1) * p
+	const lo = Math.floor(idx)
+	const hi = Math.ceil(idx)
+	const loVal = sorted[lo] ?? 0
+	const hiVal = sorted[hi] ?? loVal
+	return lo === hi ? loVal : loVal + (hiVal - loVal) * (idx - lo)
+}
+
+function computePaddedExtent(
+	sorted: readonly number[],
+	minSpan: number,
+	allowZeroExact: boolean,
+): [number, number] {
+	const rawMin = sorted[0] ?? 0
+	const rawMax = sorted[sorted.length - 1] ?? 0
+	const span = rawMax - rawMin
+	const pad = span > 0 ? span * 0.2 : Math.max(minSpan * 0.45, Math.abs(rawMax) * 0.25)
+	const lo = allowZeroExact && rawMin === 0 ? 0 : Math.max(0, Number((rawMin - pad).toFixed(2)))
+	const hi = Number((rawMax + pad).toFixed(2))
+	return [lo, hi > lo ? hi : lo + minSpan]
+}
+
+export function computeFrontierAxisRange(
+	values: readonly number[],
+	options: {
+		minSpan: number
+		scaleMode: FrontierScaleMode
+		allowZeroExact?: boolean
+		allowClamp?: boolean
+	},
+): FrontierAxisRange {
+	const { minSpan, scaleMode, allowZeroExact = false, allowClamp = true } = options
+	if (values.length === 0) {
+		return { domain: [0, minSpan], clampMax: null, clippedCount: 0, median: null }
+	}
+	const sorted = [...values].sort((a, b) => a - b)
+	const median = Number(sortedQuantile(sorted, 0.5).toFixed(2))
+	const rawMax = sorted[sorted.length - 1] ?? 0
+
+	if (scaleMode === 'focused' && allowClamp && sorted.length >= 5) {
+		const q1 = sortedQuantile(sorted, 0.25)
+		const q3 = sortedQuantile(sorted, 0.75)
+		const iqr = q3 - q1
+		const fence = q3 + Math.max(iqr * 3, minSpan)
+		if (rawMax > fence * 1.15) {
+			const inliers = sorted.filter((v) => v <= fence)
+			if (inliers.length >= 3 && inliers.length < sorted.length) {
+				const [lo, inlierHi] = computePaddedExtent(inliers, minSpan, allowZeroExact)
+				const hi = Number(inlierHi.toFixed(2))
+				return {
+					domain: [lo, hi],
+					clampMax: hi,
+					clippedCount: sorted.length - inliers.length,
+					median,
+				}
+			}
+		}
+	}
+
+	return {
+		domain: computePaddedExtent(sorted, minSpan, allowZeroExact),
+		clampMax: null,
+		clippedCount: 0,
+		median,
+	}
 }

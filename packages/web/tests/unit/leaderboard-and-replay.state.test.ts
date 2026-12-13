@@ -80,6 +80,7 @@ import {
 import {
 	buildAsrRadarData,
 	buildLeaderboardRows,
+	computeFrontierAxisRange,
 	evaluateRedlines,
 	filterSampleOutcomes,
 	pickDefaultComparablePair,
@@ -446,5 +447,55 @@ describe('Leaderboard, Compare, Replay & BadCases ViewModels', () => {
 		expect(mid.partialRevisions).toBe(2)
 		expect(mid.erasedCharsCount).toBe(2)
 		expect(mid.activeWords[1]?.current).toBe(true)
+	})
+
+	test('computeFrontierAxisRange clamps extreme outliers in focused mode and preserves full range', () => {
+		const empty = computeFrontierAxisRange([], { minSpan: 4, scaleMode: 'focused' })
+		expect(empty).toEqual({ domain: [0, 4], clampMax: null, clippedCount: 0, median: null })
+
+		const single = computeFrontierAxisRange([0], {
+			minSpan: 0.5,
+			scaleMode: 'focused',
+			allowZeroExact: true,
+		})
+		expect(single.domain[0]).toBe(0)
+		expect(single.domain[1]).toBeGreaterThan(0)
+		expect(single.clampMax).toBeNull()
+		expect(single.median).toBe(0)
+
+		const normalCluster = [4.2, 5.1, 6.4, 7.0, 8.2, 9.1, 10.5, 11.2, 12.8, 15.0]
+		const normalRes = computeFrontierAxisRange(normalCluster, {
+			minSpan: 4,
+			scaleMode: 'focused',
+		})
+		expect(normalRes.clampMax).toBeNull()
+		expect(normalRes.clippedCount).toBe(0)
+		expect(normalRes.median).toBe(8.65)
+
+		const withQwenOutlier = [...normalCluster, 194.99]
+		const focused = computeFrontierAxisRange(withQwenOutlier, {
+			minSpan: 4,
+			scaleMode: 'focused',
+		})
+		expect(focused.clippedCount).toBe(1)
+		expect(focused.clampMax).not.toBeNull()
+		expect(focused.domain[1]).toBeLessThan(40)
+		expect(focused.median).toBe(9.1)
+
+		const full = computeFrontierAxisRange(withQwenOutlier, {
+			minSpan: 4,
+			scaleMode: 'full',
+		})
+		expect(full.clampMax).toBeNull()
+		expect(full.clippedCount).toBe(0)
+		expect(full.domain[1]).toBeGreaterThan(195)
+
+		const disabledClamp = computeFrontierAxisRange(withQwenOutlier, {
+			minSpan: 4,
+			scaleMode: 'focused',
+			allowClamp: false,
+		})
+		expect(disabledClamp.clampMax).toBeNull()
+		expect(disabledClamp.clippedCount).toBe(0)
 	})
 })

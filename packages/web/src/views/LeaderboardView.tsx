@@ -78,11 +78,13 @@ import {
 } from '../viewmodels/dashboards.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import {
+	type FrontierScaleMode,
 	type LeaderboardRow,
 	type LeaderboardScope,
 	type LeaderboardXMetric,
 	type MetricTrack,
 	buildLeaderboardRows,
+	computeFrontierAxisRange,
 	summarizeLeaderboardFilterOptions,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import {
@@ -115,6 +117,10 @@ interface ParetoPointDatum {
 	mode: EvalMode
 	x: number
 	y: number
+	rawX: number
+	rawY: number
+	clampedX: boolean
+	clampedY: boolean
 	sampleCount: number
 	overallScore5: number | null
 	normMerPct: number | null
@@ -180,21 +186,6 @@ function extractTooltipDatum<T>(payload: readonly ChartTooltipItem[] | undefined
 	return first?.payload ?? null
 }
 
-function computePaddedRange(
-	values: number[],
-	minSpan: number,
-	allowZeroExact = false,
-): [number, number] {
-	if (values.length === 0) return [0, minSpan]
-	const rawMin = Math.min(...values)
-	const rawMax = Math.max(...values)
-	const span = rawMax - rawMin
-	const pad = span > 0 ? span * 0.2 : Math.max(minSpan * 0.45, Math.abs(rawMax) * 0.25)
-	const lo = allowZeroExact && rawMin === 0 ? 0 : Math.max(0, Number((rawMin - pad).toFixed(2)))
-	const hi = Number((rawMax + pad).toFixed(2))
-	return [lo, hi > lo ? hi : lo + minSpan]
-}
-
 function compactModelTickLabel(displayName: string): string {
 	return displayName.length > 18 ? `${displayName.slice(0, 16)}…` : displayName
 }
@@ -222,10 +213,21 @@ function renderVendorFrontierNode(onSelectRun: (runId: string) => void) {
 		const iconOffset = iconSize / 2
 		const iconScale = iconSize / 24
 
+		const isClamped = payload.clampedX || payload.clampedY
+		const clampTag = payload.clampedY
+			? `↑${Math.round(payload.rawY)}%`
+			: payload.clampedX
+				? `→${Math.round(payload.rawX)}`
+				: null
+
 		return (
-			<g data-frontier-node={payload.runId} className="cursor-pointer">
+			<g
+				data-frontier-node={payload.runId}
+				data-frontier-clamped={isClamped ? 'true' : undefined}
+				className="cursor-pointer"
+			>
 				<circle cx={cx} cy={cy} r={baseR + 5} fill={color} fillOpacity={0.14} />
-				{!payload.redlinePassed ? (
+				{isClamped || !payload.redlinePassed ? (
 					<circle
 						cx={cx}
 						cy={cy}
@@ -270,6 +272,23 @@ function renderVendorFrontierNode(onSelectRun: (runId: string) => void) {
 						stroke="hsl(var(--basalt-card))"
 						strokeWidth={1.75}
 					/>
+				) : null}
+				{clampTag ? (
+					<g transform={`translate(${cx}, ${cy + baseR + 13})`}>
+						<rect
+							x={-22}
+							y={-8}
+							width={44}
+							height={15}
+							rx={7.5}
+							fill="hsl(var(--basalt-card))"
+							stroke={chart.crimson}
+							strokeWidth={1}
+						/>
+						<text textAnchor="middle" y={3} fontSize={9.5} fontWeight={600} fill={chart.crimson}>
+							{clampTag}
+						</text>
+					</g>
 				) : null}
 			</g>
 		)
@@ -438,6 +457,13 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 					value={datum.redlinePassed ? 'Pass' : (datum.redlineReason ?? 'Fail')}
 					color={datum.redlinePassed ? chart.jade : chart.crimson}
 				/>
+				{datum.clampedX || datum.clampedY ? (
+					<ChartTooltipRow
+						label="Focused Scale"
+						value="Outlier pinned to edge (true values above)"
+						color={chart.crimson}
+					/>
+				) : null}
 			</div>
 		</ChartTooltip>
 	)
@@ -535,25 +561,30 @@ function renderRunAxisTick(rows: readonly BreakdownBarDatum[]) {
 const FrontierChartCard = memo(function FrontierChartCard({
 	trackMode,
 	activeXMetric,
+	scaleMode,
 	paretoData,
 	paretoFrontierLine,
 	paretoStats,
 	frontierNodeShape,
 	onXMetricChange,
+	onScaleModeChange,
 	onOpenRunDetail,
 }: {
 	trackMode: EvalMode
 	activeXMetric: LeaderboardXMetric
+	scaleMode: FrontierScaleMode
 	paretoData: ParetoPointDatum[]
 	paretoFrontierLine: ParetoPointDatum[]
 	paretoStats: {
 		xDomain: [number, number]
 		yDomain: [number, number]
-		meanX: number | null
-		meanY: number | null
+		medianX: number | null
+		medianY: number | null
+		clippedCount: number
 	}
 	frontierNodeShape: ReturnType<typeof renderVendorFrontierNode>
 	onXMetricChange: (metric: LeaderboardXMetric) => void
+	onScaleModeChange: (mode: FrontierScaleMode) => void
 	onOpenRunDetail: (runId: string) => void
 }) {
 	const animProps = paretoData.length > 20 ? { isAnimationActive: false } : ANIMATION_PROPS
@@ -565,33 +596,56 @@ const FrontierChartCard = memo(function FrontierChartCard({
 						{trackMode === 'batch' ? 'Batch Frontier' : 'Streaming Frontier'}
 					</LayerCard.Title>
 					<CountPill count={paretoData.length} />
+					{scaleMode === 'focused' && paretoStats.clippedCount > 0 ? (
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={() => onScaleModeChange('full')}
+							className="h-6 px-2 text-basalt-xs text-basalt-destructive hover:text-basalt-destructive"
+						>
+							{paretoStats.clippedCount} {paretoStats.clippedCount === 1 ? 'outlier' : 'outliers'}{' '}
+							pinned · View Full
+						</Button>
+					) : null}
 				</div>
-				<ToggleGroup
-					type="single"
-					value={activeXMetric}
-					onValueChange={(v) => {
-						if (
-							v === 'decode_cost' ||
-							v === 'hourly_price' ||
-							v === 'stable_p90' ||
-							v === 'ttft_p50'
-						) {
-							onXMetricChange(v)
-						}
-					}}
-				>
-					{trackMode === 'batch' ? (
-						<>
-							<ToggleGroupItem value="decode_cost">Decode Cost (ms/s)</ToggleGroupItem>
-							<ToggleGroupItem value="hourly_price">Hourly Cost ($/hr)</ToggleGroupItem>
-						</>
-					) : (
-						<>
-							<ToggleGroupItem value="stable_p90">Stable P90 (ms)</ToggleGroupItem>
-							<ToggleGroupItem value="ttft_p50">TTFT P50 (ms)</ToggleGroupItem>
-						</>
-					)}
-				</ToggleGroup>
+				<div className="flex flex-wrap items-center gap-2">
+					<ToggleGroup
+						type="single"
+						value={scaleMode}
+						onValueChange={(v) => {
+							if (v === 'focused' || v === 'full') onScaleModeChange(v)
+						}}
+					>
+						<ToggleGroupItem value="focused">Focused</ToggleGroupItem>
+						<ToggleGroupItem value="full">Full Range</ToggleGroupItem>
+					</ToggleGroup>
+					<ToggleGroup
+						type="single"
+						value={activeXMetric}
+						onValueChange={(v) => {
+							if (
+								v === 'decode_cost' ||
+								v === 'hourly_price' ||
+								v === 'stable_p90' ||
+								v === 'ttft_p50'
+							) {
+								onXMetricChange(v)
+							}
+						}}
+					>
+						{trackMode === 'batch' ? (
+							<>
+								<ToggleGroupItem value="decode_cost">Decode Cost (ms/s)</ToggleGroupItem>
+								<ToggleGroupItem value="hourly_price">Hourly Cost ($/hr)</ToggleGroupItem>
+							</>
+						) : (
+							<>
+								<ToggleGroupItem value="stable_p90">Stable P90 (ms)</ToggleGroupItem>
+								<ToggleGroupItem value="ttft_p50">TTFT P50 (ms)</ToggleGroupItem>
+							</>
+						)}
+					</ToggleGroup>
+				</div>
 			</LayerCard.Header>
 			<LayerCard.Body className="space-y-3">
 				{paretoData.length > 0 ? (
@@ -608,7 +662,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 									},
 									{
 										key: 'redline',
-										label: 'Dashed Crimson = Redline Alert',
+										label: 'Dashed Crimson = Redline / Pinned Outlier',
 										color: chart.crimson,
 									},
 									{
@@ -617,8 +671,8 @@ const FrontierChartCard = memo(function FrontierChartCard({
 										color: chart.purple,
 									},
 									{
-										key: 'mean',
-										label: 'Cohort Mean · Logo = Model · Ring = Run · Size = Cases',
+										key: 'median',
+										label: 'Cohort Median · Logo = Model · Ring = Run · Size = Cases',
 										color: chartAxis,
 									},
 								]}
@@ -626,7 +680,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 						}
 					>
 						<ResponsiveContainer width="100%" height="100%">
-							<ScatterChart margin={{ top: 24, right: 28, bottom: 12, left: 6 }}>
+							<ScatterChart margin={{ top: 28, right: 36, bottom: 16, left: 6 }}>
 								<CartesianGrid {...GRID_PROPS} />
 								<XAxis
 									type="number"
@@ -641,6 +695,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 													: 'Stable P90'
 									}
 									domain={paretoStats.xDomain}
+									allowDataOverflow
 									tickFormatter={(v: number) =>
 										activeXMetric === 'hourly_price'
 											? `$${v.toFixed(2)}`
@@ -655,21 +710,22 @@ const FrontierChartCard = memo(function FrontierChartCard({
 									dataKey="y"
 									name="MER %"
 									domain={paretoStats.yDomain}
+									allowDataOverflow
 									tickFormatter={(v: number) => `${v}%`}
 									{...cartesianAxisProps()}
 								/>
 								<ZAxis type="number" dataKey="sampleCount" range={[180, 440]} />
-								{paretoData.length >= 2 && paretoStats.meanX !== null ? (
+								{paretoData.length >= 2 && paretoStats.medianX !== null ? (
 									<ReferenceLine
-										x={paretoStats.meanX}
+										x={paretoStats.medianX}
 										stroke={chartAxis}
 										strokeDasharray="3 3"
 										strokeOpacity={0.45}
 									/>
 								) : null}
-								{paretoData.length >= 2 && paretoStats.meanY !== null ? (
+								{paretoData.length >= 2 && paretoStats.medianY !== null ? (
 									<ReferenceLine
-										y={paretoStats.meanY}
+										y={paretoStats.medianY}
 										stroke={chartAxis}
 										strokeDasharray="3 3"
 										strokeOpacity={0.45}
@@ -972,6 +1028,7 @@ export function LeaderboardView({
 	const [matrixView, setMatrixView] = useState<'regimes' | 'suites'>('regimes')
 	const [suiteMatrixMetric, setSuiteMatrixMetric] = useState<HeatmapMetricMode>('norm_mer')
 	const [suiteMatrixVocab, setSuiteMatrixVocab] = useState<HeatmapVocabMode>('baseline')
+	const [frontierScaleMode, setFrontierScaleMode] = useState<FrontierScaleMode>('focused')
 	const [chartsReady, setChartsReady] = useState(false)
 
 	useEffect(() => {
@@ -1126,13 +1183,15 @@ export function LeaderboardView({
 		)
 	}
 
-	const paretoData: ParetoPointDatum[] = useMemo(
+	const rawParetoData = useMemo(
 		() =>
 			leaderboardRows
 				.filter((r) => r.paretoX !== null && r.merPct !== null)
 				.map((r) => {
 					const swatch = getRunSwatch(r.runId)
 					const identity = resolveModelIdentity(r.providerId, providers)
+					const rawX = r.paretoX ?? 0
+					const rawY = r.merPct ?? 0
 					return {
 						runId: r.runId,
 						timestamp: formatRunTimestamp(r.startedAt, r.runId),
@@ -1142,8 +1201,8 @@ export function LeaderboardView({
 						displayName: identity.canonicalName,
 						datasetId: r.datasetId,
 						mode: r.mode,
-						x: r.paretoX ?? 0,
-						y: r.merPct ?? 0,
+						rawX,
+						rawY,
 						sampleCount: r.sampleCount,
 						overallScore5: r.overallScore5,
 						normMerPct: r.normMerPct,
@@ -1175,23 +1234,50 @@ export function LeaderboardView({
 		[leaderboardRows, providers, activeXMetric],
 	)
 
+	const { paretoData, paretoStats } = useMemo(() => {
+		const xs = rawParetoData.map((d) => d.rawX)
+		const ys = rawParetoData.map((d) => d.rawY)
+		const xMinSpan = activeXMetric === 'hourly_price' ? 0.5 : trackMode === 'batch' ? 10 : 200
+		const xRange = computeFrontierAxisRange(xs, {
+			minSpan: xMinSpan,
+			scaleMode: frontierScaleMode,
+			allowZeroExact: activeXMetric === 'hourly_price',
+			allowClamp: activeXMetric !== 'hourly_price',
+		})
+		const yRange = computeFrontierAxisRange(ys, {
+			minSpan: 4,
+			scaleMode: frontierScaleMode,
+			allowClamp: true,
+		})
+		let clippedCount = 0
+		const mapped: ParetoPointDatum[] = rawParetoData.map((d) => {
+			const clampedX = xRange.clampMax !== null && d.rawX > xRange.clampMax
+			const clampedY = yRange.clampMax !== null && d.rawY > yRange.clampMax
+			if (clampedX || clampedY) clippedCount++
+			return {
+				...d,
+				x: clampedX && xRange.clampMax !== null ? xRange.clampMax : d.rawX,
+				y: clampedY && yRange.clampMax !== null ? yRange.clampMax : d.rawY,
+				clampedX,
+				clampedY,
+			}
+		})
+		return {
+			paretoData: mapped,
+			paretoStats: {
+				xDomain: xRange.domain,
+				yDomain: yRange.domain,
+				medianX: xRange.median,
+				medianY: yRange.median,
+				clippedCount,
+			},
+		}
+	}, [rawParetoData, trackMode, activeXMetric, frontierScaleMode])
+
 	const paretoFrontierLine = useMemo(
 		() => [...paretoData].filter((d) => d.optimal).sort((a, b) => a.x - b.x),
 		[paretoData],
 	)
-
-	const paretoStats = useMemo(() => {
-		const xs = paretoData.map((d) => d.x)
-		const ys = paretoData.map((d) => d.y)
-		const xMinSpan = activeXMetric === 'hourly_price' ? 0.5 : trackMode === 'batch' ? 10 : 200
-		const xDomain = computePaddedRange(xs, xMinSpan, activeXMetric === 'hourly_price')
-		const yDomain = computePaddedRange(ys, 4)
-		const meanX =
-			xs.length > 0 ? Number((xs.reduce((acc, v) => acc + v, 0) / xs.length).toFixed(2)) : null
-		const meanY =
-			ys.length > 0 ? Number((ys.reduce((acc, v) => acc + v, 0) / ys.length).toFixed(2)) : null
-		return { xDomain, yDomain, meanX, meanY }
-	}, [paretoData, trackMode, activeXMetric])
 
 	const breakdownData: BreakdownBarDatum[] = useMemo(
 		() =>
@@ -1856,11 +1942,13 @@ export function LeaderboardView({
 					<FrontierChartCard
 						trackMode={trackMode}
 						activeXMetric={activeXMetric}
+						scaleMode={frontierScaleMode}
 						paretoData={paretoData}
 						paretoFrontierLine={paretoFrontierLine}
 						paretoStats={paretoStats}
 						frontierNodeShape={frontierNodeShape}
 						onXMetricChange={setXMetric}
+						onScaleModeChange={setFrontierScaleMode}
 						onOpenRunDetail={onOpenRunDetail}
 					/>
 
