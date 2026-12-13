@@ -1,6 +1,6 @@
 # 02 · 混合模型适配、双轨执行引擎与双态计分规范
 
-> 本文档定义 `speedo` 的 `AsrModelAdapter` 强类型契约、首批标杆模型（Azure AI Foundry 无密钥双擎与本地 Whisper 服务）协议细则、六阶段双轨执行生命周期（含标准 RIFF WAV 解析、单调绝对时钟 Pacer 与 2ms 滞后探针）、100% 纯 TypeScript 双态正则化引擎、全量指标数学定义及按说话人聚类的 Paired Bootstrap 统计检验算法。总体拓扑与 SQLite Schema 见 [01-architecture.md](./01-architecture.md)。
+> 本文档定义 `speedo` 的 `AsrModelAdapter` 强类型契约、首批标杆模型（经 Larky Gateway 代理的 Azure MAI 双擎与本地 Whisper 服务）协议细则、六阶段双轨执行生命周期（含标准 RIFF WAV 解析、单调绝对时钟 Pacer 与 2ms 滞后探针）、100% 纯 TypeScript 双态正则化引擎、全量指标数学定义及按说话人聚类的 Paired Bootstrap 统计检验算法。总体拓扑与 SQLite Schema 见 [01-architecture.md](./01-architecture.md)。
 
 ---
 
@@ -128,14 +128,14 @@ export interface AsrModelAdapter {
 
 ### 2.2 首批标杆 Provider 协议细则（Milestone 1 落地范围）
 
-#### 1. 云端标杆：Azure AI Foundry 无密钥双擎（`MAI-Transcribe-2.5` + `MAI-Transcribe-2-Streaming`）
+#### 1. 云端标杆：经 Larky Gateway 转发的 Azure MAI 双擎（`MAI-Transcribe-2.5` + `MAI-Transcribe-2-Streaming`）
 
-遵循企业级 `disableLocalAuth: true` 安全规范，**全程零 API Key**：
+全部 Azure MAI 流量统一经 **Larky Gateway** 转发（由 Larky 网关侧使用 Managed Identity 换取 Entra ID 令牌，本地客户端无需直接持有 Azure 登录态）：
 
-- **统一认证契约**：服务端通过 `@azure/identity` 的 `AzureCliCredential({ tenantId })`（显式绑定配置中的 `azureTenantId`，防止全局默认 `az account` 漂移）获取并内存缓存 Bearer Token；统一使用 Scope **`https://ai.azure.com/.default`** 与资源域名 `<resource>.services.ai.azure.com`（校验 `*.services.ai.azure.com` 后缀并设置 `redirect: "manual"` 拒绝 3xx 重定向）。
-- **Batch 适配器（`azure-mai-2.5-batch`）**：
-  - 能力声明：`supportsBatch: true`, `supportsStreaming: false`, `supportsPartials: false`, `supportsWordTimestamps: true`, `supportsContextualBiasing: true`, `outputsFormattedText: true`。
-  - 调用协议：`POST https://<maiHost>/speechtotext/transcriptions:transcribe?api-version=2025-10-15`（`multipart/form-data` 上传 `audio` WAV 与 `definition` JSON）。
+- **统一认证与路由契约**：通过 `LARKY_MAI_BASE_URL`（如 `https://larky.example.com/mai`）与 `LARKY_API_KEY`（`lky_...`）配置，顺序为 **`data/app.sqlite` > 环境变量 > `~/.config/larky/keys/speedo.env`（仅测试外自动读取）**。所有请求均校验网关 URL 合法性（允许 `https://` 或回环 `http://127.0.0.1` / `localhost`，拒绝云元数据 IP 与 URL 内嵌凭据），携带 Header **`api-key: <LARKY_API_KEY>`** 并设置 `redirect: "manual"`。
+- **Batch 适配器（`azure-mai-2.5` / `azure-mai-2`）**：
+  - 能力声明：`supportsBatch: true`, `supportsStreaming: false`, `supportsPartials: false`, `supportsWordTimestamps: false`, `supportsContextualBiasing: true`, `outputsFormattedText: true`。
+  - 调用协议：`POST ${LARKY_MAI_BASE_URL}/speechtotext/transcriptions:transcribe?api-version=2025-10-15`（`multipart/form-data` 上传 `audio` WAV 与 `definition` JSON，Header `api-key: <LARKY_API_KEY>`，`redirect: "manual"`）。
   - **接口避坑硬约束**：
     1. `definition.enhancedMode` 固定传 `{ "enabled": true, "model": "MAI-Transcribe-2.5" }`；
     2. **省略多语种 `locales` 数组**（`enhancedMode` 指定模型时传多个 locale 会触发 HTTP 400；省略即原生开启 65 语种 LID 与中英混说 Code-Switching；仅当用户在 `EvalInvokeConfig.language` 显式锁定单一 locale 时才传单元素数组）；
@@ -143,7 +143,7 @@ export interface AsrModelAdapter {
     4. 热词表 `config.hotwords` 映射至 `definition.phraseList.phrases`（最高支持 10,000 词）。
 - **Streaming 适配器（`azure-mai-2-stream`）**：
   - 能力声明：`supportsBatch: false`, `supportsStreaming: true`, `supportsPartials: true`, `supportsWordTimestamps: false`, `supportsContextualBiasing: false`, `outputsFormattedText: true`。
-  - 调用协议：连接 `wss://<maiHost>/mai/v1/realtime?intent=transcription`（Header `Authorization: Bearer <token>`）。
+  - 调用协议：连接 `${LARKY_MAI_WS_BASE_URL}/mai/v1/realtime?intent=transcription`（`https://` 映射为 `wss://`，`http://` 映射为 `ws://`，Header `api-key: <LARKY_API_KEY>`）。
   - 会话状态机：
     1. `onopen` 发送 `session.update`（`type: "transcription"`, `format: { type: "audio/pcm", rate: sampleRate }`, `transcription: { model: streamingDeployment }`），等待 `session.updated` 确认后再返回 `StreamSessionHandle`（确保建连握手耗时不污染音频流零点 $t_0$）；
     2. `sendAudioChunk` 将 PCM16 帧编码为 Base64 发送 `input_audio_buffer.append`；

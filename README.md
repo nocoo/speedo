@@ -37,7 +37,7 @@ bun run hooks:install
 # 2. 流式拉取 100 条五切片基线测试集与 16 条冒烟集（已落盘可跳过）
 uv run scripts/seed_dataset.py --preset baseline-100
 
-# 3. 同步 roso 的 Azure MAI / Magpie 配置，启动本地 Web 工作台 (https://speedo.dev.hexly.ai)
+# 3. 同步 roso 的 Larky MAI / Magpie 配置（或自动读取 ~/.config/larky/keys/speedo.env），启动本地 Web 工作台 (https://speedo.dev.hexly.ai)
 bun run speedo -- sync-roso
 bun run dev
 
@@ -63,7 +63,7 @@ bun run speedo -- rescore --all
 
 - **运行时与存储**：Bun (`>= 1.4`) · TypeScript (Strict Mode) · `bun:sqlite` (WAL Mode) · Biome
 - **前端工作台**：React 19 · Vite · Tailwind CSS v4 · `@nocoo/basalt` (`>= 3.6.3`) · Recharts · Web Audio API
-- **模型与资产管线**：Azure AI Foundry (`@azure/identity` Entra ID 无密钥 MAI 双擎) · 本地 Whisper HTTP 服务 · `ffmpeg`
+- **模型与资产管线**：Azure MAI 双擎（经 Larky Gateway `api-key` 代理转发） · 本地 Whisper HTTP 服务 · `ffmpeg`
 
 ## 文档
 

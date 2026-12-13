@@ -37,7 +37,7 @@ bun run hooks:install
 # 2. Build 100-sample baseline-100-v1.0 & 16-sample smoke-v1.0 locally (skip if already seeded)
 uv run scripts/seed_dataset.py --preset baseline-100
 
-# 3. Sync Azure MAI / Magpie settings from roso and launch the local Web Dashboard (https://speedo.dev.hexly.ai)
+# 3. Sync Larky MAI / Magpie settings from roso (or rely on ~/.config/larky/keys/speedo.env) and launch the local Web Dashboard (https://speedo.dev.hexly.ai)
 bun run speedo -- sync-roso
 bun run dev
 
@@ -63,7 +63,7 @@ Follows the `system1-quality` 12-slot quality model (enforced progressively acro
 
 - **Runtime & Storage**: Bun (`>= 1.4`) · TypeScript (Strict Mode) · `bun:sqlite` (WAL Mode) · Biome
 - **Frontend Workbench**: React 19 · Vite · Tailwind CSS v4 · `@nocoo/basalt` (`>= 3.6.3`) · Recharts · Web Audio API
-- **Models & Asset Pipeline**: Azure AI Foundry (`@azure/identity` Entra ID zero-secret MAI dual engines) · Local Whisper HTTP servers · `ffmpeg`
+- **Models & Asset Pipeline**: Azure MAI dual engines via Larky Gateway (`api-key`) · Local Whisper HTTP servers · `ffmpeg`
 
 ## Documentation
 

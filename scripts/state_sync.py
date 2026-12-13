@@ -17,7 +17,7 @@ Mirrors Git-ignored local evaluation state under `data/` into Google Drive
 
 Explicitly excludes:
   - `data/datasets/` (managed separately by `scripts/datasets_sync.py`)
-  - `data/app.sqlite` (0600 local provider/tenant settings; rebuild via `sync-roso`)
+  - `data/app.sqlite` (0600 local provider/gateway settings; rebuild via `sync-roso` or `~/.config/larky/keys/speedo.env`)
   - `.env` / `.env.*` (local secrets)
 
 Usage:

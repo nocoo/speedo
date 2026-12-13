@@ -13,7 +13,7 @@ All runtime data under `data/` and local secrets live outside Git. This skill de
 | --- | :---: | --- | --- |
 | `data/datasets/` | Yes (`<My Drive>/speedo/datasets/`) | `bun run datasets:{status,backup,restore,verify}` | Per-dataset `.tar.zst` + `_audio_pool/` hard-links; integrity anchored in [datasets.lock.json](../../../scripts/datasets.lock.json). |
 | `data/eval.sqlite`, `data/runs/`, `data/evaluations/`, `data/playground/` | Yes (`<My Drive>/speedo/state/`) | `bun run state:{status,backup,restore}` | Single verified `latest.tar.zst`; uses SQLite Online Backup API for WAL-safe `eval.sqlite` snapshots. |
-| `data/app.sqlite` (`0600`) | **No** | `bun run speedo -- sync-roso` | Contains local MAI host/tenant settings; rebuild per machine, never upload to Drive. |
+| `data/app.sqlite` (`0600`) | **No** | `bun run speedo -- sync-roso` | Contains local Larky MAI gateway settings; rebuild per machine, never upload to Drive. |
 | `.env` / `.env.*` | **No** | Copy from [`.env.example`](../../../.env.example) | Local seeding tokens and overrides; never commit or upload to Drive. |
 | `node_modules/`, `dist/`, `coverage/`, `playwright-report/`, `test-results/`, `.tmp/` | **No** | `bun install` / `bun run build` | Ephemeral build and test caches; regenerate locally. |
 

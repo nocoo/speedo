@@ -44,7 +44,7 @@ flowchart LR
     end
 
     subgraph Cloud["商业云端语音服务"]
-        AzureMAI["Azure AI Foundry (Entra ID 无密钥)\nMAI-Transcribe-2.5 (Batch) & 2-Streaming (WS)"]
+        AzureMAI["Larky Gateway -> Azure MAI\nMAI-Transcribe-2.5 (Batch) & 2-Streaming (WS)"]
         OtherCloud["OpenAI / Deepgram / 其他扩展端点"]
     end
 
@@ -155,8 +155,8 @@ speedo/
 ### 3.1 双 SQLite 物理职责划分
 
 1. **`data/app.sqlite`（应用配置与凭据库，创建时强制 `chmod 0600`）**：
-   - 存储 Provider 连接配置（如 Azure `maiHost`、`azureTenantId`、`streamingDeployment`、本地 Whisper 服务 `baseUrl`、可选网关 API Key、额外挂载的数据集扫描目录）。
-   - 配置优先级：**`app.sqlite 用户保存配置 > 仓内 .env 种子变量 > 代码安全默认值`**。
+   - 存储 Provider 连接配置（如 Larky MAI 网关 `baseUrl`、`apiKey`、`streamingDeployment`、本地 Whisper 服务 `baseUrl`、其他云端 API Key、额外挂载的数据集扫描目录）。
+   - 配置优先级：**`app.sqlite 用户保存配置 > 环境变量 (LARKY_MAI_BASE_URL / LARKY_API_KEY) > ~/.config/larky/keys/speedo.env（测试外自动回退）`**。
    - Web API `GET /api/settings` 严格执行脱敏，仅返回 `hasApiKey: boolean` 与掩码摘要，绝不向浏览器回传明文密钥。
 2. **`data/eval.sqlite`（评测主数据库）**：
    - 初始化默认开启 `PRAGMA journal_mode = WAL;`、`PRAGMA synchronous = NORMAL;`、`PRAGMA foreign_keys = ON;`，确保后台高并发跑分写入与前端多维切片透视查询互不阻塞。
@@ -411,7 +411,7 @@ CREATE INDEX idx_sample_scores_err ON sample_scores(run_id, norm_error_rate DESC
    - 勾选已注册 Provider、数据集与 `tier`、配置并发度或 `chunkMs` 发起评测；通过 SSE 实时展示样本进度条与 **`clientLoopLagMs` 压测端健康度指示灯**。
    - 提供 **One-Click Rescore** 按钮：升级纯 TS 正则化词典或发布修订版数据集后，基于本地 `data/runs/*/traces/` 在数秒内重刷全历史 Run 指标并更新 `scored_at`。
 5. **`Providers & Settings`（混合模型与本地数据目录管理）**
-   - 可视化配置 Azure AI Foundry（`maiHost`、`azureTenantId`、`streamingDeployment`，无密钥 Entra ID 状态检测）、本地 Whisper HTTP 端点（指向 `~/workspace/references/` 启动的本地服务端口）及外挂数据集目录，存入 `data/app.sqlite`（`0600`），并提供一键 **Test Connection / Warm-up Probe**。
+   - 可视化配置 Larky MAI 网关（`baseUrl`、`apiKey` 脱敏前缀、`streamingDeployment`）、本地 Whisper HTTP 端点（指向 `~/workspace/references/` 启动的本地服务端口）及外挂数据集目录，存入 `data/app.sqlite`（`0600`），并提供一键 **Test Connection / Warm-up Probe**。
 
 ---
 

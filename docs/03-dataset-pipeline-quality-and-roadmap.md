@@ -202,7 +202,7 @@ uv run scripts/seed_dataset.py --verify-only ./data/datasets/baseline-100-v1.0
 - **本地门禁（`.githooks/`）**：通过 `bun run hooks:install` 绑定 `core.hooksPath`：
   - `pre-commit`（目标 `< 30s`）：针对 Git staged index 快照运行 `S2 Lint`、`S1 Types`、`G1 Secrets` 与 `L1 Unit`；
   - `pre-push`（目标 `< 2.5m`）：针对待推送 OID 运行 `G2 Dependencies`、`B1 Build`、`L3 Integration`、`L4 E2E` 与 `P1 Package`。
-- **真实云端/本地大模型验收（`manual`）**：调用真实 Azure AI Foundry `MAI-Transcribe-2.5` / `2-Streaming` 或 `~/workspace/references/` 本地 Whisper 服务的端到端实测归为显式手动命令（如 `bun run speedo -- run ...`），绝不放入 pre-commit / pre-push 或 GitHub Actions CI。
+- **真实云端/本地大模型验收（`manual`）**：经 Larky Gateway 调用真实 Azure MAI `MAI-Transcribe-2.5` / `2-Streaming` 或 `~/workspace/references/` 本地 Whisper 服务的端到端实测归为显式手动命令（如 `bun run speedo -- run ...`），绝不放入 pre-commit / pre-push 或 GitHub Actions CI。
 
 ---
 
@@ -213,7 +213,7 @@ uv run scripts/seed_dataset.py --verify-only ./data/datasets/baseline-100-v1.0
 1. **Monorepo 与质量地基**：初始化 Bun Workspace（`@speedo/shared`、`@speedo/core`、`@speedo/web` 占位）、`tsconfig.json` Strict Mode、`biome.json`、`osv-scanner.toml`、`.githooks/` 与 `.github/workflows/{pipeline,quality-slots}.yml`。
 2. **存储与纯 TS 计分内核**：实现 `bun:sqlite` 双库初始化（`data/app.sqlite` `0600` + `data/eval.sqlite` WAL 全量列 Schema）、标准 RIFF WAV 解析器、纯 TS 双态正则化器、中英混合 MER 编辑距离对齐器、流式 `TTFT / WFC / Stable Latency / NE` 分析器与 2,000 次说话人聚类 Bootstrap 检验器（配齐 `L1` 黄金单测，覆盖率达标 `90/85`）。
 3. **双轨执行引擎（Harness）**：实现带并发池的 `BatchRunner`、带单调绝对时钟 Pacer + 1.0s 尾静音 + `2ms LoopLagProbe` 的 `StreamingRunner` 及不可变 Trace 读写器与 `Zero-Cost Rescore` 引擎。
-4. **首批 Adapter 与冒烟建库**：实现 `deterministic-mock`、Azure AI Foundry 无密钥双擎（`MAI-Transcribe-2.5` Batch + `MAI-Transcribe-2-Streaming` WS）与本地 Whisper HTTP Adapter；在 `~/workspace/references/` 配好本地 Whisper 服务，用 `speedo dataset` 生成 20 条 `tier0_smoke` 数据集跑通完整评测与 CLI 榜单输出。
+4. **首批 Adapter 与冒烟建库**：实现 `deterministic-mock`、经 Larky Gateway 代理的 Azure MAI 双擎（`MAI-Transcribe-2.5` Batch + `MAI-Transcribe-2-Streaming` WS）与本地 Whisper HTTP Adapter；在 `~/workspace/references/` 配好本地 Whisper 服务，用 `speedo dataset` 生成 20 条 `tier0_smoke` 数据集跑通完整评测与 CLI 榜单输出。
 
 ### Milestone 2：`@nocoo/basalt` Web 诊断工作台、Caddy 域名与 L4 门禁
 

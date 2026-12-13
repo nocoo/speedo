@@ -5,8 +5,8 @@ Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Provide
 
 ## Commands & Pitfalls
 
-- Dev: `bun run dev` starts daemon (`127.0.0.1:37069`) + Vite UI (`127.0.0.1:7069` -> `https://speedo.dev.hexly.ai`); `az` CLI supplies Entra ID auth for MAI.
-- CLI: `bun run speedo -- <datasets|sync-roso|run|rescore --all>` (`sync-roso` imports MAI host/tenantId from `~/.roso/app.sqlite` into `data/app.sqlite`).
+- Dev: `bun run dev` starts daemon (`127.0.0.1:37069`) + Vite UI (`127.0.0.1:7069` -> `https://speedo.dev.hexly.ai`); MAI Transcribe routes exclusively through Larky Gateway (`LARKY_MAI_BASE_URL` / `LARKY_API_KEY`, falling back to `~/.config/larky/keys/speedo.env` outside tests).
+- CLI: `bun run speedo -- <datasets|sync-roso|run|rescore --all>` (`sync-roso` imports Larky MAI gateway config from `~/.roso/app.sqlite` into `data/app.sqlite`).
 - Seeding: `uv run scripts/seed_dataset.py --preset <baseline-100|all-extended>`; seed env names live in `.env.example`.
 - Tests: `bun run test:e2e` runs Chromium on `127.0.0.1:27069` against prebuilt `packages/web/dist` (`bun run build` first; `SPEEDO_MOCK_PROVIDERS=1`).
 - Hooks: `bun run hooks:install` points `core.hooksPath` to `.githooks/` (`pre-push` runs L4 on port `27169`).
