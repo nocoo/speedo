@@ -17,6 +17,7 @@ const CANONICAL_FALLBACK_NAMES: Record<string, string> = {
 	'gemini-transcribe-live-1': 'Gemini Transcribe Live 1',
 	'gemini-2.5-flash': 'Gemini 2.5 Flash',
 	'gemini-3.8-flash': 'Gemini 3.8 Flash',
+	'odesa-1-pro': 'Odesa-1 Pro',
 	'local-whisper-http': 'Whisper Large v3 Turbo',
 	'qwen3-asr': 'Qwen3-ASR 1.7B',
 	'cohere-transcribe-2': 'Cohere Transcribe 2',
@@ -109,6 +110,14 @@ export function inferVendorFromProviderId(providerId: string): {
 			vendorName: 'Cohere',
 			family: 'Cohere Transcribe 2 (MLX)',
 			location: 'local',
+		}
+	}
+	if (id.includes('odesa') || id.includes('spero')) {
+		return {
+			vendorId: 'spero',
+			vendorName: 'Spero',
+			family: 'Odesa-1',
+			location: 'cloud',
 		}
 	}
 	if (id === 'mock') {

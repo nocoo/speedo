@@ -82,6 +82,11 @@ export function ModelInspectorPanel({
 			transcribeLiveModel: string
 			apiKey: string
 		}>
+		spero?: Partial<{
+			baseUrl: string
+			model: string
+			apiKey: string
+		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>
 		localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
 	}) => Promise<void>
@@ -123,6 +128,10 @@ export function ModelInspectorPanel({
 	)
 	const [geminiApiKey, setGeminiApiKey] = useState('')
 
+	const [speroUrl, setSperoUrl] = useState(settings?.spero?.baseUrl ?? 'https://api.spero.audio/v1')
+	const [speroModel, setSperoModel] = useState(settings?.spero?.model ?? 'odesa-1-pro')
+	const [speroApiKey, setSperoApiKey] = useState('')
+
 	const [whisperUrl, setWhisperUrl] = useState(
 		settings?.localWhisper.baseUrl ?? 'http://127.0.0.1:18080/v1',
 	)
@@ -156,6 +165,11 @@ export function ModelInspectorPanel({
 		setGeminiTranscribeModel(settings.gemini.transcribeModel)
 		setGeminiTranscribeLiveModel(settings.gemini.transcribeLiveModel)
 		setGeminiApiKey('')
+		if (settings.spero) {
+			setSperoUrl(settings.spero.baseUrl)
+			setSperoModel(settings.spero.model)
+		}
+		setSperoApiKey('')
 		setWhisperUrl(settings.localWhisper.baseUrl)
 		setWhisperModel(settings.localWhisper.model)
 	}, [settings])
@@ -227,6 +241,14 @@ export function ModelInspectorPanel({
 						transcribeModel: geminiTranscribeModel,
 						transcribeLiveModel: geminiTranscribeLiveModel,
 						...(geminiApiKey.trim() ? { apiKey: geminiApiKey.trim() } : {}),
+					},
+				})
+			} else if (integration.configGroup === 'spero') {
+				await onSaveIntegration({
+					spero: {
+						baseUrl: speroUrl,
+						model: speroModel,
+						...(speroApiKey.trim() ? { apiKey: speroApiKey.trim() } : {}),
 					},
 				})
 			} else if (integration.configGroup === 'localWhisper') {
@@ -421,6 +443,46 @@ export function ModelInspectorPanel({
 									settings?.gemini.hasApiKey
 										? `Using ${settings.gemini.keySource} key (leave blank to keep)`
 										: 'AIza... (or auto from ~/.config/magpie/providers.json)'
+								}
+							/>
+						</Field>
+						<div className="pt-1">
+							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
+								<Save className="mr-1.5 size-3.5" />
+								{saving ? 'Saving...' : 'Save Config'}
+							</Button>
+						</div>
+					</>
+				) : integration.configGroup === 'spero' ? (
+					<>
+						<Field label="Spero Base URL">
+							<Input value={speroUrl} onChange={(e) => setSperoUrl(e.target.value)} />
+						</Field>
+						<Field label="Spero Model">
+							<Input value={speroModel} onChange={(e) => setSperoModel(e.target.value)} />
+						</Field>
+						<Field
+							label={
+								<span className="inline-flex items-center gap-2">
+									<span>Spero API Key</span>
+									<InfoBadge
+										tone={settings?.spero?.hasApiKey ? 'success' : 'neutral'}
+										variant="soft"
+										dot
+									>
+										{settings?.spero?.hasApiKey ? `Source: ${settings.spero.keySource}` : 'Not Set'}
+									</InfoBadge>
+								</span>
+							}
+						>
+							<Input
+								type="password"
+								value={speroApiKey}
+								onChange={(e) => setSperoApiKey(e.target.value)}
+								placeholder={
+									settings?.spero?.hasApiKey
+										? `Using ${settings.spero.keySource} key (leave blank to keep)`
+										: 'sp_live_... (or set SPERO_API_KEY env var)'
 								}
 							/>
 						</Field>

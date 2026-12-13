@@ -7,7 +7,7 @@ import type {
 	ProviderProbeResult,
 	SpeedoAppSettings,
 } from '@speedo/shared'
-import { resolveGeminiCredentials } from '../db/app-settings.ts'
+import { resolveGeminiCredentials, resolveSperoCredentials } from '../db/app-settings.ts'
 import { AZURE_AI_SCOPE, AzCliTokenProvider, isAllowedAzureAiHost } from './azure-auth.ts'
 import { AzureMaiBatchAdapter } from './azure-mai-batch.ts'
 import { AzureMaiStreamAdapter, type StreamSocketLike } from './azure-mai-stream.ts'
@@ -16,6 +16,7 @@ import { GeminiTranscribeBatchAdapter } from './gemini-transcribe-batch.ts'
 import { GeminiTranscribeLiveAdapter } from './gemini-transcribe-live.ts'
 import { DeterministicMockAdapter } from './mock.ts'
 import { OpenAiWhisperHttpAdapter } from './openai-whisper-http.ts'
+import { SperoOdesaAdapter } from './spero-odesa.ts'
 
 export interface RegistryResolveOptions {
 	mockEnabled?: boolean
@@ -679,6 +680,107 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		tags: ['batch', 'multimodal', 'hotwords', 'latest'],
 		pickModel: (s) => s.gemini.latestModel,
 	}),
+	{
+		providerId: 'odesa-1-pro',
+		describe: (settings) => {
+			const creds = resolveSperoCredentials(settings, process.env)
+			const configured = Boolean(creds.apiKey)
+			return {
+				providerId: 'odesa-1-pro',
+				adapterKind: 'spero-odesa',
+				displayName: creds.model === 'odesa-1-pro' ? 'Odesa-1 Pro' : `Spero (${creds.model})`,
+				modelName: creds.model,
+				modelVersion: creds.model,
+				location: 'cloud',
+				capabilities: {
+					supportsBatch: true,
+					supportsStreaming: true,
+					supportsPartials: true,
+					supportsWordTimestamps: false,
+					supportsContextualBiasing: true,
+					hotwordMaxTerms: null,
+					hotwordLimitLabel: '1,000 chars',
+					hotwordMechanism: 'prompt',
+					outputsFormattedText: true,
+				},
+				configured,
+				statusNote: configured
+					? `Spero API key (${creds.source})`
+					: 'Spero API key missing (Settings / SPERO_API_KEY)',
+				description:
+					'SperoAI Odesa-1 Pro 27B MoE ASR model supporting 36 languages, auto code-switching, OpenAI-compatible batch REST, and 16kHz binary WebSocket streaming.',
+				tags: ['batch', 'streaming', 'partials', 'multilingual', 'hotwords', 'cloud'],
+				supportedLanguages: ['en', 'zh', 'zh-en', 'ja', 'ko', 'fr', 'es', 'de', 'ar'],
+				pricing: {
+					ratePerHourUsd: 0.09,
+					unitLabel: '$0.09 / hr',
+					billingModel: 'per_hour',
+					notes: 'Spero Cloud Odesa-1 Pro flat rate ($0.09/hr, zero data retention)',
+				},
+				integration: {
+					vendorId: 'spero',
+					vendorName: 'Spero',
+					family: 'Odesa-1',
+					protocol: 'OpenAI Multipart + Binary WebSocket',
+					authMethod: `Bearer Token (sp_live_* · ${creds.source})`,
+					configGroup: 'spero',
+					endpointSummary: `${creds.baseUrl}/audio/transcriptions`,
+					docsUrl: 'https://spero.audio/docs',
+				},
+			}
+		},
+		create: (settings, options) => {
+			const creds = resolveSperoCredentials(settings, process.env)
+			return new SperoOdesaAdapter({
+				providerId: 'odesa-1-pro',
+				baseUrl: creds.baseUrl,
+				model: creds.model,
+				apiKey: creds.apiKey,
+				keySource: creds.source,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
+		probe: async (settings, _mockEnabled, fetchImpl) => {
+			const t0 = performance.now()
+			const creds = resolveSperoCredentials(settings, process.env)
+			if (!creds.apiKey) {
+				return {
+					providerId: 'odesa-1-pro',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: 'Spero API key is missing',
+				}
+			}
+			try {
+				const res = await fetchImpl(`${creds.baseUrl}/models`, {
+					headers: { Authorization: `Bearer ${creds.apiKey}` },
+					signal: AbortSignal.timeout(4000),
+				})
+				const latencyMs = Number((performance.now() - t0).toFixed(1))
+				if (!res.ok) {
+					return {
+						providerId: 'odesa-1-pro',
+						ok: false,
+						latencyMs,
+						detail: `HTTP ${res.status} at ${creds.baseUrl}/models (${creds.source})`,
+					}
+				}
+				return {
+					providerId: 'odesa-1-pro',
+					ok: true,
+					latencyMs,
+					detail: `Spero ${creds.model} reachable (key=${creds.source})`,
+				}
+			} catch (err) {
+				return {
+					providerId: 'odesa-1-pro',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: err instanceof Error ? err.message : String(err),
+				}
+			}
+		},
+	},
 	makeLocalOpenAiHttpRegistration({
 		providerId: 'local-whisper-http',
 		formatDisplayName: formatCanonicalWhisperName,

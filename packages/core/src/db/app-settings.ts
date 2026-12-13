@@ -36,6 +36,16 @@ export interface ResolvedGeminiCredentials {
 }
 
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
+const DEFAULT_SPERO_BASE_URL = 'https://api.spero.audio/v1'
+
+export type SperoKeySource = 'settings' | 'env' | 'none'
+
+export interface ResolvedSperoCredentials {
+	apiKey: string
+	baseUrl: string
+	model: string
+	source: SperoKeySource
+}
 
 export function readGeminiConfigFromMagpie(
 	providersPath = join(homedir(), '.config', 'magpie', 'providers.json'),
@@ -106,6 +116,28 @@ export function resolveGeminiCredentials(
 	return { apiKey: '', baseUrl, source: 'none' }
 }
 
+export function resolveSperoCredentials(
+	settings: SpeedoAppSettings,
+	env: Record<string, string | undefined> = process.env,
+): ResolvedSperoCredentials {
+	const baseUrl = (
+		settings.spero.baseUrl.trim() ||
+		env.SPERO_BASE_URL?.trim() ||
+		DEFAULT_SPERO_BASE_URL
+	).replace(/\/+$/, '')
+	const model = settings.spero.model.trim() || env.SPERO_MODEL?.trim() || 'odesa-1-pro'
+
+	const savedKey = settings.spero.apiKey.trim()
+	if (savedKey) {
+		return { apiKey: savedKey, baseUrl, model, source: 'settings' }
+	}
+	const envKey = env.SPERO_API_KEY?.trim() || ''
+	if (envKey) {
+		return { apiKey: envKey, baseUrl, model, source: 'env' }
+	}
+	return { apiKey: '', baseUrl, model, source: 'none' }
+}
+
 function mergeLocalEngines(
 	base: Record<string, LocalEngineSettings>,
 	patch?: Record<string, Partial<LocalEngineSettings>>,
@@ -148,6 +180,11 @@ export function defaultSpeedoSettings(
 			transcribeModel: env.GEMINI_TRANSCRIBE_MODEL?.trim() || 'gemini-transcribe-1',
 			transcribeLiveModel: env.GEMINI_TRANSCRIBE_LIVE_MODEL?.trim() || 'gemini-transcribe-live-1',
 			apiKey: env.GEMINI_API_KEY?.trim() || '',
+		},
+		spero: {
+			baseUrl: (env.SPERO_BASE_URL?.trim() || DEFAULT_SPERO_BASE_URL).replace(/\/+$/, ''),
+			model: env.SPERO_MODEL?.trim() || 'odesa-1-pro',
+			apiKey: env.SPERO_API_KEY?.trim() || '',
 		},
 		localWhisper: {
 			baseUrl: (env.LOCAL_WHISPER_BASE_URL?.trim() || 'http://127.0.0.1:18080/v1').replace(
@@ -208,6 +245,7 @@ export function redactSpeedoSettings(
 	magpieProvidersPath?: string,
 ): RedactedAppSettings {
 	const resolvedGemini = resolveGeminiCredentials(settings, env, magpieProvidersPath)
+	const resolvedSpero = resolveSperoCredentials(settings, env)
 	return {
 		azureMai: {
 			host: settings.azureMai.host,
@@ -225,6 +263,12 @@ export function redactSpeedoSettings(
 			transcribeLiveModel: settings.gemini.transcribeLiveModel,
 			hasApiKey: Boolean(resolvedGemini.apiKey),
 			keySource: resolvedGemini.source,
+		},
+		spero: {
+			baseUrl: resolvedSpero.baseUrl,
+			model: resolvedSpero.model,
+			hasApiKey: Boolean(resolvedSpero.apiKey),
+			keySource: resolvedSpero.source,
 		},
 		localWhisper: { ...settings.localWhisper },
 		localEngines: mergeLocalEngines(settings.localEngines),
@@ -269,6 +313,7 @@ export class AppSettingsStore {
 			this.current = {
 				azureMai: { ...defaults.azureMai, ...saved.azureMai },
 				gemini: { ...defaults.gemini, ...saved.gemini },
+				spero: { ...defaults.spero, ...saved.spero },
 				localWhisper: { ...defaults.localWhisper, ...saved.localWhisper },
 				localEngines: mergeLocalEngines(defaults.localEngines, saved.localEngines),
 				magpie: { ...defaults.magpie, ...saved.magpie },
@@ -291,6 +336,7 @@ export class AppSettingsStore {
 	update(patch: {
 		azureMai?: Partial<SpeedoAppSettings['azureMai']>
 		gemini?: Partial<SpeedoAppSettings['gemini']>
+		spero?: Partial<SpeedoAppSettings['spero']>
 		localWhisper?: Partial<SpeedoAppSettings['localWhisper']>
 		localEngines?: Record<string, Partial<LocalEngineSettings>>
 		magpie?: Partial<SpeedoAppSettings['magpie']>
@@ -301,6 +347,7 @@ export class AppSettingsStore {
 			rawTenantPatch !== undefined &&
 			rawTenantPatch.trim() === maskTenantId(this.current.azureMai.tenantId)
 		const nextGeminiKey = patch.gemini?.apiKey?.trim()
+		const nextSperoKey = patch.spero?.apiKey?.trim()
 		const nextMagpieKey = patch.magpie?.apiKey?.trim()
 		this.current = {
 			azureMai: {
@@ -327,6 +374,13 @@ export class AppSettingsStore {
 				transcribeLiveModel:
 					patch.gemini?.transcribeLiveModel?.trim() || this.current.gemini.transcribeLiveModel,
 				apiKey: nextGeminiKey || this.current.gemini.apiKey,
+			},
+			spero: {
+				...this.current.spero,
+				...patch.spero,
+				baseUrl: (patch.spero?.baseUrl?.trim() || this.current.spero.baseUrl).replace(/\/+$/, ''),
+				model: patch.spero?.model?.trim() || this.current.spero.model,
+				apiKey: nextSperoKey || this.current.spero.apiKey,
 			},
 			localWhisper: {
 				...this.current.localWhisper,
