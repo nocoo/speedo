@@ -30,7 +30,11 @@ import {
 } from '../components/WorkspacePageHeader.tsx'
 import { playFullAudioUrl, stopAudioPlayback } from '../services/audio-clip-player.ts'
 import { type MicRecordingHandle, startMicWavRecording } from '../services/mic-recorder.ts'
-import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
+import {
+	useDatasetDetail,
+	usePlaygroundActions,
+	usePlaygroundSessions,
+} from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
 	formatEvalModeLabel,
@@ -87,12 +91,13 @@ export function PlaygroundView({
 			: [{ providerId: providers[0]?.providerId ?? 'mock', mode: 'batch' }]
 	})
 
+	const { sessions: loadedSessions, reload: reloadSessions } = usePlaygroundSessions(sessions)
 	const [uploadedFile, setUploadedFile] = useState<File | null>(null)
 	const [micHandle, setMicHandle] = useState<MicRecordingHandle | null>(null)
 	const [micWavBlob, setMicWavBlob] = useState<Blob | null>(null)
 	const [running, setRunning] = useState(false)
 	const [activeSession, setActiveSession] = useState<PlaygroundSessionRecord | null>(
-		sessions[0] ?? null,
+		loadedSessions[0] ?? null,
 	)
 
 	useEffect(() => {
@@ -115,10 +120,10 @@ export function PlaygroundView({
 	}, [datasetDetail, initialSampleId])
 
 	useEffect(() => {
-		if (!activeSession && sessions[0]) {
-			setActiveSession(sessions[0])
+		if (!activeSession && loadedSessions[0]) {
+			setActiveSession(loadedSessions[0])
 		}
-	}, [sessions, activeSession])
+	}, [loadedSessions, activeSession])
 
 	useEffect(() => () => stopAudioPlayback(), [])
 
@@ -227,6 +232,7 @@ export function PlaygroundView({
 				})
 			}
 			setActiveSession(res.session)
+			reloadSessions()
 			onSessionCreated(res.session)
 			toast.success(`Playground saved (${res.session.outputs.length} targets)`)
 		} catch (err) {
@@ -536,14 +542,14 @@ export function PlaygroundView({
 						<LayerCard.Header divided>
 							<LayerCard.Title className="flex items-center gap-2">
 								<span>History</span>
-								<CountPill count={sessions.length} />
+								<CountPill count={loadedSessions.length} />
 							</LayerCard.Title>
 						</LayerCard.Header>
 						<LayerCard.Body className="space-y-2">
-							{sessions.length === 0 ? (
+							{loadedSessions.length === 0 ? (
 								<p className="text-basalt-md text-basalt-muted-foreground">No saved runs yet.</p>
 							) : (
-								sessions.slice(0, 8).map((sess) => (
+								loadedSessions.slice(0, 8).map((sess) => (
 									<Button
 										key={sess.sessionId}
 										type="button"

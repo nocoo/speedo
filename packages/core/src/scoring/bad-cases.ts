@@ -10,7 +10,7 @@ import {
 	type UnexpectedBehaviorKey,
 	computeUnifiedMer,
 } from '@speedo/shared'
-import { alignMerUnits } from './mer.ts'
+import { computeCharEditDistance } from './mer.ts'
 import { normalizeSpoken } from './normalizer.ts'
 
 const TRADITIONAL_ONLY_RE = /[這說會對點時間機國灣為經與開關無現]/
@@ -174,14 +174,21 @@ export function analyzeBadCases(
 					behaviorHits.Hallucination.add(sample.sampleId)
 				}
 			}
-			const refCompact = Array.from(
-				normalizeSpoken(sample.groundTruth.refSpoken, lang).replace(/\s+/g, ''),
+			const refNormStr = normalizeSpoken(sample.groundTruth.refSpoken, lang).replace(/\s+/g, '')
+			const hypNormStr = (score.hypNormalized ?? normalizeSpoken(score.hypRaw ?? '', lang)).replace(
+				/\s+/g,
+				'',
 			)
-			const hypCompact = Array.from(normalizeSpoken(score.hypRaw ?? '', lang).replace(/\s+/g, ''))
-			if (refCompact.length > 0) {
-				const charAlign = alignMerUnits(refCompact, hypCompact)
-				sumCharErr += charAlign.s + charAlign.d + charAlign.i
-				sumCharN += charAlign.n
+			if (refNormStr.length > 0) {
+				let charLen = 0
+				for (let i = 0; i < refNormStr.length; i++) {
+					charLen++
+					if ((refNormStr.codePointAt(i) as number) > 0xffff) i++
+				}
+				sumCharN += charLen
+				if (refNormStr !== hypNormStr) {
+					sumCharErr += computeCharEditDistance(refNormStr, hypNormStr)
+				}
 			}
 			if (
 				detectScriptMismatch(

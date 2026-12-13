@@ -6,6 +6,7 @@ import type {
 	ActiveSampleProgress,
 	AuditTag,
 	BatchTraceFile,
+	DatasetCatalog,
 	DatasetDetailResponse,
 	DatasetRunSelector,
 	EvalGroupRecord,
@@ -15,7 +16,9 @@ import type {
 	EvaluatedSampleDetail,
 	GroupStepProgress,
 	LiveSampleFeedItem,
+	ManifestSample,
 	OverviewResponse,
+	ProviderDescriptor,
 	RunStreamSseEvent,
 	RunSummaryItem,
 	SampleTracePayload,
@@ -46,7 +49,10 @@ import { buildCompareRunsResponse } from '../scoring/compare.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
 import {
+	type CachedJsonPayload,
 	type SpeedoRouteContext,
+	buildCachedJsonPayload,
+	cachedJsonResponse,
 	errorResponse,
 	isSafeSegment,
 	jsonResponse,
@@ -98,16 +104,110 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	const mockEnabled = options.mockProviders ?? process.env.SPEEDO_MOCK_PROVIDERS === '1'
 	const staticDir = options.staticDir ? resolve(options.staticDir) : null
 
-	const bundleCache = new Map<string, LoadedDatasetBundle>()
-	const getBundle = (datasetId: string): LoadedDatasetBundle => {
-		const fresh = loadDatasetBundle(datasetsRoot, datasetId)
-		const cached = bundleCache.get(datasetId)
-		if (cached && cached.card.manifestSha256 === fresh.card.manifestSha256) {
-			return cached
-		}
-		bundleCache.set(datasetId, fresh)
-		return fresh
+	interface CachedCatalogState {
+		stamp: string
+		catalog: DatasetCatalog
+		descriptions: Record<string, string | undefined>
 	}
+
+	interface CachedBundleEntry {
+		datasetDir: string
+		cardMtimeMs: number
+		manifestMtimeMs: number
+		manifestSize: number
+		bundle: LoadedDatasetBundle
+		samplesById: Map<string, ManifestSample>
+		facets: DatasetDetailResponse['facets']
+	}
+
+	let catalogCache: CachedCatalogState | null = null
+	const getCatalogState = (): CachedCatalogState => {
+		const catalogPath = join(datasetsRoot, 'catalog.json')
+		let stamp = 'missing'
+		try {
+			const st = statSync(catalogPath)
+			stamp = `${st.mtimeMs}:${st.size}`
+		} catch {
+			stamp = 'missing'
+		}
+		if (catalogCache && stamp !== 'missing' && catalogCache.stamp === stamp) {
+			return catalogCache
+		}
+		const catalog = loadDatasetCatalog(datasetsRoot)
+		const descriptions: Record<string, string | undefined> = {}
+		for (const entry of catalog.datasets) {
+			if (entry.description) {
+				descriptions[entry.datasetId] = entry.description
+				continue
+			}
+			const cardPath = join(datasetsRoot, entry.relativeDir, 'dataset.json')
+			if (existsSync(cardPath)) {
+				try {
+					const card = JSON.parse(readFileSync(cardPath, 'utf8')) as { description?: string }
+					descriptions[entry.datasetId] = card.description
+				} catch {
+					descriptions[entry.datasetId] = undefined
+				}
+			}
+		}
+		catalogCache = { stamp, catalog, descriptions }
+		return catalogCache
+	}
+
+	const bundleCache = new Map<string, CachedBundleEntry>()
+	const getBundleEntry = (datasetId: string): CachedBundleEntry => {
+		const catState = getCatalogState()
+		const matched = catState.catalog.datasets.find((d) => d.datasetId === datasetId)
+		const datasetDir = join(datasetsRoot, matched ? matched.relativeDir : datasetId)
+		const cached = bundleCache.get(datasetId)
+		if (cached && cached.datasetDir === datasetDir) {
+			try {
+				const cardStat = statSync(join(datasetDir, 'dataset.json'))
+				const manifestStat = statSync(
+					join(datasetDir, cached.bundle.card.manifestFile || 'manifest.jsonl'),
+				)
+				if (
+					cached.cardMtimeMs === cardStat.mtimeMs &&
+					cached.manifestMtimeMs === manifestStat.mtimeMs &&
+					cached.manifestSize === manifestStat.size
+				) {
+					return cached
+				}
+			} catch {
+				// Fall through to full reload when files changed or vanished
+			}
+		}
+		const fresh = loadDatasetBundle(datasetsRoot, datasetId)
+		const cardStat = statSync(join(fresh.datasetDir, 'dataset.json'))
+		const manifestStat = statSync(
+			join(fresh.datasetDir, fresh.card.manifestFile || 'manifest.jsonl'),
+		)
+		const unique = <T>(vals: T[]) => [...new Set(vals)].sort()
+		const samplesById = new Map<string, ManifestSample>()
+		for (const s of fresh.samples) {
+			samplesById.set(s.sampleId, s)
+		}
+		const entry: CachedBundleEntry = {
+			datasetDir: fresh.datasetDir,
+			cardMtimeMs: cardStat.mtimeMs,
+			manifestMtimeMs: manifestStat.mtimeMs,
+			manifestSize: manifestStat.size,
+			bundle: fresh,
+			samplesById,
+			facets: {
+				tiers: unique(fresh.samples.map((s) => s.tier)),
+				slices: unique(fresh.samples.map((s) => s.tags.slice)),
+				subslices: unique(fresh.samples.map((s) => s.tags.subslice)),
+				languages: unique(fresh.samples.map((s) => s.groundTruth.language)),
+				domains: unique(fresh.samples.map((s) => s.tags.domain)),
+				acoustics: unique(fresh.samples.map((s) => s.tags.acoustic)),
+				phenomena: unique(fresh.samples.flatMap((s) => s.tags.phenomena)),
+			},
+		}
+		bundleCache.set(datasetId, entry)
+		return entry
+	}
+	const getBundle = (datasetId: string): LoadedDatasetBundle => getBundleEntry(datasetId).bundle
 
 	const sseListeners = new Set<(ev: RunStreamSseEvent) => void>()
 	const broadcast = (ev: RunStreamSseEvent) => {
@@ -117,42 +217,41 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	}
 
 	let activeRun: ActiveRunSnapshot | null = null
+	let activeRunSeq = 0
+	const setActiveRun = (next: ActiveRunSnapshot | null) => {
+		activeRun = next
+		activeRunSeq++
+	}
 	let activeJobPromise: Promise<void> | null = null
 
 	const buildRunSummary = (
 		run: EvalRunRecord,
 		slicesMap?: Record<string, ReturnType<EvalDatabase['getSliceAggregates']>>,
+		providerMap?: ReadonlyMap<string, ProviderDescriptor>,
 	): RunSummaryItem => {
-		const providers = listProviderDescriptors(settingsStore.get(), mockEnabled)
+		const provider = providerMap
+			? providerMap.get(run.providerId)
+			: listProviderDescriptors(settingsStore.get(), mockEnabled).find(
+					(p) => p.providerId === run.providerId,
+				)
 		const slices = slicesMap ? (slicesMap[run.runId] ?? []) : evalDb.getSliceAggregates(run.runId)
 		const overall = slices.find((s) => s.sliceKey === 'ALL') ?? null
 		return {
 			run,
-			provider: providers.find((p) => p.providerId === run.providerId),
+			provider,
 			overall,
 			slices,
 		}
 	}
 
 	const loadEnrichedCatalog = () => {
-		const catalog = loadDatasetCatalog(datasetsRoot)
+		const { catalog, descriptions } = getCatalogState()
 		const notes = evalDb.listDatasetNotes()
 		const glossaries = evalDb.listDatasetGlossaries()
 		return {
 			...catalog,
 			datasets: catalog.datasets.map((entry) => {
-				let description = entry.description
-				if (!description) {
-					const cardPath = join(datasetsRoot, entry.relativeDir, 'dataset.json')
-					if (existsSync(cardPath)) {
-						try {
-							const card = JSON.parse(readFileSync(cardPath, 'utf8')) as { description?: string }
-							description = card.description
-						} catch {
-							description = undefined
-						}
-					}
-				}
+				const description = descriptions[entry.datasetId]
 				const noteRec = notes[entry.datasetId]
 				return {
 					...entry,
@@ -165,23 +264,41 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		}
 	}
 
+	let overviewCache: { key: string; payload: CachedJsonPayload } | null = null
+	const badCasesCache = new Map<string, CachedJsonPayload>()
+
 	const buildOverview = (): OverviewResponse => {
 		const settings = settingsStore.get()
 		const catalog = loadEnrichedCatalog()
 		const providers = listProviderDescriptors(settings, mockEnabled)
 		const runs = evalDb.listRuns()
-		const slicesByRun = evalDb.listSliceAggregatesForAllRuns()
+		const overallByRun = evalDb.listOverallSliceAggregates()
 		return {
 			datasets: catalog.datasets,
 			providers,
-			runs: runs.map((r) => buildRunSummary(r, slicesByRun)),
+			runs: runs.map((run) => ({
+				run,
+				overall: overallByRun[run.runId] ?? null,
+				slices: [],
+			})),
 			groups: evalDb.listGroups(),
 			aiEvaluations: evalDb.listAiEvaluations(),
-			playgroundSessions: evalDb.listPlaygroundSessions(40),
+			playgroundSessions: [],
 			normalizerVersion: NORMALIZER_VERSION,
 			activeRun,
 			excludedRunIds: evalDb.listExcludedRunIds(),
 		}
+	}
+
+	const getOverviewPayload = (): CachedJsonPayload => {
+		const catStamp = getCatalogState().stamp
+		const key = `${evalDb.getCacheToken()}|${settingsStore.getVersion()}|${catStamp}|${activeRunSeq}`
+		if (overviewCache && overviewCache.key === key) {
+			return overviewCache.payload
+		}
+		const payload = buildCachedJsonPayload(buildOverview())
+		overviewCache = { key, payload }
+		return payload
 	}
 
 	const aiQueue = new AiEvalQueue({
@@ -254,7 +371,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			if (!activeRun) return
 			const snap = probe.snapshot()
 			latestLagP99 = snap.p99Ms
-			activeRun = { ...activeRun, loopLagP99Ms: snap.p99Ms }
+			setActiveRun({ ...activeRun, loopLagP99Ms: snap.p99Ms })
 			broadcast({
 				type: 'loop_lag',
 				runId: activeRun.runId,
@@ -321,7 +438,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 									}
 								}
 								const snapshotSteps = groupSteps.map((s) => ({ ...s }))
-								activeRun = {
+								setActiveRun({
 									groupId: group?.groupId ?? null,
 									groupName: group?.name ?? null,
 									runId: run.runId,
@@ -336,7 +453,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 									recentFeed,
 									groupSteps: snapshotSteps,
 									currentStepIndex: stepIndex,
-								}
+								})
 								broadcast({
 									type: 'run_started',
 									run,
@@ -356,13 +473,13 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 									startedAt: ev.startedAt,
 								}
 								if (activeRun && activeRun.runId === ev.runId) {
-									activeRun = {
+									setActiveRun({
 										...activeRun,
 										activeSamples: [
 											...activeRun.activeSamples.filter((s) => s.sampleId !== entry.sampleId),
 											entry,
 										].sort((a, b) => a.orderIndex - b.orderIndex),
-									}
+									})
 								}
 								broadcast({
 									type: 'sample_started',
@@ -401,7 +518,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 									groupSteps[stepIndex] = { ...step, completed: ev.index }
 								}
 								if (activeRun && activeRun.runId === ev.runId) {
-									activeRun = {
+									setActiveRun({
 										...activeRun,
 										completed: ev.index,
 										activeSamples: activeRun.activeSamples.filter(
@@ -409,7 +526,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 										),
 										recentFeed,
 										groupSteps: groupSteps.map((s) => ({ ...s })),
-									}
+									})
 								}
 								broadcast({
 									type: 'sample_progress',
@@ -426,11 +543,11 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 							}
 						}
 						if (activeRun && activeRun.runId === res.run.runId) {
-							activeRun = {
+							setActiveRun({
 								...activeRun,
 								activeSamples: [],
 								groupSteps: groupSteps.map((s) => ({ ...s })),
-							}
+							})
 						}
 						broadcast({
 							type: 'run_completed',
@@ -462,11 +579,11 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 							groupSteps[stepIndex] = { ...failedStep, status: 'failed' }
 						}
 						if (activeRun) {
-							activeRun = {
+							setActiveRun({
 								...activeRun,
 								activeSamples: [],
 								groupSteps: groupSteps.map((s) => ({ ...s })),
-							}
+							})
 						}
 						broadcast({
 							type: 'run_failed',
@@ -494,7 +611,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			} finally {
 				clearInterval(lagInterval)
 				probe.stop()
-				activeRun = null
+				setActiveRun(null)
 				activeJobPromise = null
 			}
 		})()
@@ -516,11 +633,11 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			}
 
 			if (req.method === 'GET' && pathname === '/api/overview') {
-				return jsonResponse(buildOverview())
+				return cachedJsonResponse(getOverviewPayload(), req)
 			}
 
 			if (req.method === 'GET' && pathname === '/api/datasets') {
-				return jsonResponse(loadEnrichedCatalog())
+				return jsonResponse(loadEnrichedCatalog(), 200, req)
 			}
 
 			const datasetNoteMatch = /^\/api\/datasets\/([^/]+)\/note$/.exec(pathname)
@@ -610,33 +727,34 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				if (!isSafeSegment(datasetId) || !isSafeSegment(sampleId)) {
 					return errorResponse('Invalid datasetId or sampleId', 400)
 				}
-				const bundle = getBundle(datasetId)
-				const sample = bundle.samples.find((s) => s.sampleId === sampleId)
+				const entry = getBundleEntry(datasetId)
+				const sample = entry.samplesById.get(sampleId)
 				if (!sample) return errorResponse('Sample not found', 404)
-				const outcomes = evalDb.getSampleScoresAcrossRuns(datasetId, sampleId)
-				return jsonResponse({ datasetId, sampleId, sample, outcomes })
+				const outcomes = evalDb.getSampleScoresAcrossRuns(datasetId, sampleId, {
+					includeAlignments: false,
+				})
+				return jsonResponse({ datasetId, sampleId, sample, outcomes }, 200, req)
+			}
+
+			const datasetSlicesMatch = /^\/api\/datasets\/([^/]+)\/slices$/.exec(pathname)
+			if (req.method === 'GET' && datasetSlicesMatch?.[1]) {
+				const datasetId = decodeURIComponent(datasetSlicesMatch[1])
+				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
+				const slicesByRun = evalDb.listDatasetSliceAggregates(datasetId, 'slice:')
+				return jsonResponse({ datasetId, slicesByRun }, 200, req)
 			}
 
 			const datasetMatch = /^\/api\/datasets\/([^/]+)$/.exec(pathname)
 			if (req.method === 'GET' && datasetMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
-				const bundle = getBundle(datasetId)
-				const unique = <T>(vals: T[]) => [...new Set(vals)].sort()
+				const entry = getBundleEntry(datasetId)
 				const detail: DatasetDetailResponse = {
-					card: bundle.card,
-					facets: {
-						tiers: unique(bundle.samples.map((s) => s.tier)),
-						slices: unique(bundle.samples.map((s) => s.tags.slice)),
-						subslices: unique(bundle.samples.map((s) => s.tags.subslice)),
-						languages: unique(bundle.samples.map((s) => s.groundTruth.language)),
-						domains: unique(bundle.samples.map((s) => s.tags.domain)),
-						acoustics: unique(bundle.samples.map((s) => s.tags.acoustic)),
-						phenomena: unique(bundle.samples.flatMap((s) => s.tags.phenomena)),
-					},
-					samples: bundle.samples,
+					card: entry.bundle.card,
+					facets: entry.facets,
+					samples: entry.bundle.samples,
 				}
-				return jsonResponse(detail)
+				return jsonResponse(detail, 200, req)
 			}
 
 			if (req.method === 'POST' && pathname === '/api/datasets/preview-selector') {
@@ -694,10 +812,10 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					if (!isSafeSegment(datasetId) || !isSafeSegment(sampleId)) {
 						return errorResponse('Invalid datasetId or sampleId', 400)
 					}
-					const bundle = getBundle(datasetId)
-					const sample = bundle.samples.find((s) => s.sampleId === sampleId)
+					const entry = getBundleEntry(datasetId)
+					const sample = entry.samplesById.get(sampleId)
 					if (!sample) return errorResponse('Sample not found', 404)
-					const audioPath = resolve(bundle.datasetDir, sample.audio.relativePath)
+					const audioPath = resolve(entry.bundle.datasetDir, sample.audio.relativePath)
 					const safePrefix = `${resolve(datasetsRoot)}${sep}`
 					if (!audioPath.startsWith(safePrefix)) {
 						return errorResponse('Forbidden audio path', 403)
@@ -951,7 +1069,21 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const runId = decodeURIComponent(runDetailMatch[1])
 				const run = evalDb.getRun(runId)
 				if (!run) return errorResponse('Run not found', 404)
-				return jsonResponse({ summary: buildRunSummary(run) })
+				return jsonResponse({ summary: buildRunSummary(run) }, 200, req)
+			}
+
+			const runSingleSampleMatch = /^\/api\/runs\/([^/]+)\/samples\/([^/]+)$/.exec(pathname)
+			if (req.method === 'GET' && runSingleSampleMatch?.[1] && runSingleSampleMatch[2]) {
+				const runId = decodeURIComponent(runSingleSampleMatch[1])
+				const sampleId = decodeURIComponent(runSingleSampleMatch[2])
+				if (!isSafeSegment(sampleId)) return errorResponse('Invalid sampleId', 400)
+				const run = evalDb.getRun(runId)
+				if (!run) return errorResponse('Run not found', 404)
+				const entry = getBundleEntry(run.datasetId)
+				const sample = entry.samplesById.get(sampleId)
+				const score = evalDb.getSampleScore(runId, sampleId)
+				if (!sample || !score) return errorResponse('Sample score not found', 404)
+				return jsonResponse({ runId, sample, score }, 200, req)
 			}
 
 			const runSamplesMatch = /^\/api\/runs\/([^/]+)\/samples$/.exec(pathname)
@@ -959,15 +1091,15 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const runId = decodeURIComponent(runSamplesMatch[1])
 				const run = evalDb.getRun(runId)
 				if (!run) return errorResponse('Run not found', 404)
-				const bundle = getBundle(run.datasetId)
-				const byId = new Map(bundle.samples.map((s) => [s.sampleId, s]))
-				const scores = evalDb.getSampleScores(runId)
+				const lite = url.searchParams.get('lite') === '1'
+				const entry = getBundleEntry(run.datasetId)
+				const scores = evalDb.getSampleScores(runId, { includeAlignments: !lite })
 				const samples: EvaluatedSampleDetail[] = []
 				for (const score of scores) {
-					const sample = byId.get(score.sampleId)
+					const sample = entry.samplesById.get(score.sampleId)
 					if (sample) samples.push({ score, sample })
 				}
-				return jsonResponse({ run, samples })
+				return jsonResponse({ run, samples }, 200, req)
 			}
 
 			const runTraceMatch = /^\/api\/runs\/([^/]+)\/traces\/([^/]+)$/.exec(pathname)
@@ -1003,12 +1135,21 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			const badCasesMatch = /^\/api\/runs\/([^/]+)\/bad-cases$/.exec(pathname)
 			if (req.method === 'GET' && badCasesMatch?.[1]) {
 				const runId = decodeURIComponent(badCasesMatch[1])
+				const cacheKey = `${runId}|${evalDb.getCacheToken()}`
+				const cached = badCasesCache.get(cacheKey)
+				if (cached) return cachedJsonResponse(cached, req)
 				const run = evalDb.getRun(runId)
 				if (!run) return errorResponse('Run not found', 404)
 				const bundle = getBundle(run.datasetId)
 				const { samples } = selectDatasetSamples(bundle, run.selector)
 				const scores = evalDb.getSampleScores(runId)
-				return jsonResponse(analyzeBadCases(runId, samples, scores))
+				const payload = buildCachedJsonPayload(analyzeBadCases(runId, samples, scores))
+				if (badCasesCache.size >= 32) {
+					const oldest = badCasesCache.keys().next().value
+					if (oldest) badCasesCache.delete(oldest)
+				}
+				badCasesCache.set(cacheKey, payload)
+				return cachedJsonResponse(payload, req)
 			}
 
 			const auditMatch = /^\/api\/runs\/([^/]+)\/samples\/([^/]+)\/audit$/.exec(pathname)
@@ -1066,14 +1207,14 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const response = buildCompareRunsResponse({
 					baseline,
 					candidate,
-					baselineScores: evalDb.getSampleScores(baseline.runId),
-					candidateScores: evalDb.getSampleScores(candidate.runId),
+					baselineScores: evalDb.getSampleScores(baseline.runId, { includeAlignments: false }),
+					candidateScores: evalDb.getSampleScores(candidate.runId, { includeAlignments: false }),
 					samples: bundle.samples,
 					metric: body.metric ?? 'norm',
 					baselineCapabilities: baseCap,
 					candidateCapabilities: candCap,
 				})
-				return jsonResponse(response)
+				return jsonResponse(response, 200, req)
 			}
 
 			const aiResponse = await handleAiEvaluationsRoute(req, pathname, routeCtx)

@@ -11,6 +11,7 @@ import {
 	Trophy,
 } from '@nocoo/basalt/icons'
 import type { EvalMode } from '@speedo/shared'
+import { memo } from 'react'
 import type {
 	ModelStandingRow,
 	OperatingRegimeCell,
@@ -55,7 +56,7 @@ function renderScenarioIcon(id: string) {
 	return <Award className="size-3.5" />
 }
 
-export function ScenarioChampionsStrip({
+export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 	champions,
 	onOpenRunDetail,
 }: {
@@ -140,7 +141,7 @@ export function ScenarioChampionsStrip({
 			})}
 		</div>
 	)
-}
+})
 
 function rankBadgeClass(rank: number, hasData: boolean): string {
 	if (!hasData) {
@@ -158,7 +159,7 @@ function rankBadgeClass(rank: number, hasData: boolean): string {
 	return 'border-basalt-border/70 bg-basalt-muted/50 text-basalt-muted-foreground'
 }
 
-export function ModelStandingsCard({
+export const ModelStandingsCard = memo(function ModelStandingsCard({
 	standings,
 	trackMode,
 	vocabMode,
@@ -417,7 +418,7 @@ export function ModelStandingsCard({
 			</LayerCard.Body>
 		</LayerCard>
 	)
-}
+})
 
 function regimeHeatClass(cell: OperatingRegimeCell): string {
 	if (cell.status === 'unsupported') {
@@ -439,7 +440,7 @@ function regimeHeatClass(cell: OperatingRegimeCell): string {
 	return `border-rose-500/35 bg-rose-500/15 text-rose-700 hover:bg-rose-500/25 dark:text-rose-300${ring}`
 }
 
-export function OperatingRegimeMatrixTable({
+export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTable({
 	matrix,
 	trackMode,
 	onOpenRunDetail,
@@ -565,4 +566,4 @@ export function OperatingRegimeMatrixTable({
 			</table>
 		</div>
 	)
-}
+})

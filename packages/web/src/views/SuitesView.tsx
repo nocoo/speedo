@@ -49,7 +49,11 @@ import { ModelChip } from '../components/ModelChip.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
-import { useDatasetGlossaryMutation, useDatasetNoteMutation } from '../services/use-speedo-hooks.ts'
+import {
+	useDatasetGlossaryMutation,
+	useDatasetNoteMutation,
+	useDatasetSliceAggregates,
+} from '../services/use-speedo-hooks.ts'
 import {
 	formatEvalModeLabel,
 	formatLanguageBadgeLabel,
@@ -345,10 +349,16 @@ export function SuitesView({
 		() => (selectedSuite ? buildSuiteRunHistory(selectedSuite.datasetId, runs, vocabFilter) : []),
 		[runs, selectedSuite, vocabFilter],
 	)
-	const suiteDiscrimination = useMemo(
-		() => (selectedSuite ? buildSuiteDiscriminationData(selectedSuite.datasetId, runs, []) : []),
-		[runs, selectedSuite],
-	)
+	const suiteSlicesByRun = useDatasetSliceAggregates(selectedSuite?.datasetId)
+	const suiteDiscrimination = useMemo(() => {
+		if (!selectedSuite) return []
+		const enrichedRuns = runs.map((r) => {
+			if (r.run.datasetId !== selectedSuite.datasetId) return r
+			const slices = suiteSlicesByRun[r.run.runId]
+			return slices && slices.length > 0 ? { ...r, slices } : r
+		})
+		return buildSuiteDiscriminationData(selectedSuite.datasetId, enrichedRuns, [])
+	}, [runs, selectedSuite, suiteSlicesByRun])
 
 	const { saveNote } = useDatasetNoteMutation()
 	const { saveGlossary, clearGlossary, extractGlossary } = useDatasetGlossaryMutation()

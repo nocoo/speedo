@@ -6,11 +6,12 @@ import type {
 	ProviderDescriptor,
 	RunSummaryItem,
 } from '@speedo/shared'
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import {
 	type HeatmapCell,
 	type HeatmapMetricMode,
 	type HeatmapVocabMode,
+	type ModelSuiteHeatmapData,
 	buildModelSuiteHeatmap,
 } from '../viewmodels/dashboards.state.ts'
 import { CountPill, InfoTooltip } from './MetricBadges.tsx'
@@ -68,7 +69,7 @@ function describeCellTooltip(
 	return `${metricLabel}: ${cell.displayValue} · ${vocabNote} · ${cell.sampleCount} cases · ${redlineNote}（点击查看 Run 详情）`
 }
 
-export function ModelSuiteHeatmapTable({
+export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 	providers,
 	datasets,
 	runs,
@@ -76,6 +77,7 @@ export function ModelSuiteHeatmapTable({
 	trackMode,
 	metric,
 	vocabFilter,
+	matrix: precomputedMatrix,
 	onOpenRunDetail,
 }: {
 	providers: readonly ProviderDescriptor[]
@@ -85,21 +87,25 @@ export function ModelSuiteHeatmapTable({
 	trackMode: EvalMode
 	metric: HeatmapMetricMode
 	vocabFilter: HeatmapVocabMode
+	matrix?: ModelSuiteHeatmapData | null
 	onOpenRunDetail: (runId: string) => void
 }) {
-	const matrix = useMemo(
+	const computedMatrix = useMemo(
 		() =>
-			buildModelSuiteHeatmap(
-				providers,
-				datasets,
-				runs,
-				excludedRunIds,
-				trackMode,
-				metric,
-				vocabFilter,
-			),
-		[providers, datasets, runs, excludedRunIds, trackMode, metric, vocabFilter],
+			precomputedMatrix
+				? null
+				: buildModelSuiteHeatmap(
+						providers,
+						datasets,
+						runs,
+						excludedRunIds,
+						trackMode,
+						metric,
+						vocabFilter,
+					),
+		[precomputedMatrix, providers, datasets, runs, excludedRunIds, trackMode, metric, vocabFilter],
 	)
+	const matrix = precomputedMatrix ?? (computedMatrix as ModelSuiteHeatmapData)
 
 	if (matrix.suites.length === 0 || matrix.rows.length === 0) {
 		return (
@@ -217,7 +223,7 @@ export function ModelSuiteHeatmapTable({
 			</table>
 		</div>
 	)
-}
+})
 
 export function ModelSuiteHeatmapCard({
 	providers,
@@ -307,6 +313,7 @@ export function ModelSuiteHeatmapCard({
 					trackMode={trackMode}
 					metric={metric}
 					vocabFilter={vocabFilter}
+					matrix={matrix}
 					onOpenRunDetail={onOpenRunDetail}
 				/>
 			</LayerCard.Body>

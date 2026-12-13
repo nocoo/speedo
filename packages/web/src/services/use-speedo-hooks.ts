@@ -18,8 +18,10 @@ import type {
 	PlaygroundTargetSpec,
 	ProviderProbeResult,
 	RedactedAppSettings,
+	RunSummaryItem,
 	SampleTracePayload,
 	SelectorPreviewResponse,
+	SliceAggregateRecord,
 } from '@speedo/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -30,6 +32,10 @@ import {
 	fetchBadCases,
 	fetchCaseCrossRunHistory,
 	fetchDatasetDetail,
+	fetchDatasetSliceAggregates,
+	fetchPlaygroundSessions,
+	fetchRunDetail,
+	fetchRunSampleDetail,
 	fetchRunSamples,
 	fetchSampleTrace,
 	fetchSettings,
@@ -115,9 +121,89 @@ export function useDatasetSelectorPreview(
 	return preview
 }
 
+export function useRunDetail(runId: string | null | undefined): RunSummaryItem | null {
+	const [summary, setSummary] = useState<RunSummaryItem | null>(null)
+
+	useEffect(() => {
+		if (!runId) {
+			setSummary(null)
+			return
+		}
+		let cancelled = false
+		fetchRunDetail(runId)
+			.then((res) => {
+				if (!cancelled) setSummary(res.summary)
+			})
+			.catch(() => {
+				if (!cancelled) setSummary(null)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [runId])
+
+	return summary
+}
+
+export function useDatasetSliceAggregates(
+	datasetId: string | null | undefined,
+): Record<string, SliceAggregateRecord[]> {
+	const [slicesByRun, setSlicesByRun] = useState<Record<string, SliceAggregateRecord[]>>({})
+
+	useEffect(() => {
+		if (!datasetId) {
+			setSlicesByRun({})
+			return
+		}
+		let cancelled = false
+		fetchDatasetSliceAggregates(datasetId)
+			.then((res) => {
+				if (!cancelled) setSlicesByRun(res.slicesByRun)
+			})
+			.catch(() => {
+				if (!cancelled) setSlicesByRun({})
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [datasetId])
+
+	return slicesByRun
+}
+
+export function usePlaygroundSessions(initialSessions: readonly PlaygroundSessionRecord[]): {
+	sessions: PlaygroundSessionRecord[]
+	reload: () => void
+} {
+	const [sessions, setSessions] = useState<PlaygroundSessionRecord[]>(() => [...initialSessions])
+	const [reloadSeq, setReloadSeq] = useState(0)
+
+	const reload = useCallback(() => {
+		setReloadSeq((n) => n + 1)
+	}, [])
+
+	useEffect(() => {
+		if (reloadSeq < 0) return
+		let cancelled = false
+		fetchPlaygroundSessions()
+			.then((res) => {
+				if (!cancelled) setSessions(res.sessions)
+			})
+			.catch(() => {
+				// Preserve existing sessions on transient fetch error
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [reloadSeq])
+
+	return { sessions, reload }
+}
+
 export function useRunSamples(
 	runId: string | null | undefined,
 	onError?: (err: Error) => void,
+	options?: { lite?: boolean },
 ): {
 	samples: EvaluatedSampleDetail[]
 	loading: boolean
@@ -131,6 +217,7 @@ export function useRunSamples(
 	const [loading, setLoading] = useState(false)
 	const [reloadSeq, setReloadSeq] = useState(0)
 	const onErrorRef = useLatestRef(onError)
+	const lite = options?.lite ?? false
 
 	const reload = useCallback(() => {
 		setReloadSeq((n) => n + 1)
@@ -144,7 +231,7 @@ export function useRunSamples(
 		}
 		let cancelled = false
 		setLoading(true)
-		fetchRunSamples(runId)
+		fetchRunSamples(runId, { lite })
 			.then((res) => {
 				if (!cancelled) setState({ runId, samples: res.samples })
 			})
@@ -159,9 +246,36 @@ export function useRunSamples(
 		return () => {
 			cancelled = true
 		}
-	}, [runId, reloadSeq, onErrorRef])
+	}, [runId, lite, reloadSeq, onErrorRef])
 
 	return { samples: state.samples, loading, loadedRunId: state.runId, reload }
+}
+
+export function useRunSampleDetail(
+	runId: string | null | undefined,
+	sampleId: string | null | undefined,
+): EvaluatedSampleDetail | null {
+	const [detail, setDetail] = useState<EvaluatedSampleDetail | null>(null)
+
+	useEffect(() => {
+		if (!runId || !sampleId) {
+			setDetail(null)
+			return
+		}
+		let cancelled = false
+		fetchRunSampleDetail(runId, sampleId)
+			.then((res) => {
+				if (!cancelled) setDetail({ sample: res.sample, score: res.score })
+			})
+			.catch(() => {
+				if (!cancelled) setDetail(null)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [runId, sampleId])
+
+	return detail
 }
 
 export function useSemanticJudgeTrigger() {

@@ -113,60 +113,98 @@ export function computeRunQualityScore5(item: RunSummaryItem): number | null {
 }
 
 function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
-	const primaryMers = completed
-		.map((r) => resolvePrimarySliceMer(r.overall))
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-	const ruleMers = completed
-		.map((r) => r.overall?.normMer)
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-	const semMers = completed
-		.map((r) => r.overall?.extMetrics?.semMer)
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-	const cerVals = completed
-		.map((r) => r.overall?.extMetrics?.criticalErrorRate)
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-	const fmtMers = completed
-		.map((r) => r.overall?.fmtMer)
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
-	const score5Vals = completed
-		.map((r) => computeRunQualityScore5(r))
-		.filter((v): v is number => v !== null)
-	const rtfxVals = completed
-		.map((r) => r.overall?.rtfxThroughput)
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v > 0)
-	const ttftVals = completed
-		.map((r) => r.overall?.ttftP50Ms)
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v >= 0)
-	const stableP90Vals = completed
-		.map((r) => r.overall?.stableLatencyP90Ms)
-		.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v) && v >= 0)
+	let primarySum = 0
+	let primaryCount = 0
+	let bestPrimary = Number.POSITIVE_INFINITY
+	let ruleSum = 0
+	let ruleCount = 0
+	let semSum = 0
+	let semCount = 0
+	let cerSum = 0
+	let cerCount = 0
+	let fmtSum = 0
+	let fmtCount = 0
+	let bestFmt = Number.POSITIVE_INFINITY
+	let score5Sum = 0
+	let score5Count = 0
+	const rtfxVals: number[] = []
+	let bestTtft = Number.POSITIVE_INFINITY
+	let hasTtft = false
+	let stableSum = 0
+	let stableCount = 0
+	let redlinePassed = 0
 
-	const redlinePassed = completed.filter((r) => evaluateRedlines(r, r.overall).passed).length
+	for (const r of completed) {
+		const ov = r.overall
+		const primary = resolvePrimarySliceMer(ov)
+		if (primary !== null && Number.isFinite(primary)) {
+			primarySum += primary
+			primaryCount++
+			if (primary < bestPrimary) bestPrimary = primary
+		}
+		if (ov) {
+			if (ov.normMer !== null && Number.isFinite(ov.normMer)) {
+				ruleSum += ov.normMer
+				ruleCount++
+			}
+			const sem = ov.extMetrics?.semMer
+			if (sem !== null && sem !== undefined && Number.isFinite(sem)) {
+				semSum += sem
+				semCount++
+			}
+			const cer = ov.extMetrics?.criticalErrorRate
+			if (cer !== null && cer !== undefined && Number.isFinite(cer)) {
+				cerSum += cer
+				cerCount++
+			}
+			if (ov.fmtMer !== null && Number.isFinite(ov.fmtMer)) {
+				fmtSum += ov.fmtMer
+				fmtCount++
+				if (ov.fmtMer < bestFmt) bestFmt = ov.fmtMer
+			}
+			if (
+				ov.rtfxThroughput !== null &&
+				Number.isFinite(ov.rtfxThroughput) &&
+				ov.rtfxThroughput > 0
+			) {
+				rtfxVals.push(ov.rtfxThroughput)
+			}
+			if (ov.ttftP50Ms !== null && Number.isFinite(ov.ttftP50Ms) && ov.ttftP50Ms >= 0) {
+				if (ov.ttftP50Ms < bestTtft) bestTtft = ov.ttftP50Ms
+				hasTtft = true
+			}
+			if (
+				ov.stableLatencyP90Ms !== null &&
+				Number.isFinite(ov.stableLatencyP90Ms) &&
+				ov.stableLatencyP90Ms >= 0
+			) {
+				stableSum += ov.stableLatencyP90Ms
+				stableCount++
+			}
+		}
+		const sc = computeRunQualityScore5(r)
+		if (sc !== null) {
+			score5Sum += sc
+			score5Count++
+		}
+		if (evaluateRedlines(r, ov).passed) redlinePassed++
+	}
 
-	const avgPct = (vals: number[]) =>
-		vals.length > 0
-			? Number(((vals.reduce((a, b) => a + b, 0) / vals.length) * 100).toFixed(2))
-			: null
+	const avgPct = (sum: number, count: number) =>
+		count > 0 ? Number(((sum / count) * 100).toFixed(2)) : null
 
-	const bestNormMerPct =
-		primaryMers.length > 0 ? Number((Math.min(...primaryMers) * 100).toFixed(2)) : null
-	const avgNormMerPct = avgPct(primaryMers)
-	const avgRuleMerPct = avgPct(ruleMers)
-	const avgSemMerPct = avgPct(semMers)
-	const avgCerPct = avgPct(cerVals)
-	const bestFmtMerPct = fmtMers.length > 0 ? Number((Math.min(...fmtMers) * 100).toFixed(2)) : null
-	const avgFmtMerPct = avgPct(fmtMers)
-	const avgScore5 =
-		score5Vals.length > 0
-			? Number((score5Vals.reduce((a, b) => a + b, 0) / score5Vals.length).toFixed(2))
-			: null
+	const bestNormMerPct = primaryCount > 0 ? Number((bestPrimary * 100).toFixed(2)) : null
+	const avgNormMerPct = avgPct(primarySum, primaryCount)
+	const avgRuleMerPct = avgPct(ruleSum, ruleCount)
+	const avgSemMerPct = avgPct(semSum, semCount)
+	const avgCerPct = avgPct(cerSum, cerCount)
+	const bestFmtMerPct = fmtCount > 0 ? Number((bestFmt * 100).toFixed(2)) : null
+	const avgFmtMerPct = avgPct(fmtSum, fmtCount)
+	const avgScore5 = score5Count > 0 ? Number((score5Sum / score5Count).toFixed(2)) : null
 	const medianRtfxRaw = medianNumber(rtfxVals)
 	const medianRtfx = medianRtfxRaw !== null ? Number(medianRtfxRaw.toFixed(1)) : null
-	const bestTtftP50Ms = ttftVals.length > 0 ? Math.round(Math.min(...ttftVals)) : null
-	const avgStableP90Ms =
-		stableP90Vals.length > 0
-			? Math.round(stableP90Vals.reduce((a, b) => a + b, 0) / stableP90Vals.length)
-			: null
+	const bestTtftP50Ms = hasTtft ? Math.round(bestTtft) : null
+	const avgStableP90Ms = stableCount > 0 ? Math.round(stableSum / stableCount) : null
 	const redlinePassRatePct =
 		completed.length > 0 ? Math.round((redlinePassed / completed.length) * 100) : null
 

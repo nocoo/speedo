@@ -16,12 +16,17 @@ import type {
 	OverviewResponse,
 	PlaygroundSessionRecord,
 	PlaygroundTargetSpec,
+	ProviderDescriptor,
 	ProviderProbeResult,
 	RedactedAppSettings,
 	RunStreamSseEvent,
+	RunSummaryItem,
 	SampleTracePayload,
 	SelectorPreviewResponse,
+	SliceAggregateRecord,
 } from '@speedo/shared'
+
+let inflightOverview: Promise<OverviewResponse> | null = null
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(url, init)
@@ -34,7 +39,42 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export async function fetchOverview(): Promise<OverviewResponse> {
-	return requestJson<OverviewResponse>('/api/overview')
+	if (inflightOverview) return inflightOverview
+	const promise = requestJson<OverviewResponse>('/api/overview')
+		.then((data) => {
+			const providerMap = new Map<string, ProviderDescriptor>(
+				data.providers.map((p) => [p.providerId, p]),
+			)
+			for (const item of data.runs) {
+				if (!item.provider) {
+					item.provider = providerMap.get(item.run.providerId)
+				}
+			}
+			return data
+		})
+		.finally(() => {
+			if (inflightOverview === promise) {
+				inflightOverview = null
+			}
+		})
+	inflightOverview = promise
+	return promise
+}
+
+export async function fetchDatasetSliceAggregates(
+	datasetId: string,
+): Promise<{ datasetId: string; slicesByRun: Record<string, SliceAggregateRecord[]> }> {
+	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/slices`)
+}
+
+export async function fetchRunDetail(runId: string): Promise<{ summary: RunSummaryItem }> {
+	return requestJson(`/api/runs/${encodeURIComponent(runId)}`)
+}
+
+export async function fetchPlaygroundSessions(): Promise<{
+	sessions: PlaygroundSessionRecord[]
+}> {
+	return requestJson('/api/playground')
 }
 
 export async function fetchDatasetDetail(datasetId: string): Promise<DatasetDetailResponse> {
@@ -106,8 +146,19 @@ export async function previewDatasetSelector(
 
 export async function fetchRunSamples(
 	runId: string,
+	options?: { lite?: boolean },
 ): Promise<{ samples: EvaluatedSampleDetail[] }> {
-	return requestJson(`/api/runs/${encodeURIComponent(runId)}/samples`)
+	const qs = options?.lite ? '?lite=1' : ''
+	return requestJson(`/api/runs/${encodeURIComponent(runId)}/samples${qs}`)
+}
+
+export async function fetchRunSampleDetail(
+	runId: string,
+	sampleId: string,
+): Promise<{ runId: string; sample: ManifestSample; score: EvaluatedSampleDetail['score'] }> {
+	return requestJson(
+		`/api/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}`,
+	)
 }
 
 export async function fetchSampleTrace(

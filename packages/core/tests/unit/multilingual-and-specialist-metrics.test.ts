@@ -7,7 +7,7 @@ import type { AzCliTokenProvider } from '../../src/adapters/azure-auth.ts'
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { scoreRunFromTraces } from '../../src/scoring/engine.ts'
-import { alignMerUnits } from '../../src/scoring/mer.ts'
+import { alignMerUnits, computeCharEditDistance } from '../../src/scoring/mer.ts'
 import { NORMALIZER_VERSION, normalizeSpoken } from '../../src/scoring/normalizer.ts'
 import {
 	computeBiasingWer,
@@ -57,6 +57,16 @@ describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpW
 		expect(aligned.i).toBe(1)
 		expect(aligned.n).toBe(700)
 		expect(elapsedMs).toBeLessThan(200)
+
+		expect(computeCharEditDistance('', 'abc')).toBe(3)
+		expect(computeCharEditDistance('abc', '')).toBe(3)
+		expect(computeCharEditDistance('abc', 'abc')).toBe(0)
+		expect(computeCharEditDistance('hello😀world', 'hello😎world')).toBe(1)
+		expect(computeCharEditDistance('abc', 'abcdef')).toBe(3)
+		expect(computeCharEditDistance('abcdef', 'abc')).toBe(3)
+		const longA = Array.from({ length: 600 }, (_, i) => String.fromCharCode(65 + (i % 26))).join('')
+		const longB = `${longA.slice(0, 10)}x${longA.slice(11, 300)}${longA.slice(301)}y`
+		expect(computeCharEditDistance(longA, longB)).toBe(3)
 	})
 
 	test('specialist metrics compute B-WER/U-WER, Punct F1, ITN FSPR, WBE/WTS, and Meeting cpWER/tcpWER', () => {

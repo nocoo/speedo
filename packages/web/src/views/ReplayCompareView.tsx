@@ -90,6 +90,8 @@ import {
 } from '../services/audio-clip-player.ts'
 import {
 	useRunComparison,
+	useRunDetail,
+	useRunSampleDetail,
 	useRunSamples,
 	useSampleTrace,
 	useSemanticJudgeTrigger,
@@ -327,7 +329,8 @@ export function ReplayCompareView({
 		samples: runSamples,
 		loading: loadingSamples,
 		reload: reloadRunSamples,
-	} = useRunSamples(inspectRunId, (err) => toast.danger(err.message))
+	} = useRunSamples(inspectRunId, (err) => toast.danger(err.message), { lite: true })
+	const detailedRunSummary = useRunDetail(tab === 'detail' ? inspectRunId : null)
 	const { runSemanticJudge, semanticJudging } = useSemanticJudgeTrigger()
 
 	const handleRunSemanticJudge = async (runId: string) => {
@@ -367,10 +370,26 @@ export function ReplayCompareView({
 
 	useEffect(() => () => stopAudioPlayback(), [])
 
-	const activeDetail = useMemo(
+	const activeSummaryDetail = useMemo(
 		() => runSamples.find((s) => s.sample.sampleId === inspectSampleId) ?? runSamples[0] ?? null,
 		[runSamples, inspectSampleId],
 	)
+	const activeSampleIdForFetch =
+		tab === 'replay' ? (activeSummaryDetail?.sample.sampleId ?? null) : null
+	const fullSampleDetail = useRunSampleDetail(
+		tab === 'replay' ? inspectRunId : null,
+		activeSampleIdForFetch,
+	)
+	const activeDetail = useMemo(() => {
+		if (
+			fullSampleDetail &&
+			activeSummaryDetail &&
+			fullSampleDetail.sample.sampleId === activeSummaryDetail.sample.sampleId
+		) {
+			return fullSampleDetail
+		}
+		return activeSummaryDetail
+	}, [fullSampleDetail, activeSummaryDetail])
 
 	const streamTimeline = useMemo(() => {
 		if (!tracePayload || tracePayload.kind !== 'streaming' || !activeDetail) return null
@@ -518,7 +537,11 @@ export function ReplayCompareView({
 		}
 	}
 
-	const inspectRunSummary = runs.find((r) => r.run.runId === inspectRunId) ?? null
+	const baseInspectSummary = runs.find((r) => r.run.runId === inspectRunId) ?? null
+	const inspectRunSummary =
+		detailedRunSummary && detailedRunSummary.run.runId === inspectRunId
+			? detailedRunSummary
+			: baseInspectSummary
 	const inspectRunMeta = inspectRunSummary?.run
 	const inspectSampleIdx = runSamples.findIndex((s) => s.sample.sampleId === inspectSampleId)
 

@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -47,10 +47,28 @@ export interface ResolvedSperoCredentials {
 	source: SperoKeySource
 }
 
+interface MagpieConfigCacheEntry {
+	mtimeMs: number
+	size: number
+	value: { apiKey: string; baseUrl?: string } | null
+}
+
+const magpieConfigCache = new Map<string, MagpieConfigCacheEntry>()
+
 export function readGeminiConfigFromMagpie(
 	providersPath = join(homedir(), '.config', 'magpie', 'providers.json'),
 ): { apiKey: string; baseUrl?: string } | null {
-	if (!existsSync(providersPath)) return null
+	let stats: ReturnType<typeof statSync>
+	try {
+		stats = statSync(providersPath)
+	} catch {
+		magpieConfigCache.delete(providersPath)
+		return null
+	}
+	const cached = magpieConfigCache.get(providersPath)
+	if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+		return cached.value
+	}
 	try {
 		const raw = readFileSync(providersPath, 'utf8')
 		const parsed = JSON.parse(raw) as unknown
@@ -76,15 +94,32 @@ export function readGeminiConfigFromMagpie(
 					typeof (item as { gemini?: unknown }).gemini === 'string' &&
 					typeof (item as { key?: unknown }).key === 'string',
 			)
-		if (!googleEntry) return null
+		if (!googleEntry) {
+			magpieConfigCache.set(providersPath, {
+				mtimeMs: stats.mtimeMs,
+				size: stats.size,
+				value: null,
+			})
+			return null
+		}
 		const apiKey = typeof googleEntry.key === 'string' ? googleEntry.key.trim() : ''
-		if (!apiKey) return null
+		if (!apiKey) {
+			magpieConfigCache.set(providersPath, {
+				mtimeMs: stats.mtimeMs,
+				size: stats.size,
+				value: null,
+			})
+			return null
+		}
 		const baseUrl =
 			typeof googleEntry.gemini === 'string' && googleEntry.gemini.trim()
 				? googleEntry.gemini.trim().replace(/\/+$/, '')
 				: undefined
-		return { apiKey, ...(baseUrl ? { baseUrl } : {}) }
+		const value = { apiKey, ...(baseUrl ? { baseUrl } : {}) }
+		magpieConfigCache.set(providersPath, { mtimeMs: stats.mtimeMs, size: stats.size, value })
+		return value
 	} catch {
+		magpieConfigCache.set(providersPath, { mtimeMs: stats.mtimeMs, size: stats.size, value: null })
 		return null
 	}
 }
@@ -286,6 +321,7 @@ export class AppSettingsStore {
 	private readonly env: Record<string, string | undefined>
 	private readonly magpieProvidersPath?: string
 	private current: SpeedoAppSettings
+	private version = 1
 
 	constructor(
 		dbPath: string,
@@ -327,6 +363,10 @@ export class AppSettingsStore {
 
 	get(): SpeedoAppSettings {
 		return structuredClone(this.current)
+	}
+
+	getVersion(): number {
+		return this.version
 	}
 
 	getRedacted(): RedactedAppSettings {
@@ -401,6 +441,7 @@ export class AppSettingsStore {
 			},
 			aiAutomation: mergeAiAutomation(this.current.aiAutomation, patch.aiAutomation),
 		}
+		this.version++
 		this.persist()
 		return this.get()
 	}

@@ -22,8 +22,67 @@ export function isSafeSegment(value: string): boolean {
 	return /^[A-Za-z0-9._-]+$/.test(value) && !value.includes('..')
 }
 
-export function jsonResponse(data: unknown, status = 200): Response {
-	return new Response(JSON.stringify(data), {
+export interface CachedJsonPayload {
+	json: string
+	gzip: Uint8Array<ArrayBuffer> | null
+}
+
+const GZIP_MIN_BYTES = 2048
+
+export function acceptsGzip(req?: Request): boolean {
+	if (!req) return false
+	const enc = req.headers.get('accept-encoding')
+	return Boolean(enc && /\bgzip\b/i.test(enc))
+}
+
+export function buildCachedJsonPayload(data: unknown): CachedJsonPayload {
+	const json = JSON.stringify(data)
+	const gzip =
+		json.length >= GZIP_MIN_BYTES
+			? (Bun.gzipSync(Buffer.from(json)) as Uint8Array<ArrayBuffer>)
+			: null
+	return { json, gzip }
+}
+
+export function cachedJsonResponse(
+	payload: CachedJsonPayload,
+	req?: Request,
+	status = 200,
+): Response {
+	if (payload.gzip && acceptsGzip(req)) {
+		return new Response(payload.gzip, {
+			status,
+			headers: {
+				'Content-Type': 'application/json; charset=utf-8',
+				'Content-Encoding': 'gzip',
+				Vary: 'Accept-Encoding',
+				'Cache-Control': 'no-store',
+			},
+		})
+	}
+	return new Response(payload.json, {
+		status,
+		headers: {
+			'Content-Type': 'application/json; charset=utf-8',
+			'Cache-Control': 'no-store',
+		},
+	})
+}
+
+export function jsonResponse(data: unknown, status = 200, req?: Request): Response {
+	const json = JSON.stringify(data)
+	if (json.length >= GZIP_MIN_BYTES && acceptsGzip(req)) {
+		return new Response(Bun.gzipSync(Buffer.from(json)), {
+			status,
+			headers: {
+				'Content-Type': 'application/json; charset=utf-8',
+				'Content-Encoding': 'gzip',
+				Vary: 'Accept-Encoding',
+				'Cache-Control': 'no-store',
+			},
+		})
+	}
+	return new Response(json, {
 		status,
 		headers: {
 			'Content-Type': 'application/json; charset=utf-8',

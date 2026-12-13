@@ -29,8 +29,9 @@ import type {
 	SliceAggregateRecord,
 	SliceExtMetrics,
 } from '@speedo/shared'
+import { decodeSampleScoreBlob, encodeSampleScoreBlob } from './score-blobs.ts'
 
-export const EVAL_DB_SCHEMA_VERSION = 4
+export const EVAL_DB_SCHEMA_VERSION = 5
 
 const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS datasets (
@@ -162,15 +163,13 @@ const CORE_TABLES_V2_DDL = `
 	);
 `
 
-const SAMPLE_SCORES_V2_COLUMNS = `
+const SAMPLE_SCORES_V5_COLUMNS = `
 	run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
 	sample_id TEXT NOT NULL,
 	call_status TEXT NOT NULL CHECK (call_status IN ('ok', 'empty', 'timeout', 'error')),
 	error_message TEXT,
 	hyp_raw TEXT,
 	hyp_normalized TEXT,
-	norm_alignment_json TEXT,
-	fmt_alignment_json TEXT,
 	norm_s INTEGER,
 	norm_d INTEGER,
 	norm_i INTEGER,
@@ -195,11 +194,19 @@ const SAMPLE_SCORES_V2_COLUMNS = `
 	premature_cutoff INTEGER NOT NULL DEFAULT 0,
 	ne_formatted REAL,
 	ne_normalized REAL,
-	word_timings_json TEXT,
 	ext_metrics_json TEXT,
 	audit_tag TEXT CHECK (audit_tag IN ('dirty_ground_truth', 'norm_missing_rule', 'confirmed_model_bug')),
 	audit_note TEXT,
 	PRIMARY KEY (run_id, sample_id)
+`
+
+const SAMPLE_SCORE_BLOBS_DDL = `
+	CREATE TABLE IF NOT EXISTS sample_score_blobs (
+		run_id TEXT NOT NULL REFERENCES eval_runs(run_id) ON DELETE CASCADE,
+		sample_id TEXT NOT NULL,
+		payload_zstd BLOB NOT NULL,
+		PRIMARY KEY (run_id, sample_id)
+	) WITHOUT ROWID;
 `
 
 const SLICE_AGGREGATES_V2_COLUMNS = `
@@ -262,9 +269,12 @@ const AI_EVALUATIONS_V2_COLUMNS = `
 	created_at TEXT NOT NULL
 `
 
-const INDEXES_V2_DDL = `
+const INDEXES_V5_DDL = `
 	CREATE INDEX IF NOT EXISTS idx_runs_dataset_mode ON eval_runs(dataset_id, mode);
 	CREATE INDEX IF NOT EXISTS idx_runs_provider ON eval_runs(provider_id, started_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_runs_started_at ON eval_runs(started_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_runs_dataset_started ON eval_runs(dataset_id, started_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_slice_agg_key_run ON run_slice_aggregates(slice_key, run_id);
 	CREATE INDEX IF NOT EXISTS idx_sample_scores_err ON sample_scores(run_id, norm_error_rate DESC);
 	CREATE INDEX IF NOT EXISTS idx_sample_scores_sample ON sample_scores(sample_id, run_id);
 	CREATE INDEX IF NOT EXISTS idx_ai_evals_scope_target ON ai_evaluations(scope, target_id, created_at DESC);
@@ -276,6 +286,7 @@ const INDEXES_V2_DDL = `
 export class EvalDatabase {
 	readonly dbPath: string
 	readonly db: Database
+	private writeSeq = 0
 
 	constructor(dbPath: string) {
 		this.dbPath = resolve(dbPath)
@@ -285,7 +296,15 @@ export class EvalDatabase {
 		this.db.run('PRAGMA busy_timeout = 15000;')
 		this.db.run('PRAGMA synchronous = NORMAL;')
 		this.db.run('PRAGMA foreign_keys = ON;')
+		this.db.run('PRAGMA cache_size = -64000;')
+		this.db.run('PRAGMA temp_store = MEMORY;')
+		this.db.run('PRAGMA mmap_size = 268435456;')
 		this.migrate()
+	}
+
+	getCacheToken(): string {
+		const row = this.db.query<{ data_version: number }, []>('PRAGMA data_version').get()
+		return `${row?.data_version ?? 0}:${this.writeSeq}`
 	}
 
 	getSchemaVersion(): number {
@@ -308,12 +327,13 @@ export class EvalDatabase {
 
 		if (!this.tableExists('eval_runs')) {
 			this.db.run(CORE_TABLES_V2_DDL)
-			this.db.run(`CREATE TABLE IF NOT EXISTS sample_scores (${SAMPLE_SCORES_V2_COLUMNS});`)
+			this.db.run(`CREATE TABLE IF NOT EXISTS sample_scores (${SAMPLE_SCORES_V5_COLUMNS});`)
+			this.db.run(SAMPLE_SCORE_BLOBS_DDL)
 			this.db.run(
 				`CREATE TABLE IF NOT EXISTS run_slice_aggregates (${SLICE_AGGREGATES_V2_COLUMNS});`,
 			)
 			this.db.run(`CREATE TABLE IF NOT EXISTS ai_evaluations (${AI_EVALUATIONS_V2_COLUMNS});`)
-			this.db.run(INDEXES_V2_DDL)
+			this.db.run(INDEXES_V5_DDL)
 			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
 			return
 		}
@@ -326,6 +346,106 @@ export class EvalDatabase {
 		}
 		if (this.getSchemaVersion() < 4) {
 			this.migrateV3ToV4()
+		}
+		if (this.getSchemaVersion() < 5) {
+			this.migrateV4ToV5()
+		}
+	}
+
+	private migrateV4ToV5(): void {
+		this.db.run('PRAGMA foreign_keys = OFF;')
+		let shouldVacuum = false
+		try {
+			const tx = this.db.transaction(() => {
+				this.db.run(SAMPLE_SCORE_BLOBS_DDL)
+				if (this.tableExists('sample_scores')) {
+					const scoreCols = new Set(
+						this.db
+							.query<{ name: string }, []>('PRAGMA table_info(sample_scores)')
+							.all()
+							.map((c) => c.name),
+					)
+					if (scoreCols.has('norm_alignment_json')) {
+						const insBlob = this.db.query(
+							'INSERT OR REPLACE INTO sample_score_blobs (run_id, sample_id, payload_zstd) VALUES (?, ?, ?)',
+						)
+						const legacyIter = this.db
+							.query<
+								{
+									run_id: string
+									sample_id: string
+									norm_alignment_json: string | null
+									fmt_alignment_json: string | null
+									word_timings_json: string | null
+								},
+								[]
+							>(
+								'SELECT run_id, sample_id, norm_alignment_json, fmt_alignment_json, word_timings_json FROM sample_scores',
+							)
+							.iterate()
+
+						for (const row of legacyIter) {
+							const normRaw = row.norm_alignment_json
+							const fmtRaw = row.fmt_alignment_json
+							const wtRaw = row.word_timings_json
+							const hasNorm = Boolean(normRaw && normRaw !== '[]')
+							const hasFmt = Boolean(fmtRaw && fmtRaw !== '[]')
+							const hasWt = Boolean(wtRaw && wtRaw !== '[]')
+							if (!hasNorm && !hasFmt && !hasWt) continue
+							const blob = encodeSampleScoreBlob({
+								normAlignment: hasNorm ? JSON.parse(normRaw as string) : [],
+								fmtAlignment: hasFmt ? JSON.parse(fmtRaw as string) : [],
+								wordTimings: hasWt ? JSON.parse(wtRaw as string) : [],
+							})
+							insBlob.run(row.run_id, row.sample_id, blob)
+						}
+
+						const extExpr = scoreCols.has('ext_metrics_json') ? 'ext_metrics_json' : 'NULL'
+						this.db.run(`CREATE TABLE sample_scores_v5 (${SAMPLE_SCORES_V5_COLUMNS});`)
+						this.db.run(`
+							INSERT INTO sample_scores_v5 (
+								run_id, sample_id, call_status, error_message, hyp_raw, hyp_normalized,
+								norm_s, norm_d, norm_i, norm_n, norm_error_rate,
+								fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
+								false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
+								stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
+								ne_normalized, ext_metrics_json, audit_tag, audit_note
+							)
+							SELECT
+								run_id, sample_id, call_status, error_message, hyp_raw, hyp_normalized,
+								norm_s, norm_d, norm_i, norm_n, norm_error_rate,
+								fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
+								false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
+								stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
+								ne_normalized, ${extExpr}, audit_tag, audit_note
+							FROM sample_scores;
+						`)
+						this.db.run('DROP TABLE sample_scores;')
+						this.db.run('ALTER TABLE sample_scores_v5 RENAME TO sample_scores;')
+						shouldVacuum = true
+					}
+				} else {
+					this.db.run(`CREATE TABLE sample_scores (${SAMPLE_SCORES_V5_COLUMNS});`)
+				}
+				this.db.run(INDEXES_V5_DDL)
+				this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+			})
+			tx()
+		} finally {
+			this.db.run('PRAGMA foreign_keys = ON;')
+		}
+
+		const fkViolations = this.db
+			.query<Record<string, unknown>, []>('PRAGMA foreign_key_check')
+			.all()
+		if (fkViolations.length > 0) {
+			throw new Error(`SQLite foreign_key_check failed after v5 migration (${fkViolations.length})`)
+		}
+		if (shouldVacuum) {
+			const freelist = this.db.query<{ freelist_count: number }, []>('PRAGMA freelist_count').get()
+			if ((freelist?.freelist_count ?? 0) > 1000) {
+				this.db.run('VACUUM;')
+			}
 		}
 	}
 
@@ -341,7 +461,7 @@ export class EvalDatabase {
 					updated_at TEXT NOT NULL
 				);
 			`)
-			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+			this.db.run('PRAGMA user_version = 4;')
 		})
 		tx()
 	}
@@ -370,7 +490,7 @@ export class EvalDatabase {
 			this.db.run(
 				'CREATE INDEX IF NOT EXISTS idx_semantic_judgments_prompt ON semantic_judgments(prompt_version, judged_at DESC);',
 			)
-			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+			this.db.run('PRAGMA user_version = 3;')
 		})
 		tx()
 	}
@@ -400,29 +520,65 @@ export class EvalDatabase {
 							.map((c) => c.name),
 					)
 					const extExpr = scoreCols.has('ext_metrics_json') ? 'ext_metrics_json' : 'NULL'
-					this.db.run(`CREATE TABLE sample_scores_v2 (${SAMPLE_SCORES_V2_COLUMNS});`)
+					this.db.run(SAMPLE_SCORE_BLOBS_DDL)
+					if (scoreCols.has('norm_alignment_json')) {
+						const insBlob = this.db.query(
+							'INSERT OR REPLACE INTO sample_score_blobs (run_id, sample_id, payload_zstd) VALUES (?, ?, ?)',
+						)
+						const legacyRows = this.db
+							.query<
+								{
+									run_id: string
+									sample_id: string
+									norm_alignment_json: string | null
+									fmt_alignment_json: string | null
+									word_timings_json: string | null
+								},
+								[]
+							>(
+								'SELECT run_id, sample_id, norm_alignment_json, fmt_alignment_json, word_timings_json FROM sample_scores',
+							)
+							.iterate()
+						for (const row of legacyRows) {
+							const hasNorm = Boolean(row.norm_alignment_json && row.norm_alignment_json !== '[]')
+							const hasFmt = Boolean(row.fmt_alignment_json && row.fmt_alignment_json !== '[]')
+							const hasWt = Boolean(row.word_timings_json && row.word_timings_json !== '[]')
+							if (!hasNorm && !hasFmt && !hasWt) continue
+							insBlob.run(
+								row.run_id,
+								row.sample_id,
+								encodeSampleScoreBlob({
+									normAlignment: hasNorm ? JSON.parse(row.norm_alignment_json as string) : [],
+									fmtAlignment: hasFmt ? JSON.parse(row.fmt_alignment_json as string) : [],
+									wordTimings: hasWt ? JSON.parse(row.word_timings_json as string) : [],
+								}),
+							)
+						}
+					}
+					this.db.run(`CREATE TABLE sample_scores_v2 (${SAMPLE_SCORES_V5_COLUMNS});`)
 					this.db.run(`
 						INSERT INTO sample_scores_v2 (
 							run_id, sample_id, call_status, error_message, hyp_raw, hyp_normalized,
-							norm_alignment_json, fmt_alignment_json, norm_s, norm_d, norm_i, norm_n, norm_error_rate,
+							norm_s, norm_d, norm_i, norm_n, norm_error_rate,
 							fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
 							false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
 							stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
-							ne_normalized, word_timings_json, ext_metrics_json, audit_tag, audit_note
+							ne_normalized, ext_metrics_json, audit_tag, audit_note
 						)
 						SELECT
 							run_id, sample_id, call_status, error_message, hyp_raw, hyp_normalized,
-							norm_alignment_json, fmt_alignment_json, norm_s, norm_d, norm_i, norm_n, norm_error_rate,
+							norm_s, norm_d, norm_i, norm_n, norm_error_rate,
 							fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
 							false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
 							stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
-							ne_normalized, word_timings_json, ${extExpr}, audit_tag, audit_note
+							ne_normalized, ${extExpr}, audit_tag, audit_note
 						FROM sample_scores;
 					`)
 					this.db.run('DROP TABLE sample_scores;')
 					this.db.run('ALTER TABLE sample_scores_v2 RENAME TO sample_scores;')
 				} else {
-					this.db.run(`CREATE TABLE sample_scores (${SAMPLE_SCORES_V2_COLUMNS});`)
+					this.db.run(`CREATE TABLE sample_scores (${SAMPLE_SCORES_V5_COLUMNS});`)
+					this.db.run(SAMPLE_SCORE_BLOBS_DDL)
 				}
 
 				if (this.tableExists('run_slice_aggregates')) {
@@ -489,7 +645,7 @@ export class EvalDatabase {
 					this.db.run(`CREATE TABLE ai_evaluations (${AI_EVALUATIONS_V2_COLUMNS});`)
 				}
 
-				this.db.run(INDEXES_V2_DDL)
+				this.db.run(INDEXES_V5_DDL)
 				this.db.run('PRAGMA user_version = 2;')
 			})
 			tx()
@@ -565,6 +721,7 @@ export class EvalDatabase {
 			}
 		})
 		tx()
+		this.writeSeq++
 	}
 
 	upsertProvider(adapter: AsrModelAdapter, defaultConfig: EvalInvokeConfig = {}): void {
@@ -597,6 +754,7 @@ export class EvalDatabase {
 				now,
 				now,
 			)
+		this.writeSeq++
 	}
 
 	insertRun(run: EvalRunRecord): void {
@@ -630,6 +788,7 @@ export class EvalDatabase {
 				run.completedAt,
 				run.scoredAt,
 			)
+		this.writeSeq++
 	}
 
 	updateRunExecutionState(
@@ -645,6 +804,7 @@ export class EvalDatabase {
 				WHERE run_id = ?
 			`)
 			.run(status, batchWallMs, JSON.stringify(envSnapshot), new Date().toISOString(), runId)
+		this.writeSeq++
 	}
 
 	replaceRunScores(
@@ -667,24 +827,28 @@ export class EvalDatabase {
 		}
 
 		const delScores = this.db.query('DELETE FROM sample_scores WHERE run_id = ?')
+		const delBlobs = this.db.query('DELETE FROM sample_score_blobs WHERE run_id = ?')
 		const delAggs = this.db.query('DELETE FROM run_slice_aggregates WHERE run_id = ?')
 		const insScore = this.db.query(`
 			INSERT INTO sample_scores (
 				run_id, sample_id, call_status, error_message, hyp_raw, hyp_normalized,
-				norm_alignment_json, fmt_alignment_json, norm_s, norm_d, norm_i, norm_n, norm_error_rate,
+				norm_s, norm_d, norm_i, norm_n, norm_error_rate,
 				fmt_s, fmt_d, fmt_i, fmt_n, fmt_error_rate, entity_total, entity_hits, tail3_exact_match,
 				false_emission, has_looping, wall_elapsed_ms, engine_decode_ms, ttft_ms, wfc_median_ms,
 				stable_latency_median_ms, endpoint_latency_ms, premature_cutoff, ne_formatted,
-				ne_normalized, word_timings_json, ext_metrics_json, audit_tag, audit_note
+				ne_normalized, ext_metrics_json, audit_tag, audit_note
 			) VALUES (
 				?, ?, ?, ?, ?, ?,
-				?, ?, ?, ?, ?, ?, ?,
+				?, ?, ?, ?, ?,
 				?, ?, ?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?, ?, ?,
 				?, ?, ?, ?,
-				?, ?, ?, ?, ?
+				?, ?, ?, ?
 			)
 		`)
+		const insBlob = this.db.query(
+			'INSERT INTO sample_score_blobs (run_id, sample_id, payload_zstd) VALUES (?, ?, ?)',
+		)
 		const insAgg = this.db.query(`
 			INSERT INTO run_slice_aggregates (
 				run_id, slice_key, sample_count, speech_sample_count, failure_rate, empty_rate,
@@ -712,6 +876,7 @@ export class EvalDatabase {
 
 		const tx = this.db.transaction(() => {
 			delScores.run(runId)
+			delBlobs.run(runId)
 			delAggs.run(runId)
 			for (const s of sampleScores) {
 				const preserved = existingAudits.get(s.sampleId)
@@ -722,8 +887,6 @@ export class EvalDatabase {
 					s.errorMessage,
 					s.hypRaw,
 					s.hypNormalized,
-					JSON.stringify(s.normAlignment),
-					JSON.stringify(s.fmtAlignment),
 					s.normS,
 					s.normD,
 					s.normI,
@@ -748,11 +911,21 @@ export class EvalDatabase {
 					s.prematureCutoff,
 					s.neFormatted,
 					s.neNormalized,
-					JSON.stringify(s.wordTimings),
 					s.extMetrics ? JSON.stringify(s.extMetrics) : null,
 					s.auditTag ?? preserved?.tag ?? null,
 					s.auditNote ?? preserved?.note ?? null,
 				)
+				if (s.normAlignment.length > 0 || s.fmtAlignment.length > 0 || s.wordTimings.length > 0) {
+					insBlob.run(
+						runId,
+						s.sampleId,
+						encodeSampleScoreBlob({
+							normAlignment: s.normAlignment,
+							fmtAlignment: s.fmtAlignment,
+							wordTimings: s.wordTimings,
+						}),
+					)
+				}
 			}
 			for (const a of sliceAggregates) {
 				insAgg.run(
@@ -797,6 +970,7 @@ export class EvalDatabase {
 			updRun.run(normalizerVersion, semanticJudgeVersion, new Date().toISOString(), runId)
 		})
 		tx()
+		this.writeSeq++
 	}
 
 	getRun(runId: string): EvalRunRecord | null {
@@ -820,6 +994,43 @@ export class EvalDatabase {
 			)
 			.all(runId)
 		return rows.map((r) => this.mapSliceAggregateRow(r))
+	}
+
+	listOverallSliceAggregates(): Record<string, SliceAggregateRecord> {
+		const rows = this.db
+			.query<Record<string, unknown>, []>(
+				"SELECT * FROM run_slice_aggregates WHERE slice_key = 'ALL'",
+			)
+			.all()
+		const out: Record<string, SliceAggregateRecord> = {}
+		for (const row of rows) {
+			const mapped = this.mapSliceAggregateRow(row)
+			out[mapped.runId] = mapped
+		}
+		return out
+	}
+
+	listDatasetSliceAggregates(
+		datasetId: string,
+		slicePrefix = 'slice:',
+	): Record<string, SliceAggregateRecord[]> {
+		const rows = this.db
+			.query<Record<string, unknown>, [string, string]>(
+				`SELECT a.*
+				 FROM run_slice_aggregates a
+				 INNER JOIN eval_runs r ON r.run_id = a.run_id
+				 WHERE r.dataset_id = ? AND a.slice_key LIKE ?
+				 ORDER BY a.run_id ASC, a.slice_key ASC`,
+			)
+			.all(datasetId, `${slicePrefix}%`)
+		const grouped: Record<string, SliceAggregateRecord[]> = {}
+		for (const row of rows) {
+			const mapped = this.mapSliceAggregateRow(row)
+			const bucket = grouped[mapped.runId]
+			if (bucket) bucket.push(mapped)
+			else grouped[mapped.runId] = [mapped]
+		}
+		return grouped
 	}
 
 	listSliceAggregatesForAllRuns(): Record<string, SliceAggregateRecord[]> {
@@ -892,6 +1103,7 @@ export class EvalDatabase {
 				'UPDATE sample_scores SET audit_tag = ?, audit_note = ? WHERE run_id = ? AND sample_id = ?',
 			)
 			.run(auditTag, auditNote, runId, sampleId)
+		if (res.changes > 0) this.writeSeq++
 		return res.changes > 0
 	}
 
@@ -923,6 +1135,7 @@ export class EvalDatabase {
 				group.createdAt,
 				group.completedAt,
 			)
+		this.writeSeq++
 	}
 
 	getGroup(groupId: string): EvalGroupRecord | null {
@@ -967,6 +1180,7 @@ export class EvalDatabase {
 				evidencePath,
 				record.createdAt,
 			)
+		this.writeSeq++
 	}
 
 	completeAiEvaluation(params: {
@@ -999,6 +1213,7 @@ export class EvalDatabase {
 				params.evidenceHash ?? null,
 				params.evalId,
 			)
+		this.writeSeq++
 	}
 
 	getAiEvaluation(evalId: string): AiEvaluationRecord | null {
@@ -1079,6 +1294,7 @@ export class EvalDatabase {
 				JSON.stringify(session.outputs),
 				session.createdAt,
 			)
+		this.writeSeq++
 	}
 
 	getPlaygroundSession(
@@ -1101,20 +1317,52 @@ export class EvalDatabase {
 		return rows.map((r) => this.mapPlaygroundRow(r))
 	}
 
-	getSampleScores(runId: string): SampleScoreRecord[] {
-		const rows = this.db
-			.query<Record<string, unknown>, [string]>(
-				'SELECT * FROM sample_scores WHERE run_id = ? ORDER BY COALESCE(norm_error_rate, -1) DESC, sample_id ASC',
-			)
-			.all(runId)
-		return rows.map((r) => this.mapSampleScoreRow(r))
+	getSampleScores(runId: string, options?: { includeAlignments?: boolean }): SampleScoreRecord[] {
+		const includeAlignments = options?.includeAlignments ?? true
+		const rows = includeAlignments
+			? this.db
+					.query<Record<string, unknown>, [string]>(
+						`SELECT s.*, b.payload_zstd AS __payload_zstd
+						 FROM sample_scores s
+						 LEFT JOIN sample_score_blobs b ON b.run_id = s.run_id AND b.sample_id = s.sample_id
+						 WHERE s.run_id = ?
+						 ORDER BY COALESCE(s.norm_error_rate, -1) DESC, s.sample_id ASC`,
+					)
+					.all(runId)
+			: this.db
+					.query<Record<string, unknown>, [string]>(
+						'SELECT * FROM sample_scores WHERE run_id = ? ORDER BY COALESCE(norm_error_rate, -1) DESC, sample_id ASC',
+					)
+					.all(runId)
+		return rows.map((r) => this.mapSampleScoreRow(r, includeAlignments))
 	}
 
-	getSampleScoresAcrossRuns(datasetId: string, sampleId: string): CaseCrossRunOutcome[] {
+	getSampleScore(runId: string, sampleId: string): SampleScoreRecord | null {
+		const row = this.db
+			.query<Record<string, unknown>, [string, string]>(
+				`SELECT s.*, b.payload_zstd AS __payload_zstd
+				 FROM sample_scores s
+				 LEFT JOIN sample_score_blobs b ON b.run_id = s.run_id AND b.sample_id = s.sample_id
+				 WHERE s.run_id = ? AND s.sample_id = ?`,
+			)
+			.get(runId, sampleId)
+		return row ? this.mapSampleScoreRow(row, true) : null
+	}
+
+	getSampleScoresAcrossRuns(
+		datasetId: string,
+		sampleId: string,
+		options?: { includeAlignments?: boolean },
+	): CaseCrossRunOutcome[] {
+		const includeAlignments = options?.includeAlignments ?? true
+		const blobSelect = includeAlignments ? ', b.payload_zstd AS __payload_zstd' : ''
+		const blobJoin = includeAlignments
+			? 'LEFT JOIN sample_score_blobs b ON b.run_id = s.run_id AND b.sample_id = s.sample_id'
+			: ''
 		const rows = this.db
 			.query<Record<string, unknown>, [string, string]>(`
 				SELECT
-					s.*,
+					s.*${blobSelect},
 					r.dataset_id AS __r_dataset_id,
 					r.provider_id AS __r_provider_id,
 					r.mode AS __r_mode,
@@ -1126,6 +1374,7 @@ export class EvalDatabase {
 					r.config_fingerprint AS __r_config_fingerprint,
 					r.invoke_config_json AS __r_invoke_config_json,
 					r.normalizer_version AS __r_normalizer_version,
+					r.semantic_judge_version AS __r_semantic_judge_version,
 					r.env_snapshot_json AS __r_env_snapshot_json,
 					r.batch_wall_ms AS __r_batch_wall_ms,
 					r.trace_dir AS __r_trace_dir,
@@ -1133,6 +1382,7 @@ export class EvalDatabase {
 					r.completed_at AS __r_completed_at,
 					r.scored_at AS __r_scored_at
 				FROM sample_scores s
+				${blobJoin}
 				INNER JOIN eval_runs r ON r.run_id = s.run_id
 				WHERE r.dataset_id = ? AND s.sample_id = ?
 				ORDER BY r.started_at DESC, r.run_id DESC
@@ -1152,6 +1402,7 @@ export class EvalDatabase {
 				config_fingerprint: row.__r_config_fingerprint,
 				invoke_config_json: row.__r_invoke_config_json,
 				normalizer_version: row.__r_normalizer_version,
+				semantic_judge_version: row.__r_semantic_judge_version,
 				env_snapshot_json: row.__r_env_snapshot_json,
 				batch_wall_ms: row.__r_batch_wall_ms,
 				trace_dir: row.__r_trace_dir,
@@ -1159,11 +1410,17 @@ export class EvalDatabase {
 				completed_at: row.__r_completed_at,
 				scored_at: row.__r_scored_at,
 			}),
-			score: this.mapSampleScoreRow(row),
+			score: this.mapSampleScoreRow(row, includeAlignments),
 		}))
 	}
 
-	private mapSampleScoreRow(r: Record<string, unknown>): SampleScoreRecord {
+	private mapSampleScoreRow(
+		r: Record<string, unknown>,
+		includeAlignments = true,
+	): SampleScoreRecord {
+		const decoded = includeAlignments
+			? decodeSampleScoreBlob(r.__payload_zstd as Uint8Array | ArrayBuffer | null | undefined)
+			: { normAlignment: [], fmtAlignment: [], wordTimings: [] }
 		return {
 			runId: String(r.run_id),
 			sampleId: String(r.sample_id),
@@ -1171,8 +1428,8 @@ export class EvalDatabase {
 			errorMessage: (r.error_message as string | null) ?? null,
 			hypRaw: (r.hyp_raw as string | null) ?? null,
 			hypNormalized: (r.hyp_normalized as string | null) ?? null,
-			normAlignment: JSON.parse((r.norm_alignment_json as string) || '[]'),
-			fmtAlignment: JSON.parse((r.fmt_alignment_json as string) || '[]'),
+			normAlignment: decoded.normAlignment,
+			fmtAlignment: decoded.fmtAlignment,
 			normS: r.norm_s as number | null,
 			normD: r.norm_d as number | null,
 			normI: r.norm_i as number | null,
@@ -1197,7 +1454,7 @@ export class EvalDatabase {
 			prematureCutoff: Number(r.premature_cutoff ?? 0),
 			neFormatted: r.ne_formatted as number | null,
 			neNormalized: r.ne_normalized as number | null,
-			wordTimings: JSON.parse((r.word_timings_json as string) || '[]'),
+			wordTimings: decoded.wordTimings,
 			extMetrics: r.ext_metrics_json
 				? (JSON.parse(String(r.ext_metrics_json)) as SampleExtMetrics)
 				: null,
@@ -1232,6 +1489,7 @@ export class EvalDatabase {
 				 ON CONFLICT(dataset_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at`,
 			)
 			.run(datasetId, clean, updatedAt)
+		this.writeSeq++
 		return { datasetId, note: clean, updatedAt }
 	}
 
@@ -1325,6 +1583,7 @@ export class EvalDatabase {
 				   updated_at = excluded.updated_at`,
 			)
 			.run(input.datasetId, JSON.stringify(terms), input.source, summary, modelUsed, updatedAt)
+		this.writeSeq++
 		return {
 			datasetId: input.datasetId,
 			terms,
@@ -1337,6 +1596,7 @@ export class EvalDatabase {
 
 	deleteDatasetGlossary(datasetId: string): boolean {
 		const res = this.db.query('DELETE FROM dataset_glossaries WHERE dataset_id = ?').run(datasetId)
+		if (res.changes > 0) this.writeSeq++
 		return res.changes > 0
 	}
 
@@ -1361,6 +1621,7 @@ export class EvalDatabase {
 		} else {
 			this.db.query('DELETE FROM model_excluded_runs WHERE run_id = ?').run(runId)
 		}
+		this.writeSeq++
 		return this.listExcludedRunIds()
 	}
 
@@ -1419,6 +1680,7 @@ export class EvalDatabase {
 			}
 		})
 		tx()
+		this.writeSeq++
 	}
 
 	getSemanticCacheStats(): {

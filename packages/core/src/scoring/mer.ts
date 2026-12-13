@@ -11,6 +11,95 @@ export interface EditAlignmentResult {
 
 const FULL_DP_CELL_LIMIT = 250_000
 
+function toCodePoints(str: string): Uint32Array {
+	const out = new Uint32Array(str.length)
+	let len = 0
+	for (let i = 0; i < str.length; i++) {
+		const cp = str.codePointAt(i) as number
+		out[len++] = cp
+		if (cp > 0xffff) i++
+	}
+	return len === out.length ? out : out.subarray(0, len)
+}
+
+export function computeCharEditDistance(refStr: string, hypStr: string): number {
+	if (refStr === hypStr) return 0
+	const refUnits = toCodePoints(refStr)
+	const hypUnits = toCodePoints(hypStr)
+	let n = refUnits.length
+	let m = hypUnits.length
+	if (n === 0) return m
+	if (m === 0) return n
+
+	let start = 0
+	const minLen = n < m ? n : m
+	while (start < minLen && refUnits[start] === hypUnits[start]) {
+		start++
+	}
+	while (n > start && m > start && refUnits[n - 1] === hypUnits[m - 1]) {
+		n--
+		m--
+	}
+
+	const rn = n - start
+	const rm = m - start
+	if (rn === 0) return rm
+	if (rm === 0) return rn
+
+	if (rn * rm > FULL_DP_CELL_LIMIT) {
+		const halfWidth = Math.min(Math.max(rn, rm), Math.max(128, Math.abs(rn - rm) + 128))
+		const INF = 0x3fffffff
+		let prev = new Int32Array(rm + 1)
+		let curr = new Int32Array(rm + 1)
+		prev.fill(INF)
+		const initMax = Math.min(rm, halfWidth)
+		for (let j = 0; j <= initMax; j++) prev[j] = j
+
+		for (let i = 1; i <= rn; i++) {
+			const cMin = Math.max(1, i - halfWidth)
+			const cMax = Math.min(rm, i + halfWidth)
+			curr.fill(INF, Math.max(0, cMin - 1), Math.min(rm + 1, cMax + 2))
+			if (i <= halfWidth) curr[0] = i
+			const rTok = refUnits[start + i - 1]
+			for (let j = cMin; j <= cMax; j++) {
+				const cost = rTok === hypUnits[start + j - 1] ? 0 : 1
+				const diag = (prev[j - 1] ?? INF) + cost
+				const del = (prev[j] ?? INF) + 1
+				const ins = (curr[j - 1] ?? INF) + 1
+				let best = diag < del ? diag : del
+				if (ins < best) best = ins
+				curr[j] = best
+			}
+			const tmp = prev
+			prev = curr
+			curr = tmp
+		}
+		return prev[rm] ?? rm
+	}
+
+	let prev = new Int32Array(rm + 1)
+	let curr = new Int32Array(rm + 1)
+	for (let j = 0; j <= rm; j++) prev[j] = j
+
+	for (let i = 1; i <= rn; i++) {
+		curr[0] = i
+		const rTok = refUnits[start + i - 1]
+		for (let j = 1; j <= rm; j++) {
+			const cost = rTok === hypUnits[start + j - 1] ? 0 : 1
+			const diag = (prev[j - 1] ?? 0) + cost
+			const del = (prev[j] ?? 0) + 1
+			const ins = (curr[j - 1] ?? 0) + 1
+			let best = diag < del ? diag : del
+			if (ins < best) best = ins
+			curr[j] = best
+		}
+		const tmp = prev
+		prev = curr
+		curr = tmp
+	}
+	return prev[rm] ?? 0
+}
+
 function alignMerUnitsBanded(
 	refUnits: readonly string[],
 	hypUnits: readonly string[],

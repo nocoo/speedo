@@ -318,20 +318,34 @@ export function buildLeaderboardRows(params: {
 		rows = [...latestByModel.values()]
 	}
 
-	// Mark Pareto-optimal runs across the active filtered set
-	for (const candidate of rows) {
-		if (candidate.merPct === null || candidate.paretoX === null) continue
-		const dominated = rows.some(
-			(other) =>
-				other.runId !== candidate.runId &&
-				other.merPct !== null &&
-				other.paretoX !== null &&
-				other.paretoX <= (candidate.paretoX ?? Number.POSITIVE_INFINITY) &&
-				other.merPct <= (candidate.merPct ?? Number.POSITIVE_INFINITY) &&
-				(other.paretoX < (candidate.paretoX ?? Number.POSITIVE_INFINITY) ||
-					other.merPct < (candidate.merPct ?? Number.POSITIVE_INFINITY)),
+	// Mark Pareto-optimal runs in O(N log N) across the active filtered set
+	const validPareto = rows
+		.filter((r) => r.merPct !== null && r.paretoX !== null)
+		.sort(
+			(a, b) =>
+				(a.paretoX as number) - (b.paretoX as number) ||
+				(a.merPct as number) - (b.merPct as number),
 		)
-		candidate.isParetoOptimal = !dominated
+
+	let bestMerSoFar = Number.POSITIVE_INFINITY
+	let idx = 0
+	while (idx < validPareto.length) {
+		const groupX = validPareto[idx]?.paretoX as number
+		const groupMinMer = validPareto[idx]?.merPct as number
+		let end = idx + 1
+		while (end < validPareto.length && (validPareto[end]?.paretoX as number) === groupX) {
+			end++
+		}
+		for (let k = idx; k < end; k++) {
+			const row = validPareto[k]
+			if (!row) continue
+			const mer = row.merPct as number
+			row.isParetoOptimal = mer < bestMerSoFar && mer === groupMinMer
+		}
+		if (groupMinMer < bestMerSoFar) {
+			bestMerSoFar = groupMinMer
+		}
+		idx = end
 	}
 
 	rows.sort((a, b) => {

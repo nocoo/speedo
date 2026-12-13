@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { AiEvaluationRecord, SampleScoreRecord, SliceAggregateRecord } from '@speedo/shared'
 import { AppSettingsStore } from '../../src/db/app-settings.ts'
 import { EVAL_DB_SCHEMA_VERSION, EvalDatabase } from '../../src/db/eval-db.ts'
+import { decodeSampleScoreBlob, encodeSampleScoreBlob } from '../../src/db/score-blobs.ts'
 
 const tempDirs: string[] = []
 
@@ -260,8 +261,8 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		const dir = makeTempDir()
 		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
 		try {
-			expect(EVAL_DB_SCHEMA_VERSION).toBe(4)
-			expect(evalDb.getSchemaVersion()).toBe(4)
+			expect(EVAL_DB_SCHEMA_VERSION).toBe(5)
+			expect(evalDb.getSchemaVersion()).toBe(5)
 
 			const glossaryCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(dataset_glossaries)')
@@ -302,9 +303,24 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 				.all()
 				.map((c) => c.name)
 			expect(sampleCols).toContain('ext_metrics_json')
+			expect(sampleCols).not.toContain('norm_alignment_json')
+			expect(sampleCols).not.toContain('fmt_alignment_json')
+			expect(sampleCols).not.toContain('word_timings_json')
 			for (const dead of DEAD_SAMPLE_COLS) {
 				expect(sampleCols).not.toContain(dead)
 			}
+
+			const blobCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(sample_score_blobs)')
+				.all()
+				.map((c) => c.name)
+			expect(blobCols).toEqual(['run_id', 'sample_id', 'payload_zstd'])
+
+			const sliceIndexes = evalDb.db
+				.query<{ name: string }, []>('PRAGMA index_list(run_slice_aggregates)')
+				.all()
+				.map((idx) => idx.name)
+			expect(sliceIndexes).toContain('idx_slice_agg_key_run')
 
 			const sliceCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(run_slice_aggregates)')
@@ -355,7 +371,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		)
 		raw.run(
 			`INSERT INTO sample_scores (run_id, sample_id, call_status, hyp_raw, hyp_normalized, norm_alignment_json, fmt_alignment_json, norm_error_rate, entity_total, entity_hits, false_emission, has_looping, premature_cutoff, word_timings_json, audit_tag, audit_note)
-			 VALUES ('run_1', 's1', 'ok', 'Hello world.', 'hello world', '[]', '[]', 0.1, 1, 1, 0, 0, 0, '[]', 'dirty_ground_truth', 'verified by ear')`,
+			 VALUES ('run_1', 's1', 'ok', 'Hello world.', 'hello world', '[{"op":"eq","ref":"hello","hyp":"hello","startMs":0,"endMs":200},{"op":"sub","ref":"there","hyp":"world","startMs":200,"endMs":400},{"op":"del","ref":"now","startMs":400,"endMs":500},{"op":"ins","hyp":"ok"}]', '[{"op":"eq","ref":"Hello","hyp":"Hello"}]', 0.1, 1, 1, 0, 0, 0, '[{"unit":"hello","endMs":200,"wfcMs":120,"stableLatencyMs":150}]', 'dirty_ground_truth', 'verified by ear')`,
 		)
 		raw.run(
 			`INSERT INTO sample_scores (run_id, sample_id, call_status, hyp_raw, hyp_normalized, norm_alignment_json, fmt_alignment_json, norm_error_rate, entity_total, entity_hits, false_emission, has_looping, premature_cutoff, word_timings_json)
@@ -381,7 +397,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const migrated = new EvalDatabase(dbPath)
 		try {
-			expect(migrated.getSchemaVersion()).toBe(4)
+			expect(migrated.getSchemaVersion()).toBe(5)
 			expect(migrated.db.query('PRAGMA foreign_key_check').all()).toEqual([])
 
 			// Verify dataset_glossaries CRUD on migrated DB
@@ -407,6 +423,21 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 			const run1Scores = migrated.getSampleScores('run_1')
 			expect(run1Scores[0]?.auditTag).toBe('dirty_ground_truth')
 			expect(run1Scores[0]?.auditNote).toBe('verified by ear')
+			expect(run1Scores[0]?.normAlignment).toHaveLength(4)
+			expect(run1Scores[0]?.normAlignment[0]?.startMs).toBe(0)
+			expect(run1Scores[0]?.wordTimings).toHaveLength(1)
+
+			const run1Lite = migrated.getSampleScores('run_1', { includeAlignments: false })
+			expect(run1Lite[0]?.normAlignment).toEqual([])
+			expect(run1Lite[0]?.fmtAlignment).toEqual([])
+			expect(run1Lite[0]?.wordTimings).toEqual([])
+
+			const singleScore = migrated.getSampleScore('run_1', 's1')
+			expect(singleScore?.normAlignment).toHaveLength(4)
+			expect(migrated.getSampleScore('run_1', 'missing')).toBeNull()
+
+			expect(Object.keys(migrated.listOverallSliceAggregates()).sort()).toEqual(['run_1', 'run_2'])
+			expect(migrated.listDatasetSliceAggregates('ds-a', 'ALL').run_1?.[0]?.sliceKey).toBe('ALL')
 
 			// Verify cross-run query filters by datasetId and orders by startedAt DESC
 			const crossRun = migrated.getSampleScoresAcrossRuns('ds-a', 's1')
@@ -490,7 +521,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		// Verify idempotent re-open and semantic_judgments cache CRUD
 		const reopened = new EvalDatabase(dbPath)
 		try {
-			expect(reopened.getSchemaVersion()).toBe(4)
+			expect(reopened.getSchemaVersion()).toBe(5)
 			expect(reopened.listAiEvaluations()).toHaveLength(4)
 			reopened.upsertSemanticJudgments([
 				{
@@ -571,6 +602,108 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 			expect(clampedLow.aiAutomation.maxConcurrency).toBe(1)
 		} finally {
 			store.close()
+		}
+	})
+
+	test('migrates populated v4 database losslessly to v5 and encodes/decodes sample score blobs', () => {
+		const emptyDecoded = decodeSampleScoreBlob(null)
+		expect(emptyDecoded).toEqual({ normAlignment: [], fmtAlignment: [], wordTimings: [] })
+		expect(decodeSampleScoreBlob(new Uint8Array(0))).toEqual({
+			normAlignment: [],
+			fmtAlignment: [],
+			wordTimings: [],
+		})
+		const encoded = encodeSampleScoreBlob({
+			normAlignment: [
+				{ op: 'eq', ref: 'a', hyp: 'a' },
+				{ op: 'eq', ref: 'b', hyp: 'b', startMs: 10, endMs: 20 },
+				{ op: 'sub', ref: 'c', hyp: 'd' },
+				{ op: 'sub', ref: 'e', hyp: 'f', startMs: 20, endMs: 40 },
+				{ op: 'del', ref: 'g' },
+				{ op: 'del', ref: 'h', startMs: 40, endMs: 60 },
+				{ op: 'ins', hyp: 'i' },
+			],
+			fmtAlignment: [{ op: 'eq', ref: 'A', hyp: 'A' }],
+			wordTimings: [{ unit: 'a', endMs: 10, wfcMs: 5, stableLatencyMs: 8 }],
+		})
+		const decoded = decodeSampleScoreBlob(encoded.buffer)
+		expect(decoded.normAlignment).toHaveLength(7)
+		expect(decoded.fmtAlignment).toEqual([{ op: 'eq', ref: 'A', hyp: 'A' }])
+		expect(decoded.wordTimings).toEqual([{ unit: 'a', endMs: 10, wfcMs: 5, stableLatencyMs: 8 }])
+
+		const dir = makeTempDir()
+		const dbPath = join(dir, 'v4-eval.sqlite')
+		const raw = new Database(dbPath)
+		raw.run(LEGACY_V1_DDL)
+		raw.run('ALTER TABLE eval_runs ADD COLUMN group_id TEXT;')
+		raw.run('ALTER TABLE eval_runs ADD COLUMN semantic_judge_version TEXT;')
+		raw.run('ALTER TABLE sample_scores ADD COLUMN ext_metrics_json TEXT;')
+		raw.run('ALTER TABLE ai_evaluations ADD COLUMN track TEXT;')
+		raw.run('ALTER TABLE ai_evaluations ADD COLUMN evidence_hash TEXT;')
+		raw.run("ALTER TABLE ai_evaluations ADD COLUMN trigger_source TEXT NOT NULL DEFAULT 'manual';")
+		raw.run(`
+			CREATE TABLE playground_sessions (
+				session_id TEXT PRIMARY KEY,
+				mode TEXT NOT NULL,
+				source_kind TEXT NOT NULL,
+				audio_path TEXT NOT NULL,
+				duration_ms INTEGER NOT NULL,
+				sample_rate INTEGER NOT NULL,
+				provider_ids_json TEXT NOT NULL,
+				results_json TEXT NOT NULL,
+				created_at TEXT NOT NULL
+			);
+			CREATE TABLE semantic_judgments (
+				pair_hash TEXT PRIMARY KEY,
+				judge_model TEXT NOT NULL,
+				prompt_version TEXT NOT NULL,
+				severity TEXT NOT NULL,
+				sem_weight REAL NOT NULL,
+				suspected_dirty_gt INTEGER NOT NULL DEFAULT 0,
+				reason TEXT NOT NULL DEFAULT '',
+				judged_at TEXT NOT NULL
+			);
+			CREATE TABLE dataset_glossaries (
+				dataset_id TEXT PRIMARY KEY,
+				terms_json TEXT NOT NULL,
+				source TEXT NOT NULL,
+				summary TEXT NOT NULL DEFAULT '',
+				model_used TEXT NOT NULL DEFAULT '',
+				updated_at TEXT NOT NULL
+			);
+		`)
+		raw.run(
+			`INSERT INTO datasets VALUES ('ds-v4', 'V4', '1.0', 'sha', 1, 1, 0, 1000, '/tmp/v4', '2026-01-01T00:00:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO providers VALUES ('p1', 'mock', 'P1', 'm1', 'v1', 'local', '{}', '{}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO eval_runs (run_id, dataset_id, provider_id, mode, selector_json, selected_sample_count, selected_samples_sha256, status, config_fingerprint, invoke_config_json, normalizer_version, env_snapshot_json, batch_wall_ms, trace_dir, started_at)
+			 VALUES ('r_v4', 'ds-v4', 'p1', 'batch', '{"datasetId":"ds-v4"}', 2, 'sha1', 'completed', 'cfg', '{}', 'norm-ts-v3.0.0', '{}', 100, '/tmp/t', '2026-01-01T00:00:00Z')`,
+		)
+		raw.run(
+			`INSERT INTO sample_scores (run_id, sample_id, call_status, hyp_raw, hyp_normalized, norm_alignment_json, fmt_alignment_json, norm_error_rate, entity_total, entity_hits, false_emission, has_looping, premature_cutoff, word_timings_json)
+			 VALUES
+			 ('r_v4', 's_v4', 'ok', 'hi', 'hi', '[{"op":"eq","ref":"hi","hyp":"hi"}]', '[{"op":"eq","ref":"hi","hyp":"hi"}]', 0, 0, 0, 0, 0, 0, '[]'),
+			 ('r_v4', 's_v4_empty', 'empty', '', '', '[]', '[]', NULL, 0, 0, 0, 0, 0, '[]')`,
+		)
+		raw.run('PRAGMA user_version = 4;')
+		raw.close()
+
+		const upgraded = new EvalDatabase(dbPath)
+		try {
+			expect(upgraded.getSchemaVersion()).toBe(5)
+			const tok1 = upgraded.getCacheToken()
+			upgraded.upsertDatasetNote('ds-v4', 'note')
+			const tok2 = upgraded.getCacheToken()
+			expect(tok2).not.toBe(tok1)
+			const full = upgraded.getSampleScore('r_v4', 's_v4')
+			expect(full?.normAlignment).toEqual([{ op: 'eq', ref: 'hi', hyp: 'hi' }])
+			const emptyRow = upgraded.getSampleScore('r_v4', 's_v4_empty')
+			expect(emptyRow?.normAlignment).toEqual([])
+		} finally {
+			upgraded.close()
 		}
 	})
 })

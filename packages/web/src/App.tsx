@@ -5,7 +5,16 @@ import { AccentProvider } from '@nocoo/basalt/providers/accent'
 import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
 import type { DatasetRunSelector, EvalMode, OverviewResponse } from '@speedo/shared'
-import { type AnchorHTMLAttributes, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+	type AnchorHTMLAttributes,
+	Suspense,
+	lazy,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react'
 import { AppFrame, type AppScrollIntent } from './components/AppFrame.tsx'
 import { ModelCatalogProvider } from './components/ModelCatalogContext.tsx'
 import type { WorkspacePageBackAction } from './components/WorkspacePageHeader.tsx'
@@ -37,17 +46,38 @@ import {
 import { formatRunTimestamp } from './viewmodels/run-identity.state.ts'
 import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.state.ts'
 import { buildSuiteRows } from './viewmodels/suites.state.ts'
-import { AiReportsView } from './views/AiReportsView.tsx'
-import { BadCasesView } from './views/BadCasesView.tsx'
-import { CasesView } from './views/CasesView.tsx'
 import { LeaderboardView } from './views/LeaderboardView.tsx'
-import { LiveRunsView } from './views/LiveRunsView.tsx'
-import { ModelsView } from './views/ModelsView.tsx'
-import { PlaygroundView } from './views/PlaygroundView.tsx'
-import { ReplayCompareView } from './views/ReplayCompareView.tsx'
-import { RunProgressView } from './views/RunProgressView.tsx'
-import { SettingsView } from './views/SettingsView.tsx'
-import { SuitesView } from './views/SuitesView.tsx'
+
+const AiReportsView = lazy(() =>
+	import('./views/AiReportsView.tsx').then((m) => ({ default: m.AiReportsView })),
+)
+const BadCasesView = lazy(() =>
+	import('./views/BadCasesView.tsx').then((m) => ({ default: m.BadCasesView })),
+)
+const CasesView = lazy(() =>
+	import('./views/CasesView.tsx').then((m) => ({ default: m.CasesView })),
+)
+const LiveRunsView = lazy(() =>
+	import('./views/LiveRunsView.tsx').then((m) => ({ default: m.LiveRunsView })),
+)
+const ModelsView = lazy(() =>
+	import('./views/ModelsView.tsx').then((m) => ({ default: m.ModelsView })),
+)
+const PlaygroundView = lazy(() =>
+	import('./views/PlaygroundView.tsx').then((m) => ({ default: m.PlaygroundView })),
+)
+const ReplayCompareView = lazy(() =>
+	import('./views/ReplayCompareView.tsx').then((m) => ({ default: m.ReplayCompareView })),
+)
+const RunProgressView = lazy(() =>
+	import('./views/RunProgressView.tsx').then((m) => ({ default: m.RunProgressView })),
+)
+const SettingsView = lazy(() =>
+	import('./views/SettingsView.tsx').then((m) => ({ default: m.SettingsView })),
+)
+const SuitesView = lazy(() =>
+	import('./views/SuitesView.tsx').then((m) => ({ default: m.SuitesView })),
+)
 
 export function App() {
 	const [nav, setNav] = useState<NavigationState>(() =>
@@ -408,6 +438,19 @@ export function App() {
 		}
 	}, [])
 
+	const handleOpenRunDetail = useCallback(
+		(runId: string) => navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true }),
+		[navigate],
+	)
+	const handleOpenReplayFirst = useCallback(
+		(runId: string) =>
+			navigate(
+				{ view: 'replay', tab: 'replay', runId, sampleId: '__first__' },
+				{ drillDown: true },
+			),
+		[navigate],
+	)
+
 	const drillReturnBack =
 		historyState.returnTo && historyState.returnTo.view !== nav.view ? makeBackAction() : undefined
 
@@ -645,15 +688,8 @@ export function App() {
 						initialTrack={nav.track}
 						initialDatasetId={nav.datasetId}
 						onSyncUrl={syncUrl}
-						onOpenRunDetail={(runId) =>
-							navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
-						}
-						onOpenReplay={(runId) =>
-							navigate(
-								{ view: 'replay', tab: 'replay', runId, sampleId: '__first__' },
-								{ drillDown: true },
-							)
-						}
+						onOpenRunDetail={handleOpenRunDetail}
+						onOpenReplay={handleOpenReplayFirst}
 					/>
 				)
 			case 'replay': {
@@ -796,7 +832,15 @@ export function App() {
 								rescoring={rescoring}
 								onRescoreAll={handleRescoreAll}
 							>
-								{renderBody()}
+								<Suspense
+									fallback={
+										<LayerCard>
+											<LayerCard.Loading label="Loading view..." />
+										</LayerCard>
+									}
+								>
+									{renderBody()}
+								</Suspense>
 							</AppFrame>
 						</ModelCatalogProvider>
 					</LinkProvider>

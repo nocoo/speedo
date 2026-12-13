@@ -167,7 +167,7 @@ export function buildAiEvidenceForTarget(
 			}
 		}
 
-		const slicesByRun = ctx.evalDb.listSliceAggregatesForAllRuns()
+		const overallByRun = ctx.evalDb.listOverallSliceAggregates()
 		const runEntries: Array<{
 			run: EvalRunRecord
 			overall: ReturnType<typeof ctx.evalDb.getSliceAggregates>[number] | null
@@ -195,8 +195,7 @@ export function buildAiEvidenceForTarget(
 		>()
 
 		for (const run of includedRuns) {
-			const slices = slicesByRun[run.runId] ?? []
-			const overall = slices.find((s) => s.sliceKey === 'ALL') ?? null
+			const overall = overallByRun[run.runId] ?? null
 			const scores = ctx.evalDb.getSampleScores(run.runId)
 			let bundleSamples: ReturnType<typeof ctx.getBundle>['samples'] = []
 			try {
@@ -284,10 +283,11 @@ export function buildAiEvidenceForTarget(
 		const suiteRuns = ctx.evalDb
 			.listRuns()
 			.filter((r) => r.datasetId === datasetId && r.status !== 'failed' && !excluded.has(r.runId))
-		const slicesByRun = ctx.evalDb.listSliceAggregatesForAllRuns()
+		const overallByRun = ctx.evalDb.listOverallSliceAggregates()
+		const slicesByRun = ctx.evalDb.listDatasetSliceAggregates(datasetId, 'slice:')
 
 		const modelLeaderboard = suiteRuns.map((run) => {
-			const overall = (slicesByRun[run.runId] ?? []).find((s) => s.sliceKey === 'ALL') ?? null
+			const overall = overallByRun[run.runId] ?? null
 			return {
 				providerId: run.providerId,
 				mode: run.mode,
@@ -333,7 +333,7 @@ export function buildAiEvidenceForTarget(
 			Array<{ providerId: string; normMerPct: number; hypRaw: string }>
 		>()
 		for (const run of suiteRuns) {
-			for (const sc of ctx.evalDb.getSampleScores(run.runId)) {
+			for (const sc of ctx.evalDb.getSampleScores(run.runId, { includeAlignments: false })) {
 				if (sc.normErrorRate === null) continue
 				const arr = sampleOutcomes.get(sc.sampleId) ?? []
 				arr.push({

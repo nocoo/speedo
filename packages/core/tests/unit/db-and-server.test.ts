@@ -248,9 +248,25 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 
 		try {
 			expect((await call('/api/live')).status).toBe(200)
-			expect((await call('/api/overview')).status).toBe(200)
-			expect((await call('/api/datasets')).status).toBe(200)
-			expect((await call(`/api/datasets/${datasetId}`)).status).toBe(200)
+			const ov1 = await call('/api/overview', { headers: { 'Accept-Encoding': 'gzip' } })
+			expect(ov1.status).toBe(200)
+			const ov2 = await call('/api/overview', { headers: { 'Accept-Encoding': 'gzip' } })
+			expect(ov2.status).toBe(200)
+			expect((await call('/api/datasets', { headers: { 'Accept-Encoding': 'gzip' } })).status).toBe(
+				200,
+			)
+			const dsSlicesRes = await call(`/api/datasets/${datasetId}/slices`)
+			expect(dsSlicesRes.status).toBe(200)
+			expect((await call('/api/datasets/bad..id/slices')).status).toBe(400)
+			const dsDetailGzip = await call(`/api/datasets/${datasetId}`, {
+				headers: { 'Accept-Encoding': 'gzip' },
+			})
+			expect(dsDetailGzip.status).toBe(200)
+			expect(dsDetailGzip.headers.get('content-encoding')).toBe('gzip')
+			const dsDecompressed = JSON.parse(
+				new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(await dsDetailGzip.arrayBuffer()))),
+			)
+			expect(dsDecompressed.samples).toHaveLength(2)
 			expect((await call('/api/datasets/bad..id')).status).toBe(400)
 			expect(
 				(
@@ -440,7 +456,21 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect((await call(`/api/runs/${r1.run.runId}`)).status).toBe(200)
 			expect((await call('/api/runs/missing')).status).toBe(404)
 			expect((await call(`/api/runs/${r1.run.runId}/samples`)).status).toBe(200)
+			const liteSamplesRes = await call(`/api/runs/${r1.run.runId}/samples?lite=1`)
+			expect(liteSamplesRes.status).toBe(200)
+			const liteSamplesJson = await liteSamplesRes.json()
+			expect(liteSamplesJson.samples[0].score.normAlignment).toEqual([])
+			const singleSampleRes = await call(`/api/runs/${r1.run.runId}/samples/u1`)
+			expect(singleSampleRes.status).toBe(200)
+			const singleSampleJson = await singleSampleRes.json()
+			expect(singleSampleJson.score.normAlignment.length).toBeGreaterThan(0)
+			expect((await call(`/api/runs/${r1.run.runId}/samples/missing`)).status).toBe(404)
+			expect((await call(`/api/runs/${r1.run.runId}/samples/bad..id`)).status).toBe(400)
 			expect((await call('/api/runs/missing/samples')).status).toBe(404)
+			expect((await call('/api/runs/missing/samples/u1')).status).toBe(404)
+			const ovGzip = await call('/api/overview', { headers: { 'Accept-Encoding': 'gzip' } })
+			expect(ovGzip.status).toBe(200)
+			expect(ovGzip.headers.get('content-encoding')).toBe('gzip')
 
 			const batchTrace = await call(`/api/runs/${r1.run.runId}/traces/u1`)
 			expect(batchTrace.status).toBe(200)
@@ -492,6 +522,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(404)
 
+			expect((await call(`/api/runs/${r1.run.runId}/bad-cases`)).status).toBe(200)
 			expect((await call(`/api/runs/${r1.run.runId}/bad-cases`)).status).toBe(200)
 			expect((await call('/api/runs/missing/bad-cases')).status).toBe(404)
 			expect(

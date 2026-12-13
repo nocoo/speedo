@@ -339,15 +339,23 @@ export function buildModelStandings(params: {
 			providerIds.add(p.providerId)
 		}
 	}
-	for (const r of eligible) providerIds.add(r.run.providerId)
+	const eligibleByProvider = new Map<string, RunSummaryItem[]>()
+	for (const r of eligible) {
+		providerIds.add(r.run.providerId)
+		const list = eligibleByProvider.get(r.run.providerId)
+		if (list) list.push(r)
+		else eligibleByProvider.set(r.run.providerId, [r])
+	}
 
-	// Pre-compute best baseline MER per suite across all models to detect relative standouts & weak spots
+	const baseBestByProvider = new Map<string, Map<string, RunSummaryItem>>()
 	const suiteBestBaselineMer = new Map<string, { providerId: string; merPct: number }>()
 	for (const pid of providerIds) {
+		const modelRuns = eligibleByProvider.get(pid) ?? []
 		const baseBest = pickBestRunPerSuite(
-			eligible.filter((r) => r.run.providerId === pid && !hasHotwordsConfig(r.run)),
+			modelRuns.filter((r) => !hasHotwordsConfig(r.run)),
 			datasets,
 		)
+		baseBestByProvider.set(pid, baseBest)
 		for (const [dsId, item] of baseBest.entries()) {
 			const mer = resolvePrimarySliceMer(item.overall)
 			if (mer === null) continue
@@ -365,17 +373,14 @@ export function buildModelStandings(params: {
 	for (const pid of providerIds) {
 		const provider = providerMap.get(pid)
 		const identity = resolveModelIdentity(pid, providers)
-		const modelRuns = eligible.filter((r) => r.run.providerId === pid)
+		const modelRuns = eligibleByProvider.get(pid) ?? []
 		const filteredRuns = modelRuns.filter(
 			(r) =>
 				matchesVocabFilter(r.run, vocabFilter) &&
 				(!useGlossaryScope || glossaryDatasetIds.has(r.run.datasetId)),
 		)
 		const bestBySuite = pickBestRunPerSuite(filteredRuns, activeDatasets)
-		const baseBySuite = pickBestRunPerSuite(
-			modelRuns.filter((r) => !hasHotwordsConfig(r.run)),
-			datasets,
-		)
+		const baseBySuite = baseBestByProvider.get(pid) ?? new Map<string, RunSummaryItem>()
 		const vocabRunsForPair = modelRuns.filter(
 			(r) =>
 				hasHotwordsConfig(r.run) &&
@@ -768,7 +773,13 @@ export function buildOperatingRegimeMatrix(params: {
 			providerIds.add(p.providerId)
 		}
 	}
-	for (const r of eligible) providerIds.add(r.run.providerId)
+	const eligibleByProvider = new Map<string, RunSummaryItem[]>()
+	for (const r of eligible) {
+		providerIds.add(r.run.providerId)
+		const list = eligibleByProvider.get(r.run.providerId)
+		if (list) list.push(r)
+		else eligibleByProvider.set(r.run.providerId, [r])
+	}
 
 	// Keep regimes that have at least 1 dataset present in the catalog (or fallback to all)
 	const catalogIds = new Set(datasets.map((d) => d.datasetId))
@@ -787,7 +798,7 @@ export function buildOperatingRegimeMatrix(params: {
 	>()
 
 	for (const pid of providerIds) {
-		const modelRuns = eligible.filter((r) => r.run.providerId === pid)
+		const modelRuns = eligibleByProvider.get(pid) ?? []
 		const map = new Map<
 			OperatingRegimeId,
 			{ merPct: number; suiteCount: number; bestRunId: string; hasVocab: boolean }
