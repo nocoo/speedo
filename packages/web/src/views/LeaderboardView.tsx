@@ -680,7 +680,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 						}
 					>
 						<ResponsiveContainer width="100%" height="100%">
-							<ScatterChart margin={{ top: 28, right: 36, bottom: 16, left: 6 }}>
+							<ScatterChart margin={{ top: 18, right: 24, bottom: 16, left: 10 }}>
 								<CartesianGrid {...GRID_PROPS} />
 								<XAxis
 									type="number"
@@ -695,7 +695,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 													: 'Stable P90'
 									}
 									domain={paretoStats.xDomain}
-									allowDataOverflow
+									padding={{ left: 30, right: 38 }}
 									tickFormatter={(v: number) =>
 										activeXMetric === 'hourly_price'
 											? `$${v.toFixed(2)}`
@@ -710,7 +710,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 									dataKey="y"
 									name="MER %"
 									domain={paretoStats.yDomain}
-									allowDataOverflow
+									padding={{ top: 34, bottom: 28 }}
 									tickFormatter={(v: number) => `${v}%`}
 									{...cartesianAxisProps()}
 								/>
