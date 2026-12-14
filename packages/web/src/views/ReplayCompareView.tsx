@@ -88,6 +88,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	playFullAudioUrl,
 	playWavSliceRange,
@@ -148,6 +149,7 @@ function extractTooltipDatum<T>(payload: readonly ChartTooltipItem[] | undefined
 }
 
 function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	const { t } = useI18n()
 	if (!active) return null
 	const datum = extractTooltipDatum<SliceCompareDatum>(payload)
 	if (!datum) return null
@@ -162,19 +164,19 @@ function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			</div>
 			<div className="space-y-1">
 				<ChartTooltipRow
-					label="Δ MER"
+					label={t('replay.compare.deltaMer')}
 					value={`${deltaSign}${datum.deltaPct.toFixed(2)}`}
 					unit="%"
 					color={deltaColor}
 				/>
 				<ChartTooltipRow
-					label="Baseline"
+					label={t('leaderboard.vocab.baseline')}
 					value={datum.baselineMerPct}
 					unit="%"
 					color={chart.primary}
 				/>
 				<ChartTooltipRow
-					label="Candidate"
+					label={t('replay.compare.candidate')}
 					value={datum.candidateMerPct}
 					unit="%"
 					color={chart.purple}
@@ -183,11 +185,15 @@ function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow
-					label="95% CI"
+					label={t('replay.compare.tooltipCi')}
 					value={`[${datum.ciLowPct.toFixed(2)}%, ${datum.ciHighPct.toFixed(2)}%]`}
 					hideIndicator
 				/>
-				<ChartTooltipRow label="Cases" value={datum.sampleCount} hideIndicator />
+				<ChartTooltipRow
+					label={t('leaderboard.tooltip.cases')}
+					value={datum.sampleCount}
+					hideIndicator
+				/>
 			</div>
 		</ChartTooltip>
 	)
@@ -220,6 +226,7 @@ export function ReplayCompareView({
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 	onRefreshOverview?: () => void
 }) {
+	const { t, locale } = useI18n()
 	const [tab, setTab] = useState<ReplayTab>(
 		initialTab ??
 			(initialSampleId
@@ -346,8 +353,12 @@ export function ReplayCompareView({
 			const r = res.result
 			toast.success(
 				r
-					? `Semantic Judge completed: Sem-MER ${r.semMer !== null ? `${(r.semMer * 100).toFixed(2)}%` : 'N/A'} (${r.cacheHits} cached, ${r.newlyJudged} new)`
-					: 'Semantic Judge completed',
+					? t('replay.toast.semanticJudgeDetailed', {
+							mer: r.semMer !== null ? `${(r.semMer * 100).toFixed(2)}%` : 'N/A',
+							cacheHits: r.cacheHits,
+							newlyJudged: r.newlyJudged,
+						})
+					: t('replay.toast.semanticJudgeDone'),
 			)
 			reloadRunSamples()
 			onRefreshOverview?.()
@@ -447,19 +458,19 @@ export function ReplayCompareView({
 		[runs, candidateRunId],
 	)
 	const radarData = useMemo(
-		() => (baselineRunItem ? buildAsrRadarData(baselineRunItem, candidateRunItem) : []),
-		[baselineRunItem, candidateRunItem],
+		() => (baselineRunItem ? buildAsrRadarData(baselineRunItem, candidateRunItem, locale) : []),
+		[baselineRunItem, candidateRunItem, locale],
 	)
 
 	const outcomeCols: DataTableColumn<SampleDiffOutcome>[] = [
 		{
 			id: 'sampleId',
-			header: 'Case ID',
+			header: t('replay.compare.col.caseId'),
 			accessor: (o) => <Code className="text-basalt-sm">{o.sampleId}</Code>,
 		},
 		{
 			id: 'slice',
-			header: 'Slice',
+			header: t('replay.compare.col.slice'),
 			accessor: (o) => (
 				<InfoTooltip tooltip={describeSliceTooltip(o.slice)}>
 					<TagBadge name={o.slice} size="sm" />
@@ -468,7 +479,7 @@ export function ReplayCompareView({
 		},
 		{
 			id: 'base',
-			header: 'Baseline',
+			header: t('replay.compare.baseline'),
 			textAlign: 'end',
 			accessor: (o) => (
 				<div className="flex justify-end">
@@ -478,7 +489,7 @@ export function ReplayCompareView({
 		},
 		{
 			id: 'cand',
-			header: 'Candidate',
+			header: t('replay.compare.candidate'),
 			textAlign: 'end',
 			accessor: (o) => (
 				<div className="flex justify-end">
@@ -488,7 +499,7 @@ export function ReplayCompareView({
 		},
 		{
 			id: 'verdict',
-			header: 'Verdict',
+			header: t('replay.compare.col.verdict'),
 			accessor: (o) => (
 				<InfoBadge
 					tone={o.verdict === 'win' ? 'success' : o.verdict === 'loss' ? 'danger' : 'neutral'}
@@ -503,7 +514,7 @@ export function ReplayCompareView({
 		},
 		{
 			id: 'open',
-			header: 'Replay',
+			header: t('replay.tab.replay'),
 			sortable: false,
 			accessor: (o) => (
 				<Button
@@ -517,7 +528,7 @@ export function ReplayCompareView({
 						onDrillDown(buildNavForTab('replay', { runId: candidateRunId, sampleId: o.sampleId }))
 					}}
 				>
-					Replay
+					{t('replay.tab.replay')}
 				</Button>
 			),
 		},
@@ -556,14 +567,14 @@ export function ReplayCompareView({
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
 				back={back}
-				title="Replay & Compare"
-				description="Run scorecards, side-by-side statistical diffs, and frame-level streaming trace replay."
+				title={t('replay.title')}
+				description={t('replay.description')}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						{onOpenLeaderboard ? (
 							<Button type="button" variant="outline" onClick={onOpenLeaderboard}>
 								<Trophy className="mr-1.5 size-3.5" />
-								Leaderboard
+								{t('replay.action.leaderboard')}
 							</Button>
 						) : null}
 						<ToggleGroup
@@ -573,8 +584,10 @@ export function ReplayCompareView({
 								if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
 							}}
 						>
-							<ToggleGroupItem value="normalized">Unified MER</ToggleGroupItem>
-							<ToggleGroupItem value="formatted">Fmt MER</ToggleGroupItem>
+							<ToggleGroupItem value="normalized">
+								{t('leaderboard.metric.unifiedMer')}
+							</ToggleGroupItem>
+							<ToggleGroupItem value="formatted">{t('leaderboard.metric.fmtMer')}</ToggleGroupItem>
 						</ToggleGroup>
 						{inspectRunId ? (
 							<Button
@@ -583,7 +596,7 @@ export function ReplayCompareView({
 								onClick={() => onOpenAiEval('run', inspectRunId)}
 							>
 								<Sparkles className="mr-1.5 size-3.5" />
-								AI Judge
+								{t('replay.action.aiJudge')}
 							</Button>
 						) : null}
 					</div>
@@ -599,9 +612,9 @@ export function ReplayCompareView({
 				}}
 			>
 				<TabsList>
-					<TabsTrigger value="compare">Compare</TabsTrigger>
-					<TabsTrigger value="detail">Run Detail</TabsTrigger>
-					<TabsTrigger value="replay">Replay</TabsTrigger>
+					<TabsTrigger value="compare">{t('replay.tab.compare')}</TabsTrigger>
+					<TabsTrigger value="detail">{t('replay.tab.runDetail')}</TabsTrigger>
+					<TabsTrigger value="replay">{t('replay.tab.replay')}</TabsTrigger>
 				</TabsList>
 
 				<TabsContent value="detail" className="space-y-basalt-layout pt-3">
@@ -636,7 +649,7 @@ export function ReplayCompareView({
 
 				<TabsContent value="compare" className="space-y-basalt-layout pt-3">
 					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-						<Field label="Baseline">
+						<Field label={t('replay.compare.baseline')}>
 							<Select
 								value={baselineRunId}
 								onValueChange={(nextBase) => {
@@ -645,7 +658,7 @@ export function ReplayCompareView({
 								}}
 							>
 								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Baseline" />
+									<SelectValue placeholder={t('replay.compare.baseline')} />
 								</SelectTrigger>
 								<SelectContent>
 									{runs.map((r) => (
@@ -660,7 +673,7 @@ export function ReplayCompareView({
 							type="button"
 							size="icon"
 							variant="outline"
-							aria-label="Swap baseline and candidate"
+							aria-label={t('replay.compare.swapAriaLabel')}
 							onClick={() => {
 								setBaselineRunId(candidateRunId)
 								setCandidateRunId(baselineRunId)
@@ -675,7 +688,7 @@ export function ReplayCompareView({
 						>
 							<ArrowLeftRight className="size-4" />
 						</Button>
-						<Field label="Candidate">
+						<Field label={t('replay.compare.candidate')}>
 							<Select
 								value={candidateRunId}
 								onValueChange={(nextCand) => {
@@ -684,7 +697,7 @@ export function ReplayCompareView({
 								}}
 							>
 								<SelectTrigger className="[&>span]:truncate">
-									<SelectValue placeholder="Candidate" />
+									<SelectValue placeholder={t('replay.compare.candidate')} />
 								</SelectTrigger>
 								<SelectContent>
 									{runs.map((r) => (
@@ -713,8 +726,8 @@ export function ReplayCompareView({
 										)}
 									>
 										{compareResult.guard.comparable
-											? 'Comparability Guard: Pass'
-											: (compareResult.guard.hardBlocks[0] ?? 'Not Comparable')}
+											? t('replay.compare.guardPass')
+											: (compareResult.guard.hardBlocks[0] ?? t('replay.compare.notComparable'))}
 									</InfoBadge>
 									{compareResult.guard.disclosures.map((d) => (
 										<InfoTooltip key={d} tooltip={describeDisclosureTooltip(d)}>
@@ -724,15 +737,17 @@ export function ReplayCompareView({
 									{baselineRunSummary && candidateRunSummary ? (
 										<div className="inline-flex items-center gap-1.5 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/30 px-2 py-0.5">
 											<VocabBadge run={baselineRunSummary.run} showBaseline />
-											<span className="text-basalt-xs text-basalt-muted-foreground">vs</span>
+											<span className="text-basalt-xs text-basalt-muted-foreground">
+												{t('replay.compare.vs')}
+											</span>
 											<VocabBadge run={candidateRunSummary.run} showBaseline />
 											{isVocabAbPair ? (
 												<InfoBadge
 													tone="info"
 													variant="soft"
-													tooltip="当前对比为词表 A/B 组（一侧 Baseline 无词表，一侧开启词表偏置），Δ MER 反映词表增益"
+													tooltip={t('replay.compare.vocabAbTooltip')}
 												>
-													Vocab A/B
+													{t('replay.compare.vocabAbBadge')}
 												</InfoBadge>
 											) : null}
 										</div>
@@ -749,7 +764,7 @@ export function ReplayCompareView({
 											onDrillDown(buildNavForTab('detail', { runId: baselineRunId }))
 										}}
 									>
-										Baseline Detail
+										{t('replay.compare.baselineDetail')}
 									</Button>
 									<Button
 										type="button"
@@ -761,7 +776,7 @@ export function ReplayCompareView({
 											onDrillDown(buildNavForTab('detail', { runId: candidateRunId }))
 										}}
 									>
-										Candidate Detail
+										{t('replay.compare.candidateDetail')}
 									</Button>
 								</div>
 							</div>
@@ -769,7 +784,7 @@ export function ReplayCompareView({
 							{compareResult.overall ? (
 								<StatGrid columns={4}>
 									<StatCard
-										label="Δ MER"
+										label={t('replay.compare.deltaMer')}
 										value={`${(compareResult.overall.deltaMer * 100).toFixed(2)}%`}
 										trendContent={
 											<InfoBadge
@@ -789,16 +804,18 @@ export function ReplayCompareView({
 										}
 									/>
 									<StatCard
-										label="95% Bootstrap CI"
+										label={t('replay.compare.bootstrapCi')}
 										value={`[${(compareResult.overall.ci95Low * 100).toFixed(2)}%, ${(compareResult.overall.ci95High * 100).toFixed(2)}%]`}
-										subtitle={`${compareResult.overall.clusterCount} clusters`}
+										subtitle={t('replay.compare.clustersCount', {
+											count: compareResult.overall.clusterCount,
+										})}
 									/>
 									<StatCard
-										label="p-Value"
+										label={t('replay.compare.pValue')}
 										value={compareResult.overall.pValueOneSided.toFixed(4)}
 									/>
 									<StatCard
-										label="Win / Tie / Loss"
+										label={t('replay.compare.winTieLoss')}
 										value={`${compareResult.summary.wins} / ${compareResult.summary.ties} / ${compareResult.summary.losses}`}
 										trendContent={
 											<div className="flex items-center gap-1.5">
@@ -808,7 +825,7 @@ export function ReplayCompareView({
 													className="tabular-nums"
 													tooltip={describeWinTieLossTooltip('win', compareResult.summary.wins)}
 												>
-													{compareResult.summary.wins}W
+													{t('replay.compare.wtlW', { count: compareResult.summary.wins })}
 												</InfoBadge>
 												<InfoBadge
 													tone="neutral"
@@ -816,7 +833,7 @@ export function ReplayCompareView({
 													className="tabular-nums"
 													tooltip={describeWinTieLossTooltip('tie', compareResult.summary.ties)}
 												>
-													{compareResult.summary.ties}T
+													{t('replay.compare.wtlT', { count: compareResult.summary.ties })}
 												</InfoBadge>
 												<InfoBadge
 													tone="danger"
@@ -824,7 +841,7 @@ export function ReplayCompareView({
 													className="tabular-nums"
 													tooltip={describeWinTieLossTooltip('loss', compareResult.summary.losses)}
 												>
-													{compareResult.summary.losses}L
+													{t('replay.compare.wtlL', { count: compareResult.summary.losses })}
 												</InfoBadge>
 											</div>
 										}
@@ -835,7 +852,7 @@ export function ReplayCompareView({
 							<LayerCard>
 								<LayerCard.Header divided>
 									<div className="flex items-center gap-2">
-										<LayerCard.Title>Case Diffs</LayerCard.Title>
+										<LayerCard.Title>{t('replay.compare.caseDiffs')}</LayerCard.Title>
 										<CountPill count={filteredOutcomes.length} />
 									</div>
 									<ToggleGroup
@@ -847,10 +864,12 @@ export function ReplayCompareView({
 											}
 										}}
 									>
-										<ToggleGroupItem value="all">All</ToggleGroupItem>
-										<ToggleGroupItem value="win">Wins</ToggleGroupItem>
-										<ToggleGroupItem value="loss">Losses</ToggleGroupItem>
-										<ToggleGroupItem value="tie">Ties</ToggleGroupItem>
+										<ToggleGroupItem value="all">{t('replay.compare.filterAll')}</ToggleGroupItem>
+										<ToggleGroupItem value="win">{t('replay.compare.filterWins')}</ToggleGroupItem>
+										<ToggleGroupItem value="loss">
+											{t('replay.compare.filterLosses')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="tie">{t('replay.compare.filterTies')}</ToggleGroupItem>
 									</ToggleGroup>
 								</LayerCard.Header>
 								<DataTable
@@ -860,7 +879,7 @@ export function ReplayCompareView({
 									pageSize={filteredOutcomes.length > 10 ? 10 : undefined}
 									density="compact"
 									getRowId={(r) => r.sampleId}
-									aria-label="Case diff outcomes"
+									aria-label={t('replay.compare.caseDiffsAriaLabel')}
 								/>
 							</LayerCard>
 
@@ -869,11 +888,11 @@ export function ReplayCompareView({
 									{radarData.length > 0 ? (
 										<LayerCard>
 											<LayerCard.Header divided>
-												<LayerCard.Title>8-Axis ASR Capability Radar (0–5)</LayerCard.Title>
+												<LayerCard.Title>{t('replay.compare.radarTitle')}</LayerCard.Title>
 											</LayerCard.Header>
 											<LayerCard.Body>
 												<ChartFrame
-													ariaLabel="ASR Multi-Dimensional Capability Radar Chart"
+													ariaLabel={t('replay.compare.radarAriaLabel')}
 													size="h-[360px] w-full"
 													legend={
 														<ChartLegend
@@ -882,7 +901,7 @@ export function ReplayCompareView({
 																	key: 'baseline',
 																	label: baselineRunItem
 																		? resolveCanonicalModelName(baselineRunItem.run.providerId)
-																		: 'Baseline',
+																		: t('replay.compare.baseline'),
 																	color: chart.primary,
 																},
 																...(candidateRunItem
@@ -918,7 +937,7 @@ export function ReplayCompareView({
 																name={
 																	baselineRunItem
 																		? resolveCanonicalModelName(baselineRunItem.run.providerId)
-																		: 'Baseline'
+																		: t('replay.compare.baseline')
 																}
 																dataKey="baseline"
 																stroke={chart.primary}
@@ -947,18 +966,26 @@ export function ReplayCompareView({
 									{sliceCompareData.length > 0 ? (
 										<LayerCard>
 											<LayerCard.Header divided>
-												<LayerCard.Title>Slice Δ MER (%)</LayerCard.Title>
+												<LayerCard.Title>{t('replay.compare.sliceDeltaTitle')}</LayerCard.Title>
 											</LayerCard.Header>
 											<LayerCard.Body>
 												<ChartFrame
-													ariaLabel="Slice Delta MER Chart"
+													ariaLabel={t('replay.compare.sliceDeltaAriaLabel')}
 													size="h-[360px] w-full"
 													legend={
 														<ChartLegend
 															shape="bar"
 															items={[
-																{ key: 'improved', label: 'Improved (<0%)', color: chart.jade },
-																{ key: 'regressed', label: 'Regressed (>0%)', color: chart.rose },
+																{
+																	key: 'improved',
+																	label: t('replay.compare.improvedLegend'),
+																	color: chart.jade,
+																},
+																{
+																	key: 'regressed',
+																	label: t('replay.compare.regressedLegend'),
+																	color: chart.rose,
+																},
 															]}
 														/>
 													}
@@ -985,7 +1012,7 @@ export function ReplayCompareView({
 															/>
 															<Bar
 																dataKey="deltaPct"
-																name="Δ MER %"
+																name={t('replay.compare.deltaMerPct')}
 																radius={BAR_RADIUS.vertical}
 																{...ANIMATION_PROPS}
 															>
@@ -1018,7 +1045,7 @@ export function ReplayCompareView({
 					<div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
 						<div className="flex items-end gap-2">
 							<div className="min-w-0 flex-1">
-								<Field label="Run">
+								<Field label={t('replay.inspector.runLabel')}>
 									<Select
 										value={inspectRunId}
 										onValueChange={(nextRunId) => {
@@ -1027,7 +1054,7 @@ export function ReplayCompareView({
 										}}
 									>
 										<SelectTrigger>
-											<SelectValue placeholder="Select Run" />
+											<SelectValue placeholder={t('replay.inspector.selectRun')} />
 										</SelectTrigger>
 										<SelectContent>
 											{runs.map((r) => (
@@ -1049,13 +1076,13 @@ export function ReplayCompareView({
 										onDrillDown(buildNavForTab('detail', { runId: inspectRunId }))
 									}}
 								>
-									Run Detail
+									{t('replay.tab.runDetail')}
 								</Button>
 							) : null}
 						</div>
 						<div className="flex items-end gap-2">
 							<div className="min-w-0 flex-1">
-								<Field label="Case">
+								<Field label={t('replay.inspector.caseLabel')}>
 									<Select
 										value={inspectSampleId}
 										onValueChange={(nextSampleId) => {
@@ -1064,7 +1091,7 @@ export function ReplayCompareView({
 										}}
 									>
 										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Select case" />
+											<SelectValue placeholder={t('replay.inspector.selectCase')} />
 										</SelectTrigger>
 										<SelectContent>
 											{runSamples.map(({ sample, score }) => {
@@ -1075,8 +1102,8 @@ export function ReplayCompareView({
 														{primaryErr !== null
 															? `${(primaryErr * 100).toFixed(1)}%`
 															: score.falseEmission
-																? 'FALSE_EMISSION'
-																: 'NON_SPEECH'}
+																? t('replay.inspector.falseEmission')
+																: t('replay.inspector.nonSpeech')}
 													</SelectItem>
 												)
 											})}
@@ -1089,7 +1116,7 @@ export function ReplayCompareView({
 									type="button"
 									size="icon"
 									variant="outline"
-									aria-label="Previous case"
+									aria-label={t('replay.inspector.prevCaseAriaLabel')}
 									disabled={inspectSampleIdx <= 0}
 									onClick={() => {
 										const prev = runSamples[inspectSampleIdx - 1]
@@ -1105,7 +1132,7 @@ export function ReplayCompareView({
 									type="button"
 									size="icon"
 									variant="outline"
-									aria-label="Next case"
+									aria-label={t('replay.inspector.nextCaseAriaLabel')}
 									disabled={inspectSampleIdx < 0 || inspectSampleIdx >= runSamples.length - 1}
 									onClick={() => {
 										const next = runSamples[inspectSampleIdx + 1]
@@ -1175,10 +1202,14 @@ export function ReplayCompareView({
 													variant="soft"
 													tooltip={
 														activeDetail.score.extMetrics.semanticReason ||
-														`Semantic severity: ${activeDetail.score.extMetrics.semanticJudgeSeverity}`
+														t('replay.inspector.semTooltipFallback', {
+															severity: activeDetail.score.extMetrics.semanticJudgeSeverity,
+														})
 													}
 												>
-													Sem: {activeDetail.score.extMetrics.semanticJudgeSeverity}
+													{t('replay.inspector.semBadge', {
+														severity: activeDetail.score.extMetrics.semanticJudgeSeverity,
+													})}
 												</InfoBadge>
 											) : null}
 											<MerBadge
@@ -1199,11 +1230,11 @@ export function ReplayCompareView({
 											}
 										>
 											<Play className="mr-1.5 size-3.5" />
-											Play
+											{t('replay.inspector.play')}
 										</Button>
 										<Button type="button" size="sm" variant="outline" onClick={stopAudioPlayback}>
 											<Square className="mr-1.5 size-3.5" />
-											Stop
+											{t('replay.inspector.stop')}
 										</Button>
 									</div>
 								</LayerCard.Header>
@@ -1211,11 +1242,16 @@ export function ReplayCompareView({
 									<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
 											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-												Reference ({metricTrack === 'formatted' ? 'Fmt' : 'Norm'})
+												{t('replay.inspector.referenceLabel', {
+													track:
+														metricTrack === 'formatted'
+															? t('replay.inspector.trackFmt')
+															: t('replay.inspector.trackNorm'),
+												})}
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
 												{activeDetail.sample.groundTruth.isNonSpeechFixture
-													? '(Non-Speech Fixture)'
+													? t('replay.inspector.nonSpeechFixture')
 													: metricTrack === 'formatted'
 														? activeDetail.sample.groundTruth.refFormatted
 														: activeDetail.sample.groundTruth.refSpoken}
@@ -1223,13 +1259,13 @@ export function ReplayCompareView({
 										</div>
 										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
 											<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-												<span>Output ·</span>
+												<span>{t('replay.inspector.outputLabel')}</span>
 												<ModelChip providerId={inspectRunMeta.providerId} size="sm" />
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
 												{metricTrack === 'formatted'
-													? activeDetail.score.hypRaw || '(empty)'
-													: activeDetail.score.hypNormalized || '(empty)'}
+													? activeDetail.score.hypRaw || t('replay.inspector.emptyOutput')
+													: activeDetail.score.hypNormalized || t('replay.inspector.emptyOutput')}
 											</p>
 										</div>
 									</div>
@@ -1237,10 +1273,10 @@ export function ReplayCompareView({
 									<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 										<div className="flex flex-wrap items-center justify-between gap-2">
 											<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-												Alignment Diff
+												{t('replay.inspector.alignmentDiff')}
 											</span>
 											<span className="text-basalt-sm text-basalt-muted-foreground">
-												Click token to play ±1.5s clip
+												{t('replay.inspector.clickTokenHint')}
 											</span>
 										</div>
 										{loadingSampleDetail && !fullSampleDetail ? (
@@ -1264,7 +1300,7 @@ export function ReplayCompareView({
 							{streamTimeline ? (
 								<LayerCard>
 									<LayerCard.Header divided>
-										<LayerCard.Title>Stream Timeline</LayerCard.Title>
+										<LayerCard.Title>{t('replay.timeline.title')}</LayerCard.Title>
 										<div className="flex shrink-0 items-center gap-2">
 											<ToggleGroup
 												type="single"
@@ -1289,12 +1325,12 @@ export function ReplayCompareView({
 												{scrubberPlaying ? (
 													<>
 														<Pause className="mr-1.5 size-3.5" />
-														Pause
+														{t('replay.timeline.pause')}
 													</>
 												) : (
 													<>
 														<Play className="mr-1.5 size-3.5" />
-														Play Timeline
+														{t('replay.timeline.playTimeline')}
 													</>
 												)}
 											</Button>
@@ -1316,21 +1352,31 @@ export function ReplayCompareView({
 												label="t"
 												value={`${Math.round(streamTimeline.cursorMs)} / ${Math.round(streamTimeline.maxOffsetMs)} ms`}
 												tone="info"
+												tooltip={t('replay.timeline.cursorTooltip')}
 											/>
 											<div className="flex flex-wrap items-center gap-1.5">
 												<MetricPill
-													label="Sent"
+													label={t('replay.timeline.sentLabel')}
 													value={`${Math.round(streamTimeline.sentAudioEndMs)}ms`}
+													tooltip={t('replay.timeline.sentTooltip')}
 												/>
-												<MetricPill label="Rev" value={streamTimeline.partialRevisions} />
-												<MetricPill label="Erased" value={streamTimeline.erasedCharsCount} />
+												<MetricPill
+													label={t('replay.timeline.revLabel')}
+													value={streamTimeline.partialRevisions}
+													tooltip={t('replay.timeline.revTooltip')}
+												/>
+												<MetricPill
+													label={t('replay.timeline.erasedLabel')}
+													value={streamTimeline.erasedCharsCount}
+													tooltip={t('replay.timeline.erasedTooltip')}
+												/>
 											</div>
 										</div>
 
 										{streamTimeline.activeWords.length > 0 ? (
 											<div className="space-y-2">
 												<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-													Word Timeline
+													{t('replay.timeline.wordTimeline')}
 												</div>
 												<div className="flex flex-wrap gap-1.5">
 													{streamTimeline.activeWords.map((w, idx) => (
@@ -1355,7 +1401,9 @@ export function ReplayCompareView({
 										<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
 											<div className="flex items-center justify-between gap-2">
 												<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-													Hypothesis @ {Math.round(streamTimeline.cursorMs)}ms
+													{t('replay.timeline.hypothesisAt', {
+														ms: Math.round(streamTimeline.cursorMs),
+													})}
 												</span>
 												{streamTimeline.lastEventType ? (
 													<InfoBadge
@@ -1371,7 +1419,7 @@ export function ReplayCompareView({
 												) : null}
 											</div>
 											<p className="text-basalt-base font-medium leading-basalt-relaxed">
-												{streamTimeline.currentText || '(Waiting for first token...)'}
+												{streamTimeline.currentText || t('replay.timeline.waitingFirstToken')}
 											</p>
 										</div>
 									</LayerCard.Body>
@@ -1380,7 +1428,7 @@ export function ReplayCompareView({
 						</div>
 					) : (
 						<LayerCard>
-							<LayerCard.Empty title="Select a run and case" />
+							<LayerCard.Empty title={t('replay.inspector.emptySelect')} />
 						</LayerCard>
 					)}
 				</TabsContent>

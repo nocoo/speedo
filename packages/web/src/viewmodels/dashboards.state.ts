@@ -6,6 +6,7 @@ import {
 	type SliceExtMetrics,
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
+import { type Locale, translate } from '../i18n/index.ts'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { isFullSuiteRun } from './leaderboard-insights.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
@@ -140,6 +141,7 @@ export function buildModelSuiteHeatmap(
 	trackMode: EvalMode,
 	metric: HeatmapMetricMode,
 	vocabFilter: HeatmapVocabMode = 'baseline',
+	locale: Locale = 'en',
 ): ModelSuiteHeatmapData {
 	const excluded = new Set(excludedRunIds)
 	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
@@ -274,7 +276,7 @@ export function buildModelSuiteHeatmap(
 					runId: null,
 					rawValue: null,
 					displayValue: unsupported ? 'N/A' : '—',
-					subLabel: unsupported ? 'No Vocab' : null,
+					subLabel: unsupported ? translate(locale, 'leaderboard.vocab.noVocab') : null,
 					heat: null,
 					redlinePassed: true,
 					sampleCount: 0,
@@ -303,7 +305,7 @@ export function buildModelSuiteHeatmap(
 					}
 				}
 			}
-			const redline = evaluateRedlines(picked.run, picked.run.overall)
+			const redline = evaluateRedlines(picked.run, picked.run.overall, locale)
 			const vocab = getRunVocabInfo(picked.run.run)
 			cells[ds.datasetId] = {
 				status: 'measured',
@@ -506,6 +508,7 @@ export interface SpecialistMetricCard {
 
 export function buildSpecialistMetricsCards(
 	ext: SliceExtMetrics | null | undefined,
+	locale: Locale = 'en',
 ): SpecialistMetricCard[] {
 	if (!ext) return []
 	const cards: SpecialistMetricCard[] = []
@@ -515,39 +518,46 @@ export function buildSpecialistMetricsCards(
 		const acc = ext.unifiedAccuracyPct ?? Number((Math.max(0, 1 - ext.unifiedMer) * 100).toFixed(1))
 		cards.push({
 			id: 'unifiedMer',
-			label: 'Unified MER (40/60)',
+			label: translate(locale, 'leaderboard.specialist.unifiedMer.label'),
 			value: `${pct.toFixed(2)}%`,
-			subLabel: `Unified Accuracy ${acc.toFixed(1)}%`,
+			subLabel: translate(locale, 'leaderboard.specialist.unifiedMer.sub', {
+				acc: acc.toFixed(1),
+			}),
 			tone: pct <= 6 ? 'success' : pct <= 12 ? 'info' : pct <= 20 ? 'warning' : 'danger',
-			tooltip: '双尺综合错误率 = 40% Rule MER + 60% Sem-MER（已融入 8 维 Scorecard 准确度轴）',
+			tooltip: translate(locale, 'leaderboard.specialist.unifiedMer.tooltip'),
 		})
 	}
 	if (ext.semMer !== undefined && ext.semMer !== null) {
 		const pct = ext.semMer * 100
 		const waived =
 			ext.semanticWaivedRate !== undefined && ext.semanticWaivedRate !== null
-				? `Waived ${(ext.semanticWaivedRate * 100).toFixed(0)}%`
-				: 'Magpie semantic judge'
+				? translate(locale, 'leaderboard.specialist.semMer.waived', {
+						pct: (ext.semanticWaivedRate * 100).toFixed(0),
+					})
+				: translate(locale, 'leaderboard.specialist.semMer.judge')
 		cards.push({
 			id: 'semMer',
-			label: 'Semantic MER',
+			label: translate(locale, 'leaderboard.specialist.semMer.label'),
 			value: `${pct.toFixed(2)}%`,
 			subLabel: waived,
 			tone: pct <= 5 ? 'success' : pct <= 12 ? 'info' : pct <= 20 ? 'warning' : 'danger',
-			tooltip:
-				'Magpie group/workflow 语义裁判四档加权错误率（equivalent 0 / minor 0.30 / moderate 0.65 / critical ≥0.25）',
+			tooltip: translate(locale, 'leaderboard.specialist.semMer.tooltip'),
 		})
 	}
 	if (ext.criticalErrorRate !== undefined && ext.criticalErrorRate !== null) {
 		const pct = ext.criticalErrorRate * 100
-		const dirty = ext.suspectedDirtyGtCount ? ` · Dirty GT ${ext.suspectedDirtyGtCount}` : ''
+		const dirty = ext.suspectedDirtyGtCount
+			? translate(locale, 'leaderboard.specialist.cer.dirtyGt', {
+					count: ext.suspectedDirtyGtCount,
+				})
+			: ''
 		cards.push({
 			id: 'criticalErrorRate',
-			label: 'Critical Error (CER)',
+			label: translate(locale, 'leaderboard.specialist.cer.label'),
 			value: `${pct.toFixed(1)}%`,
-			subLabel: `Meaning flips & key misses${dirty}`,
+			subLabel: `${translate(locale, 'leaderboard.specialist.cer.sub')}${dirty}`,
 			tone: pct <= 3 ? 'success' : pct <= 10 ? 'warning' : 'danger',
-			tooltip: '语义致命错误句占比（否定词反转、核心数字/实体错误、严重幻觉或截断）',
+			tooltip: translate(locale, 'leaderboard.specialist.cer.tooltip'),
 		})
 	}
 	if (
@@ -557,11 +567,11 @@ export function buildSpecialistMetricsCards(
 	) {
 		cards.push({
 			id: 'tradSimpDiffs',
-			label: 'Trad↔Simp Diffs',
+			label: translate(locale, 'leaderboard.specialist.tradSimp.label'),
 			value: `${ext.tradSimpDiffCount}`,
-			subLabel: 'Preserved in Rule MER',
+			subLabel: translate(locale, 'leaderboard.specialist.tradSimp.sub'),
 			tone: 'info',
-			tooltip: '规则尺对齐中仅因繁简字形差异导致的替换数（Rule MER 诚实计入，语义尺独立判意）',
+			tooltip: translate(locale, 'leaderboard.specialist.tradSimp.tooltip'),
 		})
 	}
 
@@ -569,54 +579,54 @@ export function buildSpecialistMetricsCards(
 		const pct = ext.bWer * 100
 		cards.push({
 			id: 'bwer',
-			label: 'Biased WER',
+			label: translate(locale, 'leaderboard.specialist.bwer.label'),
 			value: `${pct.toFixed(1)}%`,
-			subLabel: 'Hotword / Entity tokens',
+			subLabel: translate(locale, 'leaderboard.specialist.bwer.sub'),
 			tone: pct <= 5 ? 'success' : pct <= 12 ? 'warning' : 'danger',
-			tooltip: '仅在热词/命名实体词元上统计的错误率（B-WER，越低说明热词引导越精准）',
+			tooltip: translate(locale, 'leaderboard.specialist.bwer.tooltip'),
 		})
 	}
 	if (ext.uWer !== undefined && ext.uWer !== null) {
 		const pct = ext.uWer * 100
 		cards.push({
 			id: 'uwer',
-			label: 'Unbiased WER',
+			label: translate(locale, 'leaderboard.specialist.uwer.label'),
 			value: `${pct.toFixed(1)}%`,
-			subLabel: 'Non-entity tokens',
+			subLabel: translate(locale, 'leaderboard.specialist.uwer.sub'),
 			tone: pct <= 6 ? 'success' : pct <= 14 ? 'warning' : 'danger',
-			tooltip: '非热词普通词元的错误率（U-WER），用于监测热词偏置是否引发误触发退化',
+			tooltip: translate(locale, 'leaderboard.specialist.uwer.tooltip'),
 		})
 	}
 	if (ext.punctF1 !== undefined && ext.punctF1 !== null) {
 		const pct = ext.punctF1 * 100
 		cards.push({
 			id: 'punctF1',
-			label: 'Punctuation F1',
+			label: translate(locale, 'leaderboard.specialist.punctF1.label'),
 			value: `${pct.toFixed(1)}%`,
-			subLabel: 'Clause & sentence marks',
+			subLabel: translate(locale, 'leaderboard.specialist.punctF1.sub'),
 			tone: pct >= 85 ? 'success' : pct >= 70 ? 'info' : 'warning',
-			tooltip: '基于真值格式化文本统计的标点符号 F1 分数（越高越好）',
+			tooltip: translate(locale, 'leaderboard.specialist.punctF1.tooltip'),
 		})
 	}
 	if (ext.itnFspr !== undefined && ext.itnFspr !== null) {
 		const pct = ext.itnFspr * 100
 		cards.push({
 			id: 'itnFspr',
-			label: 'ITN FSPR',
+			label: translate(locale, 'leaderboard.specialist.itnFspr.label'),
 			value: `${pct.toFixed(1)}%`,
-			subLabel: 'Numbers / currency / dates',
+			subLabel: translate(locale, 'leaderboard.specialist.itnFspr.sub'),
 			tone: pct >= 90 ? 'success' : pct >= 75 ? 'info' : 'warning',
-			tooltip: 'ITN 格式化保留率：货币、日期、百分比与数字规范输出命中比例',
+			tooltip: translate(locale, 'leaderboard.specialist.itnFspr.tooltip'),
 		})
 	}
 	if (ext.wbeMaeMs !== undefined && ext.wbeMaeMs !== null) {
 		cards.push({
 			id: 'wbeMae',
-			label: 'Boundary MAE',
+			label: translate(locale, 'leaderboard.specialist.wbeMae.label'),
 			value: `${ext.wbeMaeMs.toFixed(1)}ms`,
-			subLabel: 'Word timestamp error',
+			subLabel: translate(locale, 'leaderboard.specialist.wbeMae.sub'),
 			tone: ext.wbeMaeMs <= 35 ? 'success' : ext.wbeMaeMs <= 75 ? 'info' : 'warning',
-			tooltip: '模型返回词级时间戳相对 MFA 真值的起止边界平均绝对误差 (WBE MAE, ms)',
+			tooltip: translate(locale, 'leaderboard.specialist.wbeMae.tooltip'),
 		})
 	}
 	if (ext.wtsF1_50ms !== undefined && ext.wtsF1_50ms !== null) {
@@ -627,25 +637,28 @@ export function buildSpecialistMetricsCards(
 			ext.wtsF1_100ms !== undefined && ext.wtsF1_100ms !== null ? ext.wtsF1_100ms * 100 : null
 		cards.push({
 			id: 'wtsF1',
-			label: 'Timestamp F1',
+			label: translate(locale, 'leaderboard.specialist.wtsF1.label'),
 			value: `${f50.toFixed(1)}%`,
 			subLabel:
 				f20 !== null && f100 !== null
-					? `±50ms · 20ms ${f20.toFixed(0)}% · 100ms ${f100.toFixed(0)}%`
-					: '±50ms tolerance',
+					? translate(locale, 'leaderboard.specialist.wtsF1.subAll', {
+							f20: f20.toFixed(0),
+							f100: f100.toFixed(0),
+						})
+					: translate(locale, 'leaderboard.specialist.wtsF1.sub50'),
 			tone: f50 >= 85 ? 'success' : f50 >= 65 ? 'info' : 'warning',
-			tooltip: '词级时间戳命中 F1（WTS F1，±20ms / ±50ms / ±100ms 容差窗口）',
+			tooltip: translate(locale, 'leaderboard.specialist.wtsF1.tooltip'),
 		})
 	}
 	if (ext.longformMerDegradation !== undefined && ext.longformMerDegradation !== null) {
 		const degPct = ext.longformMerDegradation * 100
 		cards.push({
 			id: 'longformDeg',
-			label: 'Longform MER Δ',
+			label: translate(locale, 'leaderboard.specialist.longformDeg.label'),
 			value: `${degPct >= 0 ? '+' : ''}${degPct.toFixed(1)}%`,
-			subLabel: '≥60s vs <30s clips',
+			subLabel: translate(locale, 'leaderboard.specialist.longformDeg.sub'),
 			tone: degPct <= 2 ? 'success' : degPct <= 5 ? 'warning' : 'danger',
-			tooltip: '长音频 (≥60s) 相对短音频 (<30s) 的 Rule MER 退化幅度（越接近 0% 越稳健）',
+			tooltip: translate(locale, 'leaderboard.specialist.longformDeg.tooltip'),
 		})
 	}
 	if (ext.cpWer !== undefined && ext.cpWer !== null) {
@@ -653,11 +666,11 @@ export function buildSpecialistMetricsCards(
 		const tcp = ext.tcpWer !== undefined && ext.tcpWer !== null ? ext.tcpWer * 100 : null
 		cards.push({
 			id: 'cpWer',
-			label: 'Meeting cpWER / tcpWER',
+			label: translate(locale, 'leaderboard.specialist.cpWer.label'),
 			value: tcp !== null ? `${cp.toFixed(1)}% / ${tcp.toFixed(1)}%` : `${cp.toFixed(1)}%`,
-			subLabel: 'Multi-speaker diarization',
+			subLabel: translate(locale, 'leaderboard.specialist.cpWer.sub'),
 			tone: cp <= 12 ? 'success' : cp <= 22 ? 'warning' : 'danger',
-			tooltip: '多说话人会议场景的排列不变 cpWER 与时间约束 tcpWER',
+			tooltip: translate(locale, 'leaderboard.specialist.cpWer.tooltip'),
 		})
 	}
 

@@ -12,6 +12,7 @@ import {
 } from '@nocoo/basalt/icons'
 import type { EvalMode } from '@speedo/shared'
 import { memo } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import type {
 	ModelStandingRow,
 	OperatingRegimeCell,
@@ -63,6 +64,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 	champions: readonly ScenarioChampionCard[]
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t } = useI18n()
 	if (champions.length === 0) return null
 
 	return (
@@ -102,7 +104,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 									</span>
 									{card.vocabBoosted ? (
 										<span className="inline-flex items-center whitespace-nowrap rounded-basalt-sm border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-violet-700 dark:text-violet-300">
-											+Vocab
+											{t('leaderboard.vocab.plusVocab')}
 										</span>
 									) : null}
 								</div>
@@ -172,17 +174,21 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 	onVocabModeChange: (mode: VocabFilterMode) => void
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t } = useI18n()
 	const measuredCount = standings.filter((s) => s.evaluatedSuiteCount > 0).length
 
 	return (
 		<LayerCard className="w-full">
 			<LayerCard.Header divided>
 				<div className="flex flex-wrap items-center gap-2">
-					<LayerCard.Title>Model Power Rankings · Strengths &amp; Trade-offs</LayerCard.Title>
+					<LayerCard.Title>{t('leaderboard.standings.title')}</LayerCard.Title>
 					<CountPill
-						count={`${measuredCount} / ${standings.length} ranked`}
+						count={t('leaderboard.standings.rankedCount', {
+							measured: measuredCount,
+							total: standings.length,
+						})}
 						tone={measuredCount > 0 ? 'info' : 'neutral'}
-						tooltip="按跨 Suite 宏平均 Unified MER 排序（每个 Suite 取该模型最优完整 Run，避免重复跑分刷权）；右侧自动汇总各模型的实测优势与短板"
+						tooltip={t('leaderboard.standings.tooltip')}
 					/>
 				</div>
 				<ToggleGroup
@@ -192,15 +198,17 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 						if (v === 'baseline' || v === 'vocab' || v === 'all') onVocabModeChange(v)
 					}}
 				>
-					<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
-					<ToggleGroupItem value="vocab">+Vocab (Glossary)</ToggleGroupItem>
-					<ToggleGroupItem value="all">Best Config</ToggleGroupItem>
+					<ToggleGroupItem value="baseline">{t('leaderboard.vocab.baseline')}</ToggleGroupItem>
+					<ToggleGroupItem value="vocab">
+						{t('leaderboard.vocab.plusVocabGlossary')}
+					</ToggleGroupItem>
+					<ToggleGroupItem value="all">{t('leaderboard.vocab.bestConfig')}</ToggleGroupItem>
 				</ToggleGroup>
 			</LayerCard.Header>
 			<LayerCard.Body className="p-0">
 				{standings.length === 0 ? (
 					<div className="p-6">
-						<LayerCard.Empty title={`No ${trackMode} models registered`} />
+						<LayerCard.Empty title={t('leaderboard.standings.empty', { mode: trackMode })} />
 					</div>
 				) : (
 					<div className="overflow-x-auto">
@@ -208,14 +216,26 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 							<thead>
 								<tr className="border-b border-basalt-border/70 bg-basalt-muted/30 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 									<th className="w-12 px-3 py-2.5 text-center">#</th>
-									<th className="min-w-[215px] px-3 py-2.5">Model &amp; Profile</th>
-									<th className="min-w-[145px] px-3 py-2.5 text-right">Macro Unified MER</th>
-									<th className="min-w-[96px] px-3 py-2.5 text-right">Vocab Δ</th>
-									<th className="min-w-[120px] px-3 py-2.5 text-right">
-										{trackMode === 'streaming' ? 'Latency & NE' : 'Speed & Guard'}
+									<th className="min-w-[215px] px-3 py-2.5">
+										{t('leaderboard.standings.col.modelProfile')}
 									</th>
-									<th className="min-w-[230px] px-3 py-2.5">Strengths</th>
-									<th className="min-w-[230px] px-3 py-2.5">Weaknesses / Trade-offs</th>
+									<th className="min-w-[145px] px-3 py-2.5 text-right">
+										{t('leaderboard.standings.col.macroUnifiedMer')}
+									</th>
+									<th className="min-w-[96px] px-3 py-2.5 text-right">
+										{t('leaderboard.standings.col.vocabDelta')}
+									</th>
+									<th className="min-w-[120px] px-3 py-2.5 text-right">
+										{trackMode === 'streaming'
+											? t('leaderboard.standings.col.latencyAndNe')
+											: t('leaderboard.standings.col.speedAndGuard')}
+									</th>
+									<th className="min-w-[230px] px-3 py-2.5">
+										{t('leaderboard.standings.col.strengths')}
+									</th>
+									<th className="min-w-[230px] px-3 py-2.5">
+										{t('leaderboard.standings.col.weaknesses')}
+									</th>
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-basalt-border/50">
@@ -251,7 +271,9 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														<span>·</span>
 														<span>
 															{row.evaluatedSuiteCount}/{row.totalSuiteCount}{' '}
-															{vocabMode === 'vocab' ? 'glossary' : 'suites'}
+															{vocabMode === 'vocab'
+																? t('leaderboard.standings.glossaryUnit')
+																: t('leaderboard.standings.suitesUnit')}
 														</span>
 													</div>
 												</div>
@@ -271,17 +293,23 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														</button>
 														{vocabMode === 'vocab' && row.pairedBaselineAvgMerPct !== null ? (
 															<span className="text-basalt-xs font-medium text-violet-700 dark:text-violet-300">
-																vs {row.pairedBaselineAvgMerPct.toFixed(2)}% Base (
-																{row.vocabPairedSuites} paired)
+																{t('leaderboard.standings.vsBasePaired', {
+																	pct: row.pairedBaselineAvgMerPct.toFixed(2),
+																	count: row.vocabPairedSuites,
+																})}
 															</span>
 														) : null}
 														<span className="text-basalt-xs text-basalt-muted-foreground">
-															Rule{' '}
-															{row.avgRuleMerPct !== null
-																? `${row.avgRuleMerPct.toFixed(1)}%`
-																: '—'}{' '}
-															· Sem{' '}
-															{row.avgSemMerPct !== null ? `${row.avgSemMerPct.toFixed(1)}%` : '—'}
+															{t('leaderboard.standings.ruleSemLine', {
+																rule:
+																	row.avgRuleMerPct !== null
+																		? `${row.avgRuleMerPct.toFixed(1)}%`
+																		: '—',
+																sem:
+																	row.avgSemMerPct !== null
+																		? `${row.avgSemMerPct.toFixed(1)}%`
+																		: '—',
+															})}
 														</span>
 														{row.avgCerPct !== null ? (
 															<span
@@ -291,29 +319,35 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																		: 'text-basalt-muted-foreground'
 																}`}
 															>
-																CER {row.avgCerPct.toFixed(1)}% · Score{' '}
-																{row.avgScore5 !== null ? row.avgScore5.toFixed(2) : '—'}
+																{t('leaderboard.standings.cerScoreLine', {
+																	cer: row.avgCerPct.toFixed(1),
+																	score: row.avgScore5 !== null ? row.avgScore5.toFixed(2) : '—',
+																})}
 															</span>
 														) : null}
 													</div>
 												) : vocabMode === 'vocab' && !row.supportsVocab ? (
 													<span className="text-basalt-xs text-basalt-muted-foreground">
-														No Vocab
+														{t('leaderboard.vocab.noVocab')}
 													</span>
 												) : (
 													<span className="text-basalt-xs text-basalt-muted-foreground">
-														No runs
+														{t('leaderboard.standings.noRuns')}
 													</span>
 												)}
 											</td>
 											<td className="px-3 py-3 text-right align-top tabular-nums">
 												{!row.supportsVocab ? (
 													<span className="inline-flex rounded-basalt-sm border border-basalt-border/60 bg-basalt-muted/40 px-1.5 py-0.5 text-basalt-xs text-basalt-muted-foreground">
-														No Vocab
+														{t('leaderboard.vocab.noVocab')}
 													</span>
 												) : row.avgVocabLiftPct !== null ? (
 													<InfoTooltip
-														tooltip={`跨 ${row.vocabPairedSuites} 个同批 Glossary Suite 配对对比：Baseline ${row.pairedBaselineAvgMerPct?.toFixed(2) ?? '—'}% → +Vocab ${row.pairedVocabAvgMerPct?.toFixed(2) ?? '—'}%（负值代表词表降低误识率）`}
+														tooltip={t('leaderboard.standings.vocabLiftTooltip', {
+															count: row.vocabPairedSuites,
+															base: row.pairedBaselineAvgMerPct?.toFixed(2) ?? '—',
+															vocab: row.pairedVocabAvgMerPct?.toFixed(2) ?? '—',
+														})}
 													>
 														<span
 															className={`inline-flex items-center gap-0.5 rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-semibold ${
@@ -336,23 +370,31 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 												{trackMode === 'streaming' ? (
 													<div className="space-y-0.5 text-basalt-xs">
 														<div className="font-semibold text-basalt-foreground">
-															{row.bestStableP90Ms !== null ? `P90 ${row.bestStableP90Ms}ms` : '—'}
+															{row.bestStableP90Ms !== null
+																? t('leaderboard.standings.p90Value', { ms: row.bestStableP90Ms })
+																: '—'}
 														</div>
 														<div className="text-basalt-muted-foreground">
 															{row.bestTtftP50Ms !== null
-																? `TTFT ${row.bestTtftP50Ms}ms`
-																: 'TTFT —'}
+																? t('leaderboard.standings.ttftValue', { ms: row.bestTtftP50Ms })
+																: t('leaderboard.standings.ttftEmpty')}
 														</div>
 														{row.avgNePct !== null ? (
 															<div className="text-basalt-muted-foreground">
-																NE {row.avgNePct.toFixed(1)}%
+																{t('leaderboard.standings.neValue', {
+																	pct: row.avgNePct.toFixed(1),
+																})}
 															</div>
 														) : null}
 													</div>
 												) : (
 													<div className="space-y-0.5 text-basalt-xs">
 														<div className="font-semibold text-basalt-foreground">
-															{row.medianRtfx !== null ? `${row.medianRtfx.toFixed(1)}x RTFx` : '—'}
+															{row.medianRtfx !== null
+																? t('leaderboard.standings.rtfxValue', {
+																		rtfx: row.medianRtfx.toFixed(1),
+																	})
+																: '—'}
 														</div>
 														<div
 															className={
@@ -361,12 +403,18 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																	: 'text-basalt-muted-foreground'
 															}
 														>
-															Redline{' '}
-															{row.redlinePassRatePct !== null ? `${row.redlinePassRatePct}%` : '—'}
+															{t('leaderboard.standings.redlineValue', {
+																pct:
+																	row.redlinePassRatePct !== null
+																		? String(row.redlinePassRatePct)
+																		: '—',
+															})}
 														</div>
 														{row.bestSuite ? (
 															<div className="truncate text-basalt-muted-foreground">
-																Best: {row.bestSuite.merPct.toFixed(1)}%
+																{t('leaderboard.standings.bestValue', {
+																	pct: row.bestSuite.merPct.toFixed(1),
+																})}
 															</div>
 														) : null}
 													</div>
@@ -402,7 +450,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													</div>
 												) : hasData ? (
 													<span className="text-basalt-xs text-emerald-700 dark:text-emerald-400">
-														No major trade-offs flagged
+														{t('leaderboard.standings.noTradeoffs')}
 													</span>
 												) : (
 													<span className="text-basalt-xs text-basalt-muted-foreground">—</span>
@@ -449,10 +497,11 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 	trackMode: EvalMode
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t } = useI18n()
 	if (matrix.rows.length === 0) {
 		return (
 			<div className="p-6">
-				<LayerCard.Empty title={`No ${trackMode} operating-regime measurements yet`} />
+				<LayerCard.Empty title={t('leaderboard.matrix.regimesEmpty', { mode: trackMode })} />
 			</div>
 		)
 	}
@@ -463,10 +512,10 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 				<thead>
 					<tr className="border-b border-basalt-border/70 bg-basalt-muted/30">
 						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
-							Model ({trackMode})
+							{t('leaderboard.matrix.modelHeader', { mode: trackMode })}
 						</th>
 						<th className="min-w-[84px] px-2.5 py-2.5 text-center text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-							Avg MER
+							{t('leaderboard.matrix.avgMerHeader')}
 						</th>
 						{matrix.regimes.map((reg) => (
 							<th key={reg.id} className="min-w-[126px] px-2.5 py-2.5 text-center">
@@ -479,7 +528,9 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 											<span>{reg.shortLabel}</span>
 										</span>
 										<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
-											{reg.vocabMode === 'vocab' ? '+Glossary' : 'Baseline'}
+											{reg.vocabMode === 'vocab'
+												? t('leaderboard.matrix.plusGlossary')
+												: t('leaderboard.vocab.baseline')}
 										</span>
 									</div>
 								</InfoTooltip>
@@ -512,10 +563,15 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 								if (!cell) return <td key={reg.id} className="px-2 py-2" />
 								const tooltip =
 									cell.status === 'unsupported'
-										? `${row.canonicalName} 不支持词表偏置（No Vocab）`
+										? t('leaderboard.matrix.regimeUnsupportedTooltip', { name: row.canonicalName })
 										: cell.status === 'missing'
-											? `该工况暂无 ${trackMode} 评测数据`
-											: `${reg.label} · 宏平均 Unified MER ${cell.merPct?.toFixed(2)}%（${cell.suiteCount} 个 Suite，${cell.isBest ? '当前工况 #1，' : ''}点击查看最优 Run）`
+											? t('leaderboard.matrix.regimeMissingTooltip', { mode: trackMode })
+											: t('leaderboard.matrix.regimeMeasuredTooltip', {
+													label: reg.label,
+													mer: cell.merPct?.toFixed(2) ?? '—',
+													count: cell.suiteCount,
+													best: cell.isBest ? t('leaderboard.matrix.regimeBestTag') : '',
+												})
 
 								return (
 									<td key={reg.id} className="px-2 py-2 text-center">

@@ -10,6 +10,8 @@ import type {
 	AuditTag,
 } from '@speedo/shared'
 import { useMemo, useState } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { MessageKey } from '../i18n/index.ts'
 import { useAiEvaluationActions } from '../services/use-speedo-hooks.ts'
 import { computeAiFreshness, findLatestAiEvalForTarget } from '../viewmodels/ai-insights.state.ts'
 import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
@@ -38,12 +40,12 @@ function severityTone(sev: string) {
 	return 'neutral' as const
 }
 
-const SCOPE_DEFAULT_TITLES: Record<AiEvaluationScope, string> = {
-	run: 'AI Run Diagnosis',
-	group: 'AI Group Comparison Verdict',
-	model: 'AI Model Overall Portrait',
-	suite: 'AI Suite Health & Dirty-GT Audit',
-	case: 'AI Cross-Model Case Forensics',
+const SCOPE_DEFAULT_TITLE_KEYS: Record<AiEvaluationScope, MessageKey> = {
+	run: 'ai.card.title.run',
+	group: 'ai.card.title.group',
+	model: 'ai.card.title.model',
+	suite: 'ai.card.title.suite',
+	case: 'ai.card.title.case',
 }
 
 export function AiInsightCard({
@@ -75,6 +77,7 @@ export function AiInsightCard({
 	onOpenFullReport?: (evalId: string) => void
 	onApplyAuditTag?: (runId: string, sampleId: string, tag: AuditTag, summary: string) => void
 }) {
+	const { t, locale } = useI18n()
 	const catalog = useModelCatalog()
 	const evaluations = evaluationsProp ?? catalog.aiEvaluations
 	const streamDrafts = streamDraftsProp ?? catalog.aiStreamDrafts
@@ -106,8 +109,8 @@ export function AiInsightCard({
 			setExpanded(true)
 			toast.success(
 				res.cached
-					? 'Loaded cached AI verdict (evidence unchanged)'
-					: `${formatEvalScopeLabel(scope)} AI analysis completed`,
+					? t('ai.card.cachedVerdict')
+					: t('ai.card.analysisCompleted', { scope: formatEvalScopeLabel(scope) }),
 			)
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -133,14 +136,14 @@ export function AiInsightCard({
 							<ChevronRight className="size-3.5 shrink-0 text-basalt-muted-foreground" />
 						)}
 						<Sparkles className="size-3.5 shrink-0 text-basalt-primary" />
-						<LayerCard.Title>{title ?? SCOPE_DEFAULT_TITLES[scope]}</LayerCard.Title>
+						<LayerCard.Title>{title ?? t(SCOPE_DEFAULT_TITLE_KEYS[scope])}</LayerCard.Title>
 					</button>
 					{latest?.verdictLevel ? (
 						<InfoBadge
 							tone={verdictTone(latest.verdictLevel)}
 							variant="soft"
 							dot
-							tooltip="Magpie AI 综合判定等级"
+							tooltip={t('ai.card.verdictTooltip')}
 						>
 							{formatVerdictLabel(latest.verdictLevel)}
 						</InfoBadge>
@@ -151,33 +154,30 @@ export function AiInsightCard({
 							variant="outline"
 							tooltip={
 								latest.triggerSource === 'auto'
-									? '评测完成后由后台 AI 队列自动触发生成'
-									: '由用户按需手动触发生成'
+									? t('ai.card.triggerAutoTooltip')
+									: t('ai.card.triggerManualTooltip')
 							}
 						>
-							{latest.triggerSource === 'auto' ? 'Auto' : 'Manual'}
+							{latest.triggerSource === 'auto'
+								? t('ai.card.triggerAuto')
+								: t('ai.card.triggerManual')}
 						</InfoBadge>
 					) : null}
 					{freshness === 'fresh' ? (
-						<InfoBadge tone="success" variant="soft" tooltip="当前证据哈希与最新评测数据一致">
-							Fresh
+						<InfoBadge tone="success" variant="soft" tooltip={t('ai.card.freshTooltip')}>
+							{t('ai.card.fresh')}
 						</InfoBadge>
 					) : freshness === 'outdated' ? (
-						<InfoBadge
-							tone="warning"
-							variant="soft"
-							dot
-							tooltip="已有更新的评测 Run 产生，可点击 Refresh 刷新 AI 结论"
-						>
-							Outdated
+						<InfoBadge tone="warning" variant="soft" dot tooltip={t('ai.card.outdatedTooltip')}>
+							{t('ai.card.outdated')}
 						</InfoBadge>
 					) : freshness === 'running' ? (
 						<InfoBadge tone="info" variant="soft" dot>
-							Analyzing...
+							{t('ai.action.analyzing')}
 						</InfoBadge>
 					) : freshness === 'failed' ? (
 						<InfoBadge tone="danger" variant="soft" dot>
-							Failed
+							{t('ai.card.failed')}
 						</InfoBadge>
 					) : null}
 				</div>
@@ -190,7 +190,7 @@ export function AiInsightCard({
 							onClick={() => onOpenFullReport(latest.evalId)}
 						>
 							<ExternalLink className="mr-1 size-3.5" />
-							Full Report
+							{t('ai.card.fullReport')}
 						</Button>
 					) : null}
 					<Button
@@ -207,7 +207,11 @@ export function AiInsightCard({
 						) : (
 							<Sparkles className="mr-1.5 size-3.5" />
 						)}
-						{isRunning ? 'Analyzing...' : latest ? 'Refresh' : 'Analyze with AI'}
+						{isRunning
+							? t('ai.action.analyzing')
+							: latest
+								? t('ai.card.refresh')
+								: t('ai.card.analyze')}
 					</Button>
 				</div>
 			</LayerCard.Header>
@@ -215,7 +219,7 @@ export function AiInsightCard({
 			{isRunning ? (
 				<LayerCard.Body className="space-y-2.5">
 					<p className="text-basalt-sm text-basalt-muted-foreground">
-						Magpie AI is analyzing evidence for <span className="font-mono">{targetId}</span>...
+						{t('ai.card.analyzingTarget', { targetId })}
 					</p>
 					{streamPreview ? (
 						<pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-basalt-md border border-basalt-border/60 bg-basalt-background/60 p-2.5 font-mono text-basalt-xs text-basalt-muted-foreground">
@@ -224,7 +228,7 @@ export function AiInsightCard({
 					) : (
 						<output
 							aria-busy="true"
-							aria-label="AI analysis in progress"
+							aria-label={t('ai.card.analyzingAriaLabel')}
 							className="block space-y-2"
 						>
 							<Skeleton variant="line" width="84%" height={14} />
@@ -235,7 +239,7 @@ export function AiInsightCard({
 			) : latest?.status === 'failed' ? (
 				<LayerCard.Body>
 					<p className="text-basalt-sm text-rose-600 dark:text-rose-400">
-						{latest.errorMessage || 'AI analysis failed — check Magpie gateway in Settings.'}
+						{latest.errorMessage || t('ai.card.failedFallback')}
 					</p>
 				</LayerCard.Body>
 			) : latest ? (
@@ -251,7 +255,7 @@ export function AiInsightCard({
 							{structured.strengths.length > 0 ? (
 								<div className="space-y-1">
 									<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Key Strengths
+										{t('ai.card.keyStrengths')}
 									</div>
 									<ul className="list-disc space-y-1 pl-4 text-basalt-sm text-basalt-foreground">
 										{structured.strengths.map((s) => (
@@ -264,7 +268,7 @@ export function AiInsightCard({
 							{structured.rootCauses.length > 0 ? (
 								<div className="space-y-1.5">
 									<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Root Causes
+										{t('ai.rootCausesTitle')}
 									</div>
 									<div className="space-y-1.5">
 										{structured.rootCauses.map((rc, idx) => (
@@ -290,7 +294,7 @@ export function AiInsightCard({
 							{structured.caseVerdicts && structured.caseVerdicts.length > 0 ? (
 								<div className="space-y-1.5">
 									<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Case Semantic Verdicts
+										{t('ai.card.caseVerdicts')}
 									</div>
 									<div className="space-y-1.5">
 										{structured.caseVerdicts.map((cv, idx) => (
@@ -325,7 +329,9 @@ export function AiInsightCard({
 															)
 														}
 													>
-														Apply {formatAuditTagLabel(cv.suggestedAuditTag)}
+														{t('ai.card.applyAuditTag', {
+															tag: formatAuditTagLabel(cv.suggestedAuditTag, locale),
+														})}
 													</Button>
 												) : null}
 											</div>
@@ -337,7 +343,7 @@ export function AiInsightCard({
 							{structured.recommendations.length > 0 ? (
 								<div className="space-y-1">
 									<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Recommendations
+										{t('ai.card.recommendations')}
 									</div>
 									<ul className="list-disc space-y-1 pl-4 text-basalt-sm text-basalt-foreground">
 										{structured.recommendations.map((rec) => (
@@ -352,8 +358,7 @@ export function AiInsightCard({
 			) : expanded ? (
 				<LayerCard.Body>
 					<p className="text-basalt-sm text-basalt-muted-foreground">
-						{emptyHint ??
-							'No AI analysis generated yet. Click "Analyze with AI" to synthesize structured diagnostics.'}
+						{emptyHint ?? t('ai.card.emptyHint')}
 					</p>
 				</LayerCard.Body>
 			) : null}

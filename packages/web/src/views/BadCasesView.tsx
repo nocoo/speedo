@@ -37,12 +37,13 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useBadCases } from '../services/use-speedo-hooks.ts'
 import {
-	AUDIT_TAG_OPTIONS,
 	type BadCaseBucketTab,
 	computeEditMixSegments,
 	formatAuditTagLabel,
+	getAuditTagOptions,
 } from '../viewmodels/bad-cases.state.ts'
 import {
 	describeAuditTagTooltip,
@@ -67,6 +68,7 @@ export function BadCasesView({
 	onSyncUrl: (next: NavigationState) => void
 	onReplaySample: (runId: string, sampleId: string) => void
 }) {
+	const { t, locale } = useI18n()
 	const [runId, setRunId] = useState(initialRunId ?? runs[0]?.run.runId ?? '')
 	const [bucketTab, setBucketTab] = useState<BadCaseBucketTab>('redlines')
 	const [auditSampleId, setAuditSampleId] = useState<string>('')
@@ -101,13 +103,13 @@ export function BadCasesView({
 
 	const handleSaveAudit = async () => {
 		if (!runId || !auditSampleId) {
-			toast.danger('Select a case ID to annotate')
+			toast.danger(t('badcases.toast.selectCase'))
 			return
 		}
 		setSaving(true)
 		try {
 			await saveAudit(auditSampleId, auditTag, auditNote.trim() || null)
-			toast.success(`Saved audit tag on ${auditSampleId} (preserved across rescores)`)
+			toast.success(t('badcases.toast.savedTag', { sampleId: auditSampleId }))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -115,15 +117,17 @@ export function BadCasesView({
 		}
 	}
 
+	const auditTagOptions = getAuditTagOptions(locale)
+
 	const redlineCols: DataTableColumn<BadCaseRedlineBreach>[] = [
 		{
 			id: 'sampleId',
-			header: 'Case',
+			header: t('badcases.col.case'),
 			accessor: (r) => <Code className="text-basalt-sm">{r.sampleId}</Code>,
 		},
 		{
 			id: 'reasons',
-			header: 'Failure Reasons',
+			header: t('badcases.col.failureReasons'),
 			wrap: true,
 			accessor: (r) => (
 				<div className="flex flex-wrap gap-1.5">
@@ -143,7 +147,7 @@ export function BadCasesView({
 		},
 		{
 			id: 'audit',
-			header: 'Audit',
+			header: t('badcases.col.audit'),
 			accessor: (r) => (
 				<InfoBadge
 					tone="neutral"
@@ -151,13 +155,13 @@ export function BadCasesView({
 					className="whitespace-nowrap"
 					tooltip={describeAuditTagTooltip(r.auditTag)}
 				>
-					{formatAuditTagLabel(r.auditTag)}
+					{formatAuditTagLabel(r.auditTag, locale)}
 				</InfoBadge>
 			),
 		},
 		{
 			id: 'actions',
-			header: 'Actions',
+			header: t('badcases.col.actions'),
 			sortable: false,
 			accessor: (r) => (
 				<div className="flex items-center gap-1">
@@ -168,7 +172,7 @@ export function BadCasesView({
 						className="px-2"
 						onClick={() => setAuditSampleId(r.sampleId)}
 					>
-						Tag
+						{t('badcases.row.tagBtn')}
 					</Button>
 					<Button
 						type="button"
@@ -177,7 +181,7 @@ export function BadCasesView({
 						className="px-2"
 						onClick={() => onReplaySample(runId, r.sampleId)}
 					>
-						Replay
+						{t('leaderboard.table.replayBtn')}
 					</Button>
 				</div>
 			),
@@ -187,12 +191,12 @@ export function BadCasesView({
 	const fmtCols: DataTableColumn<BadCaseFormatDivergence>[] = [
 		{
 			id: 'sampleId',
-			header: 'Case',
+			header: t('badcases.col.case'),
 			accessor: (r) => <Code className="text-basalt-sm">{r.sampleId}</Code>,
 		},
 		{
 			id: 'fmtErr',
-			header: 'Fmt MER',
+			header: t('leaderboard.metric.fmtMer'),
 			textAlign: 'end',
 			accessor: (r) => (
 				<div className="flex justify-end">
@@ -202,18 +206,22 @@ export function BadCasesView({
 		},
 		{
 			id: 'diff',
-			header: 'Ref Formatted vs Hypothesis (Rule MER = 0%)',
+			header: t('badcases.col.refVsHyp'),
 			wrap: true,
 			accessor: (r) => (
 				<div className="space-y-1 text-basalt-md">
-					<div className="text-basalt-muted-foreground">Ref: {r.refFormatted}</div>
-					<div className="font-medium text-basalt-foreground">Hyp: {r.hypRaw}</div>
+					<div className="text-basalt-muted-foreground">
+						{t('badcases.row.refPrefix')} {r.refFormatted}
+					</div>
+					<div className="font-medium text-basalt-foreground">
+						{t('badcases.row.hypPrefix')} {r.hypRaw}
+					</div>
 				</div>
 			),
 		},
 		{
 			id: 'actions',
-			header: 'Replay',
+			header: t('leaderboard.table.replayBtn'),
 			sortable: false,
 			accessor: (r) => (
 				<Button
@@ -222,7 +230,7 @@ export function BadCasesView({
 					variant="outline"
 					onClick={() => onReplaySample(runId, r.sampleId)}
 				>
-					Replay
+					{t('leaderboard.table.replayBtn')}
 				</Button>
 			),
 		},
@@ -231,12 +239,12 @@ export function BadCasesView({
 	const entityCols: DataTableColumn<BadCaseEntityMiss>[] = [
 		{
 			id: 'entity',
-			header: 'Target Entity',
+			header: t('badcases.col.targetEntity'),
 			accessor: (e) => <TagBadge name={e.entity} size="sm" />,
 		},
 		{
 			id: 'counts',
-			header: 'Missed / Total',
+			header: t('badcases.col.missedTotal'),
 			textAlign: 'end',
 			accessor: (e) => (
 				<div className="flex justify-end">
@@ -244,7 +252,11 @@ export function BadCasesView({
 						tone="warning"
 						variant="soft"
 						className="tabular-nums"
-						tooltip={`实体「${e.entity}」漏识 ${e.missed} 次 / 共出现 ${e.total} 次`}
+						tooltip={t('badcases.row.entityTooltip', {
+							entity: e.entity,
+							missed: e.missed,
+							total: e.total,
+						})}
 					>
 						{e.missed} / {e.total}
 					</InfoBadge>
@@ -253,7 +265,7 @@ export function BadCasesView({
 		},
 		{
 			id: 'samples',
-			header: 'Affected Cases',
+			header: t('badcases.col.affectedCases'),
 			accessor: (e) => (
 				<div className="flex flex-wrap gap-1.5">
 					{e.sampleIds.slice(0, 4).map((sid) => (
@@ -276,7 +288,7 @@ export function BadCasesView({
 	const confusionCols: DataTableColumn<BadCaseConfusionPair>[] = [
 		{
 			id: 'op',
-			header: 'Op',
+			header: t('badcases.col.op'),
 			accessor: (c) => (
 				<InfoBadge
 					tone={c.op === 'sub' ? 'danger' : c.op === 'del' ? 'warning' : 'info'}
@@ -289,7 +301,7 @@ export function BadCasesView({
 		},
 		{
 			id: 'pair',
-			header: 'Reference → Hypothesis',
+			header: t('badcases.col.refToHyp'),
 			accessor: (c) => (
 				<div className="flex items-center gap-1.5 text-basalt-md">
 					<Code className="text-basalt-sm">{c.refToken || '∅'}</Code>
@@ -300,21 +312,17 @@ export function BadCasesView({
 		},
 		{
 			id: 'count',
-			header: 'Occurrences',
+			header: t('badcases.col.occurrences'),
 			textAlign: 'end',
 			accessor: (c) => (
 				<div className="flex justify-end">
-					<CountPill
-						count={c.count}
-						tone="danger"
-						tooltip="该字符/词混淆对在当前 Run 中出现的累计次数"
-					/>
+					<CountPill count={c.count} tone="danger" tooltip={t('badcases.row.confusionTooltip')} />
 				</div>
 			),
 		},
 		{
 			id: 'sample',
-			header: 'Inspect',
+			header: t('badcases.col.inspect'),
 			sortable: false,
 			accessor: (c) =>
 				c.sampleIds[0] ? (
@@ -327,7 +335,7 @@ export function BadCasesView({
 							if (sid) onReplaySample(runId, sid)
 						}}
 					>
-						Replay {c.sampleIds[0]}
+						{t('badcases.row.replaySample', { sampleId: c.sampleIds[0] })}
 					</Button>
 				) : null,
 		},
@@ -337,8 +345,8 @@ export function BadCasesView({
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
 				back={back}
-				title="Bad Cases"
-				description="Ranked failure analysis by MER, edit mix, named entities, and latency regressions."
+				title={t('badcases.title')}
+				description={t('badcases.description')}
 				actions={
 					<Select
 						value={runId}
@@ -348,7 +356,7 @@ export function BadCasesView({
 						}}
 					>
 						<SelectTrigger className="w-[380px] max-w-full">
-							<SelectValue placeholder="Select Run" />
+							<SelectValue placeholder={t('badcases.selectRun')} />
 						</SelectTrigger>
 						<SelectContent>
 							{runs.map((r) => (
@@ -366,20 +374,26 @@ export function BadCasesView({
 			) : report ? (
 				<>
 					<StatGrid columns={4}>
-						<StatCard label="Redlines" value={report.summary.redlineCount} />
-						<StatCard label="Acoustic Errors" value={report.summary.trueAcousticErrorCount} />
-						<StatCard label="Format Only" value={report.summary.formatOnlyDivergenceCount} />
+						<StatCard label={t('badcases.stat.redlines')} value={report.summary.redlineCount} />
 						<StatCard
-							label="Entity Misses"
+							label={t('badcases.stat.acousticErrors')}
+							value={report.summary.trueAcousticErrorCount}
+						/>
+						<StatCard
+							label={t('badcases.stat.formatOnly')}
+							value={report.summary.formatOnlyDivergenceCount}
+						/>
+						<StatCard
+							label={t('badcases.stat.entityMisses')}
 							value={`${report.summary.entityMissOccurrences}/${report.summary.entityTotalOccurrences}`}
 							trendContent={
 								<InfoBadge
 									tone="neutral"
 									variant="soft"
 									className="tabular-nums"
-									tooltip="已完成人工复核打标的 Bad Case 数量（Zero-Cost 重算永久保留）"
+									tooltip={t('badcases.stat.taggedTooltip')}
 								>
-									{report.summary.auditedCount} tagged
+									{t('badcases.stat.taggedCount', { count: report.summary.auditedCount })}
 								</InfoBadge>
 							}
 						/>
@@ -390,10 +404,10 @@ export function BadCasesView({
 							<LayerCard className="xl:col-span-5">
 								<LayerCard.Header divided>
 									<div className="flex items-center gap-2">
-										<LayerCard.Title>ASR Scorecard & Edit Split</LayerCard.Title>
+										<LayerCard.Title>{t('badcases.scorecard.title')}</LayerCard.Title>
 										{report.diagnostics.isCharModeDominant ? (
 											<InfoTooltip tooltip={describeCerModeTooltip()}>
-												<TagBadge name="CER Mode" size="sm" />
+												<TagBadge name={t('badcases.scorecard.cerMode')} size="sm" />
 											</InfoTooltip>
 										) : null}
 									</div>
@@ -411,7 +425,9 @@ export function BadCasesView({
 								<LayerCard.Body className="space-y-4">
 									<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
 										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
-											<div className="text-basalt-xs text-basalt-muted-foreground">Unified MER</div>
+											<div className="text-basalt-xs text-basalt-muted-foreground">
+												{t('leaderboard.metric.unifiedMer')}
+											</div>
 											<div className="text-basalt-lg font-semibold tabular-nums">
 												{(report.diagnostics.unifiedMer ?? report.diagnostics.normMer) !== null
 													? `${((report.diagnostics.unifiedMer ?? report.diagnostics.normMer ?? 0) * 100).toFixed(2)}%`
@@ -420,7 +436,7 @@ export function BadCasesView({
 										</div>
 										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
 											<div className="text-basalt-xs text-basalt-muted-foreground">
-												Rule / Sem MER
+												{t('leaderboard.tooltip.ruleSemMer')}
 											</div>
 											<div className="text-basalt-md font-semibold tabular-nums">
 												{report.diagnostics.normMer !== null
@@ -430,12 +446,12 @@ export function BadCasesView({
 												{report.diagnostics.semMer !== null &&
 												report.diagnostics.semMer !== undefined
 													? `${(report.diagnostics.semMer * 100).toFixed(1)}%`
-													: 'Pending'}
+													: t('leaderboard.tooltip.pending')}
 											</div>
 										</div>
 										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
 											<div className="text-basalt-xs text-basalt-muted-foreground">
-												Critical (CER)
+												{t('badcases.scorecard.criticalCer')}
 											</div>
 											<div className="text-basalt-lg font-semibold tabular-nums">
 												{report.diagnostics.criticalErrorRate !== null &&
@@ -445,7 +461,9 @@ export function BadCasesView({
 											</div>
 										</div>
 										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
-											<div className="text-basalt-xs text-basalt-muted-foreground">SER</div>
+											<div className="text-basalt-xs text-basalt-muted-foreground">
+												{t('badcases.scorecard.ser')}
+											</div>
 											<div className="text-basalt-lg font-semibold tabular-nums">
 												{report.diagnostics.ser !== null
 													? `${(report.diagnostics.ser * 100).toFixed(1)}%`
@@ -460,13 +478,17 @@ export function BadCasesView({
 											<div className="space-y-2">
 												<div className="flex items-center justify-between text-basalt-xs text-basalt-muted-foreground tabular-nums">
 													<span>
-														Edits: {report.diagnostics.editBreakdown.totalEdits} /{' '}
-														{report.diagnostics.editBreakdown.referenceUnits} ref units
+														{t('badcases.scorecard.editsCount', {
+															total: report.diagnostics.editBreakdown.totalEdits,
+															ref: report.diagnostics.editBreakdown.referenceUnits,
+														})}
 													</span>
 													<span>
-														S {report.diagnostics.editBreakdown.substitutions} · D{' '}
-														{report.diagnostics.editBreakdown.deletions} · I{' '}
-														{report.diagnostics.editBreakdown.insertions}
+														{t('badcases.scorecard.editMixLine', {
+															sub: report.diagnostics.editBreakdown.substitutions,
+															del: report.diagnostics.editBreakdown.deletions,
+															ins: report.diagnostics.editBreakdown.insertions,
+														})}
 													</span>
 												</div>
 												<div className="flex h-2.5 w-full overflow-hidden rounded-full bg-basalt-muted">
@@ -474,21 +496,21 @@ export function BadCasesView({
 														<div
 															className="bg-basalt-danger"
 															style={{ width: `${mix.subPct}%` }}
-															title={`Substitutions ${mix.subPct}%`}
+															title={t('badcases.scorecard.subTitle', { pct: mix.subPct })}
 														/>
 													) : null}
 													{mix.delPct > 0 ? (
 														<div
 															className="bg-basalt-warning"
 															style={{ width: `${mix.delPct}%` }}
-															title={`Deletions ${mix.delPct}%`}
+															title={t('badcases.scorecard.delTitle', { pct: mix.delPct })}
 														/>
 													) : null}
 													{mix.insPct > 0 ? (
 														<div
 															className="bg-basalt-primary"
 															style={{ width: `${mix.insPct}%` }}
-															title={`Insertions ${mix.insPct}%`}
+															title={t('badcases.scorecard.insTitle', { pct: mix.insPct })}
 														/>
 													) : null}
 												</div>
@@ -500,7 +522,7 @@ export function BadCasesView({
 
 							<LayerCard className="xl:col-span-7">
 								<LayerCard.Header divided>
-									<LayerCard.Title>Unexpected Behaviors (5-Bucket Audit)</LayerCard.Title>
+									<LayerCard.Title>{t('badcases.behaviors.title')}</LayerCard.Title>
 									<CountPill
 										count={report.diagnostics.unexpectedBehaviors.reduce((s, b) => s + b.count, 0)}
 									/>
@@ -546,7 +568,7 @@ export function BadCasesView({
 							<Tabs value={bucketTab} onValueChange={(v) => setBucketTab(v as BadCaseBucketTab)}>
 								<TabsList className="flex-nowrap overflow-x-auto">
 									<TabsTrigger value="redlines" className="shrink-0 gap-1.5 whitespace-nowrap">
-										<span>Redlines</span>
+										<span>{t('badcases.tab.redlines')}</span>
 										<CountPill
 											count={report.redlineBreaches.length}
 											tone={report.redlineBreaches.length > 0 ? 'danger' : 'neutral'}
@@ -556,18 +578,18 @@ export function BadCasesView({
 										value="format_divergence"
 										className="shrink-0 gap-1.5 whitespace-nowrap"
 									>
-										<span>Formatting</span>
+										<span>{t('badcases.tab.formatting')}</span>
 										<CountPill count={report.formatDivergences.length} />
 									</TabsTrigger>
 									<TabsTrigger value="entities" className="shrink-0 gap-1.5 whitespace-nowrap">
-										<span>Entities</span>
+										<span>{t('badcases.tab.entities')}</span>
 										<CountPill
 											count={report.entityMisses.length}
 											tone={report.entityMisses.length > 0 ? 'warning' : 'neutral'}
 										/>
 									</TabsTrigger>
 									<TabsTrigger value="confusions" className="shrink-0 gap-1.5 whitespace-nowrap">
-										<span>Confusions</span>
+										<span>{t('badcases.tab.confusions')}</span>
 										<CountPill count={report.topConfusions.length} />
 									</TabsTrigger>
 								</TabsList>
@@ -576,7 +598,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Redlines</LayerCard.Title>
+												<LayerCard.Title>{t('badcases.tab.redlines')}</LayerCard.Title>
 												<CountPill
 													count={report.redlineBreaches.length}
 													tone={report.redlineBreaches.length > 0 ? 'danger' : 'neutral'}
@@ -590,7 +612,7 @@ export function BadCasesView({
 											pageSize={report.redlineBreaches.length > 8 ? 8 : undefined}
 											density="compact"
 											getRowId={(r) => r.sampleId}
-											aria-label="Redline breaches"
+											aria-label={t('badcases.aria.redlines')}
 										/>
 									</LayerCard>
 								</TabsContent>
@@ -598,7 +620,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Formatting</LayerCard.Title>
+												<LayerCard.Title>{t('badcases.tab.formatting')}</LayerCard.Title>
 												<CountPill count={report.formatDivergences.length} />
 											</div>
 										</LayerCard.Header>
@@ -609,7 +631,7 @@ export function BadCasesView({
 											pageSize={report.formatDivergences.length > 8 ? 8 : undefined}
 											density="compact"
 											getRowId={(r) => r.sampleId}
-											aria-label="Format-only divergences"
+											aria-label={t('badcases.aria.formatting')}
 										/>
 									</LayerCard>
 								</TabsContent>
@@ -617,7 +639,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Entities</LayerCard.Title>
+												<LayerCard.Title>{t('badcases.tab.entities')}</LayerCard.Title>
 												<CountPill count={report.entityMisses.length} tone="warning" />
 											</div>
 										</LayerCard.Header>
@@ -628,7 +650,7 @@ export function BadCasesView({
 											pageSize={report.entityMisses.length > 8 ? 8 : undefined}
 											density="compact"
 											getRowId={(r) => r.entity}
-											aria-label="Missed entities"
+											aria-label={t('badcases.aria.entities')}
 										/>
 									</LayerCard>
 								</TabsContent>
@@ -636,7 +658,7 @@ export function BadCasesView({
 									<LayerCard>
 										<LayerCard.Header divided>
 											<div className="flex items-center gap-2">
-												<LayerCard.Title>Confusions</LayerCard.Title>
+												<LayerCard.Title>{t('badcases.tab.confusions')}</LayerCard.Title>
 												<CountPill count={report.topConfusions.length} />
 											</div>
 										</LayerCard.Header>
@@ -647,7 +669,7 @@ export function BadCasesView({
 											pageSize={report.topConfusions.length > 8 ? 8 : undefined}
 											density="compact"
 											getRowId={(r) => `${r.op}-${r.refToken}-${r.hypToken}`}
-											aria-label="Top confusions"
+											aria-label={t('badcases.aria.confusions')}
 										/>
 									</LayerCard>
 								</TabsContent>
@@ -656,23 +678,23 @@ export function BadCasesView({
 
 						<LayerCard className="xl:col-span-4">
 							<LayerCard.Header divided>
-								<LayerCard.Title>Tag Case</LayerCard.Title>
+								<LayerCard.Title>{t('badcases.form.title')}</LayerCard.Title>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
-								<Field label="Case ID">
+								<Field label={t('badcases.form.caseId')}>
 									<Input
 										value={auditSampleId}
 										onChange={(e) => setAuditSampleId(e.target.value)}
-										placeholder="Case ID"
+										placeholder={t('badcases.form.caseId')}
 									/>
 								</Field>
-								<Field label="Issue Type">
+								<Field label={t('badcases.form.issueType')}>
 									<Select value={auditTag} onValueChange={(v) => setAuditTag(v as AuditTag)}>
 										<SelectTrigger className="[&>span]:truncate">
 											<SelectValue />
 										</SelectTrigger>
 										<SelectContent>
-											{AUDIT_TAG_OPTIONS.map((opt) => (
+											{auditTagOptions.map((opt) => (
 												<SelectItem key={opt.value} value={opt.value}>
 													{opt.label}
 												</SelectItem>
@@ -680,11 +702,11 @@ export function BadCasesView({
 										</SelectContent>
 									</Select>
 								</Field>
-								<Field label="Note" required={false}>
+								<Field label={t('badcases.form.note')} required={false}>
 									<Input
 										value={auditNote}
 										onChange={(e) => setAuditNote(e.target.value)}
-										placeholder="Optional note"
+										placeholder={t('badcases.form.notePlaceholder')}
 									/>
 								</Field>
 								<Button
@@ -693,7 +715,7 @@ export function BadCasesView({
 									disabled={saving}
 									onClick={handleSaveAudit}
 								>
-									{saving ? 'Saving...' : 'Save Tag'}
+									{saving ? t('badcases.form.saving') : t('badcases.form.saveTag')}
 								</Button>
 							</LayerCard.Body>
 						</LayerCard>
@@ -701,7 +723,7 @@ export function BadCasesView({
 				</>
 			) : (
 				<LayerCard>
-					<LayerCard.Empty title="Select a run to inspect bad cases" />
+					<LayerCard.Empty title={t('badcases.emptySelectRun')} />
 				</LayerCard>
 			)}
 		</div>

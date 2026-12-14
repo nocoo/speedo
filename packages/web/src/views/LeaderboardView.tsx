@@ -65,7 +65,9 @@ import { StreamingTriangleCard } from '../components/StreamingTriangleCard.tsx'
 import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
 import { VendorLogo, VendorLogoGlyph } from '../components/VendorLogo.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
+	describeMetricLabelTooltip,
 	describeParetoTooltip,
 	describeRedlineGuardTooltip,
 	describeRtfxTooltip,
@@ -296,6 +298,7 @@ function renderVendorFrontierNode(onSelectRun: (runId: string) => void) {
 }
 
 function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	const { t } = useI18n()
 	if (!active) return null
 	const datum = extractTooltipDatum<ParetoPointDatum>(payload)
 	if (!datum) return null
@@ -321,13 +324,13 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				</span>
 			</div>
 			<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-				<span>Suite:</span>
+				<span>{t('leaderboard.tooltip.suiteLabel')}</span>
 				<SuiteLabel datasetId={datum.datasetId} size="sm" />
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow
-					label="Unified MER"
+					label={t('leaderboard.metric.unifiedMer')}
 					value={
 						(datum.unifiedMerPct ?? datum.normMerPct) !== null
 							? (datum.unifiedMerPct ?? datum.normMerPct ?? 0).toFixed(2)
@@ -337,35 +340,35 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 					color={chart.primary}
 				/>
 				<ChartTooltipRow
-					label="Rule / Sem MER"
-					value={`${datum.normMerPct !== null ? datum.normMerPct.toFixed(1) : '—'} / ${datum.semMerPct !== null ? datum.semMerPct.toFixed(1) : 'Pending'}`}
+					label={t('leaderboard.tooltip.ruleSemMer')}
+					value={`${datum.normMerPct !== null ? datum.normMerPct.toFixed(1) : '—'} / ${datum.semMerPct !== null ? datum.semMerPct.toFixed(1) : t('leaderboard.tooltip.pending')}`}
 					unit="%"
 					hideIndicator
 				/>
 				{datum.criticalErrorRatePct !== null ? (
 					<ChartTooltipRow
-						label="Critical Error (CER)"
+						label={t('leaderboard.tooltip.cer')}
 						value={datum.criticalErrorRatePct.toFixed(1)}
 						unit="%"
 						color={chart.vermilion}
 					/>
 				) : null}
 				<ChartTooltipRow
-					label="Fmt MER"
+					label={t('leaderboard.metric.fmtMer')}
 					value={datum.fmtMerPct !== null ? datum.fmtMerPct.toFixed(2) : null}
 					unit="%"
 					color={chart.purple}
 				/>
 				{datum.overallScore5 !== null ? (
 					<ChartTooltipRow
-						label="Score"
+						label={t('leaderboard.tooltip.score')}
 						value={`${datum.overallScore5.toFixed(2)} / 5`}
 						color={chart.jade}
 					/>
 				) : null}
 				{datum.subRatePct !== null ? (
 					<ChartTooltipRow
-						label="Sub / Del / Ins"
+						label={t('leaderboard.tooltip.sdi')}
 						value={`${datum.subRatePct.toFixed(1)} / ${(datum.delRatePct ?? 0).toFixed(1)} / ${(datum.insRatePct ?? 0).toFixed(1)}`}
 						unit="%"
 						hideIndicator
@@ -373,21 +376,21 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				) : null}
 				{datum.entityFnrPct !== null ? (
 					<ChartTooltipRow
-						label="Entity FNR"
+						label={t('leaderboard.tooltip.entityFnr')}
 						value={datum.entityFnrPct.toFixed(1)}
 						unit="%"
 						color={chart.teal}
 					/>
 				) : null}
 				<ChartTooltipRow
-					label="Vocabulary"
-					value={datum.hasVocab ? datum.vocabShortLabel : 'Baseline (No Vocab)'}
+					label={t('leaderboard.tooltip.vocabulary')}
+					value={datum.hasVocab ? datum.vocabShortLabel : t('leaderboard.vocab.baselineNoVocab')}
 					color={datum.hasVocab ? chart.purple : undefined}
 					hideIndicator={!datum.hasVocab}
 				/>
 				{datum.bWerPct !== null ? (
 					<ChartTooltipRow
-						label="B-WER (Vocab)"
+						label={t('leaderboard.tooltip.bWerVocab')}
 						value={datum.bWerPct.toFixed(1)}
 						unit="%"
 						color={chart.purple}
@@ -396,23 +399,25 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				{datum.mode === 'batch' ? (
 					<>
 						<ChartTooltipRow
-							label="Decode Cost"
+							label={t('leaderboard.frontier.axisDecodeCost')}
 							value={datum.decodeCostMsPerSec !== null ? datum.decodeCostMsPerSec.toFixed(1) : null}
 							unit="ms/s"
 							color={chart.amber}
 						/>
 						<ChartTooltipRow
-							label="Throughput"
+							label={t('leaderboard.tooltip.throughput')}
 							value={datum.rtfxThroughput !== null ? `${datum.rtfxThroughput.toFixed(1)}x` : '—'}
 							color={chart.sky}
 						/>
 						<ChartTooltipRow
-							label="Hourly Rate"
+							label={t('leaderboard.tooltip.hourlyRate')}
 							value={
 								datum.hourlyPriceUsd !== null
 									? datum.hourlyPriceUsd <= 0
-										? 'Local ($0)'
-										: `$${datum.hourlyPriceUsd.toFixed(2)}/hr`
+										? t('leaderboard.standings.priceLocal')
+										: t('leaderboard.standings.priceHourly', {
+												price: datum.hourlyPriceUsd.toFixed(2),
+											})
 									: '—'
 							}
 							hideIndicator
@@ -421,7 +426,7 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				) : (
 					<>
 						<ChartTooltipRow
-							label="Stable P90"
+							label={t('leaderboard.triangle.stableP90')}
 							value={
 								datum.stableLatencyP90Ms !== null ? Math.round(datum.stableLatencyP90Ms) : null
 							}
@@ -429,7 +434,7 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 							color={chart.purple}
 						/>
 						<ChartTooltipRow
-							label="TTFT P50"
+							label={t('leaderboard.triangle.ttftP50')}
 							value={datum.ttftP50Ms !== null ? Math.round(datum.ttftP50Ms) : null}
 							unit="ms"
 							color={chart.teal}
@@ -446,21 +451,33 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
-				<ChartTooltipRow label="Cases" value={datum.sampleCount} hideIndicator />
 				<ChartTooltipRow
-					label="Frontier"
-					value={datum.optimal ? 'Pareto Optimal' : 'Dominated'}
+					label={t('leaderboard.tooltip.cases')}
+					value={datum.sampleCount}
+					hideIndicator
+				/>
+				<ChartTooltipRow
+					label={t('leaderboard.tooltip.frontier')}
+					value={
+						datum.optimal
+							? t('leaderboard.tooltip.paretoOptimal')
+							: t('leaderboard.tooltip.dominated')
+					}
 					color={datum.optimal ? chart.jade : chartAxis}
 				/>
 				<ChartTooltipRow
-					label="Redlines"
-					value={datum.redlinePassed ? 'Pass' : (datum.redlineReason ?? 'Fail')}
+					label={t('leaderboard.tooltip.redlines')}
+					value={
+						datum.redlinePassed
+							? t('leaderboard.tooltip.pass')
+							: (datum.redlineReason ?? t('leaderboard.tooltip.fail'))
+					}
 					color={datum.redlinePassed ? chart.jade : chart.crimson}
 				/>
 				{datum.clampedX || datum.clampedY ? (
 					<ChartTooltipRow
-						label="Focused Scale"
-						value="Outlier pinned to edge (true values above)"
+						label={t('leaderboard.tooltip.focusedScale')}
+						value={t('leaderboard.tooltip.clampedNote')}
 						color={chart.crimson}
 					/>
 				) : null}
@@ -474,6 +491,7 @@ function BreakdownBarTooltip({
 	payload,
 	unit,
 }: CustomTooltipRenderArgs & { unit: '%' | 'ms' }) {
+	const { t } = useI18n()
 	if (!active || !payload?.length) return null
 	const datum = extractTooltipDatum<BreakdownBarDatum>(payload)
 	if (!datum) return null
@@ -500,7 +518,9 @@ function BreakdownBarTooltip({
 			</div>
 			<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
 				<SuiteLabel datasetId={datum.datasetId} size="sm" />
-				<span className="tabular-nums">· {datum.sampleCount} cases</span>
+				<span className="tabular-nums">
+					{t('leaderboard.tooltip.casesSuffix', { count: datum.sampleCount })}
+				</span>
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
@@ -587,13 +607,16 @@ const FrontierChartCard = memo(function FrontierChartCard({
 	onScaleModeChange: (mode: FrontierScaleMode) => void
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t } = useI18n()
 	const animProps = paretoData.length > 20 ? { isAnimationActive: false } : ANIMATION_PROPS
 	return (
 		<LayerCard className="w-full">
 			<LayerCard.Header divided>
 				<div className="flex flex-wrap items-center gap-2">
 					<LayerCard.Title>
-						{trackMode === 'batch' ? 'Batch Frontier' : 'Streaming Frontier'}
+						{trackMode === 'batch'
+							? t('leaderboard.frontier.batchTitle')
+							: t('leaderboard.frontier.streamingTitle')}
 					</LayerCard.Title>
 					<CountPill count={paretoData.length} />
 					{scaleMode === 'focused' && paretoStats.clippedCount > 0 ? (
@@ -603,8 +626,12 @@ const FrontierChartCard = memo(function FrontierChartCard({
 							onClick={() => onScaleModeChange('full')}
 							className="h-6 px-2 text-basalt-xs text-basalt-destructive hover:text-basalt-destructive"
 						>
-							{paretoStats.clippedCount} {paretoStats.clippedCount === 1 ? 'outlier' : 'outliers'}{' '}
-							pinned · View Full
+							{t(
+								paretoStats.clippedCount === 1
+									? 'leaderboard.frontier.outlierPinned'
+									: 'leaderboard.frontier.outliersPinned',
+								{ count: paretoStats.clippedCount },
+							)}
 						</Button>
 					) : null}
 				</div>
@@ -616,8 +643,8 @@ const FrontierChartCard = memo(function FrontierChartCard({
 							if (v === 'focused' || v === 'full') onScaleModeChange(v)
 						}}
 					>
-						<ToggleGroupItem value="focused">Focused</ToggleGroupItem>
-						<ToggleGroupItem value="full">Full Range</ToggleGroupItem>
+						<ToggleGroupItem value="focused">{t('leaderboard.frontier.focused')}</ToggleGroupItem>
+						<ToggleGroupItem value="full">{t('leaderboard.frontier.fullRange')}</ToggleGroupItem>
 					</ToggleGroup>
 					<ToggleGroup
 						type="single"
@@ -635,13 +662,21 @@ const FrontierChartCard = memo(function FrontierChartCard({
 					>
 						{trackMode === 'batch' ? (
 							<>
-								<ToggleGroupItem value="decode_cost">Decode Cost (ms/s)</ToggleGroupItem>
-								<ToggleGroupItem value="hourly_price">Hourly Cost ($/hr)</ToggleGroupItem>
+								<ToggleGroupItem value="decode_cost">
+									{t('leaderboard.frontier.decodeCostAxis')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="hourly_price">
+									{t('leaderboard.frontier.hourlyCostAxis')}
+								</ToggleGroupItem>
 							</>
 						) : (
 							<>
-								<ToggleGroupItem value="stable_p90">Stable P90 (ms)</ToggleGroupItem>
-								<ToggleGroupItem value="ttft_p50">TTFT P50 (ms)</ToggleGroupItem>
+								<ToggleGroupItem value="stable_p90">
+									{t('leaderboard.frontier.stableP90Axis')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="ttft_p50">
+									{t('leaderboard.frontier.ttftP50Axis')}
+								</ToggleGroupItem>
 							</>
 						)}
 					</ToggleGroup>
@@ -650,29 +685,29 @@ const FrontierChartCard = memo(function FrontierChartCard({
 			<LayerCard.Body className="space-y-3">
 				{paretoData.length > 0 ? (
 					<ChartFrame
-						ariaLabel="Pareto Frontier scatter chart"
+						ariaLabel={t('leaderboard.frontier.chartAriaLabel')}
 						size="h-[460px] w-full"
 						legend={
 							<ChartLegend
 								items={[
 									{
 										key: 'frontier',
-										label: 'Dashed Jade = Pareto Frontier',
+										label: t('leaderboard.frontier.legendFrontier'),
 										color: chart.jade,
 									},
 									{
 										key: 'redline',
-										label: 'Dashed Crimson = Redline / Pinned Outlier',
+										label: t('leaderboard.frontier.legendRedline'),
 										color: chart.crimson,
 									},
 									{
 										key: 'vocab',
-										label: 'Violet Dot = +Vocab Boosted',
+										label: t('leaderboard.frontier.legendVocab'),
 										color: chart.purple,
 									},
 									{
 										key: 'median',
-										label: 'Cohort Median · Logo = Model · Ring = Run · Size = Cases',
+										label: t('leaderboard.frontier.legendMedian'),
 										color: chartAxis,
 									},
 								]}
@@ -687,12 +722,12 @@ const FrontierChartCard = memo(function FrontierChartCard({
 									dataKey="x"
 									name={
 										activeXMetric === 'hourly_price'
-											? 'Hourly Cost'
+											? t('leaderboard.frontier.axisHourlyCost')
 											: activeXMetric === 'ttft_p50'
-												? 'TTFT P50'
+												? t('leaderboard.triangle.ttftP50')
 												: trackMode === 'batch'
-													? 'Decode Cost'
-													: 'Stable P90'
+													? t('leaderboard.frontier.axisDecodeCost')
+													: t('leaderboard.triangle.stableP90')
 									}
 									domain={paretoStats.xDomain}
 									padding={{ left: 30, right: 38 }}
@@ -708,7 +743,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 								<YAxis
 									type="number"
 									dataKey="y"
-									name="MER %"
+									name={t('leaderboard.frontier.axisMer')}
 									domain={paretoStats.yDomain}
 									padding={{ top: 34, bottom: 28 }}
 									tickFormatter={(v: number) => `${v}%`}
@@ -739,7 +774,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 								/>
 								{paretoFrontierLine.length >= 2 ? (
 									<Scatter
-										name="Pareto Frontier"
+										name={t('leaderboard.frontier.seriesFrontier')}
 										data={paretoFrontierLine}
 										fill={chart.jade}
 										line={{
@@ -754,7 +789,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 									/>
 								) : null}
 								<Scatter
-									name="Runs"
+									name={t('leaderboard.frontier.seriesRuns')}
 									data={paretoData}
 									shape={frontierNodeShape}
 									onClick={(pt) => {
@@ -767,7 +802,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 						</ResponsiveContainer>
 					</ChartFrame>
 				) : (
-					<LayerCard.Empty title={`No ${trackMode} runs match current filters`} />
+					<LayerCard.Empty title={t('leaderboard.frontier.empty', { mode: trackMode })} />
 				)}
 			</LayerCard.Body>
 		</LayerCard>
@@ -787,6 +822,7 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 	breakdownAxisTick: ReturnType<typeof renderRunAxisTick>
 	onPanelChange: (panel: 'anatomy' | 'metrics') => void
 }) {
+	const { t } = useI18n()
 	const animProps = breakdownData.length > 20 ? { isAnimationActive: false } : ANIMATION_PROPS
 	const tickInterval =
 		breakdownData.length > 24 ? Math.max(1, Math.ceil(breakdownData.length / 20) - 1) : 0
@@ -797,8 +833,8 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 				<div className="flex flex-wrap items-center gap-2">
 					<LayerCard.Title>
 						{trackMode === 'batch'
-							? 'Multi-Dimensional Error Anatomy'
-							: 'Streaming Latency Profile'}
+							? t('leaderboard.anatomy.batchTitle')
+							: t('leaderboard.anatomy.streamingTitle')}
 					</LayerCard.Title>
 					<CountPill count={breakdownData.length} />
 				</div>
@@ -809,16 +845,18 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 						if (v === 'anatomy' || v === 'metrics') onPanelChange(v)
 					}}
 				>
-					<ToggleGroupItem value="anatomy">Error Split</ToggleGroupItem>
+					<ToggleGroupItem value="anatomy">{t('leaderboard.anatomy.errorSplit')}</ToggleGroupItem>
 					<ToggleGroupItem value="metrics">
-						{trackMode === 'streaming' ? 'Latency' : 'Quality'}
+						{trackMode === 'streaming'
+							? t('leaderboard.metric.latency')
+							: t('leaderboard.anatomy.quality')}
 					</ToggleGroupItem>
 				</ToggleGroup>
 			</LayerCard.Header>
 			<LayerCard.Body>
 				{breakdownData.length > 0 ? (
 					<ChartFrame
-						ariaLabel="Multi-dimensional run breakdown chart"
+						ariaLabel={t('leaderboard.anatomy.chartAriaLabel')}
 						size="h-[380px] w-full"
 						legend={
 							<ChartLegend
@@ -826,23 +864,71 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 								items={
 									leaderboardPanel === 'anatomy'
 										? [
-												{ key: 'subPct', label: 'Sub %', color: chart.primary },
-												{ key: 'delPct', label: 'Del %', color: chart.gold },
-												{ key: 'insPct', label: 'Ins %', color: chart.vermilion },
-												{ key: 'fmtGapPct', label: 'Fmt Gap %', color: chart.purple },
+												{
+													key: 'subPct',
+													label: t('leaderboard.anatomy.subPct'),
+													color: chart.primary,
+												},
+												{
+													key: 'delPct',
+													label: t('leaderboard.anatomy.delPct'),
+													color: chart.gold,
+												},
+												{
+													key: 'insPct',
+													label: t('leaderboard.anatomy.insPct'),
+													color: chart.vermilion,
+												},
+												{
+													key: 'fmtGapPct',
+													label: t('leaderboard.anatomy.fmtGapPct'),
+													color: chart.purple,
+												},
 											]
 										: trackMode === 'streaming'
 											? [
-													{ key: 'wfcP50Ms', label: 'WFC P50', color: chart.teal },
-													{ key: 'ttftP50Ms', label: 'TTFT P50', color: chart.primary },
-													{ key: 'endpointP50Ms', label: 'Endpoint P50', color: chart.gold },
-													{ key: 'stableP90Ms', label: 'Stable P90', color: chart.purple },
+													{
+														key: 'wfcP50Ms',
+														label: t('leaderboard.anatomy.wfcP50'),
+														color: chart.teal,
+													},
+													{
+														key: 'ttftP50Ms',
+														label: t('leaderboard.triangle.ttftP50'),
+														color: chart.primary,
+													},
+													{
+														key: 'endpointP50Ms',
+														label: t('leaderboard.anatomy.endpointP50'),
+														color: chart.gold,
+													},
+													{
+														key: 'stableP90Ms',
+														label: t('leaderboard.triangle.stableP90'),
+														color: chart.purple,
+													},
 												]
 											: [
-													{ key: 'unifiedMerPct', label: 'Unified MER %', color: chart.primary },
-													{ key: 'semMerPct', label: 'Sem-MER %', color: chart.jade },
-													{ key: 'fmtMerPct', label: 'Fmt MER %', color: chart.purple },
-													{ key: 'entityFnrPct', label: 'Entity FNR %', color: chart.teal },
+													{
+														key: 'unifiedMerPct',
+														label: t('leaderboard.anatomy.unifiedMerPct'),
+														color: chart.primary,
+													},
+													{
+														key: 'semMerPct',
+														label: t('leaderboard.anatomy.semMerPct'),
+														color: chart.jade,
+													},
+													{
+														key: 'fmtMerPct',
+														label: t('leaderboard.anatomy.fmtMerPct'),
+														color: chart.purple,
+													},
+													{
+														key: 'entityFnrPct',
+														label: t('leaderboard.anatomy.entityFnrPct'),
+														color: chart.teal,
+													},
 												]
 								}
 							/>
@@ -868,28 +954,28 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 									/>
 									<Bar
 										dataKey="subPct"
-										name="Sub %"
+										name={t('leaderboard.anatomy.subPct')}
 										stackId="err"
 										fill={chart.primary}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="delPct"
-										name="Del %"
+										name={t('leaderboard.anatomy.delPct')}
 										stackId="err"
 										fill={chart.gold}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="insPct"
-										name="Ins %"
+										name={t('leaderboard.anatomy.insPct')}
 										stackId="err"
 										fill={chart.vermilion}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="fmtGapPct"
-										name="Fmt Gap %"
+										name={t('leaderboard.anatomy.fmtGapPct')}
 										stackId="err"
 										fill={chart.purple}
 										radius={BAR_RADIUS.vertical}
@@ -915,28 +1001,28 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 									/>
 									<Bar
 										dataKey="wfcP50Ms"
-										name="WFC P50"
+										name={t('leaderboard.anatomy.wfcP50')}
 										fill={chart.teal}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="ttftP50Ms"
-										name="TTFT P50"
+										name={t('leaderboard.triangle.ttftP50')}
 										fill={chart.primary}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="endpointP50Ms"
-										name="Endpoint P50"
+										name={t('leaderboard.anatomy.endpointP50')}
 										fill={chart.gold}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="stableP90Ms"
-										name="Stable P90"
+										name={t('leaderboard.triangle.stableP90')}
 										fill={chart.purple}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
@@ -961,28 +1047,28 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 									/>
 									<Bar
 										dataKey="unifiedMerPct"
-										name="Unified MER %"
+										name={t('leaderboard.anatomy.unifiedMerPct')}
 										fill={chart.primary}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="semMerPct"
-										name="Sem-MER %"
+										name={t('leaderboard.anatomy.semMerPct')}
 										fill={chart.jade}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="fmtMerPct"
-										name="Fmt MER %"
+										name={t('leaderboard.anatomy.fmtMerPct')}
 										fill={chart.purple}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
 									<Bar
 										dataKey="entityFnrPct"
-										name="Entity FNR %"
+										name={t('leaderboard.anatomy.entityFnrPct')}
 										fill={chart.teal}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
@@ -992,7 +1078,7 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 						</ResponsiveContainer>
 					</ChartFrame>
 				) : (
-					<LayerCard.Empty title={`No ${trackMode} runs match current filters`} />
+					<LayerCard.Empty title={t('leaderboard.frontier.empty', { mode: trackMode })} />
 				)}
 			</LayerCard.Body>
 		</LayerCard>
@@ -1020,6 +1106,7 @@ export function LeaderboardView({
 	onOpenRunDetail: (runId: string) => void
 	onOpenReplay: (runId: string) => void
 }) {
+	const { t, locale } = useI18n()
 	const [trackMode, setTrackMode] = useState<EvalMode>(initialTrack ?? 'batch')
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
 	const [suiteScopeOverride, setSuiteScopeOverride] = useState<LeaderboardSuiteScope | null>(null)
@@ -1139,6 +1226,7 @@ export function LeaderboardView({
 				hideExcluded,
 				xMetric: activeXMetric,
 				providerPricingMap,
+				locale,
 			}),
 		[
 			scopedRuns,
@@ -1154,6 +1242,7 @@ export function LeaderboardView({
 			hideExcluded,
 			activeXMetric,
 			providerPricingMap,
+			locale,
 		],
 	)
 
@@ -1324,19 +1413,23 @@ export function LeaderboardView({
 			const p90s = leaderboardRows
 				.map((r) => r.stableLatencyP90Ms)
 				.filter((v): v is number => v !== null)
-			return p90s.length > 0 ? `Best P90 ${Math.round(Math.min(...p90s))}ms` : null
+			return p90s.length > 0
+				? t('leaderboard.pill.bestP90', { ms: Math.round(Math.min(...p90s)) })
+				: null
 		}
 		const rtfxs = leaderboardRows
 			.map((r) => r.rtfxThroughput)
 			.filter((v): v is number => v !== null)
-		return rtfxs.length > 0 ? `Peak ${Math.max(...rtfxs).toFixed(1)}x` : null
-	}, [leaderboardRows, trackMode])
+		return rtfxs.length > 0
+			? t('leaderboard.pill.peakRtfx', { rtfx: Math.max(...rtfxs).toFixed(1) })
+			: null
+	}, [leaderboardRows, trackMode, t])
 
 	const leaderboardCols = useMemo<DataTableColumn<LeaderboardRow>[]>(
 		() => [
 			{
 				id: 'run',
-				header: 'Run · Model',
+				header: t('leaderboard.table.col.runModel'),
 				accessor: (row) => (
 					<div className="space-y-1">
 						<RunBadge
@@ -1362,7 +1455,7 @@ export function LeaderboardView({
 							) : null}
 							{row.isParetoOptimal ? (
 								<InfoBadge tone="success" variant="soft" dot tooltip={describeParetoTooltip()}>
-									Pareto
+									{t('leaderboard.table.paretoBadge')}
 								</InfoBadge>
 							) : null}
 						</div>
@@ -1372,18 +1465,21 @@ export function LeaderboardView({
 			},
 			{
 				id: 'dataset',
-				header: 'Suite',
+				header: t('leaderboard.triangle.suite'),
 				accessor: (row) => (
 					<div className="flex items-center gap-1">
 						<SuiteChip datasetId={row.datasetId} size="sm" className="max-w-[140px]" />
-						<CountPill count={row.sampleCount} tooltip="本次 Run 参与评测的 Case 总数" />
+						<CountPill count={row.sampleCount} tooltip={t('leaderboard.table.casesCountTooltip')} />
 					</div>
 				),
 				sortValue: (row) => row.datasetId,
 			},
 			{
 				id: 'mer',
-				header: metricTrack === 'formatted' ? 'Fmt / Rule MER' : 'Unified / Rule · Sem',
+				header:
+					metricTrack === 'formatted'
+						? t('leaderboard.table.col.fmtRuleMer')
+						: t('leaderboard.table.col.unifiedRuleSem'),
 				textAlign: 'end',
 				accessor: (row) => (
 					<div className="flex flex-col items-end gap-1">
@@ -1393,18 +1489,31 @@ export function LeaderboardView({
 								<InfoBadge
 									tone="neutral"
 									variant="outline"
-									tooltip="语义裁判尚未运行，当前按 Rule MER (norm-ts-v3.0.0) 展示与计分"
+									tooltip={t('leaderboard.table.rulePendingTooltip')}
 								>
-									Rule
+									{t('leaderboard.table.ruleBadge')}
 								</InfoBadge>
 							) : null}
 						</div>
 						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 							{metricTrack === 'formatted'
-								? `Rule ${row.normMerPct !== null ? `${row.normMerPct.toFixed(2)}%` : '—'}`
+								? t('leaderboard.table.ruleOnlySub', {
+										rule: row.normMerPct !== null ? `${row.normMerPct.toFixed(2)}%` : '—',
+									})
 								: row.semMerPct !== null
-									? `Rule ${row.normMerPct !== null ? `${row.normMerPct.toFixed(1)}%` : '—'} · Sem ${row.semMerPct.toFixed(1)}%${row.criticalErrorRatePct !== null ? ` · CER ${row.criticalErrorRatePct.toFixed(1)}%` : ''}`
-									: `Fmt ${row.fmtMerPct !== null ? `${row.fmtMerPct.toFixed(2)}%` : '—'} · Sem Pending`}
+									? `${t('leaderboard.table.ruleSemSub', {
+											rule: row.normMerPct !== null ? `${row.normMerPct.toFixed(1)}%` : '—',
+											sem: `${row.semMerPct.toFixed(1)}%`,
+										})}${
+											row.criticalErrorRatePct !== null
+												? t('leaderboard.table.cerSuffix', {
+														cer: row.criticalErrorRatePct.toFixed(1),
+													})
+												: ''
+										}`
+									: t('leaderboard.table.fmtSemPendingSub', {
+											fmt: row.fmtMerPct !== null ? `${row.fmtMerPct.toFixed(2)}%` : '—',
+										})}
 						</span>
 					</div>
 				),
@@ -1412,7 +1521,7 @@ export function LeaderboardView({
 			},
 			{
 				id: 'score5',
-				header: 'Score',
+				header: t('leaderboard.table.col.score'),
 				textAlign: 'end',
 				accessor: (row) =>
 					row.overallScore5 !== null ? (
@@ -1431,7 +1540,7 @@ export function LeaderboardView({
 			},
 			{
 				id: 'split',
-				header: 'S / D / I · Entity',
+				header: t('leaderboard.table.col.sdiEntity'),
 				textAlign: 'end',
 				accessor: (row) => (
 					<div className="flex flex-col items-end gap-1">
@@ -1442,7 +1551,7 @@ export function LeaderboardView({
 						</span>
 						{row.entityFnrPct !== null ? (
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								Entity FNR {row.entityFnrPct.toFixed(1)}%
+								{t('leaderboard.table.entityFnrSub', { pct: row.entityFnrPct.toFixed(1) })}
 							</span>
 						) : null}
 					</div>
@@ -1451,7 +1560,10 @@ export function LeaderboardView({
 			},
 			{
 				id: 'perf',
-				header: trackMode === 'streaming' ? 'TTFT · Stable P90' : 'RTFx · Cost',
+				header:
+					trackMode === 'streaming'
+						? t('leaderboard.table.col.ttftStable')
+						: t('leaderboard.table.col.rtfxCost'),
 				textAlign: 'end',
 				accessor: (row) =>
 					trackMode === 'streaming' ? (
@@ -1490,7 +1602,7 @@ export function LeaderboardView({
 			},
 			{
 				id: 'redline',
-				header: 'Redlines',
+				header: t('leaderboard.table.col.redlines'),
 				accessor: (row) => (
 					<InfoBadge
 						tone={row.redline.passed ? 'success' : 'danger'}
@@ -1499,13 +1611,15 @@ export function LeaderboardView({
 						className="whitespace-nowrap"
 						tooltip={describeRedlineGuardTooltip(row.redline.passed, row.redline.reasons)}
 					>
-						{row.redline.passed ? 'Pass' : (row.redline.reasons[0] ?? 'Fail')}
+						{row.redline.passed
+							? t('leaderboard.tooltip.pass')
+							: (row.redline.reasons[0] ?? t('leaderboard.tooltip.fail'))}
 					</InfoBadge>
 				),
 			},
 			{
 				id: 'inspect',
-				header: 'Actions',
+				header: t('leaderboard.table.col.actions'),
 				sortable: false,
 				accessor: (row) => (
 					<div className="flex items-center gap-1 whitespace-nowrap">
@@ -1515,16 +1629,16 @@ export function LeaderboardView({
 							variant="outline"
 							onClick={() => onOpenRunDetail(row.runId)}
 						>
-							Details
+							{t('leaderboard.table.detailsBtn')}
 						</Button>
 						<Button type="button" size="sm" variant="ghost" onClick={() => onOpenReplay(row.runId)}>
-							Replay
+							{t('leaderboard.table.replayBtn')}
 						</Button>
 					</div>
 				),
 			},
 		],
-		[metricTrack, trackMode, runsById, onOpenRunDetail, onOpenReplay],
+		[metricTrack, trackMode, runsById, onOpenRunDetail, onOpenReplay, t],
 	)
 
 	const effectiveExcluded = useMemo(
@@ -1540,8 +1654,9 @@ export function LeaderboardView({
 				runs: scopedRuns,
 				excludedRunIds: effectiveExcluded,
 				trackMode,
+				locale,
 			}),
-		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode],
+		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode, locale],
 	)
 
 	const modelStandings = useMemo(
@@ -1553,8 +1668,17 @@ export function LeaderboardView({
 				excludedRunIds: effectiveExcluded,
 				trackMode,
 				vocabFilter: standingsVocabMode,
+				locale,
 			}),
-		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode, standingsVocabMode],
+		[
+			providers,
+			scopedDatasets,
+			scopedRuns,
+			effectiveExcluded,
+			trackMode,
+			standingsVocabMode,
+			locale,
+		],
 	)
 
 	const regimeMatrix = useMemo(
@@ -1565,8 +1689,9 @@ export function LeaderboardView({
 				runs: scopedRuns,
 				excludedRunIds: effectiveExcluded,
 				trackMode,
+				locale,
 			}),
-		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode],
+		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode, locale],
 	)
 
 	const suiteHeatmapMeta = useMemo(
@@ -1580,6 +1705,7 @@ export function LeaderboardView({
 						trackMode,
 						suiteMatrixMetric,
 						suiteMatrixVocab,
+						locale,
 					)
 				: null,
 		[
@@ -1591,6 +1717,7 @@ export function LeaderboardView({
 			trackMode,
 			suiteMatrixMetric,
 			suiteMatrixVocab,
+			locale,
 		],
 	)
 
@@ -1603,8 +1730,8 @@ export function LeaderboardView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				title="Leaderboard"
-				description="Multi-scenario ASR rankings, operating-regime diagnostics, and Baseline vs +Vocab model trade-offs."
+				title={t('leaderboard.title')}
+				description={t('leaderboard.description')}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						{mixedSuiteSizes ? (
@@ -1626,10 +1753,14 @@ export function LeaderboardView({
 								}}
 							>
 								<ToggleGroupItem value="core_small">
-									Core &lt;300 ({smallSuiteCount})
+									{t('leaderboard.scope.coreSmall', { count: smallSuiteCount })}
 								</ToggleGroupItem>
-								<ToggleGroupItem value="large">Large 300+ ({largeSuiteCount})</ToggleGroupItem>
-								<ToggleGroupItem value="all">All ({datasets.length})</ToggleGroupItem>
+								<ToggleGroupItem value="large">
+									{t('leaderboard.scope.large', { count: largeSuiteCount })}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="all">
+									{t('leaderboard.scope.all', { count: datasets.length })}
+								</ToggleGroupItem>
 							</ToggleGroup>
 						) : null}
 						<ToggleGroup
@@ -1644,8 +1775,10 @@ export function LeaderboardView({
 								}
 							}}
 						>
-							<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
-							<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
+							<ToggleGroupItem value="batch">{t('leaderboard.track.batch')}</ToggleGroupItem>
+							<ToggleGroupItem value="streaming">
+								{t('leaderboard.track.streaming')}
+							</ToggleGroupItem>
 						</ToggleGroup>
 						<ToggleGroup
 							type="single"
@@ -1654,8 +1787,10 @@ export function LeaderboardView({
 								if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
 							}}
 						>
-							<ToggleGroupItem value="normalized">Unified MER</ToggleGroupItem>
-							<ToggleGroupItem value="formatted">Fmt MER</ToggleGroupItem>
+							<ToggleGroupItem value="normalized">
+								{t('leaderboard.metric.unifiedMer')}
+							</ToggleGroupItem>
+							<ToggleGroupItem value="formatted">{t('leaderboard.metric.fmtMer')}</ToggleGroupItem>
 						</ToggleGroup>
 					</div>
 				}
@@ -1677,20 +1812,25 @@ export function LeaderboardView({
 						<div className="flex flex-wrap items-center gap-2">
 							<LayerCard.Title>
 								{matrixView === 'regimes'
-									? 'Operating Regimes Matrix'
-									: 'Model × Suite Coverage Matrix'}
+									? t('leaderboard.matrix.regimesTitle')
+									: t('leaderboard.matrix.suitesTitle')}
 							</LayerCard.Title>
 							<CountPill
 								count={
 									matrixView === 'regimes'
-										? `${regimeMatrix.regimes.length} regimes`
-										: `${suiteHeatmapMeta?.measuredCells ?? 0} / ${suiteHeatmapMeta?.totalCells ?? 0} covered`
+										? t('leaderboard.matrix.regimesCount', {
+												count: regimeMatrix.regimes.length,
+											})
+										: t('leaderboard.matrix.coveredCount', {
+												measured: suiteHeatmapMeta?.measuredCells ?? 0,
+												total: suiteHeatmapMeta?.totalCells ?? 0,
+											})
 								}
 								tone="info"
 								tooltip={
 									matrixView === 'regimes'
-										? '按 6 大核心工况聚合各模型的宏平均 Unified MER，突出同工况 #1 与 Baseline / +Vocab 差异，点击已测单元格钻取最优 Run'
-										: '按单个 Suite 展开全量评测矩阵；切换到 Vocab Δ 可逐 Suite 查看词表增益，纯结果展示不含发起操作'
+										? t('leaderboard.matrix.regimesTooltip')
+										: t('leaderboard.matrix.suitesTooltip')
 								}
 							/>
 						</div>
@@ -1702,8 +1842,10 @@ export function LeaderboardView({
 									if (v === 'regimes' || v === 'suites') setMatrixView(v)
 								}}
 							>
-								<ToggleGroupItem value="regimes">By Condition</ToggleGroupItem>
-								<ToggleGroupItem value="suites">By Suite</ToggleGroupItem>
+								<ToggleGroupItem value="regimes">
+									{t('leaderboard.matrix.byCondition')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="suites">{t('leaderboard.matrix.bySuite')}</ToggleGroupItem>
 							</ToggleGroup>
 							{matrixView === 'suites' ? (
 								<>
@@ -1716,10 +1858,16 @@ export function LeaderboardView({
 											}
 										}}
 									>
-										<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
-										<ToggleGroupItem value="vocab">+Vocab</ToggleGroupItem>
-										<ToggleGroupItem value="vocab_delta">Vocab Δ</ToggleGroupItem>
-										<ToggleGroupItem value="all">All</ToggleGroupItem>
+										<ToggleGroupItem value="baseline">
+											{t('leaderboard.vocab.baseline')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="vocab">
+											{t('leaderboard.vocab.plusVocab')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="vocab_delta">
+											{t('leaderboard.vocab.vocabDelta')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="all">{t('leaderboard.vocab.all')}</ToggleGroupItem>
 									</ToggleGroup>
 									{suiteMatrixVocab !== 'vocab_delta' ? (
 										<ToggleGroup
@@ -1731,10 +1879,16 @@ export function LeaderboardView({
 												}
 											}}
 										>
-											<ToggleGroupItem value="norm_mer">Unified MER</ToggleGroupItem>
-											<ToggleGroupItem value="score5">Score / 5</ToggleGroupItem>
+											<ToggleGroupItem value="norm_mer">
+												{t('leaderboard.metric.unifiedMer')}
+											</ToggleGroupItem>
+											<ToggleGroupItem value="score5">
+												{t('leaderboard.metric.score5')}
+											</ToggleGroupItem>
 											<ToggleGroupItem value="speed">
-												{trackMode === 'streaming' ? 'Latency' : 'RTFx'}
+												{trackMode === 'streaming'
+													? t('leaderboard.metric.latency')
+													: t('leaderboard.metric.rtfx')}
 											</ToggleGroupItem>
 										</ToggleGroup>
 									) : null}
@@ -1787,10 +1941,10 @@ export function LeaderboardView({
 								}}
 							>
 								<SelectTrigger className="w-[220px]">
-									<SelectValue placeholder="All suites" />
+									<SelectValue placeholder={t('leaderboard.filters.allSuites')} />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="all">All suites</SelectItem>
+									<SelectItem value="all">{t('leaderboard.filters.allSuites')}</SelectItem>
 									{filterOptions.datasets.map((ds) => (
 										<SelectItem key={ds} value={ds}>
 											<SuiteLabel datasetId={ds} size="sm" />
@@ -1808,9 +1962,13 @@ export function LeaderboardView({
 									}
 								}}
 							>
-								<ToggleGroupItem value="all">All Runs</ToggleGroupItem>
-								<ToggleGroupItem value="best_per_model">Best / Model</ToggleGroupItem>
-								<ToggleGroupItem value="latest_per_model">Latest / Model</ToggleGroupItem>
+								<ToggleGroupItem value="all">{t('leaderboard.filters.allRuns')}</ToggleGroupItem>
+								<ToggleGroupItem value="best_per_model">
+									{t('leaderboard.filters.bestPerModel')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="latest_per_model">
+									{t('leaderboard.filters.latestPerModel')}
+								</ToggleGroupItem>
 							</ToggleGroup>
 
 							<ToggleGroup
@@ -1822,20 +1980,28 @@ export function LeaderboardView({
 									}
 								}}
 							>
-								<ToggleGroupItem value="all">All Vocab</ToggleGroupItem>
-								<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
-								<ToggleGroupItem value="vocab">+Vocab</ToggleGroupItem>
+								<ToggleGroupItem value="all">{t('leaderboard.vocab.allVocab')}</ToggleGroupItem>
+								<ToggleGroupItem value="baseline">
+									{t('leaderboard.vocab.baseline')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="vocab">{t('leaderboard.vocab.plusVocab')}</ToggleGroupItem>
 							</ToggleGroup>
 
 							<Select value={minSamples} onValueChange={setMinSamples}>
 								<SelectTrigger className="w-[140px]">
-									<SelectValue placeholder="Min cases" />
+									<SelectValue placeholder={t('leaderboard.filters.minCases')} />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="0">All sizes</SelectItem>
-									<SelectItem value="20">≥ 20 cases</SelectItem>
-									<SelectItem value="50">≥ 50 cases</SelectItem>
-									<SelectItem value="100">≥ 100 cases</SelectItem>
+									<SelectItem value="0">{t('leaderboard.filters.allSizes')}</SelectItem>
+									<SelectItem value="20">
+										{t('leaderboard.filters.minCasesCount', { count: 20 })}
+									</SelectItem>
+									<SelectItem value="50">
+										{t('leaderboard.filters.minCasesCount', { count: 50 })}
+									</SelectItem>
+									<SelectItem value="100">
+										{t('leaderboard.filters.minCasesCount', { count: 100 })}
+									</SelectItem>
 								</SelectContent>
 							</Select>
 
@@ -1845,7 +2011,7 @@ export function LeaderboardView({
 								onClick={() => setRedlineOnly((v) => !v)}
 							>
 								<ShieldCheck className="mr-1.5 size-3.5" />
-								Pass Only
+								{t('leaderboard.filters.passOnly')}
 							</Button>
 
 							{excludedRunIds.length > 0 ? (
@@ -1855,42 +2021,46 @@ export function LeaderboardView({
 									onClick={() => setHideExcluded((v) => !v)}
 								>
 									{hideExcluded
-										? `Show Excluded (${excludedRunIds.length})`
-										: `Showing Excluded (${excludedRunIds.length})`}
+										? t('leaderboard.filters.showExcluded', { count: excludedRunIds.length })
+										: t('leaderboard.filters.showingExcluded', { count: excludedRunIds.length })}
 								</Button>
 							) : null}
 
 							{hasActiveFilters ? (
 								<Button type="button" variant="ghost" onClick={resetFilters}>
 									<RotateCcw className="mr-1.5 size-3.5" />
-									Reset
+									{t('common.reset')}
 								</Button>
 							) : null}
 						</div>
 
 						<div className="flex flex-wrap items-center gap-1.5">
 							<MetricPill
-								value={`${leaderboardRows.length} / ${filterOptions.totalInTrack} runs`}
+								value={t('leaderboard.pill.runsCount', {
+									matched: leaderboardRows.length,
+									total: filterOptions.totalInTrack,
+								})}
 								tone="neutral"
-								tooltip="当前筛选条件命中的同赛道评测运行数量"
+								tooltip={t('leaderboard.pill.runsCountTooltip')}
 							/>
 							<MetricPill
-								value={`${paretoCount} Pareto`}
+								value={t('leaderboard.pill.paretoCount', { count: paretoCount })}
 								tone="success"
 								tooltip={describeParetoTooltip()}
 							/>
 							{bestMerRow?.merPct !== null && bestMerRow ? (
 								<MetricPill
-									label="Best MER"
+									label={t('leaderboard.pill.bestMer')}
 									value={`${bestMerRow.merPct.toFixed(2)}%`}
 									tone="info"
+									tooltip={describeMetricLabelTooltip('Best MER')}
 								/>
 							) : null}
 							{bestPerfLabel ? (
 								<MetricPill
 									value={bestPerfLabel}
 									tone="neutral"
-									tooltip="同赛道内最快吞吐或最低首字延迟代表"
+									tooltip={t('leaderboard.pill.bestPerfTooltip')}
 								/>
 							) : null}
 						</div>
@@ -1899,7 +2069,7 @@ export function LeaderboardView({
 					{filterOptions.providers.length >= 2 ? (
 						<div className="flex flex-wrap items-center gap-1.5 border-t border-basalt-border/60 pt-2.5">
 							<span className="mr-1 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-								Models:
+								{t('leaderboard.filters.modelsLabel')}
 							</span>
 							<Button
 								type="button"
@@ -1908,7 +2078,7 @@ export function LeaderboardView({
 								onClick={() => setSelectedProviders([])}
 								className="rounded-basalt-full"
 							>
-								All Models
+								{t('leaderboard.filters.allModels')}
 							</Button>
 							{filterOptions.providers.map((item) => {
 								const identity = resolveModelIdentity(item.providerId, providers)
@@ -1970,7 +2140,7 @@ export function LeaderboardView({
 			<LayerCard className="w-full">
 				<LayerCard.Header divided>
 					<div className="flex items-center gap-2">
-						<LayerCard.Title>Ranked Runs</LayerCard.Title>
+						<LayerCard.Title>{t('leaderboard.table.title')}</LayerCard.Title>
 						<CountPill count={leaderboardRows.length} />
 					</div>
 				</LayerCard.Header>
@@ -1981,7 +2151,7 @@ export function LeaderboardView({
 					pageSize={leaderboardRows.length > 10 ? 10 : undefined}
 					density="compact"
 					getRowId={(r) => r.runId}
-					aria-label="Track leaderboard"
+					aria-label={t('leaderboard.table.ariaLabel')}
 				/>
 			</LayerCard>
 		</div>

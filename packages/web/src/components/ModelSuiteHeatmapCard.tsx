@@ -7,6 +7,8 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { memo, useMemo, useState } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { I18nParams, MessageKey } from '../i18n/index.ts'
 import {
 	type HeatmapCell,
 	type HeatmapMetricMode,
@@ -46,27 +48,41 @@ function describeCellTooltip(
 	metric: HeatmapMetricMode,
 	mode: EvalMode,
 	vocabFilter: HeatmapVocabMode,
+	t: (key: MessageKey, params?: I18nParams) => string,
 ): string {
 	if (cell.status === 'unsupported') {
-		return '该模型不支持词表偏置（No Vocab），无 +Vocab / Vocab Δ 对比数据'
+		return t('leaderboard.matrix.heatmapUnsupportedTooltip')
 	}
 	if (cell.status === 'missing') {
-		return `该模型暂无 ${mode} 轨道在 ${cell.datasetId} 上的评测记录`
+		return t('leaderboard.matrix.heatmapMissingTooltip', { mode, suite: cell.datasetId })
 	}
 	if (vocabFilter === 'vocab_delta') {
-		return `同 Suite 词表增益 Δ MER: ${cell.displayValue}（${cell.subLabel ?? ''}，负值表示词表降低错误率，点击查看 +Vocab Run 详情）`
+		return t('leaderboard.matrix.heatmapDeltaTooltip', {
+			val: cell.displayValue,
+			sub: cell.subLabel ?? '',
+		})
 	}
 	const metricLabel =
 		metric === 'norm_mer'
-			? '最优 Unified MER'
+			? t('leaderboard.matrix.metricBestMer')
 			: metric === 'score5'
-				? '综合评分 (0–5)'
+				? t('leaderboard.matrix.metricScore5')
 				: mode === 'streaming'
-					? '最优流式延迟'
-					: '最优吞吐 RTFx'
-	const redlineNote = cell.redlinePassed ? '红线通过' : '触发红线告警'
-	const vocabNote = cell.hasVocab ? `+Vocab (${cell.hotwordCount} terms)` : 'Baseline (No Vocab)'
-	return `${metricLabel}: ${cell.displayValue} · ${vocabNote} · ${cell.sampleCount} cases · ${redlineNote}（点击查看 Run 详情）`
+					? t('leaderboard.matrix.metricStreamLatency')
+					: t('leaderboard.matrix.metricBatchRtfx')
+	const redlineNote = cell.redlinePassed
+		? t('leaderboard.matrix.redlinePass')
+		: t('leaderboard.matrix.redlineAlert')
+	const vocabNote = cell.hasVocab
+		? t('leaderboard.vocab.hotwordsTerms', { count: cell.hotwordCount })
+		: t('leaderboard.vocab.baselineNoVocab')
+	return t('leaderboard.matrix.heatmapCellTooltip', {
+		metric: metricLabel,
+		val: cell.displayValue,
+		vocab: vocabNote,
+		count: cell.sampleCount,
+		redline: redlineNote,
+	})
 }
 
 export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
@@ -90,6 +106,7 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 	matrix?: ModelSuiteHeatmapData | null
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t, locale } = useI18n()
 	const computedMatrix = useMemo(
 		() =>
 			precomputedMatrix
@@ -102,15 +119,26 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 						trackMode,
 						metric,
 						vocabFilter,
+						locale,
 					),
-		[precomputedMatrix, providers, datasets, runs, excludedRunIds, trackMode, metric, vocabFilter],
+		[
+			precomputedMatrix,
+			providers,
+			datasets,
+			runs,
+			excludedRunIds,
+			trackMode,
+			metric,
+			vocabFilter,
+			locale,
+		],
 	)
 	const matrix = precomputedMatrix ?? (computedMatrix as ModelSuiteHeatmapData)
 
 	if (matrix.suites.length === 0 || matrix.rows.length === 0) {
 		return (
 			<div className="p-6">
-				<LayerCard.Empty title="No evaluated suites match this filter" />
+				<LayerCard.Empty title={t('leaderboard.matrix.heatmapEmpty')} />
 			</div>
 		)
 	}
@@ -121,17 +149,19 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 				<thead>
 					<tr className="border-b border-basalt-border/70 bg-basalt-muted/30">
 						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
-							Model ({trackMode})
+							{t('leaderboard.matrix.modelHeader', { mode: trackMode })}
 						</th>
 						<th className="min-w-[82px] px-2.5 py-2.5 text-center text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-							{vocabFilter === 'vocab_delta' ? 'Avg Δ' : 'Avg'}
+							{vocabFilter === 'vocab_delta'
+								? t('leaderboard.matrix.avgDeltaHeader')
+								: t('leaderboard.matrix.avgHeader')}
 						</th>
 						{matrix.suites.map((suite) => (
 							<th key={suite.datasetId} className="min-w-[132px] px-2.5 py-2.5 text-center">
 								<div className="flex flex-col items-center gap-0.5">
 									<SuiteChip datasetId={suite.datasetId} dataset={suite} size="sm" />
 									<span className="text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums">
-										{suite.sampleCount} cases
+										{t('leaderboard.matrix.suiteCases', { count: suite.sampleCount })}
 										{(suite.glossary?.terms.length ?? 0) > 0
 											? ` · ${suite.glossary?.terms.length}w`
 											: ''}
@@ -174,7 +204,7 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 									<td key={suite.datasetId} className="px-2 py-2 text-center">
 										<InfoTooltip
 											className="inline-flex w-full justify-center"
-											tooltip={describeCellTooltip(cell, metric, trackMode, vocabFilter)}
+											tooltip={describeCellTooltip(cell, metric, trackMode, vocabFilter, t)}
 										>
 											{cell.status === 'measured' && cell.runId ? (
 												<button
@@ -240,6 +270,7 @@ export function ModelSuiteHeatmapCard({
 	trackMode: EvalMode
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t, locale } = useI18n()
 	const [metric, setMetric] = useState<HeatmapMetricMode>('norm_mer')
 	const [vocabFilter, setVocabFilter] = useState<HeatmapVocabMode>('baseline')
 
@@ -253,8 +284,9 @@ export function ModelSuiteHeatmapCard({
 				trackMode,
 				metric,
 				vocabFilter,
+				locale,
 			),
-		[providers, datasets, runs, excludedRunIds, trackMode, metric, vocabFilter],
+		[providers, datasets, runs, excludedRunIds, trackMode, metric, vocabFilter, locale],
 	)
 
 	if (datasets.length === 0 || matrix.rows.length === 0) {
@@ -265,11 +297,14 @@ export function ModelSuiteHeatmapCard({
 		<LayerCard className="w-full">
 			<LayerCard.Header divided>
 				<div className="flex flex-wrap items-center gap-2">
-					<LayerCard.Title>Model × Suite Matrix</LayerCard.Title>
+					<LayerCard.Title>{t('leaderboard.matrix.heatmapCardTitle')}</LayerCard.Title>
 					<CountPill
-						count={`${matrix.measuredCells} / ${matrix.totalCells} covered`}
+						count={t('leaderboard.matrix.coveredCount', {
+							measured: matrix.measuredCells,
+							total: matrix.totalCells,
+						})}
 						tone={matrix.measuredCells > 0 ? 'info' : 'neutral'}
-						tooltip="当前赛道下各模型 × Suite 的纯结果矩阵；绿→蓝→黄→红表示同 Suite 相对优劣，切换到 Vocab Δ 可直观查看词表增益，点击任意已测单元格钻取 Run 详情"
+						tooltip={t('leaderboard.matrix.suitesTooltip')}
 					/>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
@@ -282,10 +317,12 @@ export function ModelSuiteHeatmapCard({
 							}
 						}}
 					>
-						<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
-						<ToggleGroupItem value="vocab">+Vocab</ToggleGroupItem>
-						<ToggleGroupItem value="vocab_delta">Vocab Δ</ToggleGroupItem>
-						<ToggleGroupItem value="all">All</ToggleGroupItem>
+						<ToggleGroupItem value="baseline">{t('leaderboard.vocab.baseline')}</ToggleGroupItem>
+						<ToggleGroupItem value="vocab">{t('leaderboard.vocab.plusVocab')}</ToggleGroupItem>
+						<ToggleGroupItem value="vocab_delta">
+							{t('leaderboard.vocab.vocabDelta')}
+						</ToggleGroupItem>
+						<ToggleGroupItem value="all">{t('leaderboard.vocab.all')}</ToggleGroupItem>
 					</ToggleGroup>
 					{vocabFilter !== 'vocab_delta' ? (
 						<ToggleGroup
@@ -295,10 +332,14 @@ export function ModelSuiteHeatmapCard({
 								if (v === 'norm_mer' || v === 'score5' || v === 'speed') setMetric(v)
 							}}
 						>
-							<ToggleGroupItem value="norm_mer">Unified MER</ToggleGroupItem>
-							<ToggleGroupItem value="score5">Score / 5</ToggleGroupItem>
+							<ToggleGroupItem value="norm_mer">
+								{t('leaderboard.metric.unifiedMer')}
+							</ToggleGroupItem>
+							<ToggleGroupItem value="score5">{t('leaderboard.metric.score5')}</ToggleGroupItem>
 							<ToggleGroupItem value="speed">
-								{trackMode === 'streaming' ? 'Latency (ms)' : 'RTFx'}
+								{trackMode === 'streaming'
+									? t('leaderboard.metric.latencyMs')
+									: t('leaderboard.metric.rtfx')}
 							</ToggleGroupItem>
 						</ToggleGroup>
 					) : null}

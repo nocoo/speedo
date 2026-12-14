@@ -1,4 +1,5 @@
 import type { AuditTag, BadCaseEditBreakdown } from '@speedo/shared'
+import { type Locale, translate } from '../i18n/index.ts'
 
 export type BadCaseBucketTab = 'redlines' | 'format_divergence' | 'entities' | 'confusions'
 
@@ -22,29 +23,40 @@ export function computeEditMixSegments(breakdown: BadCaseEditBreakdown): EditMix
 	}
 }
 
+export function getAuditTagOptions(locale: Locale = 'en'): Array<{
+	value: AuditTag
+	label: string
+	description: string
+}> {
+	return [
+		{
+			value: 'confirmed_model_bug',
+			label: translate(locale, 'badcases.auditTag.confirmedModelBug'),
+			description: translate(locale, 'badcases.auditTag.confirmedModelBugDesc'),
+		},
+		{
+			value: 'dirty_ground_truth',
+			label: translate(locale, 'badcases.auditTag.dirtyGroundTruth'),
+			description: translate(locale, 'badcases.auditTag.dirtyGroundTruthDesc'),
+		},
+		{
+			value: 'norm_missing_rule',
+			label: translate(locale, 'badcases.auditTag.normMissingRule'),
+			description: translate(locale, 'badcases.auditTag.normMissingRuleDesc'),
+		},
+	]
+}
+
 export const AUDIT_TAG_OPTIONS: Array<{
 	value: AuditTag
 	label: string
 	description: string
-}> = [
-	{
-		value: 'confirmed_model_bug',
-		label: 'Confirmed Model Bug',
-		description: 'Acoustic error, missed entity, hallucination, or looping caused by ASR model.',
-	},
-	{
-		value: 'dirty_ground_truth',
-		label: 'Dirty Ground Truth',
-		description: 'Reference text in dataset needs correction on disk via CLI/skill.',
-	},
-	{
-		value: 'norm_missing_rule',
-		label: 'Normalizer Rule Gap',
-		description: 'Spoken-equivalent text flagged due to missing ITN/number expansion rule.',
-	},
-]
+}> = getAuditTagOptions('en')
 
-export function formatAuditTagLabel(tag: AuditTag | null | undefined): string {
-	if (!tag) return 'Unreviewed'
-	return AUDIT_TAG_OPTIONS.find((o) => o.value === tag)?.label ?? tag
+export function formatAuditTagLabel(
+	tag: AuditTag | null | undefined,
+	locale: Locale = 'en',
+): string {
+	if (!tag) return translate(locale, 'badcases.auditTag.unreviewed')
+	return getAuditTagOptions(locale).find((o) => o.value === tag)?.label ?? tag
 }

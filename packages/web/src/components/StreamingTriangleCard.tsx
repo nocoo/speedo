@@ -25,6 +25,7 @@ import {
 	YAxis,
 	ZAxis,
 } from 'recharts'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	type StreamingTrianglePoint,
 	buildStreamingTrianglePoints,
@@ -110,16 +111,17 @@ function TriangleTooltip({
 	active?: boolean
 	payload?: readonly ChartTooltipItem[]
 }) {
+	const { t } = useI18n()
 	if (!active) return null
 	const datum = (payload?.[0] as { payload?: StreamingTrianglePoint } | undefined)?.payload
 	if (!datum) return null
 
 	const latLabel =
 		datum.latencySource === 'stable_p90'
-			? 'Stable P90'
+			? t('leaderboard.triangle.stableP90')
 			: datum.latencySource === 'endpoint_p95'
-				? 'Endpoint P95'
-				: 'TTFT P50'
+				? t('leaderboard.triangle.endpointP95')
+				: t('leaderboard.triangle.ttftP50')
 
 	return (
 		<ChartTooltip style={{ minWidth: '16.5rem', maxWidth: '21rem' }}>
@@ -135,20 +137,20 @@ function TriangleTooltip({
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow
-					label="Unified MER"
+					label={t('leaderboard.metric.unifiedMer')}
 					value={datum.normMerPct.toFixed(2)}
 					unit="%"
 					color={chart.primary}
 				/>
 				<ChartTooltipRow
-					label="Rule / Sem MER"
-					value={`${datum.ruleMerPct.toFixed(1)} / ${datum.semMerPct !== null ? datum.semMerPct.toFixed(1) : 'Pending'}`}
+					label={t('leaderboard.tooltip.ruleSemMer')}
+					value={`${datum.ruleMerPct.toFixed(1)} / ${datum.semMerPct !== null ? datum.semMerPct.toFixed(1) : t('leaderboard.tooltip.pending')}`}
 					unit="%"
 					hideIndicator
 				/>
 				{datum.cerPct !== null ? (
 					<ChartTooltipRow
-						label="Critical Error (CER)"
+						label={t('leaderboard.tooltip.cer')}
 						value={datum.cerPct.toFixed(1)}
 						unit="%"
 						color={chart.crimson}
@@ -161,19 +163,27 @@ function TriangleTooltip({
 					color={chart.teal}
 				/>
 				<ChartTooltipRow
-					label="Semantic NE Flicker"
+					label={t('leaderboard.triangle.semanticNeFlicker')}
 					value={datum.semanticNePct.toFixed(1)}
 					unit="%"
 					color={datum.semanticNePct <= 8 ? chart.jade : chart.crimson}
 				/>
 				<ChartTooltipRow
-					label="Format Churn"
+					label={t('leaderboard.triangle.formatChurn')}
 					value={`+${datum.formatChurnPct.toFixed(1)}`}
 					unit="%"
 					hideIndicator
 				/>
-				<ChartTooltipRow label="VAD Mode" value={datum.vadMode} hideIndicator />
-				<ChartTooltipRow label="Suite" value={datum.datasetId} hideIndicator />
+				<ChartTooltipRow
+					label={t('leaderboard.triangle.vadMode')}
+					value={datum.vadMode}
+					hideIndicator
+				/>
+				<ChartTooltipRow
+					label={t('leaderboard.triangle.suite')}
+					value={datum.datasetId}
+					hideIndicator
+				/>
 			</div>
 		</ChartTooltip>
 	)
@@ -190,6 +200,7 @@ export function StreamingTriangleCard({
 	excludedRunIds: readonly string[]
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t } = useI18n()
 	const points = useMemo(
 		() => buildStreamingTrianglePoints(runs, providers, excludedRunIds),
 		[runs, providers, excludedRunIds],
@@ -210,30 +221,34 @@ export function StreamingTriangleCard({
 		<LayerCard className="w-full">
 			<LayerCard.Header divided>
 				<div className="flex flex-wrap items-center gap-2">
-					<LayerCard.Title>Streaming Impossible Triangle (MER × Latency × Flicker)</LayerCard.Title>
+					<LayerCard.Title>{t('leaderboard.triangle.title')}</LayerCard.Title>
 					<CountPill
-						count={`${points.length} runs`}
-						tooltip="左下角为理想区（低延迟 + 低 MER），气泡外环越大表示语义闪烁 NE 越高；虚线环为三维 Pareto 前沿"
+						count={t('leaderboard.triangle.runsCount', { count: points.length })}
+						tooltip={t('leaderboard.triangle.tooltip')}
 					/>
 				</div>
-				<InfoBadge
-					tone="info"
-					variant="soft"
-					tooltip="外环半径与颜色代表 Semantic Normalized Erasure 闪烁率：绿 ≤8% · 黄 ≤18% · 红 >18%"
-				>
-					Halo = Semantic NE Flicker
+				<InfoBadge tone="info" variant="soft" tooltip={t('leaderboard.triangle.haloTooltip')}>
+					{t('leaderboard.triangle.haloBadge')}
 				</InfoBadge>
 			</LayerCard.Header>
 			<LayerCard.Body>
 				<ChartFrame
-					ariaLabel="Streaming Impossible Triangle Bubble Chart"
+					ariaLabel={t('leaderboard.triangle.chartAriaLabel')}
 					size="h-[340px] w-full"
 					legend={
 						<ChartLegend
 							items={[
-								{ key: 'stable', label: 'Low Flicker (≤8% NE)', color: chart.jade },
-								{ key: 'moderate', label: 'Moderate (8–18% NE)', color: chart.gold },
-								{ key: 'high', label: 'High Flicker (>18% NE)', color: chart.crimson },
+								{ key: 'stable', label: t('leaderboard.triangle.legendLow'), color: chart.jade },
+								{
+									key: 'moderate',
+									label: t('leaderboard.triangle.legendModerate'),
+									color: chart.gold,
+								},
+								{
+									key: 'high',
+									label: t('leaderboard.triangle.legendHigh'),
+									color: chart.crimson,
+								},
 							]}
 						/>
 					}
@@ -247,10 +262,10 @@ export function StreamingTriangleCard({
 								domain={[xMin, xMax]}
 								tickMargin={8}
 								tickFormatter={(v: number) => `${Math.round(v)}ms`}
-								name="Latency"
+								name={t('leaderboard.metric.latency')}
 								{...cartesianAxisProps()}
 								label={{
-									value: 'Latency (Stable P90 / Endpoint P95, lower is faster)',
+									value: t('leaderboard.triangle.xAxisLabel'),
 									position: 'insideBottom',
 									offset: -14,
 									fill: chartAxis,
@@ -263,7 +278,7 @@ export function StreamingTriangleCard({
 								domain={[yMin, yMax]}
 								tickMargin={8}
 								tickFormatter={(v: number) => `${v}%`}
-								name="Unified MER"
+								name={t('leaderboard.metric.unifiedMer')}
 								{...cartesianAxisProps()}
 							/>
 							<ZAxis type="number" dataKey="bubbleSize" range={[180, 760]} />
@@ -274,7 +289,7 @@ export function StreamingTriangleCard({
 								})}
 							/>
 							<Scatter
-								name="Streaming Runs"
+								name={t('leaderboard.triangle.seriesName')}
 								data={points}
 								shape={nodeShape as never}
 								onClick={(entry: { payload?: StreamingTrianglePoint; runId?: string }) => {

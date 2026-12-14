@@ -34,6 +34,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useAiEvaluationActions } from '../services/use-speedo-hooks.ts'
 import {
 	formatEvalScopeLabel,
@@ -79,6 +80,7 @@ export function AiReportsView({
 	onEvaluationSaved: (evaluation: AiEvaluationRecord) => void
 	onReplaySample: (runId: string, sampleId: string) => void
 }) {
+	const { t } = useI18n()
 	const [scope, setScope] = useState<AiEvaluationScope>(
 		initialScope ?? (groups.length > 0 ? 'group' : 'run'),
 	)
@@ -148,7 +150,7 @@ export function AiReportsView({
 
 	const handleEvaluate = async () => {
 		if (!targetId) {
-			toast.danger('Select a Run or Group first')
+			toast.danger(t('ai.toast.selectTarget'))
 			return
 		}
 		setEvaluating(true)
@@ -156,7 +158,7 @@ export function AiReportsView({
 			const res = await runEvaluation({ scope, targetId })
 			onEvaluationSaved(res.evaluation)
 			setSelectedEvalId(res.evaluation.evalId)
-			toast.success('Magpie group/workflow evaluation saved')
+			toast.success(t('ai.toast.evaluationSaved'))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -175,12 +177,12 @@ export function AiReportsView({
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
 				back={back}
-				title="AI Reports"
-				description="LLM-assisted qualitative run and group evaluations with structured error taxonomy and recommendations."
+				title={t('ai.title')}
+				description={t('ai.description')}
 				actions={
 					<Button type="button" disabled={evaluating || !targetId} onClick={handleEvaluate}>
 						<Sparkles className="mr-1.5 size-3.5" />
-						{evaluating ? 'Analyzing...' : 'Run AI Judge'}
+						{evaluating ? t('ai.action.analyzing') : t('ai.action.runJudge')}
 					</Button>
 				}
 				filters={
@@ -204,15 +206,15 @@ export function AiReportsView({
 								}
 							}}
 						>
-							<ToggleGroupItem value="run">Single Run</ToggleGroupItem>
+							<ToggleGroupItem value="run">{t('ai.scope.singleRun')}</ToggleGroupItem>
 							<ToggleGroupItem value="group" disabled={groups.length === 0}>
-								Group ({groups.length})
+								{t('ai.scope.group', { count: groups.length })}
 							</ToggleGroupItem>
 							<ToggleGroupItem value="model" disabled={evaluatedProviders.length === 0}>
-								Model ({evaluatedProviders.length})
+								{t('ai.scope.model', { count: evaluatedProviders.length })}
 							</ToggleGroupItem>
 							<ToggleGroupItem value="suite" disabled={datasets.length === 0}>
-								Suite ({datasets.length})
+								{t('ai.scope.suite', { count: datasets.length })}
 							</ToggleGroupItem>
 						</ToggleGroup>
 
@@ -224,25 +226,35 @@ export function AiReportsView({
 							}}
 						>
 							<SelectTrigger className="min-w-[320px] flex-1">
-								<SelectValue placeholder="Select target" />
+								<SelectValue placeholder={t('ai.selectTarget')} />
 							</SelectTrigger>
 							<SelectContent>
 								{scope === 'group'
 									? groups.map((g) => (
 											<SelectItem key={g.groupId} value={g.groupId}>
-												{g.name} ({g.runIds.length} runs) · {formatRunTimestamp(g.createdAt)}
+												{t('ai.option.groupItem', {
+													name: g.name,
+													count: g.runIds.length,
+													time: formatRunTimestamp(g.createdAt),
+												})}
 											</SelectItem>
 										))
 									: scope === 'model'
 										? evaluatedProviders.map((p) => (
 												<SelectItem key={p.providerId} value={p.providerId}>
-													{p.displayName} ({p.providerId})
+													{t('ai.option.modelItem', {
+														name: p.displayName,
+														id: p.providerId,
+													})}
 												</SelectItem>
 											))
 										: scope === 'suite'
 											? datasets.map((d) => (
 													<SelectItem key={d.datasetId} value={d.datasetId}>
-														{d.name} ({d.sampleCount} cases)
+														{t('ai.option.suiteItem', {
+															name: d.name,
+															count: d.sampleCount,
+														})}
 													</SelectItem>
 												))
 											: runs.map((r) => (
@@ -259,7 +271,7 @@ export function AiReportsView({
 			{evaluating && aiDeltaText ? (
 				<LayerCard>
 					<LayerCard.Header divided>
-						<LayerCard.Title>Live Analysis</LayerCard.Title>
+						<LayerCard.Title>{t('ai.liveAnalysis')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body>
 						<pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap font-mono text-basalt-md leading-relaxed">
@@ -273,13 +285,13 @@ export function AiReportsView({
 				<LayerCard className="xl:col-span-4">
 					<LayerCard.Header divided>
 						<LayerCard.Title className="flex items-center gap-2">
-							<span>Reports</span>
+							<span>{t('ai.reportsList')}</span>
 							<CountPill count={evaluations.length} />
 						</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-2.5">
 						{evaluations.length === 0 ? (
-							<LayerCard.Empty title="No reports yet" />
+							<LayerCard.Empty title={t('ai.noReports')} />
 						) : (
 							evaluations.map((ev) => (
 								<Button
@@ -326,7 +338,7 @@ export function AiReportsView({
 										{ev.elapsedMs !== null ? (
 											<MetricPill
 												value={`${(ev.elapsedMs / 1000).toFixed(1)}s`}
-												tooltip="Magpie AI 裁判生成该诊断报告耗时"
+												tooltip={t('ai.elapsedTooltip')}
 											/>
 										) : null}
 									</div>
@@ -339,7 +351,9 @@ export function AiReportsView({
 				<LayerCard className="xl:col-span-8">
 					<LayerCard.Header divided>
 						<div className="min-w-0 space-y-0.5">
-							<LayerCard.Title>{activeEval ? activeEval.title : 'Report'}</LayerCard.Title>
+							<LayerCard.Title>
+								{activeEval ? activeEval.title : t('ai.reportDefaultTitle')}
+							</LayerCard.Title>
 							{activeEval ? (
 								<LayerCard.Description>
 									{activeEval.judgeModel} · {formatRunTimestamp(activeEval.createdAt)}
@@ -366,7 +380,7 @@ export function AiReportsView({
 									</InfoBadge>
 									{activeEval.structured.recommendedRunId ? (
 										<div className="flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
-											<span>Winner:</span>
+											<span>{t('ai.winnerLabel')}</span>
 											<RunBadge runId={activeEval.structured.recommendedRunId} />
 										</div>
 									) : null}
@@ -379,18 +393,21 @@ export function AiReportsView({
 							{activeEval.structured.rubricScores ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Multi-Dimensional Rubric (0–5)
+										{t('ai.rubricTitle')}
 									</div>
 									<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
 										{(
 											[
-												['Overall', activeEval.structured.rubricScores.overall],
-												['Accuracy', activeEval.structured.rubricScores.accuracy],
-												['Terminology', activeEval.structured.rubricScores.terminology],
-												['Formatting', activeEval.structured.rubricScores.formatting],
-												['Entity', activeEval.structured.rubricScores.entity],
-												['Number', activeEval.structured.rubricScores.number],
-												['Stability', activeEval.structured.rubricScores.stability],
+												[t('ai.rubric.overall'), activeEval.structured.rubricScores.overall],
+												[t('ai.rubric.accuracy'), activeEval.structured.rubricScores.accuracy],
+												[
+													t('ai.rubric.terminology'),
+													activeEval.structured.rubricScores.terminology,
+												],
+												[t('ai.rubric.formatting'), activeEval.structured.rubricScores.formatting],
+												[t('ai.rubric.entity'), activeEval.structured.rubricScores.entity],
+												[t('ai.rubric.number'), activeEval.structured.rubricScores.number],
+												[t('ai.rubric.stability'), activeEval.structured.rubricScores.stability],
 											] as Array<[string, number | null | undefined]>
 										)
 											.filter(([, v]) => typeof v === 'number')
@@ -413,7 +430,7 @@ export function AiReportsView({
 							activeEval.structured.unexpectedBehaviors.length > 0 ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Unexpected Behaviors Audit
+										{t('ai.unexpectedBehaviorsTitle')}
 									</div>
 									<div className="space-y-2">
 										{activeEval.structured.unexpectedBehaviors.map((ub, idx) => (
@@ -429,7 +446,7 @@ export function AiReportsView({
 														tone={ub.ratePct > 0 ? 'warning' : 'success'}
 														variant="soft"
 														className="tabular-nums"
-														tooltip="该异常行为在本次评估样本中的触发比例"
+														tooltip={t('ai.unexpectedBehaviorRateTooltip')}
 													>
 														{ub.ratePct.toFixed(2)}%
 													</InfoBadge>
@@ -446,7 +463,7 @@ export function AiReportsView({
 																onClick={() => onReplaySample(fallbackRunIdForCitations, sid)}
 																className="h-auto gap-1.5 px-2 py-1"
 															>
-																<span>Replay</span>
+																<span>{t('leaderboard.table.replayBtn')}</span>
 																<Code className="text-basalt-xs">{sid}</Code>
 															</Button>
 														))}
@@ -461,7 +478,7 @@ export function AiReportsView({
 							{activeEval.structured.strengths.length > 0 ? (
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Strengths
+										{t('ai.strengthsTitle')}
 									</div>
 									<ul className="list-disc space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed">
 										{activeEval.structured.strengths.map((s, idx) => (
@@ -474,7 +491,7 @@ export function AiReportsView({
 							{activeEval.structured.rootCauses.length > 0 ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Root Causes
+										{t('ai.rootCausesTitle')}
 									</div>
 									{activeEval.structured.rootCauses.map((rc, idx) => (
 										<div
@@ -512,7 +529,7 @@ export function AiReportsView({
 															onClick={() => onReplaySample(fallbackRunIdForCitations, sid)}
 															className="h-auto gap-1.5 px-2 py-1"
 														>
-															<span>Replay</span>
+															<span>{t('leaderboard.table.replayBtn')}</span>
 															<Code className="text-basalt-xs">{sid}</Code>
 														</Button>
 													))}
@@ -527,7 +544,7 @@ export function AiReportsView({
 							activeEval.structured.scenarioRouting.length > 0 ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Routing
+										{t('ai.routingTitle')}
 									</div>
 									<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 										{activeEval.structured.scenarioRouting.map((route, idx) => (
@@ -536,11 +553,7 @@ export function AiReportsView({
 												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
 											>
 												<div className="text-basalt-md font-semibold">{route.scenario}</div>
-												<InfoBadge
-													tone="info"
-													variant="soft"
-													tooltip="该场景下 AI 裁判推荐优先路由的模型"
-												>
+												<InfoBadge tone="info" variant="soft" tooltip={t('ai.routingTooltip')}>
 													{route.recommendedProvider}
 												</InfoBadge>
 												<p className="text-basalt-md leading-basalt-relaxed text-basalt-muted-foreground">
@@ -555,7 +568,7 @@ export function AiReportsView({
 							{activeEval.markdownReport ? (
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-										Report
+										{t('ai.markdownReportTitle')}
 									</div>
 									<div className="max-h-[480px] overflow-y-auto rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 										<SimpleMarkdownView markdown={activeEval.markdownReport} />
@@ -565,17 +578,12 @@ export function AiReportsView({
 						</LayerCard.Body>
 					) : activeEval?.errorMessage ? (
 						<LayerCard.Body>
-							<InfoBadge
-								tone="danger"
-								variant="soft"
-								dot
-								tooltip="AI 裁判请求失败原因，可前往 Settings 检查 Magpie Probe 状态后重试"
-							>
-								Failed: {activeEval.errorMessage}
+							<InfoBadge tone="danger" variant="soft" dot tooltip={t('ai.failedTooltip')}>
+								{t('ai.failedPrefix', { message: activeEval.errorMessage })}
 							</InfoBadge>
 						</LayerCard.Body>
 					) : (
-						<LayerCard.Empty title="Select a report" />
+						<LayerCard.Empty title={t('ai.selectReportEmpty')} />
 					)}
 				</LayerCard>
 			</div>

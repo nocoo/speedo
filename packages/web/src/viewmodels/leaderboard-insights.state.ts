@@ -5,6 +5,7 @@ import {
 	type RunSummaryItem,
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
+import { type Locale, translate } from '../i18n/index.ts'
 import { formatHotwordCapacityShort } from './badge-format.state.ts'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
@@ -88,62 +89,65 @@ export interface OperatingRegimeDefinition {
 	datasetIds: readonly string[]
 }
 
-export const OPERATING_REGIMES: readonly OperatingRegimeDefinition[] = [
-	{
-		id: 'en_realworld',
-		label: 'English Real-World',
-		shortLabel: 'EN Real',
-		description: 'Spontaneous English podcasts, conversational speech, and everyday accents.',
-		vocabMode: 'baseline',
-		datasetIds: ['en-realworld-120-v1.0', 'smoke-v1.0'],
-	},
-	{
-		id: 'zh_bilingual',
-		label: 'Chinese & Code-Switch',
-		shortLabel: 'ZH / Mix',
-		description: 'Mandarin real-world speech and ZH-EN mixed-language code-switching benchmarks.',
-		vocabMode: 'baseline',
-		datasetIds: ['zh-realworld-120-v1.0', 'baseline-100-v1.0'],
-	},
-	{
-		id: 'multilingual_global',
-		label: 'Global Multilingual',
-		shortLabel: 'Global Multi',
-		description: '10+ language global FLEURS/CommonVoice and multilingual name-adaptation suites.',
-		vocabMode: 'baseline',
-		datasetIds: ['global-open-120-v1.0', 'multilingual-migration-v1.0'],
-	},
-	{
-		id: 'meetings_baseline',
-		label: 'Meetings & Enterprise (Base)',
-		shortLabel: 'Meetings Base',
-		description: 'Corporate meetings & enterprise jargon evaluated without external vocabulary.',
-		vocabMode: 'baseline',
-		datasetIds: ['golden-meetings-v1.0', 'enterprise-core-150-v1.0', 'acs-teams-meetings-v1.0'],
-	},
-	{
-		id: 'meetings_vocab',
-		label: 'Meetings & Finance (+Vocab)',
-		shortLabel: 'Meetings +Vocab',
-		description: 'Domain-heavy meetings, enterprise & earnings suites boosted with Suite Glossary.',
-		vocabMode: 'vocab',
-		datasetIds: [
-			'golden-meetings-v1.0',
-			'enterprise-core-150-v1.0',
-			'hallucination-earnings-80-v1.0',
-			'multilingual-migration-v1.0',
-		],
-	},
-	{
-		id: 'noise_redline',
-		label: 'Noise & Hallucination Stress',
-		shortLabel: 'Noise / Guard',
-		description:
-			'Low-SNR telephony, far-field acoustics, non-speech silence, and earnings redlines.',
-		vocabMode: 'baseline',
-		datasetIds: ['acoustic-redline-80-v1.0', 'hallucination-earnings-80-v1.0'],
-	},
-]
+export function getOperatingRegimes(locale: Locale = 'en'): readonly OperatingRegimeDefinition[] {
+	return [
+		{
+			id: 'en_realworld',
+			label: translate(locale, 'leaderboard.regime.en_realworld.label'),
+			shortLabel: translate(locale, 'leaderboard.regime.en_realworld.short'),
+			description: translate(locale, 'leaderboard.regime.en_realworld.desc'),
+			vocabMode: 'baseline',
+			datasetIds: ['en-realworld-120-v1.0', 'smoke-v1.0'],
+		},
+		{
+			id: 'zh_bilingual',
+			label: translate(locale, 'leaderboard.regime.zh_bilingual.label'),
+			shortLabel: translate(locale, 'leaderboard.regime.zh_bilingual.short'),
+			description: translate(locale, 'leaderboard.regime.zh_bilingual.desc'),
+			vocabMode: 'baseline',
+			datasetIds: ['zh-realworld-120-v1.0', 'baseline-100-v1.0'],
+		},
+		{
+			id: 'multilingual_global',
+			label: translate(locale, 'leaderboard.regime.multilingual_global.label'),
+			shortLabel: translate(locale, 'leaderboard.regime.multilingual_global.short'),
+			description: translate(locale, 'leaderboard.regime.multilingual_global.desc'),
+			vocabMode: 'baseline',
+			datasetIds: ['global-open-120-v1.0', 'multilingual-migration-v1.0'],
+		},
+		{
+			id: 'meetings_baseline',
+			label: translate(locale, 'leaderboard.regime.meetings_baseline.label'),
+			shortLabel: translate(locale, 'leaderboard.regime.meetings_baseline.short'),
+			description: translate(locale, 'leaderboard.regime.meetings_baseline.desc'),
+			vocabMode: 'baseline',
+			datasetIds: ['golden-meetings-v1.0', 'enterprise-core-150-v1.0', 'acs-teams-meetings-v1.0'],
+		},
+		{
+			id: 'meetings_vocab',
+			label: translate(locale, 'leaderboard.regime.meetings_vocab.label'),
+			shortLabel: translate(locale, 'leaderboard.regime.meetings_vocab.short'),
+			description: translate(locale, 'leaderboard.regime.meetings_vocab.desc'),
+			vocabMode: 'vocab',
+			datasetIds: [
+				'golden-meetings-v1.0',
+				'enterprise-core-150-v1.0',
+				'hallucination-earnings-80-v1.0',
+				'multilingual-migration-v1.0',
+			],
+		},
+		{
+			id: 'noise_redline',
+			label: translate(locale, 'leaderboard.regime.noise_redline.label'),
+			shortLabel: translate(locale, 'leaderboard.regime.noise_redline.short'),
+			description: translate(locale, 'leaderboard.regime.noise_redline.desc'),
+			vocabMode: 'baseline',
+			datasetIds: ['acoustic-redline-80-v1.0', 'hallucination-earnings-80-v1.0'],
+		},
+	]
+}
+
+export const OPERATING_REGIMES: readonly OperatingRegimeDefinition[] = getOperatingRegimes('en')
 
 export interface ModelVerdictBullet {
 	label: string
@@ -317,8 +321,17 @@ export function buildModelStandings(params: {
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
 	vocabFilter?: VocabFilterMode
+	locale?: Locale
 }): ModelStandingRow[] {
-	const { providers, datasets, runs, excludedRunIds, trackMode, vocabFilter = 'baseline' } = params
+	const {
+		providers,
+		datasets,
+		runs,
+		excludedRunIds,
+		trackMode,
+		vocabFilter = 'baseline',
+		locale = 'en',
+	} = params
 	const excluded = new Set(excludedRunIds)
 	const scopedRuns = filterRunsByDatasets(runs, datasets)
 	const eligible = scopedRuns.filter((r) => isValidCompletedRun(r, trackMode, excluded))
@@ -459,7 +472,7 @@ export function buildModelStandings(params: {
 			}
 			if (ov.ttftP50Ms !== null && ov.ttftP50Ms > 0) ttftVals.push(ov.ttftP50Ms)
 			if (ov.neNormalizedMean !== null) neVals.push(ov.neNormalizedMean * 100)
-			if (evaluateRedlines(item, ov).passed) redlinePassedCount++
+			if (evaluateRedlines(item, ov, locale).passed) redlinePassedCount++
 		}
 
 		perModelSuiteMers.set(pid, suiteMerMap)
@@ -494,8 +507,10 @@ export function buildModelStandings(params: {
 			hourlyPriceUsd === null
 				? '—'
 				: hourlyPriceUsd <= 0
-					? 'Local ($0)'
-					: `$${hourlyPriceUsd.toFixed(2)}/hr`
+					? translate(locale, 'leaderboard.standings.priceLocal')
+					: translate(locale, 'leaderboard.standings.priceHourly', {
+							price: hourlyPriceUsd.toFixed(2),
+						})
 
 		rawRows.push({
 			providerId: pid,
@@ -507,7 +522,9 @@ export function buildModelStandings(params: {
 			hourlyPriceUsd,
 			priceLabel,
 			supportsVocab: provider?.capabilities.supportsContextualBiasing ?? false,
-			vocabCapShort: provider ? formatHotwordCapacityShort(provider.capabilities) : 'No Vocab',
+			vocabCapShort: provider
+				? formatHotwordCapacityShort(provider.capabilities)
+				: translate(locale, 'leaderboard.vocab.noVocab'),
 			supportsWordTimestamps: provider?.capabilities.supportsWordTimestamps ?? false,
 			evaluatedSuiteCount: suiteItems.length,
 			totalSuiteCount,
@@ -560,20 +577,29 @@ export function buildModelStandings(params: {
 		if (row.avgUnifiedMerPct !== null) {
 			if (rank === 1) {
 				strengths.push({
-					label: '#1 Accuracy',
-					detail: `${row.avgUnifiedMerPct.toFixed(2)}% avg Unified MER across ${row.evaluatedSuiteCount} suites`,
+					label: translate(locale, 'leaderboard.standings.strength.top1Label'),
+					detail: translate(locale, 'leaderboard.standings.strength.top1Detail', {
+						mer: row.avgUnifiedMerPct.toFixed(2),
+						count: row.evaluatedSuiteCount,
+					}),
 					tone: 'strength',
 				})
 			} else if (cohortBestMer !== null && row.avgUnifiedMerPct - cohortBestMer <= 1.2) {
 				strengths.push({
-					label: 'Top-Tier Accuracy',
-					detail: `Within +${(row.avgUnifiedMerPct - cohortBestMer).toFixed(2)}pp of #1 (${row.avgUnifiedMerPct.toFixed(2)}%)`,
+					label: translate(locale, 'leaderboard.standings.strength.topTierLabel'),
+					detail: translate(locale, 'leaderboard.standings.strength.topTierDetail', {
+						delta: (row.avgUnifiedMerPct - cohortBestMer).toFixed(2),
+						mer: row.avgUnifiedMerPct.toFixed(2),
+					}),
 					tone: 'strength',
 				})
 			} else if (cohortBestMer !== null && row.avgUnifiedMerPct - cohortBestMer >= 4.0) {
 				weaknesses.push({
-					label: 'Higher Error Rate',
-					detail: `${row.avgUnifiedMerPct.toFixed(2)}% avg MER (+${(row.avgUnifiedMerPct - cohortBestMer).toFixed(1)}pp behind #1)`,
+					label: translate(locale, 'leaderboard.standings.weakness.higherErrLabel'),
+					detail: translate(locale, 'leaderboard.standings.weakness.higherErrDetail', {
+						mer: row.avgUnifiedMerPct.toFixed(2),
+						delta: (row.avgUnifiedMerPct - cohortBestMer).toFixed(1),
+					}),
 					tone: 'weakness',
 				})
 			}
@@ -588,7 +614,13 @@ export function buildModelStandings(params: {
 		}
 		if (wonSuites.length > 0 && strengths.length < 3) {
 			strengths.push({
-				label: `#1 on ${wonSuites.length} Suite${wonSuites.length > 1 ? 's' : ''}`,
+				label: translate(
+					locale,
+					wonSuites.length > 1
+						? 'leaderboard.standings.strength.wonSuiteMany'
+						: 'leaderboard.standings.strength.wonSuiteOne',
+					{ count: wonSuites.length },
+				),
 				detail: wonSuites.slice(0, 3).join(', '),
 				tone: 'strength',
 			})
@@ -597,20 +629,28 @@ export function buildModelStandings(params: {
 		// Vocab lift / capability
 		if (row.avgVocabLiftPct !== null && row.avgVocabLiftPct <= -0.5) {
 			strengths.push({
-				label: `Vocab ${row.avgVocabLiftPct.toFixed(2)}pp`,
-				detail: `Glossary reduces MER across ${row.vocabPairedSuites} paired suites`,
+				label: translate(locale, 'leaderboard.standings.strength.vocabLiftLabel', {
+					delta: row.avgVocabLiftPct.toFixed(2),
+				}),
+				detail: translate(locale, 'leaderboard.standings.strength.vocabLiftDetail', {
+					count: row.vocabPairedSuites,
+				}),
 				tone: 'strength',
 			})
 		} else if (row.avgVocabLiftPct !== null && row.avgVocabLiftPct >= 0.5) {
 			weaknesses.push({
-				label: `Vocab +${row.avgVocabLiftPct.toFixed(2)}pp`,
-				detail: `Glossary prompt hurt accuracy across ${row.vocabPairedSuites} suites`,
+				label: translate(locale, 'leaderboard.standings.weakness.vocabHurtLabel', {
+					delta: row.avgVocabLiftPct.toFixed(2),
+				}),
+				detail: translate(locale, 'leaderboard.standings.weakness.vocabHurtDetail', {
+					count: row.vocabPairedSuites,
+				}),
 				tone: 'weakness',
 			})
 		} else if (!row.supportsVocab) {
 			weaknesses.push({
-				label: 'No Vocab Biasing',
-				detail: 'Cannot inject domain glossary or custom hotwords',
+				label: translate(locale, 'leaderboard.standings.weakness.noVocabLabel'),
+				detail: translate(locale, 'leaderboard.standings.weakness.noVocabDetail'),
 				tone: 'weakness',
 			})
 		}
@@ -622,14 +662,18 @@ export function buildModelStandings(params: {
 				(cohortBestCer !== null && row.avgCerPct - cohortBestCer >= 7.0 && row.avgCerPct >= 6.0))
 		if (highCer && row.avgCerPct !== null) {
 			weaknesses.push({
-				label: `CER ${row.avgCerPct.toFixed(1)}%`,
-				detail: 'Elevated critical meaning/entity distortions vs cohort',
+				label: translate(locale, 'leaderboard.standings.weakness.cerLabel', {
+					cer: row.avgCerPct.toFixed(1),
+				}),
+				detail: translate(locale, 'leaderboard.standings.weakness.cerDetail'),
 				tone: 'weakness',
 			})
 		} else if (row.redlinePassRatePct !== null && row.redlinePassRatePct < 75) {
 			weaknesses.push({
-				label: `Redline ${row.redlinePassRatePct}%`,
-				detail: 'Frequent hallucination or empty/cutoff guardrail triggers',
+				label: translate(locale, 'leaderboard.standings.weakness.redlineLabel', {
+					pct: row.redlinePassRatePct,
+				}),
+				detail: translate(locale, 'leaderboard.standings.weakness.redlineDetail'),
 				tone: 'weakness',
 			})
 		}
@@ -637,23 +681,29 @@ export function buildModelStandings(params: {
 		// Local / Cost / Speed
 		if (row.location === 'local') {
 			strengths.push({
-				label: 'Zero Cost · Local',
+				label: translate(locale, 'leaderboard.standings.strength.localLabel'),
 				detail:
 					row.medianRtfx !== null
-						? `Offline Apple Silicon MLX (${row.medianRtfx.toFixed(1)}x RTFx)`
-						: 'Offline Apple Silicon MLX ($0/hr)',
+						? translate(locale, 'leaderboard.standings.strength.localDetailRtfx', {
+								rtfx: row.medianRtfx.toFixed(1),
+							})
+						: translate(locale, 'leaderboard.standings.strength.localDetailFree'),
 				tone: 'strength',
 			})
 		} else if (row.hourlyPriceUsd !== null && row.hourlyPriceUsd <= 0.2) {
 			strengths.push({
-				label: `Low Cost (${row.priceLabel})`,
-				detail: 'Budget-friendly cloud transcription rate',
+				label: translate(locale, 'leaderboard.standings.strength.lowCostLabel', {
+					price: row.priceLabel,
+				}),
+				detail: translate(locale, 'leaderboard.standings.strength.lowCostDetail'),
 				tone: 'strength',
 			})
 		} else if (row.hourlyPriceUsd !== null && row.hourlyPriceUsd >= 0.8) {
 			weaknesses.push({
-				label: `Premium Rate (${row.priceLabel})`,
-				detail: 'Highest cloud hourly pricing tier',
+				label: translate(locale, 'leaderboard.standings.weakness.premiumLabel', {
+					price: row.priceLabel,
+				}),
+				detail: translate(locale, 'leaderboard.standings.weakness.premiumDetail'),
 				tone: 'weakness',
 			})
 		}
@@ -666,14 +716,18 @@ export function buildModelStandings(params: {
 			!strengths.some((s) => s.detail.includes('RTFx'))
 		) {
 			strengths.push({
-				label: `Fast ${row.medianRtfx.toFixed(0)}x RTFx`,
-				detail: 'High batch decoding throughput',
+				label: translate(locale, 'leaderboard.standings.strength.fastRtfxLabel', {
+					rtfx: row.medianRtfx.toFixed(0),
+				}),
+				detail: translate(locale, 'leaderboard.standings.strength.fastRtfxDetail'),
 				tone: 'strength',
 			})
 		} else if (trackMode === 'batch' && row.medianRtfx !== null && row.medianRtfx < 12) {
 			weaknesses.push({
-				label: `Slow (${row.medianRtfx.toFixed(1)}x)`,
-				detail: 'Slower batch throughput vs peers',
+				label: translate(locale, 'leaderboard.standings.weakness.slowRtfxLabel', {
+					rtfx: row.medianRtfx.toFixed(1),
+				}),
+				detail: translate(locale, 'leaderboard.standings.weakness.slowRtfxDetail'),
 				tone: 'weakness',
 			})
 		}
@@ -685,8 +739,8 @@ export function buildModelStandings(params: {
 			strengths.length < 3
 		) {
 			strengths.push({
-				label: '100% Redline Pass',
-				detail: 'Zero failure/hallucination guardrail breaches',
+				label: translate(locale, 'leaderboard.standings.strength.redlinePassLabel'),
+				detail: translate(locale, 'leaderboard.standings.strength.redlinePassDetail'),
 				tone: 'strength',
 			})
 		}
@@ -696,8 +750,16 @@ export function buildModelStandings(params: {
 			const suiteBest = suiteBestBaselineMer.get(row.worstSuite.datasetId)
 			if (suiteBest && row.worstSuite.merPct - suiteBest.merPct >= 3.0) {
 				weaknesses.push({
-					label: `Weak: ${conciseSuitePillName(row.worstSuite.datasetId, datasetMap.get(row.worstSuite.datasetId)?.name)}`,
-					detail: `${row.worstSuite.merPct.toFixed(1)}% MER (+${(row.worstSuite.merPct - suiteBest.merPct).toFixed(1)}pp vs #1)`,
+					label: translate(locale, 'leaderboard.standings.weakness.weakSuiteLabel', {
+						suite: conciseSuitePillName(
+							row.worstSuite.datasetId,
+							datasetMap.get(row.worstSuite.datasetId)?.name,
+						),
+					}),
+					detail: translate(locale, 'leaderboard.standings.weakness.weakSuiteDetail', {
+						mer: row.worstSuite.merPct.toFixed(1),
+						delta: (row.worstSuite.merPct - suiteBest.merPct).toFixed(1),
+					}),
 					tone: 'weakness',
 				})
 			}
@@ -707,40 +769,54 @@ export function buildModelStandings(params: {
 		if (trackMode === 'streaming') {
 			if (row.bestTtftP50Ms !== null && row.bestTtftP50Ms <= 450 && strengths.length < 3) {
 				strengths.push({
-					label: `TTFT ${row.bestTtftP50Ms}ms`,
-					detail: 'Responsive first-token streaming latency',
+					label: translate(locale, 'leaderboard.standings.strength.ttftLabel', {
+						ms: row.bestTtftP50Ms,
+					}),
+					detail: translate(locale, 'leaderboard.standings.strength.ttftDetail'),
 					tone: 'strength',
 				})
 			}
 			if (row.avgNePct !== null && row.avgNePct >= 15 && weaknesses.length < 3) {
 				weaknesses.push({
-					label: `Flicker ${row.avgNePct.toFixed(1)}%`,
-					detail: 'High partial-text revision churn (NE)',
+					label: translate(locale, 'leaderboard.standings.weakness.flickerLabel', {
+						pct: row.avgNePct.toFixed(1),
+					}),
+					detail: translate(locale, 'leaderboard.standings.weakness.flickerDetail'),
 					tone: 'weakness',
 				})
 			}
 		}
 
 		// Assign concise Role Tag
-		let roleTag = 'Evaluated'
+		let roleTag = translate(locale, 'leaderboard.standings.role.evaluated')
 		if (row.evaluatedSuiteCount === 0) {
-			roleTag = 'Not Evaluated'
+			roleTag = translate(locale, 'leaderboard.standings.role.notEvaluated')
 		} else if (trackMode === 'streaming') {
-			roleTag = rank === 1 ? 'Top Streamer' : 'Realtime Track'
+			roleTag = translate(
+				locale,
+				rank === 1
+					? 'leaderboard.standings.role.topStreamer'
+					: 'leaderboard.standings.role.realtimeTrack',
+			)
 		} else if (rank === 1) {
-			roleTag = row.location === 'local' ? 'Local Overall #1' : 'Overall #1'
+			roleTag = translate(
+				locale,
+				row.location === 'local'
+					? 'leaderboard.standings.role.localTop1'
+					: 'leaderboard.standings.role.overallTop1',
+			)
 		} else if (row.location === 'local' && row.medianRtfx !== null && row.medianRtfx >= 60) {
-			roleTag = 'Local Speedster'
+			roleTag = translate(locale, 'leaderboard.standings.role.localSpeedster')
 		} else if (row.location === 'local') {
-			roleTag = 'Best Local Value'
+			roleTag = translate(locale, 'leaderboard.standings.role.bestLocalValue')
 		} else if (row.avgVocabLiftPct !== null && row.avgVocabLiftPct <= -1.0) {
-			roleTag = 'Vocab Powerhouse'
+			roleTag = translate(locale, 'leaderboard.standings.role.vocabPowerhouse')
 		} else if (row.hourlyPriceUsd !== null && row.hourlyPriceUsd <= 0.2) {
-			roleTag = 'Low-Cost Cloud'
+			roleTag = translate(locale, 'leaderboard.standings.role.lowCostCloud')
 		} else if (row.supportsVocab && row.vocabCapShort.includes('10k')) {
-			roleTag = 'Enterprise 10k Vocab'
+			roleTag = translate(locale, 'leaderboard.standings.role.enterprise10kVocab')
 		} else {
-			roleTag = 'Balanced Cloud'
+			roleTag = translate(locale, 'leaderboard.standings.role.balancedCloud')
 		}
 
 		return {
@@ -759,8 +835,9 @@ export function buildOperatingRegimeMatrix(params: {
 	runs: readonly RunSummaryItem[]
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
+	locale?: Locale
 }): OperatingRegimeMatrix {
-	const { providers, datasets, runs, excludedRunIds, trackMode } = params
+	const { providers, datasets, runs, excludedRunIds, trackMode, locale = 'en' } = params
 	const excluded = new Set(excludedRunIds)
 	const eligible = filterRunsByDatasets(runs, datasets).filter((r) =>
 		isValidCompletedRun(r, trackMode, excluded),
@@ -783,10 +860,11 @@ export function buildOperatingRegimeMatrix(params: {
 
 	// Keep regimes that have at least 1 dataset present in the catalog (or fallback to all)
 	const catalogIds = new Set(datasets.map((d) => d.datasetId))
-	const activeRegimes = OPERATING_REGIMES.filter((reg) =>
+	const localizedRegimes = getOperatingRegimes(locale)
+	const activeRegimes = localizedRegimes.filter((reg) =>
 		reg.datasetIds.some((id) => catalogIds.has(id)),
 	)
-	const regimes = activeRegimes.length > 0 ? activeRegimes : [...OPERATING_REGIMES]
+	const regimes = activeRegimes.length > 0 ? activeRegimes : [...localizedRegimes]
 
 	// Pass 1: compute raw avg MER per (provider, regime)
 	const rawCellMap = new Map<
@@ -870,7 +948,7 @@ export function buildOperatingRegimeMatrix(params: {
 					status: unsupported ? 'unsupported' : 'missing',
 					merPct: null,
 					displayValue: unsupported ? 'N/A' : '—',
-					subLabel: unsupported ? 'No Vocab' : null,
+					subLabel: unsupported ? translate(locale, 'leaderboard.vocab.noVocab') : null,
 					suiteCount: 0,
 					heat: null,
 					isBest: false,
@@ -894,7 +972,9 @@ export function buildOperatingRegimeMatrix(params: {
 				status: 'measured',
 				merPct: entry.merPct,
 				displayValue: `${entry.merPct.toFixed(1)}%`,
-				subLabel: `${entry.suiteCount}s`,
+				subLabel: translate(locale, 'leaderboard.matrix.suiteCountShort', {
+					count: entry.suiteCount,
+				}),
 				suiteCount: entry.suiteCount,
 				heat,
 				isBest,
@@ -933,8 +1013,9 @@ export function buildScenarioChampions(params: {
 	runs: readonly RunSummaryItem[]
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
+	locale?: Locale
 }): ScenarioChampionCard[] {
-	const { providers, datasets, runs, excludedRunIds, trackMode } = params
+	const { providers, datasets, runs, excludedRunIds, trackMode, locale = 'en' } = params
 	const baseStandings = buildModelStandings({
 		providers,
 		datasets,
@@ -942,6 +1023,7 @@ export function buildScenarioChampions(params: {
 		excludedRunIds,
 		trackMode,
 		vocabFilter: 'baseline',
+		locale,
 	})
 	const vocabStandings = buildModelStandings({
 		providers,
@@ -950,6 +1032,7 @@ export function buildScenarioChampions(params: {
 		excludedRunIds,
 		trackMode,
 		vocabFilter: 'vocab',
+		locale,
 	})
 	const regimeMatrix = buildOperatingRegimeMatrix({
 		providers,
@@ -957,6 +1040,7 @@ export function buildScenarioChampions(params: {
 		runs,
 		excludedRunIds,
 		trackMode,
+		locale,
 	})
 
 	const cards: ScenarioChampionCard[] = []
@@ -979,7 +1063,10 @@ export function buildScenarioChampions(params: {
 		const second = cands[1]
 		const runnerUpText =
 			second && second.cell.merPct !== null
-				? `vs #2 ${second.row.canonicalName} (+${(second.cell.merPct - top.cell.merPct).toFixed(1)}pp)`
+				? translate(locale, 'leaderboard.champions.runnerUpMer', {
+						name: second.row.canonicalName,
+						delta: (second.cell.merPct - top.cell.merPct).toFixed(1),
+					})
 				: null
 		return {
 			...meta,
@@ -987,9 +1074,15 @@ export function buildScenarioChampions(params: {
 			canonicalName: top.row.canonicalName,
 			vendorId: top.row.vendorId,
 			vendorName: top.row.vendorName,
-			primaryMetricLabel: 'Unified MER',
+			primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.unifiedMer'),
 			primaryMetricValue: `${top.cell.merPct.toFixed(2)}%`,
-			secondaryNote: `${top.cell.suiteCount} suite${top.cell.suiteCount > 1 ? 's' : ''} measured`,
+			secondaryNote: translate(
+				locale,
+				top.cell.suiteCount > 1
+					? 'leaderboard.champions.suitesMeasuredMany'
+					: 'leaderboard.champions.suitesMeasuredOne',
+				{ count: top.cell.suiteCount },
+			),
 			runnerUpText,
 			runId: top.cell.bestRunId,
 			vocabBoosted: top.cell.hasVocab,
@@ -1004,19 +1097,25 @@ export function buildScenarioChampions(params: {
 			const second = measuredBase[1]
 			cards.push({
 				id: 'overall_baseline',
-				title: 'Overall Baseline #1',
-				subtitle: 'Lowest macro Unified MER without vocabulary hints',
+				title: translate(locale, 'leaderboard.champions.overall.title'),
+				subtitle: translate(locale, 'leaderboard.champions.overall.subtitle'),
 				accent: 'emerald',
 				providerId: topBase.providerId,
 				canonicalName: topBase.canonicalName,
 				vendorId: topBase.vendorId,
 				vendorName: topBase.vendorName,
-				primaryMetricLabel: 'Avg Unified MER',
+				primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.avgUnifiedMer'),
 				primaryMetricValue: `${topBase.avgUnifiedMerPct.toFixed(2)}%`,
-				secondaryNote: `${topBase.evaluatedSuiteCount} suites · ${topBase.priceLabel}`,
+				secondaryNote: translate(locale, 'leaderboard.champions.overall.note', {
+					count: topBase.evaluatedSuiteCount,
+					price: topBase.priceLabel,
+				}),
 				runnerUpText:
 					second && second.avgUnifiedMerPct !== null
-						? `vs #2 ${second.canonicalName} (+${(second.avgUnifiedMerPct - topBase.avgUnifiedMerPct).toFixed(2)}pp)`
+						? translate(locale, 'leaderboard.champions.runnerUpMer', {
+								name: second.canonicalName,
+								delta: (second.avgUnifiedMerPct - topBase.avgUnifiedMerPct).toFixed(2),
+							})
 						: null,
 				runId: topBase.bestRunId,
 				vocabBoosted: false,
@@ -1026,15 +1125,18 @@ export function buildScenarioChampions(params: {
 		// 2. Best with Vocabulary (+Glossary)
 		const vocabRegimeCard = pickRegimeChamp('meetings_vocab', {
 			id: 'best_vocab',
-			title: 'Best with Vocabulary',
-			subtitle: 'Glossary-boosted Meetings, Enterprise & Earnings',
+			title: translate(locale, 'leaderboard.champions.vocab.title'),
+			subtitle: translate(locale, 'leaderboard.champions.vocab.subtitle'),
 			accent: 'violet',
 		})
 		if (vocabRegimeCard) {
 			const st = vocabStandings.find((s) => s.providerId === vocabRegimeCard.providerId)
 			if (st?.avgVocabLiftPct !== null && st?.avgVocabLiftPct !== undefined) {
 				const sign = st.avgVocabLiftPct > 0 ? '+' : ''
-				vocabRegimeCard.secondaryNote = `Paired Δ ${sign}${st.avgVocabLiftPct.toFixed(2)}pp vs Baseline`
+				vocabRegimeCard.secondaryNote = translate(locale, 'leaderboard.champions.vocab.note', {
+					sign,
+					delta: st.avgVocabLiftPct.toFixed(2),
+				})
 			}
 			cards.push(vocabRegimeCard)
 		}
@@ -1046,22 +1148,30 @@ export function buildScenarioChampions(params: {
 			const secondLocal = localCands[1]
 			cards.push({
 				id: 'best_local',
-				title: 'Best Local & Free',
-				subtitle: 'On-device Apple Silicon MLX · $0/hr privacy',
+				title: translate(locale, 'leaderboard.champions.local.title'),
+				subtitle: translate(locale, 'leaderboard.champions.local.subtitle'),
 				accent: 'teal',
 				providerId: topLocal.providerId,
 				canonicalName: topLocal.canonicalName,
 				vendorId: topLocal.vendorId,
 				vendorName: topLocal.vendorName,
-				primaryMetricLabel: 'Avg Unified MER',
+				primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.avgUnifiedMer'),
 				primaryMetricValue: `${topLocal.avgUnifiedMerPct.toFixed(2)}%`,
 				secondaryNote:
 					topLocal.medianRtfx !== null
-						? `${topLocal.medianRtfx.toFixed(1)}x RTFx · ${topLocal.evaluatedSuiteCount} suites`
-						: `${topLocal.evaluatedSuiteCount} suites · Offline`,
+						? translate(locale, 'leaderboard.champions.local.noteRtfx', {
+								rtfx: topLocal.medianRtfx.toFixed(1),
+								count: topLocal.evaluatedSuiteCount,
+							})
+						: translate(locale, 'leaderboard.champions.local.noteOffline', {
+								count: topLocal.evaluatedSuiteCount,
+							}),
 				runnerUpText:
 					secondLocal && secondLocal.avgUnifiedMerPct !== null
-						? `vs #2 ${secondLocal.canonicalName} (+${(secondLocal.avgUnifiedMerPct - topLocal.avgUnifiedMerPct).toFixed(2)}pp)`
+						? translate(locale, 'leaderboard.champions.runnerUpMer', {
+								name: secondLocal.canonicalName,
+								delta: (secondLocal.avgUnifiedMerPct - topLocal.avgUnifiedMerPct).toFixed(2),
+							})
 						: null,
 				runId: topLocal.bestRunId,
 				vocabBoosted: false,
@@ -1071,8 +1181,8 @@ export function buildScenarioChampions(params: {
 		// 4. Chinese & Bilingual Leader
 		const zhCard = pickRegimeChamp('zh_bilingual', {
 			id: 'best_zh',
-			title: 'Chinese & Bilingual',
-			subtitle: 'Mandarin real-world + ZH-EN code-switching',
+			title: translate(locale, 'leaderboard.champions.zh.title'),
+			subtitle: translate(locale, 'leaderboard.champions.zh.subtitle'),
 			accent: 'sky',
 		})
 		if (zhCard) cards.push(zhCard)
@@ -1080,8 +1190,8 @@ export function buildScenarioChampions(params: {
 		// 5. Noise & Hallucination Guard Leader
 		const noiseCard = pickRegimeChamp('noise_redline', {
 			id: 'best_noise',
-			title: 'Noise & Redline Guard',
-			subtitle: 'Acoustic stress, telephony & hallucination resistance',
+			title: translate(locale, 'leaderboard.champions.noise.title'),
+			subtitle: translate(locale, 'leaderboard.champions.noise.subtitle'),
 			accent: 'rose',
 		})
 		if (noiseCard) cards.push(noiseCard)
@@ -1095,22 +1205,28 @@ export function buildScenarioChampions(params: {
 			const secondSpeed = speedCands[1]
 			cards.push({
 				id: 'fastest_batch',
-				title: 'Throughput Champion',
-				subtitle: 'Highest median real-time decoding speed (RTFx)',
+				title: translate(locale, 'leaderboard.champions.fastest.title'),
+				subtitle: translate(locale, 'leaderboard.champions.fastest.subtitle'),
 				accent: 'amber',
 				providerId: topSpeed.providerId,
 				canonicalName: topSpeed.canonicalName,
 				vendorId: topSpeed.vendorId,
 				vendorName: topSpeed.vendorName,
-				primaryMetricLabel: 'Median RTFx',
+				primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.medianRtfx'),
 				primaryMetricValue: `${topSpeed.medianRtfx.toFixed(1)}x`,
 				secondaryNote:
 					topSpeed.avgUnifiedMerPct !== null
-						? `${topSpeed.avgUnifiedMerPct.toFixed(2)}% avg MER · ${topSpeed.priceLabel}`
+						? translate(locale, 'leaderboard.champions.fastest.noteMer', {
+								mer: topSpeed.avgUnifiedMerPct.toFixed(2),
+								price: topSpeed.priceLabel,
+							})
 						: topSpeed.priceLabel,
 				runnerUpText:
 					secondSpeed && secondSpeed.medianRtfx !== null
-						? `vs #2 ${secondSpeed.canonicalName} (${secondSpeed.medianRtfx.toFixed(1)}x)`
+						? translate(locale, 'leaderboard.champions.runnerUpSpeed', {
+								name: secondSpeed.canonicalName,
+								val: `${secondSpeed.medianRtfx.toFixed(1)}x`,
+							})
 						: null,
 				runId: topSpeed.bestRunId,
 				vocabBoosted: false,
@@ -1126,19 +1242,25 @@ export function buildScenarioChampions(params: {
 		const second = measuredStream[1]
 		cards.push({
 			id: 'stream_accuracy',
-			title: 'Streaming Accuracy #1',
-			subtitle: 'Lowest macro Unified MER on real-time track',
+			title: translate(locale, 'leaderboard.champions.streamAcc.title'),
+			subtitle: translate(locale, 'leaderboard.champions.streamAcc.subtitle'),
 			accent: 'emerald',
 			providerId: topStreamAcc.providerId,
 			canonicalName: topStreamAcc.canonicalName,
 			vendorId: topStreamAcc.vendorId,
 			vendorName: topStreamAcc.vendorName,
-			primaryMetricLabel: 'Avg Unified MER',
+			primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.avgUnifiedMer'),
 			primaryMetricValue: `${topStreamAcc.avgUnifiedMerPct.toFixed(2)}%`,
-			secondaryNote: `${topStreamAcc.evaluatedSuiteCount} suites · ${topStreamAcc.priceLabel}`,
+			secondaryNote: translate(locale, 'leaderboard.champions.overall.note', {
+				count: topStreamAcc.evaluatedSuiteCount,
+				price: topStreamAcc.priceLabel,
+			}),
 			runnerUpText:
 				second && second.avgUnifiedMerPct !== null
-					? `vs #2 ${second.canonicalName} (+${(second.avgUnifiedMerPct - topStreamAcc.avgUnifiedMerPct).toFixed(2)}pp)`
+					? translate(locale, 'leaderboard.champions.runnerUpMer', {
+							name: second.canonicalName,
+							delta: (second.avgUnifiedMerPct - topStreamAcc.avgUnifiedMerPct).toFixed(2),
+						})
 					: null,
 			runId: topStreamAcc.bestRunId,
 			vocabBoosted: false,
@@ -1153,20 +1275,27 @@ export function buildScenarioChampions(params: {
 		const second = stableCands[1]
 		cards.push({
 			id: 'stream_stable',
-			title: 'Lowest Stable P90',
-			subtitle: 'Fastest finalization under anti-flicker measurement',
+			title: translate(locale, 'leaderboard.champions.streamStable.title'),
+			subtitle: translate(locale, 'leaderboard.champions.streamStable.subtitle'),
 			accent: 'sky',
 			providerId: top.providerId,
 			canonicalName: top.canonicalName,
 			vendorId: top.vendorId,
 			vendorName: top.vendorName,
-			primaryMetricLabel: 'Best Stable P90',
+			primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.bestStableP90'),
 			primaryMetricValue: `${top.bestStableP90Ms}ms`,
 			secondaryNote:
-				top.avgUnifiedMerPct !== null ? `${top.avgUnifiedMerPct.toFixed(2)}% avg MER` : '',
+				top.avgUnifiedMerPct !== null
+					? translate(locale, 'leaderboard.champions.streamStable.noteMer', {
+							mer: top.avgUnifiedMerPct.toFixed(2),
+						})
+					: '',
 			runnerUpText:
 				second && second.bestStableP90Ms !== null
-					? `vs #2 ${second.canonicalName} (${second.bestStableP90Ms}ms)`
+					? translate(locale, 'leaderboard.champions.runnerUpSpeed', {
+							name: second.canonicalName,
+							val: `${second.bestStableP90Ms}ms`,
+						})
 					: null,
 			runId: top.bestRunId,
 			vocabBoosted: false,
@@ -1181,19 +1310,22 @@ export function buildScenarioChampions(params: {
 		const second = ttftCands[1]
 		cards.push({
 			id: 'stream_ttft',
-			title: 'Fastest First Token',
-			subtitle: 'Lowest median TTFT after speech onset',
+			title: translate(locale, 'leaderboard.champions.streamTtft.title'),
+			subtitle: translate(locale, 'leaderboard.champions.streamTtft.subtitle'),
 			accent: 'amber',
 			providerId: top.providerId,
 			canonicalName: top.canonicalName,
 			vendorId: top.vendorId,
 			vendorName: top.vendorName,
-			primaryMetricLabel: 'Best TTFT P50',
+			primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.bestTtftP50'),
 			primaryMetricValue: `${top.bestTtftP50Ms}ms`,
 			secondaryNote: top.priceLabel,
 			runnerUpText:
 				second && second.bestTtftP50Ms !== null
-					? `vs #2 ${second.canonicalName} (${second.bestTtftP50Ms}ms)`
+					? translate(locale, 'leaderboard.champions.runnerUpSpeed', {
+							name: second.canonicalName,
+							val: `${second.bestTtftP50Ms}ms`,
+						})
 					: null,
 			runId: top.bestRunId,
 			vocabBoosted: false,
@@ -1208,19 +1340,24 @@ export function buildScenarioChampions(params: {
 		const second = neCands[1]
 		cards.push({
 			id: 'stream_stability',
-			title: 'Most Stable Partials',
-			subtitle: 'Lowest Normalized Erasure (partial flicker rate)',
+			title: translate(locale, 'leaderboard.champions.streamNe.title'),
+			subtitle: translate(locale, 'leaderboard.champions.streamNe.subtitle'),
 			accent: 'teal',
 			providerId: topNe.providerId,
 			canonicalName: topNe.canonicalName,
 			vendorId: topNe.vendorId,
 			vendorName: topNe.vendorName,
-			primaryMetricLabel: 'Avg NE Flicker',
+			primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.avgNeFlicker'),
 			primaryMetricValue: `${topNe.avgNePct.toFixed(2)}%`,
-			secondaryNote: `${topNe.evaluatedSuiteCount} suites`,
+			secondaryNote: translate(locale, 'leaderboard.champions.streamNe.note', {
+				count: topNe.evaluatedSuiteCount,
+			}),
 			runnerUpText:
 				second && second.avgNePct !== null
-					? `vs #2 ${second.canonicalName} (${second.avgNePct.toFixed(2)}%)`
+					? translate(locale, 'leaderboard.champions.runnerUpSpeed', {
+							name: second.canonicalName,
+							val: `${second.avgNePct.toFixed(2)}%`,
+						})
 					: null,
 			runId: topNe.bestRunId,
 			vocabBoosted: false,

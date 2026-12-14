@@ -6,8 +6,13 @@ import {
 	type SliceAggregateRecord,
 	computeUnifiedMer,
 } from '@speedo/shared'
+import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
-import { buildScorecardRadarData, computeRunScorecard } from './model-scorecard.state.ts'
+import {
+	type AsrScoreDimensionId,
+	buildScorecardRadarData,
+	computeRunScorecard,
+} from './model-scorecard.state.ts'
 import { type VocabFilterMode, getRunVocabInfo, matchesVocabFilter } from './run-identity.state.ts'
 
 export type MetricTrack = 'normalized' | 'formatted'
@@ -84,33 +89,58 @@ export interface LeaderboardRow {
 export function evaluateRedlines(
 	runSummary: RunSummaryItem,
 	overall: SliceAggregateRecord | null,
+	locale: Locale = 'en',
 ): RedlineCheckResult {
 	const reasons: string[] = []
 	if (runSummary.run.status === 'harness_saturated') {
-		reasons.push('Harness Saturated (P99 Lag)')
+		reasons.push(translate(locale, 'leaderboard.redline.harnessSaturated'))
 	} else if (runSummary.run.status === 'failed' || runSummary.run.status === 'aborted') {
-		reasons.push(`Status: ${runSummary.run.status}`)
+		reasons.push(translate(locale, 'leaderboard.redline.status', { status: runSummary.run.status }))
 	}
 
 	if (overall) {
 		if (overall.failureRate > 0.005) {
-			reasons.push(`Failure Rate ${(overall.failureRate * 100).toFixed(1)}% > 0.5%`)
+			reasons.push(
+				translate(locale, 'leaderboard.redline.failureRate', {
+					pct: (overall.failureRate * 100).toFixed(1),
+				}),
+			)
 		}
 		if (overall.falseEmissionRate !== null && overall.falseEmissionRate > 0) {
-			reasons.push(`False Emission ${(overall.falseEmissionRate * 100).toFixed(1)}%`)
+			reasons.push(
+				translate(locale, 'leaderboard.redline.falseEmission', {
+					pct: (overall.falseEmissionRate * 100).toFixed(1),
+				}),
+			)
 		}
 		if (overall.loopingRate !== null && overall.loopingRate > 0) {
-			reasons.push(`Looping ${(overall.loopingRate * 100).toFixed(1)}%`)
+			reasons.push(
+				translate(locale, 'leaderboard.redline.looping', {
+					pct: (overall.loopingRate * 100).toFixed(1),
+				}),
+			)
 		}
 		if (overall.prematureCutoffRate !== null && overall.prematureCutoffRate > 0.02) {
-			reasons.push(`Cutoff ${(overall.prematureCutoffRate * 100).toFixed(1)}% > 2%`)
+			reasons.push(
+				translate(locale, 'leaderboard.redline.cutoff', {
+					pct: (overall.prematureCutoffRate * 100).toFixed(1),
+				}),
+			)
 		}
 		if (runSummary.run.mode === 'streaming') {
 			if (overall.neNormalizedMean !== null && overall.neNormalizedMean > 0.25) {
-				reasons.push(`Flicker NE ${(overall.neNormalizedMean * 100).toFixed(1)}% > 25%`)
+				reasons.push(
+					translate(locale, 'leaderboard.redline.flickerNe', {
+						pct: (overall.neNormalizedMean * 100).toFixed(1),
+					}),
+				)
 			}
 			if (overall.endpointP95Ms !== null && overall.endpointP95Ms > 1800) {
-				reasons.push(`Endpoint P95 ${Math.round(overall.endpointP95Ms)}ms > 1800ms`)
+				reasons.push(
+					translate(locale, 'leaderboard.redline.endpointP95', {
+						ms: Math.round(overall.endpointP95Ms),
+					}),
+				)
 			}
 		}
 	}
@@ -158,6 +188,7 @@ export function buildLeaderboardRows(params: {
 	vocabFilter?: VocabFilterMode
 	xMetric?: LeaderboardXMetric
 	providerPricingMap?: Readonly<Record<string, number>>
+	locale?: Locale
 }): LeaderboardRow[] {
 	const targetSlice = params.sliceKey && params.sliceKey !== 'ALL' ? params.sliceKey : 'ALL'
 	const selectedProviders =
@@ -282,7 +313,7 @@ export function buildLeaderboardRows(params: {
 					: null,
 			paretoX: latencyX,
 			isParetoOptimal: false,
-			redline: evaluateRedlines(item, overall),
+			redline: evaluateRedlines(item, overall, params.locale ?? 'en'),
 			hasVocab: vocab.hasVocab,
 			hotwordCount: vocab.count,
 			hotwordSource: vocab.source,
@@ -405,18 +436,35 @@ export interface AsrRadarPoint {
 	fullMark: 5
 }
 
+const RADAR_DIM_KEYS: Record<AsrScoreDimensionId, MessageKey> = {
+	accuracy: 'replay.radar.dim.accuracy',
+	format_itn: 'replay.radar.dim.format_itn',
+	completeness: 'replay.radar.dim.completeness',
+	tail_integrity: 'replay.radar.dim.tail_integrity',
+	entity: 'replay.radar.dim.entity',
+	hallucination: 'replay.radar.dim.hallucination',
+	stability: 'replay.radar.dim.stability',
+	speed: 'replay.radar.dim.speed',
+}
+
 export function buildAsrRadarData(
 	baseline: RunSummaryItem,
 	candidate?: RunSummaryItem | null,
+	locale: Locale = 'en',
 ): AsrRadarPoint[] {
 	const baseScorecard = computeRunScorecard(baseline)
 	const candScorecard = candidate ? computeRunScorecard(candidate) : null
-	return buildScorecardRadarData(baseScorecard, candScorecard).map((pt) => ({
-		dimension: pt.shortLabel,
-		baseline: pt.primary,
-		...(pt.compare !== undefined ? { candidate: pt.compare } : {}),
-		fullMark: 5,
-	}))
+	const isStreaming = baseline.run.mode === 'streaming'
+	return buildScorecardRadarData(baseScorecard, candScorecard).map((pt) => {
+		const key: MessageKey =
+			pt.id === 'speed' && isStreaming ? 'replay.radar.dim.latency' : RADAR_DIM_KEYS[pt.id]
+		return {
+			dimension: translate(locale, key),
+			baseline: pt.primary,
+			...(pt.compare !== undefined ? { candidate: pt.compare } : {}),
+			fullMark: 5,
+		}
+	})
 }
 
 function sortedQuantile(sorted: readonly number[], p: number): number {

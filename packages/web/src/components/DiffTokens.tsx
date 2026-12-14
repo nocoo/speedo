@@ -1,6 +1,7 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Volume2 } from '@nocoo/basalt/icons'
 import type { AlignmentStep, ManifestSample, WordAlignment } from '@speedo/shared'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { buildInteractiveDiffTokens } from '../viewmodels/replay-inspector.state.ts'
 import { InfoBadge } from './MetricBadges.tsx'
 
@@ -15,10 +16,11 @@ export function AlignmentTokenList({
 	onPlayWindow: (clipStartMs: number, clipEndMs: number, label: string) => void
 	activeRangeLabel?: string | null
 }) {
+	const { t } = useI18n()
 	const tokens = buildInteractiveDiffTokens(steps, sample, 1500)
 	if (tokens.length === 0) {
 		return (
-			<p className="text-basalt-md text-basalt-muted-foreground">No alignment tokens available.</p>
+			<p className="text-basalt-md text-basalt-muted-foreground">{t('replay.diff.noTokens')}</p>
 		)
 	}
 
@@ -49,7 +51,10 @@ export function AlignmentTokenList({
 								)
 							}
 							className={`h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium ${toneClass}`}
-							title={`Play ±1.5s clip (${Math.round(tok.clipStartMs)}ms–${Math.round(tok.clipEndMs)}ms)`}
+							title={t('replay.diff.playClipTitle', {
+								startMs: Math.round(tok.clipStartMs),
+								endMs: Math.round(tok.clipEndMs),
+							})}
 						>
 							{tok.label}
 						</Button>
@@ -62,10 +67,10 @@ export function AlignmentTokenList({
 					variant="soft"
 					dot
 					className="tabular-nums"
-					tooltip="当前正在通过 HTTP 206 Range 切片播放的 ±1.5s 原声片段时间区间"
+					tooltip={t('replay.diff.playingRangeTooltip')}
 				>
 					<Volume2 className="mr-1 size-3.5" />
-					Playing {activeRangeLabel}
+					{t('replay.diff.playingRange', { range: activeRangeLabel })}
 				</InfoBadge>
 			) : null}
 		</div>
@@ -81,14 +86,11 @@ export function MfaWordChips({
 	durationMs: number
 	onPlayWord: (startMs: number, endMs: number, unit: string) => void
 }) {
+	const { t } = useI18n()
 	if (words.length === 0) {
 		return (
-			<InfoBadge
-				tone="neutral"
-				variant="soft"
-				tooltip="该样本未生成 MFA 物理词边界时间戳，无法按词点播或锚定流式词级延迟"
-			>
-				No word timestamps
+			<InfoBadge tone="neutral" variant="soft" tooltip={t('replay.mfa.noWordTimestampsTooltip')}>
+				{t('replay.mfa.noWordTimestamps')}
 			</InfoBadge>
 		)
 	}
