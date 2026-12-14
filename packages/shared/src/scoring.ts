@@ -1,3 +1,4 @@
+import type { AlignmentSource } from './dataset.ts'
 import type { SpeakerTurnSegment } from './provider.ts'
 import type { AuditTag, SampleCallStatus } from './run.ts'
 
@@ -143,6 +144,8 @@ export interface SampleExtMetrics {
 	semErrorRate?: number | null
 	suspectedDirtyGt?: boolean | null
 	semanticReason?: string | null
+	alignmentSource?: AlignmentSource | null
+	alignmentHealthScore?: number | null
 }
 
 export interface SliceExtMetrics {

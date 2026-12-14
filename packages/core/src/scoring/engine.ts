@@ -13,6 +13,7 @@ import {
 	type SliceExtMetrics,
 	type SpeakerTurnSegment,
 	type StreamTraceRecord,
+	type WordAlignment,
 	computeSampleSemErrorRate,
 	computeUnifiedAccuracyPct,
 	computeUnifiedMer,
@@ -274,6 +275,40 @@ export function scoreAdhocSampleText(params: {
 	})
 }
 
+function resolveRefUnitTimings(
+	refNormUnits: readonly string[],
+	wordAlignments: readonly WordAlignment[],
+	language: string,
+): Array<WordAlignment | undefined> | undefined {
+	if (wordAlignments.length === 0 || refNormUnits.length === 0) return undefined
+	if (wordAlignments.length === refNormUnits.length) return [...wordAlignments]
+
+	const alignNormUnits = wordAlignments.map((w) =>
+		normalizeSpoken(w.unit, language, { stripFillers: false }).replace(/\s+/g, ''),
+	)
+	const mapped = alignMerUnits(refNormUnits, alignNormUnits)
+	const resolved: Array<WordAlignment | undefined> = new Array(refNormUnits.length)
+	let rIdx = 0
+	let aIdx = 0
+	let matched = 0
+	for (const step of mapped.steps) {
+		if (step.op === 'eq') {
+			resolved[rIdx] = wordAlignments[aIdx]
+			matched++
+			rIdx++
+			aIdx++
+		} else if (step.op === 'sub') {
+			rIdx++
+			aIdx++
+		} else if (step.op === 'del') {
+			rIdx++
+		} else {
+			aIdx++
+		}
+	}
+	return matched > 0 ? resolved : undefined
+}
+
 function computeTextAndGuardrailMetrics(params: {
 	runId: string
 	sample: ManifestSample
@@ -366,8 +401,7 @@ function computeTextAndGuardrailMetrics(params: {
 	const refNormUnits = tokenizeMerUnits(refNorm, false)
 	const refFmtUnits = tokenizeMerUnits(refFmt, true)
 
-	const timingsForNorm =
-		sample.wordAlignments.length === refNormUnits.length ? sample.wordAlignments : undefined
+	const timingsForNorm = resolveRefUnitTimings(refNormUnits, sample.wordAlignments, lang)
 	const normAlign = alignMerUnits(refNormUnits, hypNormUnits, timingsForNorm)
 	const fmtAlign = alignMerUnits(refFmtUnits, hypFmtUnits)
 	const tradSimpDiffCount = countTradSimpVariantSubs(normAlign.steps)
@@ -430,9 +464,17 @@ function computeTextAndGuardrailMetrics(params: {
 			? computeMeetingCpWer(sample.groundTruth.speakerTurns, speakerTurns, lang)
 			: null
 
+	const alignmentSource =
+		sample.alignmentMeta?.source ?? (sample.wordAlignments.length > 0 ? 'mfa_gold' : null)
+	const alignmentResolutionMs =
+		sample.alignmentMeta?.resolutionMs ?? (sample.wordAlignments.length > 0 ? 10 : null)
+	const supportsSub50msWts = alignmentResolutionMs !== null && alignmentResolutionMs <= 20
+
 	const extMetrics: SampleExtMetrics = {
 		...(tradSimpDiffCount > 0 ? { tradSimpDiffCount } : {}),
 		...semanticExt,
+		...(alignmentSource ? { alignmentSource } : {}),
+		...(sample.alignmentMeta ? { alignmentHealthScore: sample.alignmentMeta.healthScore } : {}),
 		...(bias.bTotal > 0 ? { bWer: bias.bWer, biasedErr: bias.bErrors, biasedN: bias.bTotal } : {}),
 		...(bias.uTotal > 0 && bias.bTotal > 0
 			? { uWer: bias.uWer, unbiasedErr: bias.uErrors, unbiasedN: bias.uTotal }
@@ -450,8 +492,8 @@ function computeTextAndGuardrailMetrics(params: {
 					wbeMatchedCount: tsAcc.wbeCount,
 					wtsRefCount: tsAcc.wtsRefCount,
 					wtsHypCount: tsAcc.wtsHypCount,
-					wtsTp20ms: tsAcc.wtsTp20ms,
-					wtsTp50ms: tsAcc.wtsTp50ms,
+					wtsTp20ms: supportsSub50msWts ? tsAcc.wtsTp20ms : null,
+					wtsTp50ms: supportsSub50msWts ? tsAcc.wtsTp50ms : null,
 					wtsTp100ms: tsAcc.wtsTp100ms,
 				}
 			: {}),
@@ -555,6 +597,8 @@ function aggregateSlice(
 	let wbeCountSum = 0
 	let wtsRefSum = 0
 	let wtsHypSum = 0
+	let wtsFineRefSum = 0
+	let wtsFineHypSum = 0
 	let wtsTp20Sum = 0
 	let wtsTp50Sum = 0
 	let wtsTp100Sum = 0
@@ -681,9 +725,13 @@ function aggregateSlice(
 				wbeSumMs += ext.wbeAbsErrSumMs ?? 0
 				wtsRefSum += ext.wtsRefCount ?? 0
 				wtsHypSum += ext.wtsHypCount ?? 0
-				wtsTp20Sum += ext.wtsTp20ms ?? 0
-				wtsTp50Sum += ext.wtsTp50ms ?? 0
 				wtsTp100Sum += ext.wtsTp100ms ?? 0
+				if (ext.wtsTp20ms !== null && ext.wtsTp20ms !== undefined) {
+					wtsFineRefSum += ext.wtsRefCount ?? 0
+					wtsFineHypSum += ext.wtsHypCount ?? 0
+					wtsTp20Sum += ext.wtsTp20ms
+					wtsTp50Sum += ext.wtsTp50ms ?? 0
+				}
 			}
 			if (ext.cpWer !== undefined && ext.cpWer !== null) cpWerVals.push(ext.cpWer)
 			if (ext.tcpWer !== undefined && ext.tcpWer !== null) tcpWerVals.push(ext.tcpWer)
@@ -695,6 +743,7 @@ function aggregateSlice(
 
 	const punctDenom = 2 * punctTpSum + punctFpSum + punctFnSum
 	const wtsDenom = wtsRefSum + wtsHypSum
+	const wtsFineDenom = wtsFineRefSum + wtsFineHypSum
 	const longformDeg = computeLongformMerDegradation(scores, samplesById)
 	const semanticComplete = semTotalEligible > 0 && semJudgedCount === semTotalEligible
 	const semMer =
@@ -729,8 +778,12 @@ function aggregateSlice(
 		...(wbeCountSum > 0 ? { wbeMaeMs: Number((wbeSumMs / wbeCountSum).toFixed(2)) } : {}),
 		...(wtsDenom > 0
 			? {
-					wtsF1_20ms: (2 * wtsTp20Sum) / wtsDenom,
-					wtsF1_50ms: (2 * wtsTp50Sum) / wtsDenom,
+					...(wtsFineDenom > 0
+						? {
+								wtsF1_20ms: (2 * wtsTp20Sum) / wtsFineDenom,
+								wtsF1_50ms: (2 * wtsTp50Sum) / wtsFineDenom,
+							}
+						: {}),
 					wtsF1_100ms: (2 * wtsTp100Sum) / wtsDenom,
 				}
 			: {}),

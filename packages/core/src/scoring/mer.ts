@@ -103,7 +103,7 @@ export function computeCharEditDistance(refStr: string, hypStr: string): number 
 function alignMerUnitsBanded(
 	refUnits: readonly string[],
 	hypUnits: readonly string[],
-	refWordTimings?: readonly WordAlignment[],
+	refWordTimings?: readonly (WordAlignment | undefined)[],
 ): EditAlignmentResult {
 	const n = refUnits.length
 	const m = hypUnits.length
@@ -215,7 +215,7 @@ function alignMerUnitsBanded(
 export function alignMerUnits(
 	refUnits: readonly string[],
 	hypUnits: readonly string[],
-	refWordTimings?: readonly WordAlignment[],
+	refWordTimings?: readonly (WordAlignment | undefined)[],
 ): EditAlignmentResult {
 	const n = refUnits.length
 	const m = hypUnits.length

@@ -1,4 +1,5 @@
 import {
+	type AlignmentSource,
 	type AlignmentStep,
 	type AuditTag,
 	DUAL_RULER_RULE_WEIGHT,
@@ -133,6 +134,11 @@ export interface SampleMerDerivation {
 		neFormattedPct: number | null
 		hasHotwords: boolean
 		hotwordCount: number
+		alignmentSource: AlignmentSource | null
+		alignmentResolutionMs: number | null
+		alignmentHealthScore: number | null
+		alignmentZeroDurationCount: number | null
+		alignmentClampedCount: number | null
 	}
 	normalizationPair: {
 		show: boolean
@@ -393,6 +399,15 @@ export function buildSampleMerDerivation(
 			neFormattedPct: score.neFormatted !== null ? score.neFormatted * 100 : null,
 			hasHotwords: hotwords.length > 0,
 			hotwordCount: hotwords.length,
+			alignmentSource:
+				sample.alignmentMeta?.source ??
+				ext?.alignmentSource ??
+				(sample.wordAlignments.length > 0 ? 'mfa_gold' : null),
+			alignmentResolutionMs:
+				sample.alignmentMeta?.resolutionMs ?? (sample.wordAlignments.length > 0 ? 10 : null),
+			alignmentHealthScore: sample.alignmentMeta?.healthScore ?? ext?.alignmentHealthScore ?? null,
+			alignmentZeroDurationCount: sample.alignmentMeta?.zeroDurationCount ?? null,
+			alignmentClampedCount: sample.alignmentMeta?.clampedCount ?? null,
 		},
 		normalizationPair: {
 			show:

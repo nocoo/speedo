@@ -1491,18 +1491,26 @@ export function ReplayCompareView({
 										{playbackMs !== null ? (
 											<InfoBadge
 												tone={
-													diffTokens.some((tok) => tok.hasPhysicalAlignment) ? 'success' : 'info'
+													diffTokens.some((tok) => tok.hasPhysicalAlignment)
+														? activeDetail.sample.alignmentMeta?.source === 'qwen3_fa_80ms'
+															? 'info'
+															: 'success'
+														: 'warning'
 												}
 												variant="soft"
 												dot
 												tooltip={
 													diffTokens.some((tok) => tok.hasPhysicalAlignment)
-														? t('replay.player.mfaSyncTooltip')
+														? activeDetail.sample.alignmentMeta?.source === 'qwen3_fa_80ms'
+															? t('replay.player.qwen3FaSyncTooltip')
+															: t('replay.player.mfaSyncTooltip')
 														: t('replay.player.approxSyncTooltip')
 												}
 											>
 												{diffTokens.some((tok) => tok.hasPhysicalAlignment)
-													? t('replay.player.mfaSync')
+													? activeDetail.sample.alignmentMeta?.source === 'qwen3_fa_80ms'
+														? t('replay.player.qwen3FaSync')
+														: t('replay.player.mfaSync')
 													: t('replay.player.approxSync')}
 											</InfoBadge>
 										) : null}

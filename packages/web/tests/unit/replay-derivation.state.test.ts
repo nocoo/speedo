@@ -260,7 +260,32 @@ describe('Replay Inspector Cross-Highlight, Acoustic Sync & MER Derivation', () 
 		expect(derivMinor.signals.hasHotwords).toBe(true)
 		expect(derivMinor.signals.hasLooping).toBe(true)
 		expect(derivMinor.signals.auditTag).toBe('confirmed_model_bug')
+		expect(derivMinor.signals.alignmentSource).toBe('mfa_gold')
+		expect(derivMinor.signals.alignmentResolutionMs).toBe(10)
 		expect(derivMinor.normalizationPair.show).toBe(true)
+
+		const qwenAlignedSample = sampleFixture({
+			alignmentMeta: {
+				source: 'qwen3_fa_80ms',
+				model: 'qwen3-forced-aligner-0.6b',
+				resolutionMs: 80,
+				zeroDurationCount: 2,
+				clampedCount: 1,
+				monotonicRepaired: true,
+				healthScore: 0.72,
+				alignedAt: '2026-12-14T00:00:00Z',
+			},
+		})
+		const derivQfa = buildSampleMerDerivation(
+			{ sample: qwenAlignedSample, score: scoreMinor },
+			run,
+			'normalized',
+		)
+		expect(derivQfa.signals.alignmentSource).toBe('qwen3_fa_80ms')
+		expect(derivQfa.signals.alignmentResolutionMs).toBe(80)
+		expect(derivQfa.signals.alignmentHealthScore).toBe(0.72)
+		expect(derivQfa.signals.alignmentZeroDurationCount).toBe(2)
+		expect(derivQfa.signals.alignmentClampedCount).toBe(1)
 
 		// 2. Zero-cost exact match
 		const exactScore = makeScore({

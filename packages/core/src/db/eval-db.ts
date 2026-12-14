@@ -724,6 +724,15 @@ export class EvalDatabase {
 		this.writeSeq++
 	}
 
+	getDatasetManifestSha256(datasetId: string): string | null {
+		const row = this.db
+			.query<{ manifest_sha256: string }, [string]>(
+				'SELECT manifest_sha256 FROM datasets WHERE dataset_id = ?',
+			)
+			.get(datasetId)
+		return row?.manifest_sha256 ?? null
+	}
+
 	upsertProvider(adapter: AsrModelAdapter, defaultConfig: EvalInvokeConfig = {}): void {
 		const now = new Date().toISOString()
 		this.db
@@ -812,6 +821,7 @@ export class EvalDatabase {
 		normalizerVersion: string,
 		sampleScores: SampleScoreRecord[],
 		sliceAggregates: SliceAggregateRecord[],
+		selectedSamplesSha256?: string,
 	): void {
 		const existingAudits = new Map<string, { tag: AuditTag | null; note: string | null }>()
 		const auditRows = this.db
@@ -868,9 +878,18 @@ export class EvalDatabase {
 				?, ?, ?
 			)
 		`)
-		const updRun = this.db.query(
-			'UPDATE eval_runs SET normalizer_version = ?, semantic_judge_version = ?, scored_at = ? WHERE run_id = ?',
-		)
+		const updRun = selectedSamplesSha256
+			? this.db.query(
+					'UPDATE eval_runs SET normalizer_version = ?, semantic_judge_version = ?, selected_samples_sha256 = ?, scored_at = ? WHERE run_id = ?',
+				)
+			: this.db.query(
+					'UPDATE eval_runs SET normalizer_version = ?, semantic_judge_version = ?, scored_at = ? WHERE run_id = ?',
+				)
+		const updGroupSha = selectedSamplesSha256
+			? this.db.query(
+					'UPDATE eval_groups SET selected_samples_sha256 = ? WHERE group_id = (SELECT group_id FROM eval_runs WHERE run_id = ?) AND group_id IS NOT NULL',
+				)
+			: null
 		const allSlice = sliceAggregates.find((a) => a.sliceKey === 'ALL')
 		const semanticJudgeVersion = allSlice?.extMetrics?.semanticJudgeVersion ?? null
 
@@ -967,7 +986,18 @@ export class EvalDatabase {
 					a.extMetrics ? JSON.stringify(a.extMetrics) : null,
 				)
 			}
-			updRun.run(normalizerVersion, semanticJudgeVersion, new Date().toISOString(), runId)
+			if (selectedSamplesSha256) {
+				updRun.run(
+					normalizerVersion,
+					semanticJudgeVersion,
+					selectedSamplesSha256,
+					new Date().toISOString(),
+					runId,
+				)
+				updGroupSha?.run(selectedSamplesSha256, runId)
+			} else {
+				updRun.run(normalizerVersion, semanticJudgeVersion, new Date().toISOString(), runId)
+			}
 		})
 		tx()
 		this.writeSeq++

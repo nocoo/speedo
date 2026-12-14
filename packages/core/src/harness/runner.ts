@@ -362,7 +362,14 @@ export function rescoreExistingRun(options: {
 		throw new Error(`Run '${options.runId}' not found in eval.sqlite`)
 	}
 	const bundle = loadDatasetBundle(options.datasetsRoot, run.datasetId)
-	const { samples } = selectDatasetSamples(bundle, run.selector)
+	if (options.evalDb.getDatasetManifestSha256(bundle.card.datasetId) !== bundle.manifestSha256) {
+		options.evalDb.upsertDataset(
+			bundle.card,
+			join(bundle.datasetDir, bundle.card.manifestFile || 'manifest.jsonl'),
+			bundle.samples,
+		)
+	}
+	const { samples, selectedSamplesSha256 } = selectDatasetSamples(bundle, run.selector)
 
 	const providerRow = options.evalDb.db
 		.query<{ capabilities_json: string }, [string]>(
@@ -397,6 +404,7 @@ export function rescoreExistingRun(options: {
 		scored.normalizerVersion,
 		scored.sampleScores,
 		scored.sliceAggregates,
+		selectedSamplesSha256,
 	)
 	return scored
 }

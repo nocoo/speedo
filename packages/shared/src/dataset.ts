@@ -2,6 +2,20 @@ import type { SpeakerTurnSegment } from './provider.ts'
 
 export type DatasetTier = 'tier0_smoke' | 'tier1_golden' | 'tier2_stress'
 
+export type AlignmentSource = 'mfa_gold' | 'qwen3_fa_80ms'
+
+export interface AlignmentMeta {
+	source: AlignmentSource
+	model: string
+	resolutionMs: number
+	zeroDurationCount: number
+	clampedCount: number
+	monotonicRepaired: boolean
+	healthScore: number
+	chunked?: boolean
+	alignedAt: string
+}
+
 export interface WordAlignment {
 	unit: string
 	startMs: number
@@ -32,6 +46,7 @@ export interface ManifestSample {
 		isNonSpeechFixture: boolean
 	}
 	wordAlignments: WordAlignment[]
+	alignmentMeta?: AlignmentMeta
 	tags: {
 		slice: string
 		subslice: string

@@ -137,34 +137,50 @@ export function analyzeStreamTrace(
 			}
 		}
 
-		// Precompute which refIdx are `eq` at each snapshot m for WFC disambiguation
-		const eqRefBySnap: Array<Set<number>> = snapshots.map((snap) => {
-			const set = new Set<number>()
-			if (snap.normUnits.length === 0) return set
-			const al = alignMerUnits(refUnits, snap.normUnits)
+		// Resolve first snapshot m where each matched refIdx appears as `eq` for WFC.
+		// Deduplicates unchanged partial normUnits, slices refUnits to a bounded prefix proportional
+		// to the partial length (preventing quadratic blowup on 5-min utterances and false late matches),
+		// and exits early once every matched reference word has its WFC timestamp.
+		const firstSnapIdxByRef = new Map<number, number>()
+		const targetRefSet = new Set(matchedPairs.map((p) => p.refIdx))
+		let prevNormUnits: readonly string[] | null = null
+
+		for (let m = 0; m < snapshots.length && firstSnapIdxByRef.size < targetRefSet.size; m++) {
+			const snap = snapshots[m]
+			if (!snap || snap.normUnits.length === 0) continue
+			if (
+				prevNormUnits &&
+				prevNormUnits.length === snap.normUnits.length &&
+				hasIdenticalPrefix(prevNormUnits, snap.normUnits, prevNormUnits.length)
+			) {
+				continue
+			}
+			prevNormUnits = snap.normUnits
+
+			const prefixLen = Math.min(
+				refUnits.length,
+				Math.max(snap.normUnits.length + 24, Math.ceil(snap.normUnits.length * 1.25)),
+			)
+			const refSlice = prefixLen < refUnits.length ? refUnits.slice(0, prefixLen) : refUnits
+			const al = alignMerUnits(refSlice, snap.normUnits)
 			let rc = 0
 			for (const st of al.steps) {
 				if (st.op === 'eq') {
-					set.add(rc)
+					if (targetRefSet.has(rc) && !firstSnapIdxByRef.has(rc)) {
+						firstSnapIdxByRef.set(rc, m)
+					}
 					rc++
 				} else if (st.op === 'sub' || st.op === 'del') {
 					rc++
 				}
 			}
-			return set
-		})
+		}
 
 		for (const { refIdx, hypIdx } of matchedPairs) {
 			const alignment = sample.wordAlignments[refIdx]
 			if (!alignment) continue
 
-			let firstIdx = -1
-			for (let m = 0; m < snapshots.length; m++) {
-				if (eqRefBySnap[m]?.has(refIdx)) {
-					firstIdx = m
-					break
-				}
-			}
+			const firstIdx = firstSnapIdxByRef.get(refIdx) ?? -1
 			const firstSnap = firstIdx >= 0 ? snapshots[firstIdx] : undefined
 			const wfcMs = firstSnap ? firstSnap.recvOffsetMs - alignment.endMs : null
 

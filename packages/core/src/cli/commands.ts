@@ -19,6 +19,11 @@ import {
 	probeProviderConnection,
 	resolveProviderAdapter,
 } from '../adapters/registry.ts'
+import {
+	DEFAULT_ALIGNER_MODEL,
+	type DatasetAlignmentSummary,
+	alignDatasetSamples,
+} from '../dataset/aligner.ts'
 import { loadDatasetBundle, loadDatasetCatalog, selectDatasetSamples } from '../dataset/loader.ts'
 import { AppSettingsStore, resolveLarkyMaiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
@@ -151,6 +156,15 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			return handleShow(restArgs, { evalDbPath, write })
 		case 'rescore':
 			return handleRescore(restArgs, { datasetsRoot, evalDbPath, write })
+		case 'align':
+			return handleAlign(restArgs, {
+				datasetsRoot,
+				evalDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				write,
+			})
 		case 'judge-semantic':
 			return handleJudgeSemantic(restArgs, {
 				datasetsRoot,
@@ -1090,6 +1104,138 @@ function handleRescore(
 	}
 }
 
+async function handleAlign(
+	args: string[],
+	ctx: {
+		datasetsRoot: string
+		evalDbPath: string
+		env: Record<string, string | undefined>
+		mockEnabled: boolean
+		fetchImpl: typeof globalThis.fetch
+		write: (s: string) => void
+	},
+): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		allowPositionals: true,
+		options: {
+			dataset: { type: 'string' },
+			all: { type: 'boolean', default: false },
+			model: { type: 'string', default: DEFAULT_ALIGNER_MODEL },
+			'base-url': { type: 'string' },
+			limit: { type: 'string' },
+			force: { type: 'boolean', default: false },
+			'force-mfa': { type: 'boolean', default: false },
+			'include-unsupported-lang': { type: 'boolean', default: false },
+			'dry-run': { type: 'boolean', default: false },
+			rescore: { type: 'boolean', default: false },
+			json: { type: 'boolean', default: false },
+		},
+		strict: true,
+	})
+
+	const rawTarget = values.dataset ?? positionals[0]
+	const catalog = loadDatasetCatalog(ctx.datasetsRoot)
+	const targetDatasetIds =
+		values.all || rawTarget === 'all'
+			? catalog.datasets.map((d) => d.datasetId)
+			: rawTarget
+				? [rawTarget]
+				: []
+
+	if (targetDatasetIds.length === 0) {
+		throw new Error('Specify --dataset <datasetId> or --all')
+	}
+
+	const limit = values.limit ? Number.parseInt(values.limit, 10) : undefined
+	if (limit !== undefined && (!Number.isFinite(limit) || limit <= 0)) {
+		throw new Error(`Invalid --limit '${values.limit}'`)
+	}
+
+	const baseUrl = values['base-url']?.trim() || ctx.env.KIWY_BASE_URL?.trim() || undefined
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	const t0 = performance.now()
+	const summaries: DatasetAlignmentSummary[] = []
+	const rescoredRunIds: string[] = []
+
+	try {
+		for (const datasetId of targetDatasetIds) {
+			const summary = await alignDatasetSamples({
+				datasetsRoot: ctx.datasetsRoot,
+				datasetId,
+				evalDb: values['dry-run'] ? undefined : evalDb,
+				baseUrl,
+				model: values.model,
+				force: values.force,
+				forceMfa: values['force-mfa'],
+				includeUnsupportedLang: values['include-unsupported-lang'],
+				limit,
+				dryRun: values['dry-run'],
+				mockEnabled: ctx.mockEnabled,
+				fetchImpl: ctx.fetchImpl,
+				onProgress: values.json
+					? undefined
+					: (ev) => {
+							if (ev.completed === ev.eligible || ev.completed % 50 === 0) {
+								ctx.write(
+									`  [${ev.datasetId}] ${ev.completed}/${ev.eligible} (${ev.sampleId}, health=${(ev.healthScore * 100).toFixed(1)}%, decode=${ev.decodeMs.toFixed(0)}ms${ev.chunked ? ', chunked' : ''})`,
+								)
+							}
+						},
+			})
+			summaries.push(summary)
+			if (!values.json) {
+				const rtfx =
+					summary.totalDecodeMs > 0
+						? `${(summary.totalAudioMs / summary.totalDecodeMs).toFixed(1)}x`
+						: 'N/A'
+				ctx.write(
+					`${summary.dryRun ? '[DRY-RUN] ' : ''}${summary.datasetId}: aligned=${summary.aligned} (chunked=${summary.chunkedAligned}), mfaGold=${summary.preservedMfaGold}, already=${summary.skippedAlreadyAligned}, unsupportedLang=${summary.skippedUnsupportedLang}, nonSpeech=${summary.skippedNonSpeech}, failed=${summary.failed}, lowHealth=${summary.lowHealthSamples.length}, rtfx=${rtfx}`,
+				)
+			}
+		}
+
+		if (values.rescore && !values['dry-run']) {
+			const alignedDatasets = new Set(
+				summaries.filter((s) => s.aligned > 0).map((s) => s.datasetId),
+			)
+			const runs = evalDb.listRuns().filter((r) => alignedDatasets.has(r.datasetId))
+			for (const run of runs) {
+				rescoreExistingRun({ datasetsRoot: ctx.datasetsRoot, evalDb, runId: run.runId })
+				rescoredRunIds.push(run.runId)
+			}
+			if (!values.json && rescoredRunIds.length > 0) {
+				ctx.write(`Rescored ${rescoredRunIds.length} run(s) against aligned manifests.`)
+			}
+		}
+
+		const elapsedMs = Number((performance.now() - t0).toFixed(1))
+		if (values.json) {
+			ctx.write(
+				JSON.stringify(
+					{
+						elapsedMs,
+						dryRun: values['dry-run'],
+						datasets: summaries,
+						rescoredRunIds,
+					},
+					null,
+					2,
+				),
+			)
+		} else {
+			const totalAligned = summaries.reduce((acc, s) => acc + s.aligned, 0)
+			const totalFailed = summaries.reduce((acc, s) => acc + s.failed, 0)
+			const totalAnomalies = summaries.reduce((acc, s) => acc + s.lowHealthSamples.length, 0)
+			ctx.write(
+				`Alignment ${values['dry-run'] ? 'dry-run' : 'completed'} in ${(elapsedMs / 1000).toFixed(1)}s: aligned=${totalAligned}, failed=${totalFailed}, lowHealth(<0.75)=${totalAnomalies}.`,
+			)
+		}
+	} finally {
+		evalDb.close()
+	}
+}
+
 async function handleJudgeSemantic(
 	args: string[],
 	ctx: {
@@ -1674,6 +1820,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   runs [filters]                  List runs (--dataset, --provider, --mode, --status, --limit)
   show <runId>                    Inspect slice aggregates, specialist extMetrics, and per-sample scores (--worst <n>)
   rescore [--run-id <id> | --all] Zero-cost offline rescore from immutable traces
+  align [options]                 Enrich Suite wordAlignments via Kiwy Qwen3-ForcedAligner (--dataset <id> | --all, --dry-run, --rescore)
   judge-semantic [options]        Run Magpie semantic adjudicator (--run-id <id> | --dataset <id> | --all | --stats)
   exclude <runId> [--undo]        Exclude or re-include a run from model scorecard & leaderboard
   compare --dataset <id>          Multi-model comparison matrix on a Suite (--mode batch|streaming)

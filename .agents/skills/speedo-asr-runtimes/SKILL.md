@@ -22,6 +22,7 @@ All local ASR engines in Speedo route through the single Kiwy loopback gateway (
 | `qwen3-asr` | `http://127.0.0.1:37070/v1` | `qwen3-asr-1.7b` | `false` |
 | `cohere-transcribe-2` | `http://127.0.0.1:37070/v1` | `cohere-transcribe-2.0` | `true` |
 | `cohere-transcribe-2-nano` | `http://127.0.0.1:37070/v1` | `cohere-transcribe-2.0-nano` | `true` |
+| _aligner_ (`speedo align`) | `http://127.0.0.1:37070/v1` | `alignment/default` (`qwen3-forced-aligner-0.6b`) | `80ms grid` |
 | _future_ | `http://127.0.0.1:37070/v1` | Logical model ID from `GET /v1/models` | Honest per model |
 
 ## Daily Runtime Operations (Kiwy)
@@ -47,6 +48,7 @@ Kiwy exposes OpenAI-compatible loopback endpoints with caller attribution and ho
 
 - `GET /v1/models` -> `{ "object": "list", "data": [{ "id": "...", "kiwy": { "task", "runtimeStatus", "capabilities" } }] }`
 - `POST /v1/audio/transcriptions` -> `multipart/form-data` (`file`, `model`, optional `language`, optional `prompt`, `response_format=verbose_json`), with header `X-Kiwy-Caller: speedo`, returning `{ text, language, duration, words: [{ word, start, end }] }` and headers `X-Decode-Ms` (engine decode latency for `RTFx_engine`) and optional `X-Kiwy-Warnings`.
+- `POST /v1/audio/alignments` -> `multipart/form-data` (`file`, `model=alignment/default`, `units` JSON `string[]` of Speedo pre-tokenized `refNormUnits`), with header `X-Kiwy-Caller: speedo`, returning `{ model, resolutionMs: 80, speechOnsetMs, speechOffsetMs, words: [{ unit, startMs, endMs }], diagnostics: { unitCount, zeroDurationCount, clampedCount, monotonicRepaired, healthScore } }` + `X-Decode-Ms`. Consumed offline via `bun run speedo -- align --all --rescore` (preserves `mfa_gold` samples, chunks `>280s` audio at lowest-RMS silence valleys, and gates `WTS@20ms/50ms` to `mfa_gold` while unlocking `WFC`, `Stable Latency`, `TTFT`, `Endpoint`, `WBE`, and `WTS@100ms`).
 
 Strict capability rules in Speedo:
 - Never fake streaming via sliding windows on batch-only models (`supportsStreaming: false`, `supportsPartials: false`).

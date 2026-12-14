@@ -490,6 +490,9 @@ export const analyticsEn = {
 	'replay.player.scrubAriaLabel': 'Audio playback scrubber',
 	'replay.player.mfaSync': 'MFA Sync',
 	'replay.player.mfaSyncTooltip': 'Synced to physical word-boundary timestamps (MFA)',
+	'replay.player.qwen3FaSync': 'Qwen3-FA Sync',
+	'replay.player.qwen3FaSyncTooltip':
+		'Synced to offline Qwen3-ForcedAligner-0.6B word timestamps (80ms grid)',
 	'replay.player.approxSync': 'Approx Sync',
 	'replay.player.approxSyncTooltip':
 		'No MFA word timestamps; approximate highlight from acoustic token length',
@@ -563,6 +566,13 @@ export const analyticsEn = {
 	'replay.derivation.tailPass': 'Exact',
 	'replay.derivation.tailMiss': 'Missed',
 	'replay.derivation.tradSimpLabel': 'Trad/Simp Diff',
+	'replay.derivation.alignSourceMfa': 'MFA Gold',
+	'replay.derivation.alignSourceQwen3Fa': 'Qwen3-FA (80ms)',
+	'replay.derivation.alignHealthLabel': 'Align Health',
+	'replay.derivation.alignHealthLowTooltip':
+		'Low forced-alignment health ({pct}%, zero={zero}, clamped={clamped}) — check for audio/transcript mismatch or Dirty Ground Truth',
+	'replay.derivation.alignHealthOkTooltip':
+		'Forced-alignment health score {pct}% (zero-duration={zero}, clamped={clamped})',
 	'replay.derivation.durationLabel': 'Audio',
 	'replay.timeline.title': 'Stream Timeline',
 	'replay.timeline.pause': 'Pause',
@@ -1202,6 +1212,9 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'replay.player.scrubAriaLabel': '音频播放进度条',
 	'replay.player.mfaSync': 'MFA 精确同步',
 	'replay.player.mfaSyncTooltip': '已锚定物理词边界时间戳 (MFA)，播放时精确高亮当前词元',
+	'replay.player.qwen3FaSync': 'Qwen3-FA 同步',
+	'replay.player.qwen3FaSyncTooltip':
+		'已锚定离线 Qwen3-ForcedAligner-0.6B 词边界时间戳（80ms 网格）',
 	'replay.player.approxSync': '近似估计同步',
 	'replay.player.approxSyncTooltip':
 		'该样本无 MFA 词边界时间戳，按语音加权长度近似估算当前高亮词元',
@@ -1272,6 +1285,13 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'replay.derivation.tailPass': '完整',
 	'replay.derivation.tailMiss': '缺失',
 	'replay.derivation.tradSimpLabel': '繁简异体字',
+	'replay.derivation.alignSourceMfa': 'MFA 金标',
+	'replay.derivation.alignSourceQwen3Fa': 'Qwen3-FA (80ms)',
+	'replay.derivation.alignHealthLabel': '对齐健康度',
+	'replay.derivation.alignHealthLowTooltip':
+		'强制对齐健康度偏低（{pct}%，零时长={zero}，单调修复={clamped}），高度疑似音频与参考真值错配或脏真值',
+	'replay.derivation.alignHealthOkTooltip':
+		'强制对齐健康度 {pct}%（零时长={zero}，单调修复={clamped}）',
 	'replay.derivation.durationLabel': '音频时长',
 	'replay.timeline.title': '流式时间轴',
 	'replay.timeline.pause': '暂停',

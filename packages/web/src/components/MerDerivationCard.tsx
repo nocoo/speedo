@@ -80,6 +80,8 @@ export function MerDerivationCard({
 		signals.punctF1Pct !== null ||
 		signals.itnFsprPct !== null ||
 		signals.hasHotwords ||
+		signals.alignmentSource !== null ||
+		signals.alignmentHealthScore !== null ||
 		signals.rtfx !== null ||
 		signals.ttftMs !== null ||
 		signals.neNormalizedPct !== null
@@ -669,6 +671,42 @@ export function MerDerivationCard({
 								) : null}
 								{signals.hasHotwords ? (
 									<MetricPill label="+Vocab" value={`${signals.hotwordCount}`} tone="info" />
+								) : null}
+								{signals.alignmentSource ? (
+									<InfoBadge
+										tone={signals.alignmentSource === 'mfa_gold' ? 'success' : 'info'}
+										variant="soft"
+									>
+										{signals.alignmentSource === 'mfa_gold'
+											? t('replay.derivation.alignSourceMfa')
+											: t('replay.derivation.alignSourceQwen3Fa')}
+									</InfoBadge>
+								) : null}
+								{signals.alignmentHealthScore !== null ? (
+									<MetricPill
+										label={t('replay.derivation.alignHealthLabel')}
+										value={`${(signals.alignmentHealthScore * 100).toFixed(0)}%`}
+										tone={
+											signals.alignmentHealthScore < 0.75
+												? 'danger'
+												: signals.alignmentHealthScore < 0.9
+													? 'warning'
+													: 'success'
+										}
+										tooltip={
+											signals.alignmentHealthScore < 0.75
+												? t('replay.derivation.alignHealthLowTooltip', {
+														pct: (signals.alignmentHealthScore * 100).toFixed(1),
+														zero: signals.alignmentZeroDurationCount ?? 0,
+														clamped: signals.alignmentClampedCount ?? 0,
+													})
+												: t('replay.derivation.alignHealthOkTooltip', {
+														pct: (signals.alignmentHealthScore * 100).toFixed(1),
+														zero: signals.alignmentZeroDurationCount ?? 0,
+														clamped: signals.alignmentClampedCount ?? 0,
+													})
+										}
+									/>
 								) : null}
 								<MetricPill
 									label={t('replay.derivation.durationLabel')}

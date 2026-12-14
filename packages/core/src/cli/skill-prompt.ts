@@ -64,6 +64,11 @@ bun run speedo -- show <runId> --worst 15 --json
 bun run speedo -- rescore --run-id <runId> --json
 bun run speedo -- rescore --all --json
 
+# Offline word-boundary forced alignment via Kiwy (Qwen3-ForcedAligner-0.6B, 80ms grid)
+bun run speedo -- align --all --dry-run --json
+bun run speedo -- align --dataset baseline-100-v1.0 --rescore --json
+bun run speedo -- align --all --rescore --json
+
 # Dual-Ruler semantic adjudication via Magpie group/workflow (cached globally by pair_hash)
 bun run speedo -- judge-semantic --stats --json
 bun run speedo -- judge-semantic --run-id <runId> --json
