@@ -26,6 +26,7 @@ import type {
 	SelectorPreviewResponse,
 	StreamTraceRecord,
 } from '@speedo/shared'
+import rootPkg from '../../../../package.json'
 import { isAllowedLarkyGatewayUrl } from '../adapters/larky-auth.ts'
 import {
 	listProviderDescriptors,
@@ -627,7 +628,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({
 					ok: true,
 					service: 'speedo',
-					version: '0.1.0',
+					version: rootPkg.version,
 					normalizerVersion: NORMALIZER_VERSION,
 					activeRun,
 				})

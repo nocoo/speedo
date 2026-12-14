@@ -28,6 +28,7 @@ import {
 	Trophy,
 } from '@nocoo/basalt/icons'
 import { type ReactNode, useEffect, useRef } from 'react'
+import rootPkg from '../../../../package.json'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/index.ts'
 import type { WorkspaceBreadcrumbItem, WorkspaceRoute } from '../viewmodels/navigation.state.ts'
@@ -222,7 +223,7 @@ export function AppFrame({
 								/>
 							}
 							name={t('common.appName')}
-							version="v0.1.0"
+							version={`v${rootPkg.version}`}
 							action={
 								<SidebarToggle
 									expandLabel={t('nav.sidebar.expand')}
