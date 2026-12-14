@@ -95,11 +95,23 @@ test.describe('Replay & Compare Multi-Dimensional Leaderboard, Bootstrap Compare
 			.first()
 			.click()
 		await expect(page.getByText('Stream Timeline')).toBeVisible()
+		await expect(page.getByTestId('mer-derivation-section')).toBeVisible()
+		await expect(page.getByTestId('audio-transport-strip')).toBeVisible()
+
+		const speedoTokenBtn = page.getByRole('button', { name: 'speedo', exact: true }).first()
+		await speedoTokenBtn.hover()
+		await expect(
+			page.getByTestId('replay-ref-transcript').locator('[data-highlight-mark]').first(),
+		).toBeVisible()
+		await expect(
+			page.getByTestId('replay-hyp-transcript').locator('[data-highlight-mark]').first(),
+		).toBeVisible()
+
 		await page.getByRole('button', { name: 'Play Timeline', exact: true }).click()
 
 		const [tokenRangeRes] = await Promise.all([
 			page.waitForResponse((res) => res.url().includes('/audio/') && res.status() === 206),
-			page.getByRole('button', { name: 'speedo', exact: true }).first().click(),
+			speedoTokenBtn.click(),
 		])
 		expect(tokenRangeRes.status()).toBe(206)
 

@@ -42,7 +42,7 @@ import {
 	type SampleTracePayload,
 	resolvePrimarySampleMer,
 } from '@speedo/shared'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
 	Bar,
 	BarChart,
@@ -59,7 +59,8 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
-import { AlignmentTokenList } from '../components/DiffTokens.tsx'
+import { AlignmentTokenList, HighlightedTranscript } from '../components/DiffTokens.tsx'
+import { MerDerivationCard } from '../components/MerDerivationCard.tsx'
 import {
 	CountPill,
 	InfoBadge,
@@ -90,8 +91,12 @@ import {
 } from '../components/WorkspacePageHeader.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
+	isFullAudioActive,
+	pauseFullAudio,
 	playFullAudioUrl,
 	playWavSliceRange,
+	resumeFullAudio,
+	seekFullAudio,
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
 import {
@@ -123,9 +128,16 @@ import {
 	filterSampleOutcomes,
 	pickDefaultComparablePair,
 } from '../viewmodels/leaderboard-compare.state.ts'
+import { buildSampleMerDerivation } from '../viewmodels/mer-derivation.state.ts'
 import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
 import type { NavigationState, ReplayTab } from '../viewmodels/navigation.state.ts'
-import { computeStreamTimelineState } from '../viewmodels/replay-inspector.state.ts'
+import {
+	buildInteractiveDiffTokens,
+	computeStreamTimelineState,
+	formatPlaybackTime,
+	mapAlignmentStepsToText,
+	resolvePlaybackHighlight,
+} from '../viewmodels/replay-inspector.state.ts'
 import { getRunVocabInfo } from '../viewmodels/run-identity.state.ts'
 
 interface SliceCompareDatum {
@@ -256,6 +268,11 @@ export function ReplayCompareView({
 	const [scrubberPlaying, setScrubberPlaying] = useState(false)
 	const [playbackRate, setPlaybackRate] = useState<'1' | '2'>('1')
 	const [activeSliceLabel, setActiveSliceLabel] = useState<string | null>(null)
+	const [hoveredTokenIndex, setHoveredTokenIndex] = useState<number | null>(null)
+	const [errorsOnly, setErrorsOnly] = useState(false)
+	const [playbackMs, setPlaybackMs] = useState<number | null>(null)
+	const [playbackMode, setPlaybackMode] = useState<'idle' | 'full' | 'clip'>('idle')
+	const [audioPaused, setAudioPaused] = useState(false)
 
 	useEffect(() => {
 		if (initialRunId) setInspectRunId(initialRunId)
@@ -387,6 +404,20 @@ export function ReplayCompareView({
 	}, [tracePayload])
 
 	useEffect(() => () => stopAudioPlayback(), [])
+
+	// Reset playback and hover highlights whenever target run, case, or tab changes.
+	const targetKey = `${inspectRunId}::${inspectSampleId}::${tab}`
+	const prevTargetKeyRef = useRef(targetKey)
+	useEffect(() => {
+		if (prevTargetKeyRef.current === targetKey) return
+		prevTargetKeyRef.current = targetKey
+		stopAudioPlayback()
+		setHoveredTokenIndex(null)
+		setPlaybackMs(null)
+		setPlaybackMode('idle')
+		setAudioPaused(false)
+		setActiveSliceLabel(null)
+	}, [targetKey])
 
 	const activeSummaryDetail = useMemo(
 		() => runSamples.find((s) => s.sample.sampleId === inspectSampleId) ?? runSamples[0] ?? null,
@@ -540,6 +571,9 @@ export function ReplayCompareView({
 		if (!runMeta) return
 		try {
 			const url = `/api/datasets/${encodeURIComponent(runMeta.datasetId)}/audio/${encodeURIComponent(activeDetail.sample.sampleId)}`
+			setPlaybackMode('clip')
+			setAudioPaused(false)
+			setPlaybackMs(clipStartMs)
 			setActiveSliceLabel(label)
 			await playWavSliceRange({
 				url,
@@ -547,11 +581,82 @@ export function ReplayCompareView({
 				clipEndMs,
 				sampleRate: activeDetail.sample.audio.sampleRate,
 				totalDurationMs: activeDetail.sample.audio.durationMs,
-				onEnded: () => setActiveSliceLabel(null),
+				onProgress: (currentMs) => setPlaybackMs(currentMs),
+				onEnded: () => {
+					setActiveSliceLabel(null)
+					setPlaybackMode('idle')
+					setPlaybackMs(null)
+				},
 			})
 		} catch (err) {
 			setActiveSliceLabel(null)
+			setPlaybackMode('idle')
+			setPlaybackMs(null)
 			toast.danger(err instanceof Error ? err.message : String(err))
+		}
+	}
+
+	const handleToggleFullPlay = async () => {
+		if (!activeDetail || !inspectRunMeta) return
+		if (playbackMode === 'full' && !audioPaused) {
+			pauseFullAudio()
+			setAudioPaused(true)
+			return
+		}
+		if (playbackMode === 'full' && audioPaused && isFullAudioActive()) {
+			try {
+				await resumeFullAudio()
+				setAudioPaused(false)
+				return
+			} catch (err) {
+				toast.danger(err instanceof Error ? err.message : String(err))
+				return
+			}
+		}
+		try {
+			const durationMs = activeDetail.sample.audio.durationMs
+			const startAtMs =
+				playbackMs !== null && playbackMs < Math.max(0, durationMs - 80) ? playbackMs : 0
+			const url = `/api/datasets/${encodeURIComponent(inspectRunMeta.datasetId)}/audio/${encodeURIComponent(activeDetail.sample.sampleId)}`
+			setActiveSliceLabel(null)
+			setPlaybackMode('full')
+			setAudioPaused(false)
+			setPlaybackMs(startAtMs)
+			await playFullAudioUrl(
+				url,
+				() => {
+					setPlaybackMode('idle')
+					setAudioPaused(false)
+					setPlaybackMs(null)
+				},
+				{
+					startAtMs,
+					onProgress: (ms) => setPlaybackMs(ms),
+				},
+			)
+		} catch (err) {
+			setPlaybackMode('idle')
+			setAudioPaused(false)
+			setPlaybackMs(null)
+			toast.danger(err instanceof Error ? err.message : String(err))
+		}
+	}
+
+	const handleStopPlayback = () => {
+		stopAudioPlayback()
+		setPlaybackMode('idle')
+		setAudioPaused(false)
+		setPlaybackMs(null)
+		setActiveSliceLabel(null)
+	}
+
+	const handleSeekAudio = (vals: number[]) => {
+		if (!activeDetail) return
+		const durationMs = Math.max(100, activeDetail.sample.audio.durationMs)
+		const targetMs = Math.max(0, Math.min(durationMs, vals[0] ?? 0))
+		setPlaybackMs(targetMs)
+		if (playbackMode === 'full' && isFullAudioActive()) {
+			seekFullAudio(targetMs)
 		}
 	}
 
@@ -562,6 +667,104 @@ export function ReplayCompareView({
 			: baseInspectSummary
 	const inspectRunMeta = inspectRunSummary?.run
 	const inspectSampleIdx = runSamples.findIndex((s) => s.sample.sampleId === inspectSampleId)
+
+	const activeSteps = useMemo(() => {
+		if (!activeDetail) return []
+		return metricTrack === 'formatted'
+			? activeDetail.score.fmtAlignment
+			: activeDetail.score.normAlignment
+	}, [activeDetail, metricTrack])
+
+	const diffTokens = useMemo(() => {
+		if (!activeDetail) return []
+		return buildInteractiveDiffTokens(activeSteps, activeDetail.sample, 1500)
+	}, [activeSteps, activeDetail])
+
+	const refDisplayText = useMemo(() => {
+		if (!activeDetail || activeDetail.sample.groundTruth.isNonSpeechFixture) return ''
+		return metricTrack === 'formatted'
+			? activeDetail.sample.groundTruth.refFormatted
+			: activeDetail.sample.groundTruth.refSpoken
+	}, [activeDetail, metricTrack])
+
+	const hypDisplayText = useMemo(() => {
+		if (!activeDetail) return ''
+		return metricTrack === 'formatted'
+			? (activeDetail.score.hypRaw ?? '')
+			: (activeDetail.score.hypNormalized ?? '')
+	}, [activeDetail, metricTrack])
+
+	const refTextMapping = useMemo(
+		() => mapAlignmentStepsToText(refDisplayText, activeSteps, 'ref', metricTrack === 'formatted'),
+		[refDisplayText, activeSteps, metricTrack],
+	)
+
+	const hypTextMapping = useMemo(
+		() => mapAlignmentStepsToText(hypDisplayText, activeSteps, 'hyp', metricTrack === 'formatted'),
+		[hypDisplayText, activeSteps, metricTrack],
+	)
+
+	const playbackHighlight = useMemo(
+		() => resolvePlaybackHighlight(diffTokens, playbackMs),
+		[diffTokens, playbackMs],
+	)
+
+	const approxNeighborSet = useMemo(
+		() => new Set(playbackHighlight.approxNeighborIndices),
+		[playbackHighlight.approxNeighborIndices],
+	)
+
+	const effectiveHighlightIndex = hoveredTokenIndex ?? playbackHighlight.activeIndex
+	const highlightMode: 'hover' | 'play' | null =
+		hoveredTokenIndex !== null ? 'hover' : playbackHighlight.activeIndex !== null ? 'play' : null
+
+	const merDerivation = useMemo(() => {
+		if (!activeDetail || !inspectRunMeta) return null
+		return buildSampleMerDerivation(activeDetail, inspectRunMeta, metricTrack)
+	}, [activeDetail, inspectRunMeta, metricTrack])
+
+	const errorStepIndices = useMemo(
+		() => diffTokens.filter((tok) => tok.op !== 'eq').map((tok) => tok.index),
+		[diffTokens],
+	)
+
+	const handleJumpError = (direction: -1 | 1) => {
+		if (errorStepIndices.length === 0) return
+		const anchor = hoveredTokenIndex ?? playbackHighlight.activeIndex ?? -1
+		let targetIdx: number | undefined
+		if (direction > 0) {
+			targetIdx = errorStepIndices.find((idx) => idx > anchor) ?? errorStepIndices[0]
+		} else {
+			for (let i = errorStepIndices.length - 1; i >= 0; i--) {
+				const candidate = errorStepIndices[i]
+				if (candidate !== undefined && candidate < anchor) {
+					targetIdx = candidate
+					break
+				}
+			}
+			if (targetIdx === undefined) {
+				targetIdx = errorStepIndices[errorStepIndices.length - 1]
+			}
+		}
+		if (targetIdx === undefined) return
+		const tok = diffTokens[targetIdx]
+		if (!tok) return
+		const btn = document.querySelector<HTMLButtonElement>(`[data-token-index="${tok.index}"]`)
+		btn?.focus()
+		setHoveredTokenIndex(tok.index)
+		void handlePlayTokenWindow(
+			Math.round(tok.clipStartMs),
+			Math.round(tok.clipEndMs),
+			`${(tok.clipStartMs / 1000).toFixed(2)}s–${(tok.clipEndMs / 1000).toFixed(2)}s`,
+		)
+	}
+
+	const inspectedToken =
+		hoveredTokenIndex !== null
+			? (diffTokens[hoveredTokenIndex] ?? null)
+			: playbackHighlight.activeIndex !== null
+				? (diffTokens[playbackHighlight.activeIndex] ?? null)
+				: null
 
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
@@ -1124,7 +1327,12 @@ export function ReplayCompareView({
 									</Select>
 								</Field>
 							</div>
-							<div className="flex shrink-0 items-center gap-1">
+							<div className="flex shrink-0 items-center gap-1.5">
+								{runSamples.length > 0 && inspectSampleIdx >= 0 ? (
+									<span className="px-1.5 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
+										{inspectSampleIdx + 1} / {runSamples.length}
+									</span>
+								) : null}
 								<Button
 									type="button"
 									size="icon"
@@ -1237,25 +1445,77 @@ export function ReplayCompareView({
 										</LayerCard.Title>
 									</div>
 									<div className="flex shrink-0 items-center gap-2">
-										<Button
-											type="button"
-											size="sm"
-											onClick={() =>
-												playFullAudioUrl(
-													`/api/datasets/${encodeURIComponent(inspectRunMeta.datasetId)}/audio/${encodeURIComponent(activeDetail.sample.sampleId)}`,
-												).catch((e) => toast.danger(e instanceof Error ? e.message : String(e)))
-											}
-										>
-											<Play className="mr-1.5 size-3.5" />
-											{t('replay.inspector.play')}
+										<Button type="button" size="sm" onClick={handleToggleFullPlay}>
+											{playbackMode === 'full' && !audioPaused ? (
+												<>
+													<Pause className="mr-1.5 size-3.5" />
+													{t('replay.player.pause')}
+												</>
+											) : playbackMode === 'full' && audioPaused ? (
+												<>
+													<Play className="mr-1.5 size-3.5" />
+													{t('replay.player.resume')}
+												</>
+											) : (
+												<>
+													<Play className="mr-1.5 size-3.5" />
+													{t('replay.inspector.play')}
+												</>
+											)}
 										</Button>
-										<Button type="button" size="sm" variant="outline" onClick={stopAudioPlayback}>
+										<Button type="button" size="sm" variant="outline" onClick={handleStopPlayback}>
 											<Square className="mr-1.5 size-3.5" />
 											{t('replay.inspector.stop')}
 										</Button>
 									</div>
 								</LayerCard.Header>
 								<LayerCard.Body className="space-y-4">
+									<div
+										className="flex flex-wrap items-center gap-3 rounded-basalt-md border border-basalt-border/60 bg-basalt-secondary/25 px-3 py-2"
+										data-testid="audio-transport-strip"
+									>
+										<div className="min-w-[160px] flex-1">
+											<Slider
+												min={0}
+												max={Math.max(100, activeDetail.sample.audio.durationMs)}
+												step={50}
+												value={[Math.round(playbackMs ?? 0)]}
+												onValueChange={handleSeekAudio}
+												aria-label={t('replay.player.scrubAriaLabel')}
+											/>
+										</div>
+										<span className="font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
+											{formatPlaybackTime(playbackMs ?? 0)} /{' '}
+											{formatPlaybackTime(activeDetail.sample.audio.durationMs)}
+										</span>
+										{playbackMs !== null ? (
+											<InfoBadge
+												tone={
+													diffTokens.some((tok) => tok.hasPhysicalAlignment) ? 'success' : 'info'
+												}
+												variant="soft"
+												dot
+												tooltip={
+													diffTokens.some((tok) => tok.hasPhysicalAlignment)
+														? t('replay.player.mfaSyncTooltip')
+														: t('replay.player.approxSyncTooltip')
+												}
+											>
+												{diffTokens.some((tok) => tok.hasPhysicalAlignment)
+													? t('replay.player.mfaSync')
+													: t('replay.player.approxSync')}
+											</InfoBadge>
+										) : null}
+										{playbackHighlight.activeIndex !== null &&
+										diffTokens[playbackHighlight.activeIndex] ? (
+											<InfoBadge tone="info" variant="outline" className="font-mono">
+												{t('replay.player.syncTokenLabel', {
+													token: diffTokens[playbackHighlight.activeIndex]?.label ?? '',
+												})}
+											</InfoBadge>
+										) : null}
+									</div>
+
 									<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
 											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
@@ -1267,11 +1527,17 @@ export function ReplayCompareView({
 												})}
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
-												{activeDetail.sample.groundTruth.isNonSpeechFixture
-													? t('replay.inspector.nonSpeechFixture')
-													: metricTrack === 'formatted'
-														? activeDetail.sample.groundTruth.refFormatted
-														: activeDetail.sample.groundTruth.refSpoken}
+												{activeDetail.sample.groundTruth.isNonSpeechFixture ? (
+													t('replay.inspector.nonSpeechFixture')
+												) : (
+													<HighlightedTranscript
+														text={refDisplayText}
+														mapping={refTextMapping}
+														activeStepIndex={effectiveHighlightIndex}
+														highlightMode={highlightMode}
+														testId="replay-ref-transcript"
+													/>
+												)}
 											</p>
 										</div>
 										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
@@ -1280,39 +1546,145 @@ export function ReplayCompareView({
 												<ModelChip providerId={inspectRunMeta.providerId} size="sm" />
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
-												{metricTrack === 'formatted'
-													? activeDetail.score.hypRaw || t('replay.inspector.emptyOutput')
-													: activeDetail.score.hypNormalized || t('replay.inspector.emptyOutput')}
+												<HighlightedTranscript
+													text={hypDisplayText}
+													mapping={hypTextMapping}
+													activeStepIndex={effectiveHighlightIndex}
+													highlightMode={highlightMode}
+													emptyFallback={t('replay.inspector.emptyOutput')}
+													testId="replay-hyp-transcript"
+												/>
 											</p>
 										</div>
 									</div>
 
-									<div className="space-y-2 border-t border-basalt-border/60 pt-3">
+									<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 										<div className="flex flex-wrap items-center justify-between gap-2">
-											<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-												{t('replay.inspector.alignmentDiff')}
-											</span>
-											<span className="text-basalt-sm text-basalt-muted-foreground">
-												{t('replay.inspector.clickTokenHint')}
-											</span>
+											<div className="flex flex-wrap items-center gap-2">
+												<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
+													{t('replay.inspector.alignmentDiff')}
+												</span>
+												{merDerivation ? (
+													<div className="flex flex-wrap items-center gap-1 text-basalt-xs tabular-nums">
+														<InfoBadge tone="danger" variant="soft">
+															S {merDerivation.activeTrackSummary.s}
+														</InfoBadge>
+														<InfoBadge tone="warning" variant="soft">
+															D {merDerivation.activeTrackSummary.d}
+														</InfoBadge>
+														<InfoBadge tone="info" variant="soft">
+															I {merDerivation.activeTrackSummary.i}
+														</InfoBadge>
+														<InfoBadge tone="neutral" variant="outline">
+															N {merDerivation.activeTrackSummary.n}
+														</InfoBadge>
+													</div>
+												) : null}
+											</div>
+											<div className="flex flex-wrap items-center gap-1.5">
+												{errorStepIndices.length > 0 ? (
+													<>
+														<Button
+															type="button"
+															size="sm"
+															variant={errorsOnly ? 'secondary' : 'outline'}
+															aria-pressed={errorsOnly}
+															onClick={() => setErrorsOnly((v) => !v)}
+															className="h-7 px-2.5 text-basalt-xs"
+														>
+															{t('replay.diff.errorsOnly')}
+														</Button>
+														<Button
+															type="button"
+															size="icon"
+															variant="outline"
+															aria-label={t('replay.diff.prevErrorAria')}
+															onClick={() => handleJumpError(-1)}
+															className="size-7"
+														>
+															<ChevronLeft className="size-3.5" />
+														</Button>
+														<Button
+															type="button"
+															size="icon"
+															variant="outline"
+															aria-label={t('replay.diff.nextErrorAria')}
+															onClick={() => handleJumpError(1)}
+															className="size-7"
+														>
+															<ChevronRight className="size-3.5" />
+														</Button>
+													</>
+												) : null}
+											</div>
 										</div>
+
+										<div className="flex min-h-6 items-center text-basalt-xs text-basalt-muted-foreground tabular-nums">
+											{inspectedToken ? (
+												inspectedToken.op === 'eq' ? (
+													<span>
+														{t('replay.diff.hoverTokenEq', {
+															token: inspectedToken.label,
+															start: formatPlaybackTime(inspectedToken.tokenStartMs),
+															end: formatPlaybackTime(inspectedToken.tokenEndMs),
+														})}
+													</span>
+												) : (
+													<span className="font-medium text-basalt-foreground">
+														{t('replay.diff.hoverTokenErr', {
+															op:
+																inspectedToken.op === 'sub'
+																	? t('replay.derivation.opSub')
+																	: inspectedToken.op === 'del'
+																		? t('replay.derivation.opDel')
+																		: t('replay.derivation.opIns'),
+															label: inspectedToken.label,
+															start: formatPlaybackTime(inspectedToken.tokenStartMs),
+															end: formatPlaybackTime(inspectedToken.tokenEndMs),
+															pp:
+																merDerivation?.activeTrackSummary.n &&
+																merDerivation.activeTrackSummary.n > 0
+																	? (100 / merDerivation.activeTrackSummary.n).toFixed(2)
+																	: '—',
+														})}
+													</span>
+												)
+											) : (
+												<span>{t('replay.inspector.clickTokenHint')}</span>
+											)}
+										</div>
+
 										{loadingSampleDetail && !fullSampleDetail ? (
 											<AlignmentDiffSkeleton />
 										) : (
 											<AlignmentTokenList
-												steps={
-													metricTrack === 'formatted'
-														? activeDetail.score.fmtAlignment
-														: activeDetail.score.normAlignment
-												}
+												steps={activeSteps}
 												sample={activeDetail.sample}
+												tokens={diffTokens}
 												onPlayWindow={handlePlayTokenWindow}
 												activeRangeLabel={activeSliceLabel}
+												hoveredIndex={hoveredTokenIndex}
+												onHoverIndexChange={setHoveredTokenIndex}
+												playingIndex={playbackHighlight.activeIndex}
+												playingApproxNeighbors={approxNeighborSet}
+												errorsOnly={errorsOnly}
 											/>
 										)}
 									</div>
 								</LayerCard.Body>
 							</LayerCard>
+
+							{merDerivation ? (
+								<MerDerivationCard
+									derivation={merDerivation}
+									hoveredTokenIndex={hoveredTokenIndex}
+									onHoverTokenIndex={setHoveredTokenIndex}
+									onPlayTokenWindow={handlePlayTokenWindow}
+									onSwitchTrack={setMetricTrack}
+									onTriggerSemanticJudge={() => handleRunSemanticJudge(inspectRunMeta.runId)}
+									semanticJudging={semanticJudging}
+								/>
+							) : null}
 
 							{streamTimeline ? (
 								<LayerCard>
