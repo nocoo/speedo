@@ -20,6 +20,7 @@ import {
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
@@ -97,6 +98,7 @@ export function ModelInspectorPanel({
 	onOpenRunDetail: (runId: string) => void
 	onOpenModelPage?: (providerId: string) => void
 }) {
+	const { t } = useI18n()
 	const [tab, setTab] = useState<'overview' | 'integration' | 'test'>('overview')
 	const [saving, setSaving] = useState(false)
 
@@ -213,7 +215,7 @@ export function ModelInspectorPanel({
 	if (!entry) {
 		return (
 			<LayerCard>
-				<LayerCard.Empty title="Select a model to inspect details, integration, and testing" />
+				<LayerCard.Empty title={t('models.inspector.emptySelect')} />
 			</LayerCard>
 		)
 	}
@@ -278,7 +280,7 @@ export function ModelInspectorPanel({
 
 	const handleQuickTranscribe = async () => {
 		if (!testSuiteId || !testCaseId) {
-			toast.danger('Select a Suite and Case to run a test transcription')
+			toast.danger(t('models.inspector.toast.selectSuiteAndCase'))
 			return
 		}
 		setRunningQuickTest(true)
@@ -292,10 +294,10 @@ export function ModelInspectorPanel({
 				sampleId: testCaseId,
 				targets: [{ providerId: provider.providerId, mode: testMode }],
 				hotwords,
-				title: `Model Test · ${provider.providerId}`,
+				title: t('models.inspector.quickTestTitle', { providerId: provider.providerId }),
 			})
 			setQuickTestResult(res.session)
-			toast.success(`Completed quick transcribe on ${provider.providerId}`)
+			toast.success(t('models.inspector.toast.quickComplete', { providerId: provider.providerId }))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -308,16 +310,22 @@ export function ModelInspectorPanel({
 	const integrationBody = (
 		<div className="space-y-4">
 			<DescriptionList columns={2}>
-				<DescriptionList.Item term="Vendor">{integration.vendorName}</DescriptionList.Item>
-				<DescriptionList.Item term="Protocol">{integration.protocol}</DescriptionList.Item>
-				<DescriptionList.Item term="Auth Method">{integration.authMethod}</DescriptionList.Item>
-				<DescriptionList.Item term="Adapter Kind">
+				<DescriptionList.Item term={t('models.inspector.desc.vendor')}>
+					{integration.vendorName}
+				</DescriptionList.Item>
+				<DescriptionList.Item term={t('models.inspector.desc.protocol')}>
+					{integration.protocol}
+				</DescriptionList.Item>
+				<DescriptionList.Item term={t('models.inspector.desc.authMethod')}>
+					{integration.authMethod}
+				</DescriptionList.Item>
+				<DescriptionList.Item term={t('models.inspector.desc.adapterKind')}>
 					<Code className="text-basalt-xs">{provider.adapterKind}</Code>
 				</DescriptionList.Item>
-				<DescriptionList.Item term="Model Version">
+				<DescriptionList.Item term={t('models.inspector.desc.modelVersion')}>
 					<Code className="text-basalt-xs">{provider.modelVersion}</Code>
 				</DescriptionList.Item>
-				<DescriptionList.Item term="Endpoint">
+				<DescriptionList.Item term={t('models.inspector.desc.endpoint')}>
 					<Code className="block max-w-full truncate text-basalt-xs">
 						{integration.endpointSummary}
 					</Code>
@@ -327,7 +335,7 @@ export function ModelInspectorPanel({
 			<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 				{integration.configGroup === 'azureMai' ? (
 					<>
-						<Field label="Larky MAI Gateway Base URL">
+						<Field label={t('models.inspector.form.larkyBaseUrl')}>
 							<Input
 								value={azureBaseUrl}
 								onChange={(e) => setAzureBaseUrl(e.target.value)}
@@ -337,7 +345,7 @@ export function ModelInspectorPanel({
 						<Field
 							label={
 								<span className="inline-flex items-center gap-2">
-									<span>Larky API Key</span>
+									<span>{t('models.inspector.form.larkyApiKey')}</span>
 									<InfoBadge
 										tone={settings?.azureMai.hasApiKey ? 'success' : 'neutral'}
 										variant="soft"
@@ -350,7 +358,7 @@ export function ModelInspectorPanel({
 									>
 										{settings?.azureMai.hasApiKey
 											? `${formatKeySourceLabel(settings.azureMai.keySource)} · ${settings.azureMai.apiKeyMasked}`
-											: 'Not Set'}
+											: t('models.inspector.form.notSet')}
 									</InfoBadge>
 								</span>
 							}
@@ -358,26 +366,28 @@ export function ModelInspectorPanel({
 							<SensitiveInput
 								value={azureApiKey}
 								onChange={(e) => setAzureApiKey(e.target.value)}
-								revealLabel="Show Larky API key"
-								hideLabel="Hide Larky API key"
+								revealLabel={t('models.inspector.form.revealLarkyKey')}
+								hideLabel={t('models.inspector.form.hideLarkyKey')}
 								passwordManagerIgnore
 								placeholder={
 									settings?.azureMai.hasApiKey
-										? `Configured (${settings.azureMai.apiKeyMasked}, leave blank to keep)`
-										: 'lky_... (or auto from ~/.config/larky/keys/speedo.env)'
+										? t('models.inspector.form.larkyKeyPlaceholderSet', {
+												masked: settings.azureMai.apiKeyMasked,
+											})
+										: t('models.inspector.form.larkyKeyPlaceholderUnset')
 								}
 							/>
 						</Field>
 						{provider.providerId === 'azure-mai-2.5' ? (
-							<Field label="MAI 2.5 Batch Model">
+							<Field label={t('models.inspector.form.mai25Model')}>
 								<Input value={azureFastModel} onChange={(e) => setAzureFastModel(e.target.value)} />
 							</Field>
 						) : provider.providerId === 'azure-mai-2' ? (
-							<Field label="MAI 2 Batch Model">
+							<Field label={t('models.inspector.form.mai2Model')}>
 								<Input value={azureMai2Model} onChange={(e) => setAzureMai2Model(e.target.value)} />
 							</Field>
 						) : (
-							<Field label="MAI Streaming Deployment">
+							<Field label={t('models.inspector.form.maiStreamDeploy')}>
 								<Input
 									value={azureStreamDeploy}
 									onChange={(e) => setAzureStreamDeploy(e.target.value)}
@@ -387,42 +397,42 @@ export function ModelInspectorPanel({
 						<div className="flex flex-wrap items-center gap-2 pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
 								<Save className="mr-1.5 size-3.5" />
-								{saving ? 'Saving...' : 'Save Config'}
+								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 							<Button type="button" variant="outline" onClick={onSyncRoso}>
 								<RefreshCw className="mr-1.5 size-3.5" />
-								Sync Roso
+								{t('models.catalog.actions.syncRoso')}
 							</Button>
 						</div>
 					</>
 				) : integration.configGroup === 'gemini' ? (
 					<>
-						<Field label="Gemini Base URL">
+						<Field label={t('models.inspector.form.geminiBaseUrl')}>
 							<Input value={geminiUrl} onChange={(e) => setGeminiUrl(e.target.value)} />
 						</Field>
 						{provider.providerId === 'gemini-2.5-flash' ? (
-							<Field label="Gemini 2.5 Flash Model">
+							<Field label={t('models.inspector.form.geminiFlashModel')}>
 								<Input
 									value={geminiFlashModel}
 									onChange={(e) => setGeminiFlashModel(e.target.value)}
 								/>
 							</Field>
 						) : provider.providerId === 'gemini-transcribe-1' ? (
-							<Field label="Gemini Transcribe 1 Model">
+							<Field label={t('models.inspector.form.geminiTranscribeModel')}>
 								<Input
 									value={geminiTranscribeModel}
 									onChange={(e) => setGeminiTranscribeModel(e.target.value)}
 								/>
 							</Field>
 						) : provider.providerId === 'gemini-transcribe-live-1' ? (
-							<Field label="Gemini Transcribe Live 1 Model">
+							<Field label={t('models.inspector.form.geminiTranscribeLiveModel')}>
 								<Input
 									value={geminiTranscribeLiveModel}
 									onChange={(e) => setGeminiTranscribeLiveModel(e.target.value)}
 								/>
 							</Field>
 						) : (
-							<Field label="Gemini 3.8 Flash Model">
+							<Field label={t('models.inspector.form.geminiLatestModel')}>
 								<Input
 									value={geminiLatestModel}
 									onChange={(e) => setGeminiLatestModel(e.target.value)}
@@ -432,7 +442,7 @@ export function ModelInspectorPanel({
 						<Field
 							label={
 								<span className="inline-flex items-center gap-2">
-									<span>Gemini API Key</span>
+									<span>{t('models.inspector.form.geminiApiKey')}</span>
 									<InfoBadge
 										tone={settings?.gemini.hasApiKey ? 'success' : 'neutral'}
 										variant="soft"
@@ -443,8 +453,10 @@ export function ModelInspectorPanel({
 										)}
 									>
 										{settings?.gemini.hasApiKey
-											? `Source: ${formatKeySourceLabel(settings.gemini.keySource)}`
-											: 'Not Set'}
+											? t('models.inspector.form.sourcePrefix', {
+													source: formatKeySourceLabel(settings.gemini.keySource),
+												})
+											: t('models.inspector.form.notSet')}
 									</InfoBadge>
 								</span>
 							}
@@ -455,36 +467,42 @@ export function ModelInspectorPanel({
 								onChange={(e) => setGeminiApiKey(e.target.value)}
 								placeholder={
 									settings?.gemini.hasApiKey
-										? `Using ${settings.gemini.keySource} key (leave blank to keep)`
-										: 'AIza... (or auto from ~/.config/magpie/providers.json)'
+										? t('models.inspector.form.keyPlaceholderSet', {
+												source: settings.gemini.keySource,
+											})
+										: t('models.inspector.form.geminiKeyPlaceholderUnset')
 								}
 							/>
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
 								<Save className="mr-1.5 size-3.5" />
-								{saving ? 'Saving...' : 'Save Config'}
+								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
 					</>
 				) : integration.configGroup === 'spero' ? (
 					<>
-						<Field label="Spero Base URL">
+						<Field label={t('models.inspector.form.speroBaseUrl')}>
 							<Input value={speroUrl} onChange={(e) => setSperoUrl(e.target.value)} />
 						</Field>
-						<Field label="Spero Model">
+						<Field label={t('models.inspector.form.speroModel')}>
 							<Input value={speroModel} onChange={(e) => setSperoModel(e.target.value)} />
 						</Field>
 						<Field
 							label={
 								<span className="inline-flex items-center gap-2">
-									<span>Spero API Key</span>
+									<span>{t('models.inspector.form.speroApiKey')}</span>
 									<InfoBadge
 										tone={settings?.spero?.hasApiKey ? 'success' : 'neutral'}
 										variant="soft"
 										dot
 									>
-										{settings?.spero?.hasApiKey ? `Source: ${settings.spero.keySource}` : 'Not Set'}
+										{settings?.spero?.hasApiKey
+											? t('models.inspector.form.sourcePrefix', {
+													source: settings.spero.keySource,
+												})
+											: t('models.inspector.form.notSet')}
 									</InfoBadge>
 								</span>
 							}
@@ -495,43 +513,45 @@ export function ModelInspectorPanel({
 								onChange={(e) => setSperoApiKey(e.target.value)}
 								placeholder={
 									settings?.spero?.hasApiKey
-										? `Using ${settings.spero.keySource} key (leave blank to keep)`
-										: 'sp_live_... (or set SPERO_API_KEY env var)'
+										? t('models.inspector.form.keyPlaceholderSet', {
+												source: settings.spero.keySource,
+											})
+										: t('models.inspector.form.speroKeyPlaceholderUnset')
 								}
 							/>
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
 								<Save className="mr-1.5 size-3.5" />
-								{saving ? 'Saving...' : 'Save Config'}
+								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
 					</>
 				) : integration.configGroup === 'localWhisper' ? (
 					<>
-						<Field label="Local Whisper HTTP Base URL">
+						<Field label={t('models.inspector.form.localWhisperUrl')}>
 							<Input value={whisperUrl} onChange={(e) => setWhisperUrl(e.target.value)} />
 						</Field>
-						<Field label="Local Whisper Model">
+						<Field label={t('models.inspector.form.localWhisperModel')}>
 							<Input value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} />
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
 								<Save className="mr-1.5 size-3.5" />
-								{saving ? 'Saving...' : 'Save Config'}
+								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
 					</>
 				) : integration.configGroup === 'localEngine' ? (
 					<>
-						<Field label="Endpoint Base URL">
+						<Field label={t('models.inspector.form.endpointBaseUrl')}>
 							<Input
 								value={localEngineUrl}
 								onChange={(e) => setLocalEngineUrl(e.target.value)}
 								placeholder="http://127.0.0.1:37070/v1"
 							/>
 						</Field>
-						<Field label="Model Alias / HF Repo">
+						<Field label={t('models.inspector.form.modelAlias')}>
 							<Input
 								value={localEngineModel}
 								onChange={(e) => setLocalEngineModel(e.target.value)}
@@ -541,13 +561,13 @@ export function ModelInspectorPanel({
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
 								<Save className="mr-1.5 size-3.5" />
-								{saving ? 'Saving...' : 'Save Config'}
+								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
 					</>
 				) : (
 					<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 text-basalt-sm text-basalt-muted-foreground">
-						This in-process adapter requires no external credentials or endpoint configuration.
+						{t('models.inspector.form.inProcessHint')}
 					</div>
 				)}
 			</div>
@@ -559,9 +579,9 @@ export function ModelInspectorPanel({
 			<div className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
 				<div className="flex items-center justify-between gap-2">
 					<div>
-						<div className="text-basalt-md font-semibold">Connectivity Probe</div>
+						<div className="text-basalt-md font-semibold">{t('models.inspector.probe.title')}</div>
 						<div className="text-basalt-xs text-basalt-muted-foreground">
-							Verify token acquisition, endpoint reachability, or WebSocket handshake.
+							{t('models.inspector.probe.description')}
 						</div>
 					</div>
 					<Button
@@ -572,7 +592,9 @@ export function ModelInspectorPanel({
 						onClick={() => onProbe(provider.providerId)}
 					>
 						<Activity className="mr-1.5 size-3.5" />
-						{probing ? 'Testing...' : 'Test Connection'}
+						{probing
+							? t('models.catalog.actions.testing')
+							: t('models.inspector.probe.testConnection')}
 					</Button>
 				</div>
 				{probe ? (
@@ -582,18 +604,20 @@ export function ModelInspectorPanel({
 						dot
 						className="tabular-nums"
 					>
-						{probe.ok ? `OK (${Math.round(probe.latencyMs)}ms) · ${probe.detail}` : probe.detail}
+						{probe.ok
+							? `${t('models.catalog.status.ok', { ms: Math.round(probe.latencyMs) })} · ${probe.detail}`
+							: probe.detail}
 					</InfoBadge>
 				) : null}
 			</div>
 
 			<div className="space-y-3 border-t border-basalt-border/60 pt-3">
-				<div className="text-basalt-md font-semibold">In-Place Audio Transcription Test</div>
+				<div className="text-basalt-md font-semibold">{t('models.inspector.test.title')}</div>
 				<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-					<Field label="Suite">
+					<Field label={t('models.inspector.test.suite')}>
 						<Select value={testSuiteId} onValueChange={setTestSuiteId}>
 							<SelectTrigger className="[&>span]:truncate">
-								<SelectValue placeholder="Suite" />
+								<SelectValue placeholder={t('models.inspector.test.suite')} />
 							</SelectTrigger>
 							<SelectContent>
 								{datasets.map((d) => (
@@ -604,10 +628,10 @@ export function ModelInspectorPanel({
 							</SelectContent>
 						</Select>
 					</Field>
-					<Field label="Case">
+					<Field label={t('models.inspector.test.case')}>
 						<Select value={testCaseId} onValueChange={setTestCaseId}>
 							<SelectTrigger className="[&>span]:truncate">
-								<SelectValue placeholder="Select case" />
+								<SelectValue placeholder={t('models.inspector.test.selectCase')} />
 							</SelectTrigger>
 							<SelectContent>
 								{suiteCases.map((s) => (
@@ -622,7 +646,7 @@ export function ModelInspectorPanel({
 				</div>
 
 				{capabilities.supportsBatch && capabilities.supportsStreaming ? (
-					<Field label="Track">
+					<Field label={t('models.inspector.test.track')}>
 						<ToggleGroup
 							type="single"
 							value={testMode}
@@ -638,13 +662,18 @@ export function ModelInspectorPanel({
 
 				{capabilities.supportsContextualBiasing ? (
 					<Field
-						label={`Vocabulary / Hotwords (${capabilities.hotwordLimitLabel ?? 'Supported'})`}
+						label={t('models.inspector.test.vocabLabel', {
+							limit: capabilities.hotwordLimitLabel ?? t('models.inspector.test.vocabSupported'),
+						})}
 						required={false}
 					>
 						<Input
 							value={testHotwords}
 							onChange={(e) => setTestHotwords(e.target.value)}
-							placeholder={`Optional comma-separated terms (${capabilities.hotwordLimitLabel ?? 'context bias'})`}
+							placeholder={t('models.inspector.test.vocabPlaceholder', {
+								limit:
+									capabilities.hotwordLimitLabel ?? t('models.inspector.test.vocabContextBias'),
+							})}
 						/>
 					</Field>
 				) : null}
@@ -656,7 +685,9 @@ export function ModelInspectorPanel({
 					onClick={handleQuickTranscribe}
 				>
 					<Sparkles className="mr-1.5 size-4" />
-					{runningQuickTest ? 'Running Transcription...' : 'Run Quick Transcribe'}
+					{runningQuickTest
+						? t('models.inspector.test.running')
+						: t('models.inspector.test.runQuick')}
 				</Button>
 
 				{quickTestResult && quickOutput ? (
@@ -691,13 +722,13 @@ export function ModelInspectorPanel({
 						</div>
 						{quickTestResult.refFormatted ? (
 							<div className="text-basalt-xs text-basalt-muted-foreground">
-								Ref: {quickTestResult.refFormatted}
+								{t('models.inspector.test.refPrefix', { text: quickTestResult.refFormatted })}
 							</div>
 						) : null}
 						<div className="text-basalt-md font-medium">
 							{quickOutput.errorMessage
-								? `ERR: ${quickOutput.errorMessage}`
-								: quickOutput.text || '(empty)'}
+								? t('models.inspector.test.errPrefix', { msg: quickOutput.errorMessage })
+								: quickOutput.text || t('models.inspector.test.emptyOutput')}
 						</div>
 					</div>
 				) : null}
@@ -710,13 +741,13 @@ export function ModelInspectorPanel({
 			<div className="grid grid-cols-1 items-start gap-basalt-layout lg:grid-cols-2">
 				<LayerCard>
 					<LayerCard.Header divided>
-						<LayerCard.Title>Endpoint & Credentials</LayerCard.Title>
+						<LayerCard.Title>{t('models.inspector.split.endpointCredentials')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body>{integrationBody}</LayerCard.Body>
 				</LayerCard>
 				<LayerCard>
 					<LayerCard.Header divided>
-						<LayerCard.Title>Live Probe & Audio Test</LayerCard.Title>
+						<LayerCard.Title>{t('models.inspector.split.liveProbeTest')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body>{testBody}</LayerCard.Body>
 				</LayerCard>
@@ -727,9 +758,9 @@ export function ModelInspectorPanel({
 	const tabsContent = (
 		<Tabs value={tab} onValueChange={(v) => setTab(v as 'overview' | 'integration' | 'test')}>
 			<TabsList>
-				<TabsTrigger value="overview">Overview</TabsTrigger>
-				<TabsTrigger value="integration">Integration</TabsTrigger>
-				<TabsTrigger value="test">Test</TabsTrigger>
+				<TabsTrigger value="overview">{t('models.inspector.tabs.overview')}</TabsTrigger>
+				<TabsTrigger value="integration">{t('models.inspector.tabs.integration')}</TabsTrigger>
+				<TabsTrigger value="test">{t('models.inspector.tabs.test')}</TabsTrigger>
 			</TabsList>
 
 			<TabsContent value="overview" className="space-y-4 pt-3">
@@ -740,7 +771,7 @@ export function ModelInspectorPanel({
 				<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 space-y-1.5">
 					<div className="flex items-center justify-between gap-2">
 						<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-							Reference Pricing
+							{t('models.inspector.overview.refPricing')}
 						</span>
 						<InfoBadge
 							tone={pricing.ratePerHourUsd <= 0 ? 'success' : 'info'}
@@ -751,7 +782,7 @@ export function ModelInspectorPanel({
 						</InfoBadge>
 					</div>
 					<div className="text-basalt-sm text-basalt-muted-foreground">
-						Billing:{' '}
+						{t('models.inspector.overview.billingPrefix')}{' '}
 						<span className="font-medium text-basalt-foreground">{pricing.billingModel}</span> ·{' '}
 						{pricing.notes}
 					</div>
@@ -759,7 +790,7 @@ export function ModelInspectorPanel({
 
 				<div className="space-y-2">
 					<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-						Capabilities
+						{t('models.inspector.overview.capabilities')}
 					</div>
 					<div className="flex flex-wrap gap-1.5">
 						<InfoBadge
@@ -767,7 +798,11 @@ export function ModelInspectorPanel({
 							variant="soft"
 							tooltip={describeProviderCapabilityTooltip('batch', capabilities.supportsBatch)}
 						>
-							Batch {capabilities.supportsBatch ? 'Yes' : 'No'}
+							{t('models.inspector.overview.capBatch', {
+								yn: capabilities.supportsBatch
+									? t('models.inspector.overview.yes')
+									: t('models.inspector.overview.no'),
+							})}
 						</InfoBadge>
 						<InfoBadge
 							tone={capabilities.supportsStreaming ? 'info' : 'neutral'}
@@ -777,14 +812,22 @@ export function ModelInspectorPanel({
 								capabilities.supportsStreaming,
 							)}
 						>
-							Streaming {capabilities.supportsStreaming ? 'Yes' : 'No'}
+							{t('models.inspector.overview.capStreaming', {
+								yn: capabilities.supportsStreaming
+									? t('models.inspector.overview.yes')
+									: t('models.inspector.overview.no'),
+							})}
 						</InfoBadge>
 						<InfoBadge
 							tone={capabilities.supportsPartials ? 'info' : 'neutral'}
 							variant="soft"
 							tooltip={describeProviderCapabilityTooltip('partials', capabilities.supportsPartials)}
 						>
-							Partials {capabilities.supportsPartials ? 'Yes' : 'No'}
+							{t('models.inspector.overview.capPartials', {
+								yn: capabilities.supportsPartials
+									? t('models.inspector.overview.yes')
+									: t('models.inspector.overview.no'),
+							})}
 						</InfoBadge>
 						<InfoBadge
 							tone={capabilities.supportsContextualBiasing ? 'success' : 'neutral'}
@@ -801,17 +844,25 @@ export function ModelInspectorPanel({
 							tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
 							variant="outline"
 						>
-							Word Timestamps {capabilities.supportsWordTimestamps ? 'Yes' : 'No'}
+							{t('models.inspector.overview.capWordTimestamps', {
+								yn: capabilities.supportsWordTimestamps
+									? t('models.inspector.overview.yes')
+									: t('models.inspector.overview.no'),
+							})}
 						</InfoBadge>
 						<InfoBadge
 							tone={capabilities.outputsFormattedText ? 'success' : 'neutral'}
 							variant="outline"
 						>
-							ITN / Punctuation {capabilities.outputsFormattedText ? 'Yes' : 'No'}
+							{t('models.inspector.overview.capItnPunct', {
+								yn: capabilities.outputsFormattedText
+									? t('models.inspector.overview.yes')
+									: t('models.inspector.overview.no'),
+							})}
 						</InfoBadge>
 					</div>
 					<div className="text-basalt-xs text-basalt-muted-foreground">
-						Vocabulary:{' '}
+						{t('models.inspector.overview.vocabulary')}{' '}
 						<span className="font-medium text-basalt-foreground">
 							{formatHotwordCapacityFull(capabilities)}
 						</span>
@@ -821,30 +872,34 @@ export function ModelInspectorPanel({
 				<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 					<div className="flex items-center justify-between">
 						<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-							Observed Benchmarks
+							{t('models.inspector.overview.observedBenchmarks')}
 						</span>
-						<CountPill count={`${entry.runCount} runs`} />
+						<CountPill count={t('models.catalog.card.runsCount', { count: entry.runCount })} />
 					</div>
 					{entry.runCount > 0 ? (
 						<div className="space-y-2.5">
 							<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
 								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
 									<div className="text-basalt-xs text-basalt-muted-foreground">
-										Best Unified MER
+										{t('models.inspector.overview.bestUnifiedMer')}
 									</div>
 									<div className="mt-1">
 										<MerBadge pct={entry.bestNormMerPct} />
 									</div>
 								</div>
 								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-									<div className="text-basalt-xs text-basalt-muted-foreground">Avg Unified MER</div>
+									<div className="text-basalt-xs text-basalt-muted-foreground">
+										{t('models.inspector.overview.avgUnifiedMer')}
+									</div>
 									<div className="mt-1">
 										<MerBadge pct={entry.avgNormMerPct} />
 									</div>
 								</div>
 								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
 									<div className="text-basalt-xs text-basalt-muted-foreground">
-										{capabilities.supportsStreaming ? 'Best TTFT P50' : 'Median RTFx'}
+										{capabilities.supportsStreaming
+											? t('models.inspector.overview.bestTtftP50')
+											: t('models.inspector.overview.medianRtfx')}
 									</div>
 									<div className="mt-1 text-basalt-md font-semibold tabular-nums">
 										{capabilities.supportsStreaming
@@ -857,7 +912,9 @@ export function ModelInspectorPanel({
 									</div>
 								</div>
 								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
-									<div className="text-basalt-xs text-basalt-muted-foreground">Redline Pass</div>
+									<div className="text-basalt-xs text-basalt-muted-foreground">
+										{t('models.inspector.overview.redlinePass')}
+									</div>
 									<div className="mt-1 text-basalt-md font-semibold tabular-nums">
 										{entry.redlinePassRatePct !== null ? `${entry.redlinePassRatePct}%` : '—'}
 									</div>
@@ -895,8 +952,10 @@ export function ModelInspectorPanel({
 						</div>
 					) : (
 						<div className="rounded-basalt-md border border-dashed border-basalt-border/70 p-3 text-basalt-sm text-basalt-muted-foreground">
-							No historical runs yet for this model. Click <strong>Run Eval</strong> or switch to{' '}
-							<strong>Test</strong> to try a quick transcription.
+							{t('models.inspector.overview.noRunsHint', {
+								runEval: t('models.catalog.actions.runEval'),
+								test: t('models.inspector.tabs.test'),
+							})}
 						</div>
 					)}
 				</div>
@@ -904,7 +963,9 @@ export function ModelInspectorPanel({
 				<div className="grid grid-cols-1 gap-3 border-t border-basalt-border/60 pt-3 sm:grid-cols-2">
 					<div className="space-y-1.5">
 						<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-							Languages ({provider.supportedLanguages.length})
+							{t('models.inspector.overview.languages', {
+								count: provider.supportedLanguages.length,
+							})}
 						</div>
 						<div className="flex flex-wrap gap-1">
 							{provider.supportedLanguages.map((lang) => (
@@ -921,7 +982,7 @@ export function ModelInspectorPanel({
 					</div>
 					<div className="space-y-1.5">
 						<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-							Tags
+							{t('models.inspector.overview.tags')}
 						</div>
 						<div className="flex flex-wrap gap-1">
 							{provider.tags.map((tag) => (
@@ -976,7 +1037,9 @@ export function ModelInspectorPanel({
 							dot
 							tooltip={provider.statusNote}
 						>
-							{provider.configured ? 'Ready' : 'Needs Setup'}
+							{provider.configured
+								? t('models.catalog.status.ready')
+								: t('models.catalog.status.needsSetup')}
 						</InfoBadge>
 					</div>
 				</div>
@@ -988,7 +1051,7 @@ export function ModelInspectorPanel({
 							variant="outline"
 							onClick={() => onOpenModelPage(provider.providerId)}
 						>
-							Full Page
+							{t('models.catalog.actions.fullPage')}
 						</Button>
 					) : null}
 					<Button
@@ -997,7 +1060,7 @@ export function ModelInspectorPanel({
 						onClick={() => onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))}
 					>
 						<Play className="mr-1.5 size-3.5" />
-						Run Eval
+						{t('models.catalog.actions.runEval')}
 					</Button>
 				</div>
 			</LayerCard.Header>

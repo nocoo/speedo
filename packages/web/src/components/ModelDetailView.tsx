@@ -18,6 +18,7 @@ import {
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	formatEvalModeLabel,
 	formatHotwordCapacityFull,
@@ -129,6 +130,7 @@ export function ModelDetailView({
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
 	onOpenRunDetail: (runId: string) => void
 }) {
+	const { t } = useI18n()
 	const [tab, setTab] = useState<ModelDetailTab>(
 		initialTab === 'specs' || initialTab === 'integration' ? initialTab : 'performance',
 	)
@@ -165,20 +167,20 @@ export function ModelDetailView({
 	const suiteCols: DataTableColumn<ModelSuitePerfRow>[] = [
 		{
 			id: 'suite',
-			header: 'Suite',
+			header: t('models.detail.suiteTable.colSuite'),
 			accessor: (s) => <SuiteChip datasetId={s.suiteId} size="sm" />,
 			sortValue: (s) => s.suiteId,
 		},
 		{
 			id: 'runs',
-			header: 'Included Runs',
+			header: t('models.detail.suiteTable.colRuns'),
 			textAlign: 'end',
 			accessor: (s) => <CountPill count={s.runCount} />,
 			sortValue: (s) => s.runCount,
 		},
 		{
 			id: 'avgMer',
-			header: 'Avg Unified MER',
+			header: t('models.detail.suiteTable.colAvgMer'),
 			textAlign: 'end',
 			accessor: (s) => (
 				<div className="flex flex-col items-end gap-0.5">
@@ -195,7 +197,7 @@ export function ModelDetailView({
 		},
 		{
 			id: 'bestMer',
-			header: 'Best Unified MER',
+			header: t('models.detail.suiteTable.colBestMer'),
 			textAlign: 'end',
 			accessor: (s) => (
 				<div className="flex justify-end">
@@ -206,7 +208,7 @@ export function ModelDetailView({
 		},
 		{
 			id: 'score',
-			header: 'Avg Score',
+			header: t('models.detail.suiteTable.colScore'),
 			textAlign: 'end',
 			accessor: (s) =>
 				s.avgScore5 !== null ? (
@@ -224,7 +226,9 @@ export function ModelDetailView({
 		},
 		{
 			id: 'speed',
-			header: capabilities.supportsStreaming ? 'Best TTFT' : 'Median RTFx',
+			header: capabilities.supportsStreaming
+				? t('models.chip.bestTtft')
+				: t('models.chip.medianRtfx'),
 			textAlign: 'end',
 			accessor: (s) => (
 				<span className="text-basalt-sm font-medium tabular-nums">
@@ -243,14 +247,14 @@ export function ModelDetailView({
 	const runCols: DataTableColumn<RunSummaryItem>[] = [
 		{
 			id: 'include',
-			header: 'Include',
+			header: t('models.detail.runsTable.colInclude'),
 			width: '76px',
 			sortable: false,
 			accessor: (r) => {
 				const isExcluded = excludedSet.has(r.run.runId)
 				return (
 					<Switch
-						aria-label={`Include ${r.run.runId} in average`}
+						aria-label={t('models.detail.runsTable.includeSwitchAria', { runId: r.run.runId })}
 						checked={!isExcluded}
 						disabled={togglingRunId === r.run.runId}
 						onCheckedChange={(checked) => onToggleExcludeRun(r.run.runId, !checked)}
@@ -260,7 +264,7 @@ export function ModelDetailView({
 		},
 		{
 			id: 'run',
-			header: 'Run',
+			header: t('models.detail.runsTable.colRun'),
 			accessor: (r) => {
 				const isExcluded = excludedSet.has(r.run.runId)
 				return (
@@ -276,9 +280,9 @@ export function ModelDetailView({
 							<InfoBadge
 								tone="warning"
 								variant="outline"
-								tooltip="该 Run 已从本模型均分聚合统计中排除"
+								tooltip={t('models.detail.runsTable.excludedTooltip')}
 							>
-								Excluded
+								{t('models.detail.runsTable.excludedBadge')}
 							</InfoBadge>
 						) : null}
 					</div>
@@ -288,12 +292,12 @@ export function ModelDetailView({
 		},
 		{
 			id: 'suite',
-			header: 'Suite · Track',
+			header: t('models.detail.runsTable.colSuiteTrack'),
 			accessor: (r) => (
 				<div className="flex flex-wrap items-center gap-1.5">
 					<SuiteChip datasetId={r.run.datasetId} size="sm" />
 					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-						{r.run.selectedSampleCount} cases
+						{t('models.detail.runsTable.casesCount', { count: r.run.selectedSampleCount })}
 					</span>
 					<InfoBadge
 						tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
@@ -308,7 +312,7 @@ export function ModelDetailView({
 		},
 		{
 			id: 'mer',
-			header: 'Unified / Rule · Sem',
+			header: t('models.detail.runsTable.colMer'),
 			textAlign: 'end',
 			accessor: (r) => {
 				const primaryMer = resolvePrimarySliceMer(r.overall)
@@ -332,7 +336,7 @@ export function ModelDetailView({
 		},
 		{
 			id: 'score5',
-			header: 'Score',
+			header: t('models.detail.runsTable.colScore'),
 			textAlign: 'end',
 			accessor: (r) => {
 				const s5 = computeRunQualityScore5(r)
@@ -352,7 +356,7 @@ export function ModelDetailView({
 		},
 		{
 			id: 'speed',
-			header: 'Speed',
+			header: t('models.detail.runsTable.colSpeed'),
 			textAlign: 'end',
 			accessor: (r) =>
 				r.run.mode === 'streaming' ? (
@@ -384,7 +388,7 @@ export function ModelDetailView({
 		},
 		{
 			id: 'redline',
-			header: 'Redlines',
+			header: t('models.detail.runsTable.colRedlines'),
 			accessor: (r) => {
 				const guard = evaluateRedlines(r, r.overall)
 				return (
@@ -394,14 +398,16 @@ export function ModelDetailView({
 						dot
 						tooltip={describeRedlineGuardTooltip(guard.passed, guard.reasons)}
 					>
-						{guard.passed ? 'Pass' : (guard.reasons[0] ?? 'Fail')}
+						{guard.passed
+							? t('models.detail.runsTable.pass')
+							: (guard.reasons[0] ?? t('models.detail.runsTable.fail'))}
 					</InfoBadge>
 				)
 			},
 		},
 		{
 			id: 'actions',
-			header: 'Actions',
+			header: t('models.detail.runsTable.colActions'),
 			sortable: false,
 			accessor: (r) => (
 				<Button
@@ -410,7 +416,7 @@ export function ModelDetailView({
 					variant="outline"
 					onClick={() => onOpenRunDetail(r.run.runId)}
 				>
-					Details
+					{t('models.detail.runsTable.details')}
 				</Button>
 			),
 		},
@@ -419,7 +425,7 @@ export function ModelDetailView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				back={back ?? { label: 'Back to Models', onClick: onBack }}
+				back={back ?? { label: t('models.detail.backToModels'), onClick: onBack }}
 				title={
 					<span className="inline-flex items-center gap-2.5">
 						<VendorLogo
@@ -441,10 +447,10 @@ export function ModelDetailView({
 						>
 							<Activity className="mr-1.5 size-3.5" />
 							{probing
-								? 'Testing...'
+								? t('models.catalog.actions.testing')
 								: probe?.ok
-									? `OK (${Math.round(probe.latencyMs)}ms)`
-									: 'Test Connection'}
+									? t('models.catalog.status.ok', { ms: Math.round(probe.latencyMs) })
+									: t('models.inspector.probe.testConnection')}
 						</Button>
 						<Button
 							type="button"
@@ -453,7 +459,7 @@ export function ModelDetailView({
 							}
 						>
 							<Play className="mr-1.5 size-3.5" />
-							Run Eval
+							{t('models.catalog.actions.runEval')}
 						</Button>
 					</div>
 				}
@@ -461,7 +467,7 @@ export function ModelDetailView({
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Avg Unified MER"
+					label={t('models.detail.suiteTable.colAvgMer')}
 					value={entry.avgNormMerPct !== null ? `${entry.avgNormMerPct.toFixed(2)}%` : 'N/A'}
 					subtitle={
 						entry.avgSemMerPct !== null
@@ -471,9 +477,11 @@ export function ModelDetailView({
 					trendContent={<MerBadge pct={entry.avgNormMerPct} />}
 				/>
 				<StatCard
-					label="Avg Quality Score"
+					label={t('models.detail.stats.avgQualityScore')}
 					value={entry.avgScore5 !== null ? `${entry.avgScore5.toFixed(2)} / 5` : 'N/A'}
-					subtitle={`Redline Pass Rate ${entry.redlinePassRatePct !== null ? `${entry.redlinePassRatePct}%` : '—'}`}
+					subtitle={t('models.detail.stats.redlinePassRate', {
+						rate: entry.redlinePassRatePct !== null ? `${entry.redlinePassRatePct}%` : '—',
+					})}
 					trendContent={
 						entry.avgScore5 !== null ? (
 							<InfoBadge
@@ -487,7 +495,11 @@ export function ModelDetailView({
 					}
 				/>
 				<StatCard
-					label={capabilities.supportsStreaming ? 'Best TTFT P50' : 'Median Throughput'}
+					label={
+						capabilities.supportsStreaming
+							? t('models.inspector.overview.bestTtftP50')
+							: t('models.detail.stats.medianThroughput')
+					}
 					value={
 						capabilities.supportsStreaming
 							? entry.bestTtftP50Ms !== null
@@ -499,14 +511,16 @@ export function ModelDetailView({
 					}
 					subtitle={
 						capabilities.supportsStreaming
-							? `Avg Stable P90 ${entry.avgStableP90Ms !== null ? `${entry.avgStableP90Ms}ms` : '—'}`
+							? t('models.detail.stats.avgStableP90', {
+									val: entry.avgStableP90Ms !== null ? `${entry.avgStableP90Ms}ms` : '—',
+								})
 							: `${pricing.unitLabel} · ${pricing.billingModel}`
 					}
 				/>
 				<StatCard
-					label="Included Runs"
+					label={t('models.detail.stats.includedRuns')}
 					value={`${entry.includedRunCount} / ${entry.runCount}`}
-					subtitle={`${entry.excludedRunCount} excluded from average stats`}
+					subtitle={t('models.detail.stats.excludedSubtitle', { count: entry.excludedRunCount })}
 					trendContent={
 						<InfoBadge
 							tone={provider.configured ? 'success' : 'warning'}
@@ -514,7 +528,9 @@ export function ModelDetailView({
 							dot
 							tooltip={provider.statusNote}
 						>
-							{provider.configured ? 'Ready' : 'Setup'}
+							{provider.configured
+								? t('models.catalog.status.ready')
+								: t('models.catalog.status.setup')}
 						</InfoBadge>
 					}
 				/>
@@ -533,13 +549,17 @@ export function ModelDetailView({
 				}}
 			>
 				<TabsList>
-					<TabsTrigger value="performance">Performance & Runs</TabsTrigger>
-					<TabsTrigger value="specs">Model Card & Specs</TabsTrigger>
-					<TabsTrigger value="integration">Integration & Test</TabsTrigger>
+					<TabsTrigger value="performance">{t('models.detail.tabs.performance')}</TabsTrigger>
+					<TabsTrigger value="specs">{t('models.detail.tabs.specs')}</TabsTrigger>
+					<TabsTrigger value="integration">{t('models.detail.tabs.integration')}</TabsTrigger>
 				</TabsList>
 
 				<TabsContent value="performance" className="space-y-basalt-layout pt-3">
-					<ModelScorecardSection entry={entry} compareEntries={allEntries ?? []} />
+					<ModelScorecardSection
+						entry={entry}
+						compareEntries={allEntries ?? []}
+						excludedRunIds={excludedRunIds}
+					/>
 
 					<AiInsightCard
 						scope="model"
@@ -547,17 +567,17 @@ export function ModelDetailView({
 						track="all"
 						latestRelatedRunAt={entry.latestRunAt}
 						compact
-						emptyHint="Synthesize cross-suite strengths, recurring errors, and Batch vs Streaming guidance for this model."
+						emptyHint={t('models.detail.aiEmptyHint')}
 					/>
 
 					{entry.suiteBreakdown.length > 0 ? (
 						<LayerCard>
 							<LayerCard.Header divided>
 								<div className="flex items-center gap-2">
-									<LayerCard.Title>Average Performance by Suite</LayerCard.Title>
+									<LayerCard.Title>{t('models.detail.suiteTable.title')}</LayerCard.Title>
 									<CountPill
 										count={entry.suiteBreakdown.length}
-										tooltip="仅按下方已勾选计入（Include）的 Run 聚合各 Suite 平均表现"
+										tooltip={t('models.detail.suiteTable.tooltip')}
 									/>
 								</div>
 							</LayerCard.Header>
@@ -567,7 +587,7 @@ export function ModelDetailView({
 								columns={suiteCols}
 								density="compact"
 								getRowId={(s) => s.suiteId}
-								aria-label="Model suite performance"
+								aria-label={t('models.detail.suiteTable.ariaLabel')}
 							/>
 						</LayerCard>
 					) : null}
@@ -575,10 +595,13 @@ export function ModelDetailView({
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="flex flex-wrap items-center gap-2">
-								<LayerCard.Title>Runs History & Average Inclusion</LayerCard.Title>
+								<LayerCard.Title>{t('models.detail.runsTable.title')}</LayerCard.Title>
 								<CountPill
-									count={`${entry.includedRunCount} included / ${entry.runCount} total`}
-									tooltip="可通过最左侧开关将特定异常 Run 或历史对照实验排除出该模型平均指标统计"
+									count={t('models.detail.runsTable.countLabel', {
+										included: entry.includedRunCount,
+										total: entry.runCount,
+									})}
+									tooltip={t('models.detail.runsTable.tooltip')}
 								/>
 							</div>
 							<div className="flex flex-wrap items-center gap-2">
@@ -591,12 +614,18 @@ export function ModelDetailView({
 										}
 									}}
 								>
-									<ToggleGroupItem value="all">All ({entry.runCount})</ToggleGroupItem>
+									<ToggleGroupItem value="all">
+										{t('models.detail.runsTable.filterAll', { count: entry.runCount })}
+									</ToggleGroupItem>
 									<ToggleGroupItem value="included">
-										Included ({entry.includedRunCount})
+										{t('models.detail.runsTable.filterIncluded', {
+											count: entry.includedRunCount,
+										})}
 									</ToggleGroupItem>
 									<ToggleGroupItem value="excluded">
-										Excluded ({entry.excludedRunCount})
+										{t('models.detail.runsTable.filterExcluded', {
+											count: entry.excludedRunCount,
+										})}
 									</ToggleGroupItem>
 								</ToggleGroup>
 								{vocabRunCount > 0 ? (
@@ -609,11 +638,17 @@ export function ModelDetailView({
 											}
 										}}
 									>
-										<ToggleGroupItem value="all">All Vocab</ToggleGroupItem>
-										<ToggleGroupItem value="baseline">
-											Baseline ({entry.runCount - vocabRunCount})
+										<ToggleGroupItem value="all">
+											{t('models.detail.runsTable.vocabAll')}
 										</ToggleGroupItem>
-										<ToggleGroupItem value="vocab">+Vocab ({vocabRunCount})</ToggleGroupItem>
+										<ToggleGroupItem value="baseline">
+											{t('models.detail.runsTable.vocabBaseline', {
+												count: entry.runCount - vocabRunCount,
+											})}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="vocab">
+											{t('models.detail.runsTable.vocabPlus', { count: vocabRunCount })}
+										</ToggleGroupItem>
 									</ToggleGroup>
 								) : null}
 								{excludedForModel.length > 0 ? (
@@ -622,15 +657,15 @@ export function ModelDetailView({
 										variant="outline"
 										onClick={() => onIncludeAllRuns(excludedForModel)}
 									>
-										Include All
+										{t('models.detail.runsTable.includeAll')}
 									</Button>
 								) : null}
 							</div>
 						</LayerCard.Header>
 						{filteredRuns.length === 0 ? (
 							<LayerCard.Empty
-								title="No runs in this filter"
-								description="Switch All/Included/Excluded or launch an evaluation for this model."
+								title={t('models.detail.runsTable.emptyTitle')}
+								description={t('models.detail.runsTable.emptyDesc')}
 							/>
 						) : (
 							<DataTable
@@ -640,7 +675,7 @@ export function ModelDetailView({
 								pageSize={filteredRuns.length > 10 ? 10 : undefined}
 								density="compact"
 								getRowId={(r) => r.run.runId}
-								aria-label="Model runs performance"
+								aria-label={t('models.detail.runsTable.ariaLabel')}
 							/>
 						)}
 					</LayerCard>
@@ -673,7 +708,7 @@ export function ModelDetailView({
 
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-										Capabilities
+										{t('models.inspector.overview.capabilities')}
 									</div>
 									<div className="flex flex-wrap gap-1.5">
 										<InfoBadge
@@ -684,7 +719,11 @@ export function ModelDetailView({
 												capabilities.supportsBatch,
 											)}
 										>
-											Batch {capabilities.supportsBatch ? 'Yes' : 'No'}
+											{t('models.inspector.overview.capBatch', {
+												yn: capabilities.supportsBatch
+													? t('models.inspector.overview.yes')
+													: t('models.inspector.overview.no'),
+											})}
 										</InfoBadge>
 										<InfoBadge
 											tone={capabilities.supportsStreaming ? 'info' : 'neutral'}
@@ -694,7 +733,11 @@ export function ModelDetailView({
 												capabilities.supportsStreaming,
 											)}
 										>
-											Streaming {capabilities.supportsStreaming ? 'Yes' : 'No'}
+											{t('models.inspector.overview.capStreaming', {
+												yn: capabilities.supportsStreaming
+													? t('models.inspector.overview.yes')
+													: t('models.inspector.overview.no'),
+											})}
 										</InfoBadge>
 										<InfoBadge
 											tone={capabilities.supportsPartials ? 'info' : 'neutral'}
@@ -704,7 +747,11 @@ export function ModelDetailView({
 												capabilities.supportsPartials,
 											)}
 										>
-											Partials {capabilities.supportsPartials ? 'Yes' : 'No'}
+											{t('models.inspector.overview.capPartials', {
+												yn: capabilities.supportsPartials
+													? t('models.inspector.overview.yes')
+													: t('models.inspector.overview.no'),
+											})}
 										</InfoBadge>
 										<InfoBadge
 											tone={capabilities.supportsContextualBiasing ? 'success' : 'neutral'}
@@ -721,13 +768,21 @@ export function ModelDetailView({
 											tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
 											variant="outline"
 										>
-											Word Timestamps {capabilities.supportsWordTimestamps ? 'Yes' : 'No'}
+											{t('models.inspector.overview.capWordTimestamps', {
+												yn: capabilities.supportsWordTimestamps
+													? t('models.inspector.overview.yes')
+													: t('models.inspector.overview.no'),
+											})}
 										</InfoBadge>
 										<InfoBadge
 											tone={capabilities.outputsFormattedText ? 'success' : 'neutral'}
 											variant="outline"
 										>
-											ITN / Punctuation {capabilities.outputsFormattedText ? 'Yes' : 'No'}
+											{t('models.inspector.overview.capItnPunct', {
+												yn: capabilities.outputsFormattedText
+													? t('models.inspector.overview.yes')
+													: t('models.inspector.overview.no'),
+											})}
 										</InfoBadge>
 									</div>
 								</div>
@@ -735,7 +790,9 @@ export function ModelDetailView({
 								<div className="grid grid-cols-1 gap-3 border-t border-basalt-border/60 pt-3 sm:grid-cols-2">
 									<div className="space-y-1.5">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											Supported Languages ({provider.supportedLanguages.length})
+											{t('models.detail.specs.supportedLanguages', {
+												count: provider.supportedLanguages.length,
+											})}
 										</div>
 										<div className="flex flex-wrap gap-1">
 											{provider.supportedLanguages.map((lang) => (
@@ -752,7 +809,7 @@ export function ModelDetailView({
 									</div>
 									<div className="space-y-1.5">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											Tags
+											{t('models.inspector.overview.tags')}
 										</div>
 										<div className="flex flex-wrap gap-1">
 											{provider.tags.map((tag) => (
@@ -766,34 +823,38 @@ export function ModelDetailView({
 
 						<LayerCard className="lg:col-span-5">
 							<LayerCard.Header divided>
-								<LayerCard.Title>Pricing & Protocol</LayerCard.Title>
+								<LayerCard.Title>{t('models.detail.specs.pricingProtocol')}</LayerCard.Title>
 								<InfoBadge tone={pricing.ratePerHourUsd <= 0 ? 'success' : 'info'} variant="soft">
 									{pricing.unitLabel}
 								</InfoBadge>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
 								<DescriptionList columns={1}>
-									<DescriptionList.Item term="Vocabulary">
+									<DescriptionList.Item term={t('models.detail.specs.vocabulary')}>
 										{formatHotwordCapacityFull(capabilities)}
 									</DescriptionList.Item>
-									<DescriptionList.Item term="Billing Model">
+									<DescriptionList.Item term={t('models.detail.specs.billingModel')}>
 										{pricing.billingModel}
 									</DescriptionList.Item>
-									<DescriptionList.Item term="Pricing Notes">{pricing.notes}</DescriptionList.Item>
-									<DescriptionList.Item term="Vendor">
+									<DescriptionList.Item term={t('models.detail.specs.pricingNotes')}>
+										{pricing.notes}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.inspector.desc.vendor')}>
 										{integration.vendorName}
 									</DescriptionList.Item>
-									<DescriptionList.Item term="Protocol">
+									<DescriptionList.Item term={t('models.inspector.desc.protocol')}>
 										{integration.protocol}
 									</DescriptionList.Item>
-									<DescriptionList.Item term="Auth">{integration.authMethod}</DescriptionList.Item>
-									<DescriptionList.Item term="Model ID">
+									<DescriptionList.Item term={t('models.inspector.desc.authMethod')}>
+										{integration.authMethod}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.modelId')}>
 										<Code className="text-basalt-xs">{provider.providerId}</Code>
 									</DescriptionList.Item>
-									<DescriptionList.Item term="Version">
+									<DescriptionList.Item term={t('models.detail.specs.version')}>
 										<Code className="text-basalt-xs">{provider.modelVersion}</Code>
 									</DescriptionList.Item>
-									<DescriptionList.Item term="Endpoint">
+									<DescriptionList.Item term={t('models.inspector.desc.endpoint')}>
 										<Code className="block max-w-full truncate text-basalt-xs">
 											{integration.endpointSummary}
 										</Code>

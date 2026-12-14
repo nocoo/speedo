@@ -10,6 +10,8 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles } from '@nocoo/basalt/icons'
 import type { EvaluatedSampleDetail, RunSummaryItem, SemanticJudgeSeverity } from '@speedo/shared'
 import { useMemo, useRef, useState } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { MessageKey } from '../i18n/index.ts'
 import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
 import {
 	formatCallStatusLabel,
@@ -67,18 +69,18 @@ import { SuiteChip } from './SuiteChip.tsx'
 const DETAIL_CASES_PAGE_SIZE = 30
 
 function getSemanticSeverityBadge(severity: SemanticJudgeSeverity): {
-	label: string
+	labelKey: MessageKey
 	tone: 'success' | 'info' | 'warning' | 'danger'
 } {
 	switch (severity) {
 		case 'equivalent':
-			return { label: 'Sem: Equivalent', tone: 'success' }
+			return { labelKey: 'runs.detail.sem.equivalent', tone: 'success' }
 		case 'minor':
-			return { label: 'Sem: Minor', tone: 'info' }
+			return { labelKey: 'runs.detail.sem.minor', tone: 'info' }
 		case 'moderate':
-			return { label: 'Sem: Moderate', tone: 'warning' }
+			return { labelKey: 'runs.detail.sem.moderate', tone: 'warning' }
 		case 'critical':
-			return { label: 'Sem: Critical', tone: 'danger' }
+			return { labelKey: 'runs.detail.sem.critical', tone: 'danger' }
 	}
 }
 
@@ -109,6 +111,7 @@ export function RunDetailPanel({
 	onTriggerSemanticJudge?: (runId: string) => void
 	semanticJudging?: boolean
 }) {
+	const { t, locale } = useI18n()
 	const [caseFilter, setCaseFilter] = useState<RunCaseFilter>('all')
 	const [sliceFilter, setSliceFilter] = useState<string>('all')
 	const [sortBy, setSortBy] = useState<RunCaseSort>('order')
@@ -137,7 +140,10 @@ export function RunDetailPanel({
 		() => (selectedRun ? pickBestComparePeer(selectedRun, runs) : null),
 		[selectedRun, runs],
 	)
-	const selectorPills = useMemo(() => (run ? summarizeRunSelector(run.selector) : []), [run])
+	const selectorPills = useMemo(
+		() => (run ? summarizeRunSelector(run.selector, locale) : []),
+		[locale, run],
+	)
 	const specialistCards = useMemo(
 		() => buildSpecialistMetricsCards(overall?.extMetrics),
 		[overall?.extMetrics],
@@ -171,7 +177,7 @@ export function RunDetailPanel({
 	if (!selectedRun || !run || !stats || !envFacts || !redline) {
 		return (
 			<LayerCard>
-				<LayerCard.Empty title="Select a run to inspect execution details" />
+				<LayerCard.Empty title={t('runs.detail.emptySelect')} />
 			</LayerCard>
 		)
 	}
@@ -179,7 +185,7 @@ export function RunDetailPanel({
 	const sliceCols: DataTableColumn<RunSliceBreakdownRow>[] = [
 		{
 			id: 'slice',
-			header: 'Slice',
+			header: t('runs.detail.colSlice'),
 			accessor: (row) => (
 				<Button
 					type="button"
@@ -197,18 +203,21 @@ export function RunDetailPanel({
 		},
 		{
 			id: 'cases',
-			header: 'Cases',
+			header: t('runs.detail.colCases'),
 			textAlign: 'end',
 			accessor: (row) => (
 				<span className="text-basalt-sm tabular-nums">
-					{row.sampleCount} ({row.speechSampleCount} sp)
+					{t('runs.detail.casesSpeechCount', {
+						total: row.sampleCount,
+						speech: row.speechSampleCount,
+					})}
 				</span>
 			),
 			sortValue: (row) => row.sampleCount,
 		},
 		{
 			id: 'normMer',
-			header: 'Unified MER',
+			header: t('runs.builder.colUnifiedMer'),
 			textAlign: 'end',
 			accessor: (row) => (
 				<div className="flex flex-col items-end gap-0.5">
@@ -226,7 +235,7 @@ export function RunDetailPanel({
 		},
 		{
 			id: 'fmtMer',
-			header: 'Fmt MER',
+			header: t('runs.detail.colFmtMer'),
 			textAlign: 'end',
 			accessor: (row) => (
 				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
@@ -237,7 +246,7 @@ export function RunDetailPanel({
 		},
 		{
 			id: 'sdi',
-			header: 'S / D / I',
+			header: t('runs.detail.colSdi'),
 			textAlign: 'end',
 			accessor: (row) => (
 				<span className="text-basalt-sm tabular-nums">
@@ -249,7 +258,7 @@ export function RunDetailPanel({
 		},
 		{
 			id: 'entity',
-			header: 'Entity FNR',
+			header: t('runs.detail.colEntityFnr'),
 			textAlign: 'end',
 			accessor: (row) => (
 				<span className="text-basalt-sm tabular-nums">
@@ -275,7 +284,7 @@ export function RunDetailPanel({
 		},
 		{
 			id: 'errors',
-			header: 'Fail / Empty',
+			header: t('runs.detail.colFailEmpty'),
 			textAlign: 'end',
 			accessor: (row) => (
 				<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
@@ -291,10 +300,10 @@ export function RunDetailPanel({
 		<div className="space-y-basalt-layout">
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div className="min-w-0 flex-1 max-w-xl">
-					<Field label="Run">
+					<Field label={t('runs.detail.runField')}>
 						<Select value={run.runId} onValueChange={onSelectRun}>
 							<SelectTrigger>
-								<SelectValue placeholder="Select Run" />
+								<SelectValue placeholder={t('runs.detail.selectRunPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
 								{runs.map((r) => (
@@ -314,12 +323,12 @@ export function RunDetailPanel({
 							onClick={() => onCompareWith(run.runId, comparePeerId)}
 						>
 							<ArrowLeftRight className="mr-1.5 size-3.5" />
-							Compare
+							{t('runs.builder.compare')}
 						</Button>
 					) : null}
 					<Button type="button" variant="outline" onClick={() => onOpenBadCases(run.runId)}>
 						<FileWarning className="mr-1.5 size-3.5" />
-						Bad Cases
+						{t('runs.progress.badCases')}
 					</Button>
 					<Button
 						type="button"
@@ -331,7 +340,7 @@ export function RunDetailPanel({
 						disabled={runSamples.length === 0}
 					>
 						<Play className="mr-1.5 size-3.5" />
-						Open Replay
+						{t('runs.detail.openReplay')}
 					</Button>
 					{onTriggerSemanticJudge ? (
 						<Button
@@ -342,15 +351,15 @@ export function RunDetailPanel({
 						>
 							<Sparkles className="mr-1.5 size-3.5" />
 							{semanticJudging
-								? 'Judging Semantics...'
+								? t('runs.detail.judgingSemantics')
 								: overall?.extMetrics?.semMer !== undefined && overall.extMetrics.semMer !== null
-									? 'Re-run Semantic'
-									: 'Semantic Judge'}
+									? t('runs.detail.rerunSemantic')
+									: t('runs.detail.semanticJudge')}
 						</Button>
 					) : null}
 					<Button type="button" variant="secondary" onClick={() => onOpenAiEval('run', run.runId)}>
 						<Sparkles className="mr-1.5 size-3.5" />
-						AI Judge
+						{t('runs.builder.aiJudge')}
 					</Button>
 				</div>
 			</div>
@@ -359,8 +368,8 @@ export function RunDetailPanel({
 				<StatCard
 					label={
 						overall?.extMetrics?.unifiedMer !== undefined && overall.extMetrics.unifiedMer !== null
-							? 'Quality (Unified MER)'
-							: 'Quality (Rule MER)'
+							? t('runs.detail.qualityUnified')
+							: t('runs.detail.qualityRule')
 					}
 					value={
 						overall?.extMetrics?.unifiedMer !== undefined && overall.extMetrics.unifiedMer !== null
@@ -373,8 +382,8 @@ export function RunDetailPanel({
 						overall?.extMetrics?.semMer !== undefined && overall.extMetrics.semMer !== null
 							? `Rule ${overall.normMer !== null ? `${(overall.normMer * 100).toFixed(2)}%` : '—'} · Sem ${(overall.extMetrics.semMer * 100).toFixed(2)}% · CER ${((overall.extMetrics.criticalErrorRate ?? 0) * 100).toFixed(1)}%`
 							: overall?.fmtMer !== null && overall?.fmtMer !== undefined
-								? `Fmt MER ${(overall.fmtMer * 100).toFixed(2)}% · Sem Pending`
-								: 'Fmt MER N/A'
+								? t('runs.detail.fmtMerPending', { fmt: `${(overall.fmtMer * 100).toFixed(2)}%` })
+								: t('runs.detail.fmtMerNa')
 					}
 					trendContent={
 						<InfoBadge
@@ -383,14 +392,20 @@ export function RunDetailPanel({
 							dot
 							tooltip={describeRedlineGuardTooltip(redline.passed, redline.reasons)}
 						>
-							{redline.passed ? 'Redlines Pass' : (redline.reasons[0] ?? 'Redline Fail')}
+							{redline.passed
+								? t('runs.detail.redlinesPass')
+								: (redline.reasons[0] ?? t('runs.detail.redlineFail'))}
 						</InfoBadge>
 					}
 				/>
 				<StatCard
-					label="Execution Outcome"
-					value={`${stats.okCount} / ${stats.totalCases} OK`}
-					subtitle={`Empty ${stats.emptyCount} · Err ${stats.errorCount} · Redlines ${stats.redlineBreachCount}`}
+					label={t('runs.detail.executionOutcome')}
+					value={t('runs.detail.outcomeValue', { ok: stats.okCount, total: stats.totalCases })}
+					subtitle={t('runs.detail.outcomeSub', {
+						empty: stats.emptyCount,
+						err: stats.errorCount,
+						redlines: stats.redlineBreachCount,
+					})}
 					trendContent={
 						<InfoBadge
 							tone={getRunStatusTone(run.status)}
@@ -403,9 +418,15 @@ export function RunDetailPanel({
 					}
 				/>
 				<StatCard
-					label="Wall Time & Speed"
+					label={t('runs.detail.wallTimeSpeed')}
 					value={formatElapsedCompact(stats.wallDurationMs)}
-					subtitle={`Audio ${formatDurationCompact(stats.totalAudioMs)} · ${stats.avgCaseMs !== null ? `${stats.avgCaseMs}ms/case` : '—'}`}
+					subtitle={t('runs.detail.audioSpeedSub', {
+						audio: formatDurationCompact(stats.totalAudioMs),
+						perCase:
+							stats.avgCaseMs !== null
+								? t('runs.progress.msPerCase', { ms: stats.avgCaseMs })
+								: '—',
+					})}
 					trendContent={
 						run.mode === 'batch' && overall?.rtfxThroughput !== null && overall?.rtfxThroughput ? (
 							<InfoBadge
@@ -425,7 +446,7 @@ export function RunDetailPanel({
 					}
 				/>
 				<StatCard
-					label="Model & Suite"
+					label={t('runs.detail.modelSuite')}
 					status={<ModelChip providerId={run.providerId} size="md" />}
 					subtitle={`${run.datasetId} · ${formatRunTimestamp(run.startedAt, run.runId)}`}
 					trendContent={
@@ -443,11 +464,13 @@ export function RunDetailPanel({
 									variant="outline"
 									tooltip={
 										run.invokeConfig.vadMode === 'server_vad'
-											? '使用服务端原生 Server VAD 判停并测量真实 Endpoint (EoT) 延迟'
-											: '使用客户端 850ms RMS 静音门限触发音频提交（Client RMS）'
+											? t('runs.detail.serverVadTooltip')
+											: t('runs.detail.clientRmsTooltip')
 									}
 								>
-									{run.invokeConfig.vadMode === 'server_vad' ? 'Server VAD' : 'Client RMS'}
+									{run.invokeConfig.vadMode === 'server_vad'
+										? t('runs.builder.serverVad')
+										: t('runs.builder.clientRms')}
 								</InfoBadge>
 							) : null}
 							<VocabBadge run={run} showBaseline />
@@ -467,11 +490,11 @@ export function RunDetailPanel({
 				<LayerCard>
 					<LayerCard.Header divided>
 						<div className="flex flex-wrap items-center gap-2">
-							<LayerCard.Title>Specialist Diagnostics</LayerCard.Title>
+							<LayerCard.Title>{t('runs.detail.specialistTitle')}</LayerCard.Title>
 							<CountPill
-								count={`${specialistCards.length} signals`}
+								count={t('runs.detail.specialistCount', { count: specialistCards.length })}
 								tone="info"
-								tooltip="基于双尺体系 (norm-ts-v3.0.0 + sem-judge-v1.0.0) 产出的语义裁判与高阶专项指标：Unified MER、Sem-MER、CER、繁简字形差异、热词 B-WER/U-WER、标点 F1、ITN FSPR、词时间戳 WBE/WTS 与多说话人 cpWER/tcpWER"
+								tooltip={t('runs.detail.specialistTooltip')}
 							/>
 						</div>
 					</LayerCard.Header>
@@ -490,12 +513,12 @@ export function RunDetailPanel({
 											</span>
 											<InfoBadge tone={card.tone} variant="soft" dot>
 												{card.tone === 'success'
-													? 'Good'
+													? t('runs.detail.toneGood')
 													: card.tone === 'danger'
-														? 'Alert'
+														? t('runs.detail.toneAlert')
 														: card.tone === 'warning'
-															? 'Watch'
-															: 'Info'}
+															? t('runs.detail.toneWatch')
+															: t('runs.detail.toneInfo')}
 											</InfoBadge>
 										</div>
 										<div className="mt-1.5 text-basalt-lg font-semibold text-basalt-foreground tabular-nums">
@@ -515,7 +538,7 @@ export function RunDetailPanel({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
-						<LayerCard.Title>Execution Config & Environment</LayerCard.Title>
+						<LayerCard.Title>{t('runs.detail.configEnvTitle')}</LayerCard.Title>
 						<RunBadge
 							runId={run.runId}
 							providerId={run.providerId}
@@ -526,25 +549,25 @@ export function RunDetailPanel({
 					</div>
 					{stats.auditedCount > 0 ? (
 						<CountPill
-							count={`${stats.auditedCount} audited`}
+							count={t('runs.detail.auditedCount', { count: stats.auditedCount })}
 							tone="info"
-							tooltip="该 Run 中已完成人工复核打标的 Case 数"
+							tooltip={t('runs.detail.auditedTooltip')}
 						/>
 					) : null}
 				</LayerCard.Header>
 				<LayerCard.Body className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
 					<DescriptionList columns={2}>
-						<DescriptionList.Item term="Suite">
+						<DescriptionList.Item term={t('runs.builder.suite')}>
 							<SuiteChip datasetId={run.datasetId} size="sm" />
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Selector">
+						<DescriptionList.Item term={t('runs.detail.descSelector')}>
 							<div className="flex flex-wrap gap-1">
 								{selectorPills.map((pill) => (
 									<MetricPill key={pill} value={pill} />
 								))}
 							</div>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Invoke Config">
+						<DescriptionList.Item term={t('runs.detail.descInvokeConfig')}>
 							<span className="text-basalt-sm tabular-nums">
 								{run.mode === 'batch'
 									? `concurrency=${run.invokeConfig.concurrency ?? 2}`
@@ -552,7 +575,7 @@ export function RunDetailPanel({
 								{` · timeout=${Math.round((run.invokeConfig.timeoutMs ?? 90_000) / 1000)}s`}
 							</span>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Vocabulary">
+						<DescriptionList.Item term={t('runs.detail.descVocabulary')}>
 							<div className="space-y-1.5">
 								<VocabBadge run={run} showBaseline />
 								{hotwords.length > 0 ? (
@@ -564,10 +587,10 @@ export function RunDetailPanel({
 								) : null}
 							</div>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Normalizer">
+						<DescriptionList.Item term={t('runs.detail.descNormalizer')}>
 							<Code className="text-basalt-xs">{run.normalizerVersion}</Code>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Hashes">
+						<DescriptionList.Item term={t('runs.detail.descHashes')}>
 							<span className="text-basalt-xs text-basalt-muted-foreground font-mono">
 								set:{run.selectedSamplesSha256.slice(0, 10)} · cfg:
 								{run.configFingerprint.slice(0, 10)}
@@ -576,25 +599,27 @@ export function RunDetailPanel({
 					</DescriptionList>
 
 					<DescriptionList columns={2}>
-						<DescriptionList.Item term="Host">
+						<DescriptionList.Item term={t('runs.detail.descHost')}>
 							<span className="text-basalt-sm">
 								{envFacts.hostname ?? '—'} ({envFacts.platform ?? '—'})
 							</span>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="CPU & Runtime">
+						<DescriptionList.Item term={t('runs.detail.descCpuRuntime')}>
 							<span className="text-basalt-sm">
 								{envFacts.cpuModel ?? '—'}
 								{envFacts.cpuCores !== null ? ` (${envFacts.cpuCores}c)` : ''}
 								{envFacts.bunVersion ? ` · Bun ${envFacts.bunVersion}` : ''}
 							</span>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Started">{run.startedAt}</DescriptionList.Item>
-						<DescriptionList.Item term="Completed">
-							{run.completedAt ?? 'In progress'}
+						<DescriptionList.Item term={t('runs.detail.descStarted')}>
+							{run.startedAt}
+						</DescriptionList.Item>
+						<DescriptionList.Item term={t('runs.detail.descCompleted')}>
+							{run.completedAt ?? t('runs.detail.inProgress')}
 						</DescriptionList.Item>
 						{run.mode === 'streaming' ? (
 							<>
-								<DescriptionList.Item term="Loop Lag">
+								<DescriptionList.Item term={t('runs.detail.descLoopLag')}>
 									<span className="text-basalt-sm tabular-nums">
 										P50{' '}
 										{envFacts.loopLagP50Ms !== null ? `${envFacts.loopLagP50Ms.toFixed(2)}ms` : '—'}{' '}
@@ -604,7 +629,7 @@ export function RunDetailPanel({
 										{envFacts.loopLagMaxMs !== null ? `${envFacts.loopLagMaxMs.toFixed(2)}ms` : '—'}
 									</span>
 								</DescriptionList.Item>
-								<DescriptionList.Item term="Late Chunks">
+								<DescriptionList.Item term={t('runs.detail.descLateChunks')}>
 									<span className="text-basalt-sm tabular-nums">
 										{envFacts.totalLateChunks ?? 0} / {envFacts.totalSentChunks ?? 0} (
 										{envFacts.lateChunkPct !== null
@@ -625,10 +650,10 @@ export function RunDetailPanel({
 				<LayerCard>
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
-							<LayerCard.Title>Slice Breakdown</LayerCard.Title>
+							<LayerCard.Title>{t('runs.detail.sliceBreakdownTitle')}</LayerCard.Title>
 							<CountPill
 								count={sliceRows.length}
-								tooltip="按 Slice 聚合的明细指标（点击 Slice 徽章可联动过滤下方 Executed Cases）"
+								tooltip={t('runs.detail.sliceBreakdownTooltip')}
 							/>
 						</div>
 						{sliceFilter !== 'all' ? (
@@ -641,7 +666,7 @@ export function RunDetailPanel({
 									setPage(1)
 								}}
 							>
-								Reset Slice ({sliceFilter})
+								{t('runs.detail.resetSlice', { slice: sliceFilter })}
 							</Button>
 						) : null}
 					</LayerCard.Header>
@@ -651,7 +676,7 @@ export function RunDetailPanel({
 						columns={sliceCols}
 						density="compact"
 						getRowId={(r) => r.sliceKey}
-						aria-label="Run slice breakdown"
+						aria-label={t('runs.detail.sliceTableAria')}
 					/>
 				</LayerCard>
 			) : null}
@@ -660,10 +685,10 @@ export function RunDetailPanel({
 				<LayerCard>
 					<LayerCard.Header divided>
 						<div className="flex flex-wrap items-center gap-2">
-							<LayerCard.Title>Executed Cases</LayerCard.Title>
+							<LayerCard.Title>{t('runs.detail.executedCasesTitle')}</LayerCard.Title>
 							<CountPill
 								count={`${filteredCases.length}/${runSamples.length}`}
-								tooltip="本次 Run 逐条执行并评分的完整 Case 明细，点击 Replay 可听音并查看对齐轨迹"
+								tooltip={t('runs.detail.executedCasesTooltip')}
 							/>
 						</div>
 						<div className="flex flex-wrap items-center gap-2">
@@ -677,11 +702,13 @@ export function RunDetailPanel({
 									}
 								}}
 							>
-								<ToggleGroupItem value="all">All</ToggleGroupItem>
-								<ToggleGroupItem value="ok">OK</ToggleGroupItem>
-								<ToggleGroupItem value="issues">Issues</ToggleGroupItem>
-								<ToggleGroupItem value="high-mer">MER ≥ 15%</ToggleGroupItem>
-								<ToggleGroupItem value="audited">Audited</ToggleGroupItem>
+								<ToggleGroupItem value="all">{t('runs.progress.filterAll')}</ToggleGroupItem>
+								<ToggleGroupItem value="ok">{t('runs.progress.filterOk')}</ToggleGroupItem>
+								<ToggleGroupItem value="issues">{t('runs.progress.filterIssues')}</ToggleGroupItem>
+								<ToggleGroupItem value="high-mer">
+									{t('runs.progress.filterHighMer')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="audited">{t('runs.detail.filterAudited')}</ToggleGroupItem>
 							</ToggleGroup>
 							<Select
 								value={sliceFilter}
@@ -691,10 +718,10 @@ export function RunDetailPanel({
 								}}
 							>
 								<SelectTrigger className="w-[180px]">
-									<SelectValue placeholder="All slices" />
+									<SelectValue placeholder={t('runs.builder.allSlices')} />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="all">All slices</SelectItem>
+									<SelectItem value="all">{t('runs.builder.allSlices')}</SelectItem>
 									{availableSlices.map((sl) => (
 										<SelectItem key={sl} value={sl}>
 											{sl}
@@ -712,9 +739,9 @@ export function RunDetailPanel({
 									}
 								}}
 							>
-								<ToggleGroupItem value="order">Order</ToggleGroupItem>
-								<ToggleGroupItem value="worst-mer">Worst MER</ToggleGroupItem>
-								<ToggleGroupItem value="slowest">Slowest</ToggleGroupItem>
+								<ToggleGroupItem value="order">{t('runs.planReview.sortOrder')}</ToggleGroupItem>
+								<ToggleGroupItem value="worst-mer">{t('runs.detail.sortWorstMer')}</ToggleGroupItem>
+								<ToggleGroupItem value="slowest">{t('runs.detail.sortSlowest')}</ToggleGroupItem>
 							</ToggleGroup>
 							<SearchInput
 								value={query}
@@ -722,7 +749,7 @@ export function RunDetailPanel({
 									setQuery(next)
 									setPage(1)
 								}}
-								placeholder="Filter case ID, slice, text..."
+								placeholder={t('runs.progress.searchPlaceholder')}
 								className="w-56"
 							/>
 						</div>
@@ -741,7 +768,7 @@ export function RunDetailPanel({
 									setPageSize(nextSize)
 									setPage(1)
 								}}
-								ariaLabel="Executed cases pagination top"
+								ariaLabel={t('runs.detail.pagerTopAria')}
 							/>
 						</div>
 					) : null}
@@ -750,8 +777,8 @@ export function RunDetailPanel({
 							<ExecutedCasesListSkeleton rows={5} />
 						) : pagedCases.length === 0 ? (
 							<LayerCard.Empty
-								title="No matching cases"
-								description="Adjust status, slice, or search filters."
+								title={t('runs.detail.emptyCasesTitle')}
+								description={t('runs.detail.emptyCasesDesc')}
 							/>
 						) : (
 							<>
@@ -807,10 +834,15 @@ export function RunDetailPanel({
 														variant="soft"
 														tooltip={
 															score.extMetrics.semanticReason ||
-															`Semantic severity: ${score.extMetrics.semanticJudgeSeverity}`
+															t('runs.detail.semanticSeverityFallback', {
+																severity: score.extMetrics.semanticJudgeSeverity,
+															})
 														}
 													>
-														{getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity).label}
+														{t(
+															getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity)
+																.labelKey,
+														)}
 														{score.extMetrics.semErrorRate !== undefined &&
 														score.extMetrics.semErrorRate !== null
 															? ` (${(score.extMetrics.semErrorRate * 100).toFixed(1)}%)`
@@ -821,18 +853,22 @@ export function RunDetailPanel({
 													<InfoBadge
 														tone="warning"
 														variant="outline"
-														tooltip="Magpie 语义裁判怀疑该条参考真值存在缺漏或标错（仅作审计提示，不自动改写真值）"
+														tooltip={t('runs.detail.suspectedDirtyGtTooltip')}
 													>
-														Suspected Dirty GT
+														{t('runs.detail.suspectedDirtyGt')}
 													</InfoBadge>
 												) : null}
 												{score.extMetrics?.tradSimpDiffCount ? (
 													<InfoBadge
 														tone="neutral"
 														variant="outline"
-														tooltip={`包含 ${score.extMetrics.tradSimpDiffCount} 处繁简字形差异（Rule MER 诚实计入，语义尺独立判意）`}
+														tooltip={t('runs.detail.tradSimpDiffTooltip', {
+															count: score.extMetrics.tradSimpDiffCount,
+														})}
 													>
-														繁简×{score.extMetrics.tradSimpDiffCount}
+														{t('runs.detail.tradSimpDiff', {
+															count: score.extMetrics.tradSimpDiffCount,
+														})}
 													</InfoBadge>
 												) : null}
 												<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />
@@ -842,7 +878,7 @@ export function RunDetailPanel({
 															? `${Math.round(score.wallElapsedMs)}ms`
 															: '—'
 													}
-													tooltip="单条 Case 端到端请求耗时"
+													tooltip={t('runs.progress.caseLatencyTooltip')}
 												/>
 												{score.ttftMs !== null ? (
 													<MetricPill
@@ -865,18 +901,19 @@ export function RunDetailPanel({
 													onClick={() => onReplayCase(sample.sampleId)}
 												>
 													<Activity className="mr-1 size-3.5" />
-													Replay
+													{t('runs.progress.replay')}
 												</Button>
 											</div>
 										</div>
 										<div className="text-basalt-sm text-basalt-muted-foreground">
-											Ref: {sample.groundTruth.refFormatted || '(Non-Speech)'}
+											Ref:{' '}
+											{sample.groundTruth.refFormatted || t('runs.progress.nonSpeechPlaceholder')}
 										</div>
 										<div className="text-basalt-base">
 											Hyp:{' '}
 											{score.errorMessage
-												? `ERR: ${score.errorMessage}`
-												: score.hypRaw || '(empty)'}
+												? t('models.inspector.test.errPrefix', { msg: score.errorMessage })
+												: score.hypRaw || t('models.inspector.test.emptyOutput')}
 										</div>
 									</div>
 								))}
@@ -894,7 +931,7 @@ export function RunDetailPanel({
 													block: 'nearest',
 												})
 											}}
-											ariaLabel="Executed cases pagination bottom"
+											ariaLabel={t('runs.detail.pagerBottomAria')}
 										/>
 									</div>
 								) : null}

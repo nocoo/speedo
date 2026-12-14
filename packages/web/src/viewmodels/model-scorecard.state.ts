@@ -7,6 +7,7 @@ import {
 	computeUnifiedMer,
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
+import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
 export type AsrScoreDimensionId =
 	| 'accuracy'
@@ -211,8 +212,99 @@ export const ASR_STREAMING_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = 
 
 export const ASR_SCORE_DIMENSIONS: readonly AsrScoreDimensionSpec[] = ASR_BATCH_SCORE_DIMENSIONS
 
-export function getScoreDimensionsForMode(mode: EvalMode): readonly AsrScoreDimensionSpec[] {
-	return mode === 'streaming' ? ASR_STREAMING_SCORE_DIMENSIONS : ASR_BATCH_SCORE_DIMENSIONS
+const BATCH_DIM_KEYS: Record<
+	AsrScoreDimensionId,
+	{ label: MessageKey; shortLabel: MessageKey; formula: MessageKey }
+> = {
+	accuracy: {
+		label: 'models.scorecard.dim.accuracy.label',
+		shortLabel: 'models.scorecard.dim.accuracy.shortLabel',
+		formula: 'models.scorecard.dim.accuracy.formula',
+	},
+	format_itn: {
+		label: 'models.scorecard.dim.format_itn.label',
+		shortLabel: 'models.scorecard.dim.format_itn.shortLabel',
+		formula: 'models.scorecard.dim.format_itn.formulaBatch',
+	},
+	completeness: {
+		label: 'models.scorecard.dim.completeness.label',
+		shortLabel: 'models.scorecard.dim.completeness.shortLabel',
+		formula: 'models.scorecard.dim.completeness.formula',
+	},
+	tail_integrity: {
+		label: 'models.scorecard.dim.tail_integrity.labelBatch',
+		shortLabel: 'models.scorecard.dim.tail_integrity.shortLabel',
+		formula: 'models.scorecard.dim.tail_integrity.formulaBatch',
+	},
+	entity: {
+		label: 'models.scorecard.dim.entity.label',
+		shortLabel: 'models.scorecard.dim.entity.shortLabel',
+		formula: 'models.scorecard.dim.entity.formulaBatch',
+	},
+	hallucination: {
+		label: 'models.scorecard.dim.hallucination.label',
+		shortLabel: 'models.scorecard.dim.hallucination.shortLabel',
+		formula: 'models.scorecard.dim.hallucination.formula',
+	},
+	stability: {
+		label: 'models.scorecard.dim.stability.labelBatch',
+		shortLabel: 'models.scorecard.dim.stability.shortLabel',
+		formula: 'models.scorecard.dim.stability.formulaBatch',
+	},
+	speed: {
+		label: 'models.scorecard.dim.speed.labelBatch',
+		shortLabel: 'models.scorecard.dim.speed.shortLabelBatch',
+		formula: 'models.scorecard.dim.speed.formulaBatch',
+	},
+}
+
+const STREAMING_DIM_KEYS: Record<
+	AsrScoreDimensionId,
+	{ label: MessageKey; shortLabel: MessageKey; formula: MessageKey }
+> = {
+	accuracy: BATCH_DIM_KEYS.accuracy,
+	format_itn: {
+		...BATCH_DIM_KEYS.format_itn,
+		formula: 'models.scorecard.dim.format_itn.formulaStreaming',
+	},
+	completeness: BATCH_DIM_KEYS.completeness,
+	tail_integrity: {
+		label: 'models.scorecard.dim.tail_integrity.labelStreaming',
+		shortLabel: 'models.scorecard.dim.tail_integrity.shortLabel',
+		formula: 'models.scorecard.dim.tail_integrity.formulaStreaming',
+	},
+	entity: {
+		...BATCH_DIM_KEYS.entity,
+		formula: 'models.scorecard.dim.entity.formulaStreaming',
+	},
+	hallucination: BATCH_DIM_KEYS.hallucination,
+	stability: {
+		label: 'models.scorecard.dim.stability.labelStreaming',
+		shortLabel: 'models.scorecard.dim.stability.shortLabel',
+		formula: 'models.scorecard.dim.stability.formulaStreaming',
+	},
+	speed: {
+		label: 'models.scorecard.dim.speed.labelStreaming',
+		shortLabel: 'models.scorecard.dim.speed.shortLabelStreaming',
+		formula: 'models.scorecard.dim.speed.formulaStreaming',
+	},
+}
+
+export function getScoreDimensionsForMode(
+	mode: EvalMode,
+	locale: Locale = 'en',
+): readonly AsrScoreDimensionSpec[] {
+	const base = mode === 'streaming' ? ASR_STREAMING_SCORE_DIMENSIONS : ASR_BATCH_SCORE_DIMENSIONS
+	const keysMap = mode === 'streaming' ? STREAMING_DIM_KEYS : BATCH_DIM_KEYS
+	return base.map((dim) => {
+		const keys = keysMap[dim.id]
+		return {
+			...dim,
+			label: translate(locale, keys.label),
+			shortLabel: translate(locale, keys.shortLabel),
+			formulaSummary: translate(locale, keys.formula),
+		}
+	})
 }
 
 function clamp05(value: number): number {
@@ -247,6 +339,7 @@ function computeNeBreakdown(agg: SliceAggregateRecord | null): NeFlickerBreakdow
 function scoreSpeedDimension(
 	agg: SliceAggregateRecord,
 	mode: EvalMode,
+	locale: Locale,
 ): { score5: number | null; rawLabel: string; mfaDisclosure: string | null } {
 	const isStreaming =
 		mode === 'streaming' ||
@@ -294,12 +387,12 @@ function scoreSpeedDimension(
 		}
 		const mfaDisclosure =
 			mode === 'streaming' && !hasStableP90
-				? 'Stable Latency N/A · Requires MFA word alignments'
+				? translate(locale, 'models.scorecard.mfaDisclosure')
 				: null
 		if (weightedParts.length > 0) {
 			const wSum = weightedParts.reduce((s, p) => s + p.weight, 0)
 			const score = weightedParts.reduce((s, p) => s + p.score * p.weight, 0) / wSum
-			if (mfaDisclosure) labels.push('Stable N/A (No MFA)')
+			if (mfaDisclosure) labels.push(translate(locale, 'models.scorecard.raw.stableNaNoMfa'))
 			return { score5: clamp05(score), rawLabel: labels.join(' · '), mfaDisclosure }
 		}
 		return { score5: null, rawLabel: mfaDisclosure ?? 'N/A', mfaDisclosure }
@@ -316,6 +409,7 @@ function scoreSpeedDimension(
 function scoreStabilityDimension(
 	agg: SliceAggregateRecord,
 	mode: EvalMode,
+	locale: Locale,
 ): { score5: number; rawLabel: string } {
 	const reliabilityScore = clamp05(5 * (1 - (agg.failureRate * 4.0 + agg.emptyRate * 2.5)))
 	if (
@@ -328,12 +422,18 @@ function scoreStabilityDimension(
 		const blended = clamp05(reliabilityScore * 0.55 + flickerScore * 0.45)
 		return {
 			score5: blended,
-			rawLabel: `Fail ${pctLabel(agg.failureRate)} · NE ${pctLabel(agg.neNormalizedMean, 1)}`,
+			rawLabel: translate(locale, 'models.scorecard.raw.stabilityStreaming', {
+				fail: pctLabel(agg.failureRate),
+				ne: pctLabel(agg.neNormalizedMean, 1),
+			}),
 		}
 	}
 	return {
 		score5: reliabilityScore,
-		rawLabel: `Fail ${pctLabel(agg.failureRate)} · Empty ${pctLabel(agg.emptyRate)}`,
+		rawLabel: translate(locale, 'models.scorecard.raw.stabilityBatch', {
+			fail: pctLabel(agg.failureRate),
+			empty: pctLabel(agg.emptyRate),
+		}),
 	}
 }
 
@@ -341,8 +441,9 @@ function scoreFromAggregate(
 	agg: SliceAggregateRecord | null,
 	mode: EvalMode,
 	evaluatedRunCount: number,
+	locale: Locale,
 ): ModelScorecard {
-	const dimSpecs = getScoreDimensionsForMode(mode)
+	const dimSpecs = getScoreDimensionsForMode(mode, locale)
 	if (!agg) {
 		return {
 			track: mode,
@@ -352,7 +453,7 @@ function scoreFromAggregate(
 				score5: null,
 				rawLabel: 'N/A',
 			})),
-			unexpectedBehaviors: buildUnexpectedBehaviors(null),
+			unexpectedBehaviors: buildUnexpectedBehaviors(null, locale),
 			totalAffectedPct: 0,
 			evaluatedRunCount,
 			mfaDisclosure: null,
@@ -360,8 +461,8 @@ function scoreFromAggregate(
 		}
 	}
 
-	const speed = scoreSpeedDimension(agg, mode)
-	const stability = scoreStabilityDimension(agg, mode)
+	const speed = scoreSpeedDimension(agg, mode, locale)
+	const stability = scoreStabilityDimension(agg, mode, locale)
 	const semMer = agg.extMetrics?.semMer ?? null
 	const unifiedMer = computeUnifiedMer(agg.normMer, semMer)
 
@@ -373,7 +474,9 @@ function scoreFromAggregate(
 						rawLabel:
 							semMer !== null
 								? `Uni ${pctLabel(unifiedMer, 2)} (Rule ${pctLabel(agg.normMer, 1)} · Sem ${pctLabel(semMer, 1)})`
-								: `Rule ${pctLabel(agg.normMer, 2)} (Sem pending)`,
+								: translate(locale, 'models.scorecard.raw.accuracyRuleOnly', {
+										rule: pctLabel(agg.normMer, 2),
+									}),
 					}
 				: { score5: null, rawLabel: 'N/A' },
 		format_itn:
@@ -401,7 +504,9 @@ function scoreFromAggregate(
 				: agg.prematureCutoffRate !== null
 					? {
 							score5: clamp05(5 * (1 - agg.prematureCutoffRate * 2.5)),
-							rawLabel: `Cutoff ${pctLabel(agg.prematureCutoffRate)}`,
+							rawLabel: translate(locale, 'models.scorecard.raw.cutoff', {
+								rate: pctLabel(agg.prematureCutoffRate),
+							}),
 						}
 					: { score5: null, rawLabel: 'N/A' },
 		entity:
@@ -442,7 +547,7 @@ function scoreFromAggregate(
 
 	const overallScore5 = weightSum > 0 ? Number((weightedScoreSum / weightSum).toFixed(2)) : null
 
-	const unexpectedBehaviors = buildUnexpectedBehaviors(agg)
+	const unexpectedBehaviors = buildUnexpectedBehaviors(agg, locale)
 	const totalAffectedPct = Number(
 		Math.min(
 			100,
@@ -462,7 +567,10 @@ function scoreFromAggregate(
 	}
 }
 
-function buildUnexpectedBehaviors(agg: SliceAggregateRecord | null): UnexpectedBehaviorItem[] {
+function buildUnexpectedBehaviors(
+	agg: SliceAggregateRecord | null,
+	locale: Locale,
+): UnexpectedBehaviorItem[] {
 	const toPct = (rate: number | null | undefined) =>
 		rate !== null && rate !== undefined && Number.isFinite(rate)
 			? Number((Math.max(0, rate) * 100).toFixed(1))
@@ -471,43 +579,43 @@ function buildUnexpectedBehaviors(agg: SliceAggregateRecord | null): UnexpectedB
 	return [
 		{
 			id: 'empty_output',
-			label: 'No Meaningful Output',
-			description: 'Empty transcript emitted on valid speech cases.',
+			label: translate(locale, 'models.scorecard.behavior.empty_output.label'),
+			description: translate(locale, 'models.scorecard.behavior.empty_output.desc'),
 			ratePct: toPct(agg?.emptyRate),
 			measured: agg !== null,
 		},
 		{
 			id: 'api_failure',
-			label: 'API / Timeout Failure',
-			description: 'Provider returned error, transport failure, or exceeded timeout.',
+			label: translate(locale, 'models.scorecard.behavior.api_failure.label'),
+			description: translate(locale, 'models.scorecard.behavior.api_failure.desc'),
 			ratePct: toPct(agg?.failureRate),
 			measured: agg !== null,
 		},
 		{
 			id: 'silence_hallucination',
-			label: 'Silence Hallucination',
-			description: 'Non-speech or ambient noise fixtures triggered fabricated words.',
+			label: translate(locale, 'models.scorecard.behavior.silence_hallucination.label'),
+			description: translate(locale, 'models.scorecard.behavior.silence_hallucination.desc'),
 			ratePct: toPct(agg?.falseEmissionRate),
 			measured: agg?.falseEmissionRate !== null && agg?.falseEmissionRate !== undefined,
 		},
 		{
 			id: 'looping',
-			label: 'Repetitive Looping',
-			description: 'Repeated 5-gram token loops detected in transcript output.',
+			label: translate(locale, 'models.scorecard.behavior.looping.label'),
+			description: translate(locale, 'models.scorecard.behavior.looping.desc'),
 			ratePct: toPct(agg?.loopingRate),
 			measured: agg?.loopingRate !== null && agg?.loopingRate !== undefined,
 		},
 		{
 			id: 'premature_cutoff',
-			label: 'Premature Cutoff',
-			description: 'Streaming finalization truncated tail audio before speech offset.',
+			label: translate(locale, 'models.scorecard.behavior.premature_cutoff.label'),
+			description: translate(locale, 'models.scorecard.behavior.premature_cutoff.desc'),
 			ratePct: toPct(agg?.prematureCutoffRate),
 			measured: agg?.prematureCutoffRate !== null && agg?.prematureCutoffRate !== undefined,
 		},
 		{
 			id: 'critical_semantic',
-			label: 'Critical Semantic (CER)',
-			description: 'Utterances with meaning reversal, wrong key entity/number, or garbled clause.',
+			label: translate(locale, 'models.scorecard.behavior.critical_semantic.label'),
+			description: translate(locale, 'models.scorecard.behavior.critical_semantic.desc'),
 			ratePct: toPct(agg?.extMetrics?.criticalErrorRate),
 			measured:
 				agg?.extMetrics?.criticalErrorRate !== null &&
@@ -573,13 +681,14 @@ function aggregateOveralls(overalls: readonly SliceAggregateRecord[]): SliceAggr
 	}
 }
 
-export function computeRunScorecard(item: RunSummaryItem): ModelScorecard {
-	return scoreFromAggregate(item.overall, item.run.mode, item.overall ? 1 : 0)
+export function computeRunScorecard(item: RunSummaryItem, locale: Locale = 'en'): ModelScorecard {
+	return scoreFromAggregate(item.overall, item.run.mode, item.overall ? 1 : 0, locale)
 }
 
 export function computeModelScorecard(
 	runs: readonly RunSummaryItem[],
 	modeFilter?: EvalMode,
+	locale: Locale = 'en',
 ): ModelScorecard {
 	const scoped = modeFilter ? runs.filter((r) => r.run.mode === modeFilter) : runs
 	const scoredRuns = scoped.filter(
@@ -587,28 +696,29 @@ export function computeModelScorecard(
 	)
 	const fallbackMode: EvalMode = modeFilter ?? 'batch'
 	if (scoredRuns.length === 0) {
-		return scoreFromAggregate(null, fallbackMode, 0)
+		return scoreFromAggregate(null, fallbackMode, 0, locale)
 	}
 	if (scoredRuns.length === 1 && scoredRuns[0]) {
-		return computeRunScorecard(scoredRuns[0])
+		return computeRunScorecard(scoredRuns[0], locale)
 	}
 
 	const aggregated = aggregateOveralls(scoredRuns.map((r) => r.overall))
 	const primaryMode: EvalMode =
 		modeFilter ?? (scoredRuns.some((r) => r.run.mode === 'streaming') ? 'streaming' : 'batch')
 
-	return scoreFromAggregate(aggregated, primaryMode, scoredRuns.length)
+	return scoreFromAggregate(aggregated, primaryMode, scoredRuns.length, locale)
 }
 
 export function computeDualTrackModelScorecard(
 	runs: readonly RunSummaryItem[],
+	locale: Locale = 'en',
 ): DualTrackModelScorecard {
 	const batchRuns = runs.filter((r) => r.run.mode === 'batch' && r.overall !== null)
 	const streamingRuns = runs.filter((r) => r.run.mode === 'streaming' && r.overall !== null)
 
-	const batch = batchRuns.length > 0 ? computeModelScorecard(batchRuns, 'batch') : null
+	const batch = batchRuns.length > 0 ? computeModelScorecard(batchRuns, 'batch', locale) : null
 	const streaming =
-		streamingRuns.length > 0 ? computeModelScorecard(streamingRuns, 'streaming') : null
+		streamingRuns.length > 0 ? computeModelScorecard(streamingRuns, 'streaming', locale) : null
 
 	const primaryTrack: EvalMode =
 		batch && streaming
@@ -619,7 +729,8 @@ export function computeDualTrackModelScorecard(
 				? 'streaming'
 				: 'batch'
 	const primary =
-		(primaryTrack === 'streaming' ? streaming : batch) ?? scoreFromAggregate(null, primaryTrack, 0)
+		(primaryTrack === 'streaming' ? streaming : batch) ??
+		scoreFromAggregate(null, primaryTrack, 0, locale)
 
 	let streamingGap: StreamingDegradationGap | null = null
 	if (batch && streaming) {

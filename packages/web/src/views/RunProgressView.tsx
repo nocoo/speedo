@@ -32,6 +32,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useRunSamples } from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
@@ -79,6 +80,7 @@ export function RunProgressView({
 	onOpenBadCases: (runId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 }) {
+	const { t } = useI18n()
 	const [nowMs, setNowMs] = useState(() => Date.now())
 	const [feedFilter, setFeedFilter] = useState<LiveFeedFilter>('all')
 	const [searchQuery, setSearchQuery] = useState('')
@@ -180,7 +182,10 @@ export function RunProgressView({
 	}
 	if (effectiveState.groupSteps.length > 1) {
 		subtitleParts.push(
-			`Model ${Math.min(effectiveState.currentStepIndex + 1, effectiveState.groupSteps.length)}/${effectiveState.groupSteps.length}`,
+			t('runs.progress.modelStep', {
+				current: Math.min(effectiveState.currentStepIndex + 1, effectiveState.groupSteps.length),
+				total: effectiveState.groupSteps.length,
+			}),
 		)
 	}
 
@@ -189,12 +194,10 @@ export function RunProgressView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				back={back ?? { label: 'Back to Eval Runs', onClick: onBackToRuns }}
-				title="Run Progress"
+				back={back ?? { label: t('runs.progress.backToEvalRuns'), onClick: onBackToRuns }}
+				title={t('runs.progress.title')}
 				description={
-					subtitleParts.length > 0
-						? subtitleParts.join(' · ')
-						: 'Real-time evaluation execution monitor'
+					subtitleParts.length > 0 ? subtitleParts.join(' · ') : t('runs.progress.defaultDesc')
 				}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
@@ -202,7 +205,7 @@ export function RunProgressView({
 							tone={phaseTone}
 							variant="soft"
 							dot={isLiveRunning || isCompleted || isFailed}
-							tooltip="当前评测任务的实时执行生命周期状态"
+							tooltip={t('runs.progress.phaseTooltip')}
 						>
 							{phaseLabel}
 						</InfoBadge>
@@ -219,16 +222,16 @@ export function RunProgressView({
 							className="tabular-nums"
 							tooltip={describeLoopLagTooltip(lagHealth, effectiveState.loopLagP99Ms)}
 						>
-							Lag P99:{' '}
+							{t('runs.builder.lagP99')}{' '}
 							{effectiveState.loopLagP99Ms !== null
 								? `${effectiveState.loopLagP99Ms.toFixed(1)}ms`
-								: 'Idle'}
+								: t('runs.builder.idle')}
 						</InfoBadge>
 						{isFinished && targetRunId ? (
 							<>
 								<Button type="button" variant="default" onClick={() => onOpenReplay(targetRunId)}>
 									<Activity className="mr-1.5 size-3.5" />
-									Open Replay & Compare
+									{t('runs.progress.openReplayCompare')}
 								</Button>
 								<Button
 									type="button"
@@ -236,7 +239,7 @@ export function RunProgressView({
 									onClick={() => onOpenBadCases(targetRunId)}
 								>
 									<FileWarning className="mr-1.5 size-3.5" />
-									Bad Cases
+									{t('runs.progress.badCases')}
 								</Button>
 								<Button
 									type="button"
@@ -249,7 +252,7 @@ export function RunProgressView({
 									}
 								>
 									<Sparkles className="mr-1.5 size-3.5" />
-									AI Judge
+									{t('runs.builder.aiJudge')}
 								</Button>
 							</>
 						) : null}
@@ -259,40 +262,43 @@ export function RunProgressView({
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Overall Progress"
+					label={t('runs.progress.overallProgress')}
 					value={`${metrics.overallCompleted} / ${metrics.overallTotal}`}
-					subtitle={`${metrics.remaining} cases remaining`}
+					subtitle={t('runs.progress.casesRemaining', { count: metrics.remaining })}
 					trendContent={
 						<CountPill
 							count={`${metrics.overallPct}%`}
 							tone={isCompleted ? 'success' : isLiveRunning ? 'info' : 'neutral'}
-							tooltip="本次单次评测或对比组队列全部 Case 的总体完成比例"
+							tooltip={t('runs.progress.overallPctTooltip')}
 						/>
 					}
 				/>
 				<StatCard
-					label="Current Case"
+					label={t('runs.progress.currentCase')}
 					value={
 						firstActive
 							? firstActive.sampleId
 							: isCompleted
-								? 'All Done'
+								? t('runs.progress.stateDone')
 								: isFailed
-									? 'Stopped'
+									? t('runs.progress.stateStopped')
 									: isLiveRunning
-										? 'Preparing...'
-										: 'None'
+										? t('runs.progress.statePreparing')
+										: t('runs.progress.stateNone')
 					}
 					subtitle={
 						firstActive
-							? `${effectiveState.activeSamples.length} in flight · ${firstActive.slice}`
+							? t('runs.progress.inFlightSub', {
+									count: effectiveState.activeSamples.length,
+									slice: firstActive.slice,
+								})
 							: isFinished && targetRunId
-								? `Run ${targetRunId.slice(-6)}`
-								: 'Waiting for runner'
+								? t('runs.progress.runSub', { shortId: targetRunId.slice(-6) })
+								: t('runs.progress.waitingRunner')
 					}
 					trendContent={
 						effectiveState.activeSamples.length > 0 ? (
-							<InfoBadge tone="info" variant="soft" tooltip="当前正在调用模型推理的活跃 Case 序号">
+							<InfoBadge tone="info" variant="soft" tooltip={t('runs.progress.activeOrderTooltip')}>
 								#{firstActive?.orderIndex}/{effectiveState.total}
 							</InfoBadge>
 						) : isCompleted ? (
@@ -303,11 +309,15 @@ export function RunProgressView({
 					}
 				/>
 				<StatCard
-					label="Live Accuracy"
+					label={t('runs.progress.liveAccuracy')}
 					value={
 						metrics.runningNormMer !== null ? `${(metrics.runningNormMer * 100).toFixed(2)}%` : '—'
 					}
-					subtitle={`OK ${metrics.okCount} · Empty ${metrics.emptyCount} · Err ${metrics.errorCount}`}
+					subtitle={t('runs.progress.liveStatusSub', {
+						ok: metrics.okCount,
+						empty: metrics.emptyCount,
+						err: metrics.errorCount,
+					})}
 					trendContent={
 						metrics.runningNormMer !== null ? (
 							<MerBadge rate={metrics.runningNormMer} prefix="Avg Norm" />
@@ -315,20 +325,20 @@ export function RunProgressView({
 					}
 				/>
 				<StatCard
-					label="Elapsed & ETA"
+					label={t('runs.progress.elapsedEta')}
 					value={formatElapsedCompact(metrics.elapsedWallMs)}
 					subtitle={
 						isLiveRunning
-							? `ETA ${formatElapsedCompact(metrics.etaMs)}`
+							? t('runs.progress.etaPrefix', { eta: formatElapsedCompact(metrics.etaMs) })
 							: metrics.avgSampleMs !== null
-								? `Avg ${Math.round(metrics.avgSampleMs)}ms / case`
-								: 'No timing yet'
+								? t('runs.progress.avgPerCase', { ms: Math.round(metrics.avgSampleMs) })
+								: t('runs.progress.noTimingYet')
 					}
 					trendContent={
 						metrics.avgSampleMs !== null ? (
 							<MetricPill
-								value={`${Math.round(metrics.avgSampleMs)}ms/case`}
-								tooltip="已完成 Case 的平均端到端请求耗时"
+								value={t('runs.progress.msPerCase', { ms: Math.round(metrics.avgSampleMs) })}
+								tooltip={t('runs.progress.avgSampleTooltip')}
 							/>
 						) : undefined
 					}
@@ -341,14 +351,14 @@ export function RunProgressView({
 					targetId={(effectiveState.lastGroupId ?? targetRunId) as string}
 					defaultExpanded
 					compact
-					emptyHint="Auto-AI runs automatically on real evaluations (configurable in Settings), or click Analyze with AI now."
+					emptyHint={t('runs.progress.aiEmptyHint')}
 				/>
 			) : null}
 
 			<LayerCard>
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
-						<LayerCard.Title>Execution Progress</LayerCard.Title>
+						<LayerCard.Title>{t('runs.progress.executionProgress')}</LayerCard.Title>
 						{targetRunId ? (
 							<RunBadge
 								runId={targetRunId}
@@ -375,7 +385,7 @@ export function RunProgressView({
 								tone="info"
 								variant="soft"
 								className="tabular-nums"
-								tooltip="当前执行 Run 的 Case 完成进度"
+								tooltip={t('runs.progress.currentRunPctTooltip')}
 							>
 								{effectiveState.completed} / {effectiveState.total} ({metrics.currentRunPct}%)
 							</InfoBadge>
@@ -388,7 +398,7 @@ export function RunProgressView({
 					{effectiveState.groupSteps.length > 1 ? (
 						<div className="space-y-2">
 							<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
-								Model Queue ({effectiveState.groupSteps.length} runs)
+								{t('runs.progress.modelQueue', { count: effectiveState.groupSteps.length })}
 							</div>
 							<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 								{effectiveState.groupSteps.map((step) => (
@@ -426,15 +436,18 @@ export function RunProgressView({
 							<div className="flex items-center justify-between gap-2">
 								<div className="flex items-center gap-2 text-basalt-sm font-semibold">
 									<Loader2 className="size-4 animate-spin text-basalt-primary" />
-									<span>Currently Processing</span>
+									<span>{t('runs.progress.currentlyProcessing')}</span>
 									<CountPill
 										count={effectiveState.activeSamples.length}
 										tone="info"
-										tooltip="当前并发执行中的 Case 数（Batch 并发或 Streaming 逐句）"
+										tooltip={t('runs.progress.inFlightTooltip')}
 									/>
 								</div>
 								<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-									{effectiveState.completed} of {effectiveState.total} completed
+									{t('runs.progress.ofCompleted', {
+										completed: effectiveState.completed,
+										total: effectiveState.total,
+									})}
 								</span>
 							</div>
 
@@ -470,7 +483,7 @@ export function RunProgressView({
 												<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 													<MetricPill
 														value={formatDurationCompact(active.durationMs)}
-														tooltip="该 Case 音频时长"
+														tooltip={t('runs.planReview.caseDurationTooltip')}
 													/>
 													<span className="inline-flex items-center gap-1">
 														<Clock className="size-3" />
@@ -483,7 +496,7 @@ export function RunProgressView({
 								</div>
 							) : (
 								<div className="text-basalt-sm text-basalt-muted-foreground">
-									Initializing model / queuing next case...
+									{t('runs.progress.initializing')}
 								</div>
 							)}
 						</div>
@@ -492,17 +505,26 @@ export function RunProgressView({
 							<div className="flex items-center gap-2 font-medium">
 								<CheckCircle2 className="size-4 text-basalt-success" />
 								<span>
-									Evaluation completed ({metrics.overallCompleted} / {metrics.overallTotal} cases)
+									{t('runs.progress.evalCompleted', {
+										completed: metrics.overallCompleted,
+										total: metrics.overallTotal,
+									})}
 								</span>
 							</div>
 							<span className="text-basalt-muted-foreground tabular-nums">
-								Total wall time: {formatElapsedCompact(metrics.elapsedWallMs)}
+								{t('runs.progress.totalWallTime', {
+									time: formatElapsedCompact(metrics.elapsedWallMs),
+								})}
 							</span>
 						</div>
 					) : isFailed ? (
 						<div className="flex flex-wrap items-center gap-2 rounded-basalt-md border border-basalt-danger/50 bg-basalt-danger/10 px-3.5 py-2.5 text-basalt-sm text-basalt-danger">
 							<AlertTriangle className="size-4 shrink-0" />
-							<span>Run ended with error: {effectiveState.lastError ?? 'Unknown error'}</span>
+							<span>
+								{t('runs.progress.endedWithError', {
+									error: effectiveState.lastError ?? t('runs.progress.unknownError'),
+								})}
+							</span>
 						</div>
 					) : null}
 				</LayerCard.Body>
@@ -511,10 +533,10 @@ export function RunProgressView({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
-						<LayerCard.Title>Completed Cases</LayerCard.Title>
+						<LayerCard.Title>{t('runs.progress.completedCases')}</LayerCard.Title>
 						<CountPill
 							count={`${filteredFeed.length}/${effectiveState.feed.length}`}
-							tooltip="已完成推理并即时评分的 Case 列表（最新完成的置顶显示）"
+							tooltip={t('runs.progress.completedCasesTooltip')}
 						/>
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
@@ -525,15 +547,15 @@ export function RunProgressView({
 								if (v) setFeedFilter(v as LiveFeedFilter)
 							}}
 						>
-							<ToggleGroupItem value="all">All</ToggleGroupItem>
-							<ToggleGroupItem value="ok">OK</ToggleGroupItem>
-							<ToggleGroupItem value="issues">Issues</ToggleGroupItem>
-							<ToggleGroupItem value="high-mer">MER ≥ 15%</ToggleGroupItem>
+							<ToggleGroupItem value="all">{t('runs.progress.filterAll')}</ToggleGroupItem>
+							<ToggleGroupItem value="ok">{t('runs.progress.filterOk')}</ToggleGroupItem>
+							<ToggleGroupItem value="issues">{t('runs.progress.filterIssues')}</ToggleGroupItem>
+							<ToggleGroupItem value="high-mer">{t('runs.progress.filterHighMer')}</ToggleGroupItem>
 						</ToggleGroup>
 						<Input
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
-							placeholder="Filter case ID, slice, text..."
+							placeholder={t('runs.progress.searchPlaceholder')}
 							className="w-56"
 						/>
 					</div>
@@ -544,16 +566,16 @@ export function RunProgressView({
 					) : filteredFeed.length === 0 ? (
 						<div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-basalt-md text-basalt-muted-foreground">
 							{isLiveRunning ? (
-								<span>Waiting for the first case to complete...</span>
+								<span>{t('runs.progress.waitingFirst')}</span>
 							) : effectiveState.feed.length === 0 ? (
 								<>
-									<span>No active or recent evaluation run in this session.</span>
+									<span>{t('runs.progress.noActiveRun')}</span>
 									<Button type="button" size="sm" variant="secondary" onClick={onBackToRuns}>
-										Go to Eval Runs
+										{t('runs.progress.goToEvalRuns')}
 									</Button>
 								</>
 							) : (
-								<span>No completed cases match the current filter.</span>
+								<span>{t('runs.progress.noFilterMatch')}</span>
 							)}
 						</div>
 					) : (
@@ -566,7 +588,7 @@ export function RunProgressView({
 									<div className="flex flex-wrap items-center gap-1.5">
 										<CountPill
 											count={`${item.index}/${item.total}`}
-											tooltip="已完成 Case 序号 / 当前 Run 总 Case 数"
+											tooltip={t('runs.progress.caseIndexTooltip')}
 										/>
 										<Code className="text-basalt-sm">{item.sampleId}</Code>
 										<InfoTooltip tooltip={describeSliceTooltip(item.slice)}>
@@ -597,14 +619,14 @@ export function RunProgressView({
 										) : null}
 										<MetricPill
 											value={`${Math.round(item.elapsedMs)}ms`}
-											tooltip="单条 Case 请求端到端耗时"
+											tooltip={t('runs.progress.caseLatencyTooltip')}
 										/>
 										{item.ttftMs !== null ? (
 											<MetricPill
 												label="TTFT"
 												value={`${Math.round(item.ttftMs)}ms`}
 												tone="info"
-												tooltip="流式首 Token 响应时间"
+												tooltip={t('runs.progress.ttftTooltip')}
 											/>
 										) : null}
 										{isFinished ? (
@@ -614,17 +636,19 @@ export function RunProgressView({
 												variant="ghost"
 												onClick={() => onOpenReplay(item.runId, item.sampleId)}
 											>
-												Replay
+												{t('runs.progress.replay')}
 											</Button>
 										) : null}
 									</div>
 								</div>
 								<div className="text-basalt-sm text-basalt-muted-foreground">
-									Ref: {item.refFormatted || '(Non-Speech)'}
+									Ref: {item.refFormatted || t('runs.progress.nonSpeechPlaceholder')}
 								</div>
 								<div className="text-basalt-base">
 									Hyp:{' '}
-									{item.errorMessage ? `ERR: ${item.errorMessage}` : item.previewText || '(empty)'}
+									{item.errorMessage
+										? t('models.inspector.test.errPrefix', { msg: item.errorMessage })
+										: item.previewText || t('models.inspector.test.emptyOutput')}
 								</div>
 							</div>
 						))

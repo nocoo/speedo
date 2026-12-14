@@ -7,6 +7,7 @@ import {
 	resolvePrimarySampleMer,
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
+import { type Locale, translate } from '../i18n/index.ts'
 
 export type RunCaseFilter = 'all' | 'ok' | 'issues' | 'high-mer' | 'audited'
 
@@ -258,26 +259,42 @@ export function pickBestComparePeer(
 	return others[0]?.run.runId ?? null
 }
 
-export function summarizeRunSelector(selector: DatasetRunSelector): string[] {
+export function summarizeRunSelector(
+	selector: DatasetRunSelector,
+	locale: Locale = 'en',
+): string[] {
 	const pills: string[] = []
 	if (selector.slices && selector.slices.length > 0) {
-		pills.push(`Slices: ${selector.slices.join(', ')}`)
+		pills.push(
+			translate(locale, 'runs.detail.selector.slices', { items: selector.slices.join(', ') }),
+		)
 	}
 	if (selector.tiers && selector.tiers.length > 0) {
-		pills.push(`Tiers: ${selector.tiers.join(', ')}`)
+		pills.push(
+			translate(locale, 'runs.detail.selector.tiers', { items: selector.tiers.join(', ') }),
+		)
 	}
 	if (selector.languages && selector.languages.length > 0) {
-		pills.push(`Langs: ${selector.languages.join(', ')}`)
+		pills.push(
+			translate(locale, 'runs.detail.selector.langs', { items: selector.languages.join(', ') }),
+		)
 	}
 	if (selector.requireWordAlignments) {
-		pills.push('MFA Aligned Only')
+		pills.push(translate(locale, 'runs.detail.selector.mfaOnly'))
 	}
 	if (selector.fixtureMode && selector.fixtureMode !== 'include') {
-		pills.push(`Non-Speech: ${selector.fixtureMode === 'exclude' ? 'Exclude' : 'Only'}`)
+		pills.push(
+			translate(
+				locale,
+				selector.fixtureMode === 'exclude'
+					? 'runs.detail.selector.nonSpeechExclude'
+					: 'runs.detail.selector.nonSpeechOnly',
+			),
+		)
 	}
 	if (selector.maxSamples !== undefined) {
-		pills.push(`Limit: ${selector.maxSamples}`)
+		pills.push(translate(locale, 'runs.detail.selector.limit', { count: selector.maxSamples }))
 	}
-	if (pills.length === 0) pills.push('Full Suite')
+	if (pills.length === 0) pills.push(translate(locale, 'runs.detail.selector.fullSuite'))
 	return pills
 }

@@ -30,10 +30,12 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { type DualTrackGapBarDatum, buildDualTrackGapBars } from '../viewmodels/dashboards.state.ts'
 import {
 	type ScorecardRadarPoint,
 	buildScorecardRadarData,
+	computeDualTrackModelScorecard,
 } from '../viewmodels/model-scorecard.state.ts'
 import type { ModelCatalogEntry } from '../viewmodels/models.state.ts'
 import { CountPill, InfoBadge, InfoTooltip } from './MetricBadges.tsx'
@@ -55,6 +57,7 @@ function ScorecardRadarTooltip({
 	primaryName: string
 	compareName?: string | null
 }) {
+	const { t } = useI18n()
 	if (!active || !payload?.length) return null
 	const datum = payload[0]?.payload
 	if (!datum) return null
@@ -69,7 +72,7 @@ function ScorecardRadarTooltip({
 					{datum.dimension}
 				</span>
 				<span className="rounded-basalt-sm bg-basalt-muted/80 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
-					{Math.round(datum.weight * 100)}% wt
+					{t('models.scorecard.ui.weightBadge', { pct: Math.round(datum.weight * 100) })}
 				</span>
 			</div>
 			<ChartTooltipDivider />
@@ -157,13 +160,23 @@ function behaviorBarClass(ratePct: number, measured: boolean): string {
 export function ModelScorecardSection({
 	entry,
 	compareEntries,
+	excludedRunIds = [],
 }: {
 	entry: ModelCatalogEntry
 	compareEntries: readonly ModelCatalogEntry[]
+	excludedRunIds?: readonly string[]
 }) {
+	const { t, locale } = useI18n()
 	const uid = useId()
 	const [compareProviderId, setCompareProviderId] = useState<string>('none')
-	const dual = entry.dualTrackScorecard
+	const excludedSet = useMemo(() => new Set(excludedRunIds), [excludedRunIds])
+	const dual = useMemo(() => {
+		if (locale === 'en') return entry.dualTrackScorecard
+		const completed = entry.allRuns.filter(
+			(r) => !excludedSet.has(r.run.runId) && r.run.status !== 'failed',
+		)
+		return computeDualTrackModelScorecard(completed, locale)
+	}, [entry.allRuns, entry.dualTrackScorecard, excludedSet, locale])
 	const hasBothTracks = Boolean(dual.batch && dual.streaming)
 	const [trackOverride, setTrackOverride] = useState<{
 		providerId: string
@@ -176,7 +189,7 @@ export function ModelScorecardSection({
 	const setSelectedTrack = (track: EvalMode) =>
 		setTrackOverride({ providerId: entry.provider.providerId, track })
 
-	const scorecard = (selectedTrack === 'streaming' ? dual.streaming : dual.batch) ?? entry.scorecard
+	const scorecard = (selectedTrack === 'streaming' ? dual.streaming : dual.batch) ?? dual.primary
 
 	const peerOptions = useMemo(
 		() =>
@@ -200,12 +213,19 @@ export function ModelScorecardSection({
 
 	const compareScorecard = useMemo(() => {
 		if (!compareEntry) return null
-		return (
-			(selectedTrack === 'streaming'
-				? compareEntry.dualTrackScorecard.streaming
-				: compareEntry.dualTrackScorecard.batch) ?? compareEntry.scorecard
+		if (locale === 'en') {
+			return (
+				(selectedTrack === 'streaming'
+					? compareEntry.dualTrackScorecard.streaming
+					: compareEntry.dualTrackScorecard.batch) ?? compareEntry.scorecard
+			)
+		}
+		const completed = compareEntry.allRuns.filter(
+			(r) => !excludedSet.has(r.run.runId) && r.run.status !== 'failed',
 		)
-	}, [compareEntry, selectedTrack])
+		const compDual = computeDualTrackModelScorecard(completed, locale)
+		return (selectedTrack === 'streaming' ? compDual.streaming : compDual.batch) ?? compDual.primary
+	}, [compareEntry, excludedSet, locale, selectedTrack])
 
 	const radarData = useMemo(
 		() => buildScorecardRadarData(scorecard, compareScorecard),
@@ -232,7 +252,7 @@ export function ModelScorecardSection({
 			<LayerCard className="h-full xl:col-span-5">
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
-						<LayerCard.Title>8-Axis Performance Radar (0–5)</LayerCard.Title>
+						<LayerCard.Title>{t('models.scorecard.ui.radarTitle')}</LayerCard.Title>
 						{overallScore5 !== null ? (
 							<InfoBadge
 								tone={overallScore5 >= 4.2 ? 'success' : overallScore5 >= 3.2 ? 'info' : 'warning'}
@@ -247,12 +267,12 @@ export function ModelScorecardSection({
 						<Select value={compareProviderId} onValueChange={setCompareProviderId}>
 							<SelectTrigger
 								className="w-[180px] [&>span]:truncate"
-								aria-label="Compare model on radar"
+								aria-label={t('models.scorecard.ui.compareAria')}
 							>
-								<SelectValue placeholder="Compare..." />
+								<SelectValue placeholder={t('models.scorecard.ui.comparePlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="none">No comparison</SelectItem>
+								<SelectItem value="none">{t('models.scorecard.ui.noComparison')}</SelectItem>
 								{peerOptions.map((peer) => (
 									<SelectItem key={peer.provider.providerId} value={peer.provider.providerId}>
 										<ModelLabel providerId={peer.provider.providerId} size="sm" />
@@ -266,14 +286,14 @@ export function ModelScorecardSection({
 					{overallScore5 === null || radarData.length === 0 ? (
 						<div className="flex flex-1 items-center justify-center">
 							<LayerCard.Empty
-								title="No scored runs yet"
-								description="Run an evaluation or re-include excluded runs below to compute the 8-axis capability radar."
+								title={t('models.scorecard.ui.noScoredTitle')}
+								description={t('models.scorecard.ui.noScoredDesc')}
 							/>
 						</div>
 					) : (
 						<>
 							<ChartFrame
-								ariaLabel="8-Axis ASR Performance Radar Chart"
+								ariaLabel={t('models.scorecard.ui.radarAria')}
 								size="flex-1 min-h-[380px] w-full"
 								legend={
 									<ChartLegend
@@ -396,7 +416,7 @@ export function ModelScorecardSection({
 								<div className="grid grid-cols-2 gap-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											Strongest
+											{t('models.scorecard.ui.strongest')}
 										</div>
 										<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
 											<span className="truncate text-basalt-foreground">
@@ -412,7 +432,7 @@ export function ModelScorecardSection({
 									{focusDim ? (
 										<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
 											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-												Focus Area
+												{t('models.scorecard.ui.focusArea')}
 											</div>
 											<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
 												<span className="truncate text-basalt-foreground">
@@ -436,17 +456,19 @@ export function ModelScorecardSection({
 			<LayerCard className="h-full xl:col-span-7">
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
-						<LayerCard.Title>8-Dimension Performance Metrics</LayerCard.Title>
+						<LayerCard.Title>{t('models.scorecard.ui.metricsTitle')}</LayerCard.Title>
 						<InfoBadge
 							tone={scorecard.track === 'streaming' ? 'info' : 'neutral'}
 							variant="soft"
 							tooltip={
 								scorecard.track === 'streaming'
-									? 'Streaming 权重体系：Real-Time Latency (20%) + Stream Stability 含语义闪烁 NE (11%)，与 Batch 严格分轨评定'
-									: 'Batch 权重体系：Word Accuracy (24%) + Format & ITN (14%) + RTFx Throughput (8%)'
+									? t('models.scorecard.ui.streamingProfileTooltip')
+									: t('models.scorecard.ui.batchProfileTooltip')
 							}
 						>
-							{scorecard.track === 'streaming' ? 'Streaming Profile' : 'Batch Profile'}
+							{scorecard.track === 'streaming'
+								? t('models.scorecard.ui.streamingProfile')
+								: t('models.scorecard.ui.batchProfile')}
 						</InfoBadge>
 						{hasBothTracks ? (
 							<ToggleGroup
@@ -467,17 +489,24 @@ export function ModelScorecardSection({
 								className="tabular-nums"
 								tooltip={
 									dual.streamingGap.matchedDatasetIds.length > 0
-										? `同 Suite (${dual.streamingGap.matchedDatasetIds.join(', ')}) 下 Streaming 相对 Batch 的 Unified MER 退化差值`
-										: 'Streaming 相对 Batch 的全局 Unified MER 退化差值'
+										? t('models.scorecard.ui.streamGapTooltipMatched', {
+												suites: dual.streamingGap.matchedDatasetIds.join(', '),
+											})
+										: t('models.scorecard.ui.streamGapTooltipGlobal')
 								}
 							>
-								Stream Gap {dual.streamingGap.normMerDeltaPct >= 0 ? '+' : ''}
-								{dual.streamingGap.normMerDeltaPct.toFixed(2)}% MER
+								{t('models.scorecard.ui.streamGap', {
+									sign: dual.streamingGap.normMerDeltaPct >= 0 ? '+' : '',
+									delta: dual.streamingGap.normMerDeltaPct.toFixed(2),
+								})}
 							</InfoBadge>
 						) : null}
 						<CountPill
-							count={`${scorecard.evaluatedRunCount} ${scorecard.track} runs`}
-							tooltip="按当前轨道计入（Include）的非失败 Run 指标均值计算 0–5 分"
+							count={t('models.scorecard.ui.trackRunsCount', {
+								count: scorecard.evaluatedRunCount,
+								track: scorecard.track,
+							})}
+							tooltip={t('models.scorecard.ui.trackRunsTooltip')}
 						/>
 					</div>
 					<InfoBadge
@@ -492,7 +521,9 @@ export function ModelScorecardSection({
 						dot
 						className="tabular-nums"
 					>
-						{scorecard.totalAffectedPct.toFixed(1)}% total affected
+						{t('models.scorecard.ui.totalAffected', {
+							pct: scorecard.totalAffectedPct.toFixed(1),
+						})}
 					</InfoBadge>
 				</LayerCard.Header>
 				<LayerCard.Body className="flex flex-1 flex-col justify-between gap-4">
@@ -503,7 +534,7 @@ export function ModelScorecardSection({
 									tone="warning"
 									variant="soft"
 									dot
-									tooltip="该 Streaming Run 所测数据集未提供词级 MFA 强制对齐，因此 Stable Latency 标注为 N/A，不虚高计分"
+									tooltip={t('models.scorecard.ui.mfaTooltip')}
 								>
 									{scorecard.mfaDisclosure}
 								</InfoBadge>
@@ -513,10 +544,12 @@ export function ModelScorecardSection({
 									tone={scorecard.neBreakdown.semanticPct <= 10 ? 'success' : 'warning'}
 									variant="outline"
 									className="tabular-nums"
-									tooltip="拆分真正破坏词义的语义回退 (Semantic NE) 与仅由标点/ITN 改写带来的格式抖动 (Format Churn)"
+									tooltip={t('models.scorecard.ui.neBreakdownTooltip')}
 								>
-									Semantic NE {scorecard.neBreakdown.semanticPct.toFixed(1)}% · Format Churn +
-									{scorecard.neBreakdown.formatChurnPct.toFixed(1)}%
+									{t('models.scorecard.ui.neBreakdownBadge', {
+										sem: scorecard.neBreakdown.semanticPct.toFixed(1),
+										churn: scorecard.neBreakdown.formatChurnPct.toFixed(1),
+									})}
 								</InfoBadge>
 							) : null}
 						</div>
@@ -526,7 +559,11 @@ export function ModelScorecardSection({
 							<InfoTooltip
 								key={dim.id}
 								className="flex h-full w-full min-w-0 cursor-help"
-								tooltip={`${dim.label} (权重 ${Math.round(dim.weight * 100)}%)：${dim.formulaSummary}`}
+								tooltip={t('models.scorecard.ui.dimTooltip', {
+									label: dim.label,
+									weight: Math.round(dim.weight * 100),
+									formula: dim.formulaSummary,
+								})}
 							>
 								<div className="flex h-full w-full min-w-0 flex-col justify-between rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 p-3 transition-colors hover:border-basalt-primary/40 hover:bg-basalt-background/80">
 									<div className="flex items-center justify-between gap-1 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
@@ -551,10 +588,12 @@ export function ModelScorecardSection({
 					<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 						<div className="flex items-center justify-between gap-2">
 							<span className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
-								Unexpected Behavior Analysis
+								{t('models.scorecard.ui.unexpectedTitle')}
 							</span>
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								{scorecard.totalAffectedPct.toFixed(1)}% total affected
+								{t('models.scorecard.ui.totalAffected', {
+									pct: scorecard.totalAffectedPct.toFixed(1),
+								})}
 							</span>
 						</div>
 						<div className="space-y-2">
@@ -597,10 +636,10 @@ export function ModelScorecardSection({
 				<LayerCard className="xl:col-span-12">
 					<LayerCard.Header divided>
 						<div className="flex flex-wrap items-center gap-2">
-							<LayerCard.Title>Batch vs Streaming Degradation Profile</LayerCard.Title>
+							<LayerCard.Title>{t('models.scorecard.ui.gapTitle')}</LayerCard.Title>
 							<CountPill
-								count={`${gapBars.length} shared axes`}
-								tooltip="同一模型在 Batch 与 Streaming 双轨下各维度 0–5 分对比，直观揭示实时流式解码的精度损耗位置"
+								count={t('models.scorecard.ui.gapAxesCount', { count: gapBars.length })}
+								tooltip={t('models.scorecard.ui.gapAxesTooltip')}
 							/>
 						</div>
 						{dual.streamingGap ? (
@@ -609,24 +648,34 @@ export function ModelScorecardSection({
 								variant="soft"
 								className="tabular-nums"
 							>
-								Overall Δ {dual.streamingGap.normMerDeltaPct >= 0 ? '+' : ''}
-								{dual.streamingGap.normMerDeltaPct.toFixed(2)}% MER
+								{t('models.scorecard.ui.gapOverallDelta', {
+									sign: dual.streamingGap.normMerDeltaPct >= 0 ? '+' : '',
+									delta: dual.streamingGap.normMerDeltaPct.toFixed(2),
+								})}
 								{dual.streamingGap.score5Delta !== null
-									? ` · ${dual.streamingGap.score5Delta >= 0 ? '+' : ''}${dual.streamingGap.score5Delta.toFixed(2)} pts`
+									? ` · ${dual.streamingGap.score5Delta >= 0 ? '+' : ''}${dual.streamingGap.score5Delta.toFixed(2)} ${t('models.scorecard.ui.ptsUnit')}`
 									: ''}
 							</InfoBadge>
 						) : null}
 					</LayerCard.Header>
 					<LayerCard.Body>
 						<ChartFrame
-							ariaLabel="Batch vs Streaming axis comparison chart"
+							ariaLabel={t('models.scorecard.ui.gapChartAria')}
 							size="h-[240px] w-full"
 							legend={
 								<ChartLegend
 									shape="bar"
 									items={[
-										{ key: 'batchScore', label: 'Batch (0–5)', color: chart.primary },
-										{ key: 'streamingScore', label: 'Streaming (0–5)', color: chart.teal },
+										{
+											key: 'batchScore',
+											label: t('models.scorecard.ui.gapLegendBatch'),
+											color: chart.primary,
+										},
+										{
+											key: 'streamingScore',
+											label: t('models.scorecard.ui.gapLegendStreaming'),
+											color: chart.teal,
+										},
 									]}
 								/>
 							}
@@ -665,9 +714,9 @@ export function ModelScorecardSection({
 																color={chart.teal}
 															/>
 															<ChartTooltipRow
-																label="Streaming Δ"
+																label={t('models.scorecard.ui.gapTooltipDelta')}
 																value={`${d.delta >= 0 ? '+' : ''}${d.delta.toFixed(2)}`}
-																unit="pts"
+																unit={t('models.scorecard.ui.ptsUnit')}
 																hideIndicator
 															/>
 														</div>

@@ -1,6 +1,7 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { ArrowRight } from '@nocoo/basalt/icons'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatHotwordCapacityShort } from '../viewmodels/badge-format.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import { InfoBadge } from './MetricBadges.tsx'
@@ -89,6 +90,7 @@ export function ModelChip({
 	showVendor?: boolean
 	className?: string
 }) {
+	const { t } = useI18n()
 	const { entriesById, providers, onOpenModel } = useModelCatalog()
 	const entry = entriesById.get(providerId)
 	const provider = entry?.provider
@@ -103,7 +105,11 @@ export function ModelChip({
 				? `${entry.bestTtftP50Ms}ms`
 				: '—'
 	const speedLabel =
-		entry?.medianRtfx != null ? 'Median RTFx' : entry?.bestTtftP50Ms != null ? 'Best TTFT' : 'Speed'
+		entry?.medianRtfx != null
+			? t('models.chip.medianRtfx')
+			: entry?.bestTtftP50Ms != null
+				? t('models.chip.bestTtft')
+				: t('models.chip.speed')
 	const runsValue = entry
 		? entry.excludedRunCount > 0
 			? `${entry.includedRunCount}/${entry.runCount}`
@@ -114,7 +120,7 @@ export function ModelChip({
 				provider.capabilities.supportsBatch ? 'Batch' : null,
 				provider.capabilities.supportsStreaming ? 'Streaming' : null,
 				formatHotwordCapacityShort(provider.capabilities),
-				provider.capabilities.supportsPartials ? 'Partials' : null,
+				provider.capabilities.supportsPartials ? t('models.catalog.card.partials') : null,
 			].filter((x): x is string => x !== null)
 		: []
 
@@ -156,7 +162,9 @@ export function ModelChip({
 							<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
 								<span className="truncate font-mono">{providerId}</span>
 								<span>·</span>
-								<span>{identity.location === 'local' ? 'Local' : 'Cloud'}</span>
+								<span>
+									{identity.location === 'local' ? t('models.chip.local') : t('models.chip.cloud')}
+								</span>
 							</div>
 						</div>
 					</div>
@@ -167,7 +175,9 @@ export function ModelChip({
 							dot
 							className="shrink-0"
 						>
-							{provider.configured ? 'Ready' : 'Setup'}
+							{provider.configured
+								? t('models.catalog.status.ready')
+								: t('models.catalog.status.setup')}
 						</InfoBadge>
 					) : null}
 				</div>
@@ -186,7 +196,9 @@ export function ModelChip({
 							>
 								{avgScore5 !== null ? `${avgScore5.toFixed(2)}/5` : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Score</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+								{t('models.chip.score')}
+							</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div
@@ -194,7 +206,9 @@ export function ModelChip({
 							>
 								{avgMerPct !== null ? `${avgMerPct.toFixed(2)}%` : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Avg MER</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+								{t('models.chip.avgMer')}
+							</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
@@ -217,7 +231,7 @@ export function ModelChip({
 								))}
 							</div>
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								{provider.supportedLanguages.length} langs
+								{t('models.chip.langsCount', { count: provider.supportedLanguages.length })}
 							</span>
 						</div>
 					) : null}
@@ -225,17 +239,22 @@ export function ModelChip({
 
 				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
 					<span className="text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
-						{provider ? `${provider.pricing.unitLabel} · ${runsValue} runs` : 'Historical model'}
+						{provider
+							? t('models.chip.runsFooter', {
+									price: provider.pricing.unitLabel,
+									runs: runsValue,
+								})
+							: t('models.chip.historicalModel')}
 					</span>
 					<Button
 						type="button"
 						variant="link"
 						size="sm"
 						onClick={() => onOpenModel(providerId)}
-						aria-label="View Model Details"
+						aria-label={t('models.chip.viewModelDetails')}
 						className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
 					>
-						<span>Details</span>
+						<span>{t('models.chip.details')}</span>
 						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
 					</Button>
 				</div>

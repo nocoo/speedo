@@ -7,6 +7,7 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { AlertTriangle, CheckCircle2, Info, Play } from '@nocoo/basalt/icons'
 import { useMemo, useState } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	formatEvalModeLabel,
 	formatLanguageBadgeLabel,
@@ -50,6 +51,7 @@ export function RunPlanReview({
 	onConfirm: () => void
 	onOpenReplay: (runId: string) => void
 }) {
+	const { t } = useI18n()
 	const [caseQuery, setCaseQuery] = useState('')
 	const [caseSort, setCaseSort] = useState<'order' | 'longest'>('order')
 
@@ -69,12 +71,12 @@ export function RunPlanReview({
 			sortable: false,
 			accessor: (s) => {
 				const idx = plan.specEstimates.indexOf(s)
-				return <CountPill count={`#${idx + 1}`} tooltip="队列串行执行顺序" />
+				return <CountPill count={`#${idx + 1}`} tooltip={t('runs.builder.queueOrderTooltip')} />
 			},
 		},
 		{
 			id: 'model',
-			header: 'Model',
+			header: t('runs.planReview.colModel'),
 			wrap: true,
 			accessor: (s) => (
 				<div className="space-y-1">
@@ -101,14 +103,14 @@ export function RunPlanReview({
 								className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300 tabular-nums"
 							>
 								{s.hotwordSource === 'suite_glossary'
-									? `Glossary · ${s.hotwordsCount}`
+									? t('runs.planReview.vocabGlossary', { count: s.hotwordsCount })
 									: s.hotwordSource === 'suite_glossary+custom'
-										? `Glossary+ · ${s.hotwordsCount}`
-										: `Vocab · ${s.hotwordsCount}`}
+										? t('runs.planReview.vocabGlossaryPlus', { count: s.hotwordsCount })
+										: t('runs.planReview.vocabCustom', { count: s.hotwordsCount })}
 							</InfoBadge>
 						) : (
 							<InfoBadge tone="neutral" variant="outline">
-								Baseline
+								{t('runs.planReview.vocabBaseline')}
 							</InfoBadge>
 						)}
 					</div>
@@ -122,7 +124,9 @@ export function RunPlanReview({
 								if (s.duplicateRunId) onOpenReplay(s.duplicateRunId)
 							}}
 						>
-							Already run {formatShortRunId(s.duplicateRunId)} · Open Replay
+							{t('runs.planReview.alreadyRunReplay', {
+								shortId: formatShortRunId(s.duplicateRunId),
+							})}
 						</Button>
 					) : null}
 				</div>
@@ -130,7 +134,7 @@ export function RunPlanReview({
 		},
 		{
 			id: 'audio',
-			header: 'Audio',
+			header: t('runs.planReview.colAudio'),
 			textAlign: 'end',
 			accessor: () => (
 				<div className="space-y-0.5 text-right">
@@ -138,14 +142,14 @@ export function RunPlanReview({
 						{formatDurationCompact(plan.totalDurationMs)}
 					</div>
 					<div className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-						{plan.matchedCount} calls
+						{t('runs.planReview.callsCount', { count: plan.matchedCount })}
 					</div>
 				</div>
 			),
 		},
 		{
 			id: 'time',
-			header: 'Est. Time',
+			header: t('runs.planReview.colEstTime'),
 			textAlign: 'end',
 			accessor: (s) => (
 				<div className="space-y-0.5 text-right">
@@ -158,7 +162,7 @@ export function RunPlanReview({
 		},
 		{
 			id: 'cost',
-			header: 'Est. Cost',
+			header: t('runs.planReview.colEstCost'),
 			textAlign: 'end',
 			accessor: (s) => (
 				<div className="space-y-0.5 text-right">
@@ -171,10 +175,14 @@ export function RunPlanReview({
 		},
 		{
 			id: 'status',
-			header: 'Readiness',
+			header: t('runs.planReview.colReadiness'),
 			accessor: (s) => (
 				<InfoBadge tone={s.configured && s.supportedMode ? 'success' : 'danger'} variant="soft" dot>
-					{!s.configured ? 'Unconfigured' : !s.supportedMode ? 'Unsupported' : 'Ready'}
+					{!s.configured
+						? t('runs.planReview.statusUnconfigured')
+						: !s.supportedMode
+							? t('runs.planReview.statusUnsupported')
+							: t('runs.planReview.statusReady')}
 				</InfoBadge>
 			),
 		},
@@ -183,12 +191,23 @@ export function RunPlanReview({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				back={{ label: 'Back to Edit', onClick: onBack, disabled: launching }}
-				title="Execution Plan"
+				back={{ label: t('runs.planReview.backToEdit'), onClick: onBack, disabled: launching }}
+				title={t('runs.planReview.title')}
 				description={
 					plan.isGroup
-						? `${plan.groupName} · ${plan.suiteName} (${plan.matchedCount} cases · ${plan.specEstimates.length} models)`
-						: `${plan.suiteName} · ${plan.matchedCount} cases · ${plan.specEstimates[0] ? resolveCanonicalModelName(plan.specEstimates[0].providerId) : ''}`
+						? t('runs.planReview.descGroup', {
+								groupName: plan.groupName,
+								suiteName: plan.suiteName,
+								cases: plan.matchedCount,
+								models: plan.specEstimates.length,
+							})
+						: t('runs.planReview.descSingle', {
+								suiteName: plan.suiteName,
+								cases: plan.matchedCount,
+								model: plan.specEstimates[0]
+									? resolveCanonicalModelName(plan.specEstimates[0].providerId)
+									: '',
+							})
 				}
 				actions={
 					<Button
@@ -198,69 +217,85 @@ export function RunPlanReview({
 					>
 						<Play className="mr-1.5 size-3.5" />
 						{activeRunLocked
-							? 'Run Active...'
+							? t('runs.planReview.runActive')
 							: launching
-								? 'Starting...'
+								? t('runs.planReview.starting')
 								: plan.isGroup
-									? `Confirm & Start Group (${plan.specEstimates.length})`
-									: 'Confirm & Start Run'}
+									? t('runs.planReview.confirmGroup', { count: plan.specEstimates.length })
+									: t('runs.planReview.confirmSingle')}
 					</Button>
 				}
 			/>
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Selected Cases"
+					label={t('runs.planReview.selectedCases')}
 					value={plan.matchedCount}
-					subtitle={`${plan.speechCount} speech · ${plan.nonSpeechCount} non-speech`}
+					subtitle={t('runs.planReview.speechBreakdown', {
+						speech: plan.speechCount,
+						nonSpeech: plan.nonSpeechCount,
+					})}
 					trendContent={
 						<InfoBadge
 							tone="info"
 							variant="soft"
 							tooltip={describeMfaTooltip(plan.mfaAlignedCount)}
 						>
-							{plan.mfaAlignedCount} MFA
+							{t('runs.builder.mfaCount', { count: plan.mfaAlignedCount })}
 						</InfoBadge>
 					}
 				/>
 				<StatCard
-					label="Audio Length"
+					label={t('runs.planReview.audioLength')}
 					value={formatDurationCompact(plan.totalDurationMs)}
-					subtitle={`avg ${formatDurationCompact(plan.avgDurationMs)} · max ${formatDurationCompact(plan.maxDurationMs)}`}
+					subtitle={t('runs.planReview.audioLengthSub', {
+						avg: formatDurationCompact(plan.avgDurationMs),
+						max: formatDurationCompact(plan.maxDurationMs),
+					})}
 					trendContent={
 						<MetricPill
-							value={`${plan.totalAudioMinutes.toFixed(1)} min`}
-							tooltip="本次计划选中 Case 的累计音频时长（计费按音频时长估算）"
+							value={t('runs.planReview.audioMinutes', { min: plan.totalAudioMinutes.toFixed(1) })}
+							tooltip={t('runs.planReview.audioMinutesTooltip')}
 						/>
 					}
 				/>
 				<StatCard
-					label="Estimated Duration"
+					label={t('runs.planReview.estimatedDuration')}
 					value={formatEstimatedDuration(plan.totalEstimatedWallMs)}
-					subtitle={`${plan.specEstimates.length} model(s) · ${plan.totalApiCalls} calls`}
+					subtitle={t('runs.planReview.estimatedDurationSub', {
+						models: plan.specEstimates.length,
+						calls: plan.totalApiCalls,
+					})}
 					trendContent={
 						<MetricPill
-							value={`${plan.specEstimates.length} run${plan.specEstimates.length > 1 ? 's' : ''}`}
+							value={t(
+								plan.specEstimates.length === 1
+									? 'runs.planReview.runCountOne'
+									: 'runs.planReview.runCountMany',
+								{ count: plan.specEstimates.length },
+							)}
 							tone="info"
-							tooltip="基于历史实测 RTFx 或流式 1.0x 实时倍率估算的总墙钟耗时"
+							tooltip={t('runs.planReview.estimatedDurationTooltip')}
 						/>
 					}
 				/>
 				<StatCard
-					label="Estimated Cost"
+					label={t('runs.planReview.estimatedCost')}
 					value={formatEstimatedCost(plan.totalEstimatedCostUsd)}
 					subtitle={
 						plan.totalEstimatedCostUsd > 0
-							? 'Reference estimate (cloud API)'
-							: 'Local / Mock (Free)'
+							? t('runs.planReview.costCloudSub')
+							: t('runs.planReview.costFreeSub')
 					}
 					trendContent={
 						<InfoBadge
 							tone={plan.totalEstimatedCostUsd > 0 ? 'warning' : 'success'}
 							variant="soft"
-							tooltip="参考费率按音频分钟数估算（实际账单以云厂商计费页为准）"
+							tooltip={t('runs.planReview.costTooltip')}
 						>
-							{plan.totalEstimatedCostUsd > 0 ? 'Est. USD' : 'Free'}
+							{plan.totalEstimatedCostUsd > 0
+								? t('runs.planReview.estUsd')
+								: t('runs.planReview.freeBadge')}
 						</InfoBadge>
 					}
 				/>
@@ -270,7 +305,7 @@ export function RunPlanReview({
 				<LayerCard>
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
-							<LayerCard.Title>Pre-Flight Advisories</LayerCard.Title>
+							<LayerCard.Title>{t('runs.planReview.advisoriesTitle')}</LayerCard.Title>
 							<CountPill count={plan.warnings.length} />
 						</div>
 					</LayerCard.Header>
@@ -289,17 +324,17 @@ export function RunPlanReview({
 									{w.level === 'error' ? (
 										<span className="inline-flex items-center gap-1">
 											<AlertTriangle className="size-3" />
-											Blocked
+											{t('runs.planReview.levelBlocked')}
 										</span>
 									) : w.level === 'warning' ? (
 										<span className="inline-flex items-center gap-1">
 											<AlertTriangle className="size-3" />
-											Watch
+											{t('runs.planReview.levelWatch')}
 										</span>
 									) : (
 										<span className="inline-flex items-center gap-1">
 											<Info className="size-3" />
-											Info
+											{t('runs.planReview.levelInfo')}
 										</span>
 									)}
 								</InfoBadge>
@@ -313,12 +348,14 @@ export function RunPlanReview({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<div className="flex items-center gap-2">
-						<LayerCard.Title>Models Time & Cost Breakdown</LayerCard.Title>
+						<LayerCard.Title>{t('runs.planReview.modelsTableTitle')}</LayerCard.Title>
 						<CountPill count={plan.specEstimates.length} />
 					</div>
 					<InfoBadge tone="success" variant="soft" dot>
 						<CheckCircle2 className="mr-1 size-3" />
-						{plan.canConfirm ? 'Ready to Launch' : 'Action Required'}
+						{plan.canConfirm
+							? t('runs.planReview.readyToLaunch')
+							: t('runs.planReview.actionRequired')}
 					</InfoBadge>
 				</LayerCard.Header>
 				<DataTable
@@ -327,32 +364,34 @@ export function RunPlanReview({
 					columns={modelColumns}
 					density="compact"
 					getRowId={(s) => s.specId}
-					aria-label="Execution plan models"
+					aria-label={t('runs.planReview.modelsTableAria')}
 				/>
 				<LayerCard.Body className="border-t border-basalt-border/60 py-2.5 text-basalt-xs text-basalt-muted-foreground">
-					Cost estimates use reference per-audio-minute rates for cloud models and $0.00 for local
-					inference. Batch runtime uses observed historical RTFx when prior runs exist for that
-					model.
+					{t('runs.planReview.costFootnote')}
 				</LayerCard.Body>
 			</LayerCard>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 				<LayerCard className="xl:col-span-5">
 					<LayerCard.Header divided>
-						<LayerCard.Title>Suite & Slice Breakdown</LayerCard.Title>
+						<LayerCard.Title>{t('runs.planReview.suiteBreakdownTitle')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
 						<div className="space-y-1.5">
 							<div className="flex flex-wrap items-center justify-between gap-2 text-basalt-sm">
-								<span className="text-basalt-muted-foreground">Suite</span>
+								<span className="text-basalt-muted-foreground">{t('runs.builder.suite')}</span>
 								<SuiteChip datasetId={plan.suiteId} size="sm" />
 							</div>
 							<div className="flex flex-wrap items-center justify-between gap-2 text-basalt-sm">
-								<span className="text-basalt-muted-foreground">Case Set Hash</span>
+								<span className="text-basalt-muted-foreground">
+									{t('runs.planReview.caseSetHash')}
+								</span>
 								<Code className="text-basalt-xs">{plan.selectedSamplesSha256.slice(0, 12)}</Code>
 							</div>
 							<div className="flex flex-wrap items-center justify-between gap-2 text-basalt-sm">
-								<span className="text-basalt-muted-foreground">Min / Avg / Max Length</span>
+								<span className="text-basalt-muted-foreground">
+									{t('runs.planReview.minAvgMaxLength')}
+								</span>
 								<span className="font-medium tabular-nums">
 									{formatDurationCompact(plan.minDurationMs)} /{' '}
 									{formatDurationCompact(plan.avgDurationMs)} /{' '}
@@ -363,7 +402,7 @@ export function RunPlanReview({
 
 						<div className="space-y-1.5 border-t border-basalt-border/60 pt-3">
 							<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-								Slices ({sliceEntries.length})
+								{t('runs.planReview.slicesHeader', { count: sliceEntries.length })}
 							</div>
 							<div className="flex flex-wrap gap-1.5">
 								{sliceEntries.map(([sliceName, count]) => (
@@ -376,7 +415,7 @@ export function RunPlanReview({
 
 						<div className="space-y-1.5 border-t border-basalt-border/60 pt-3">
 							<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-								Languages ({languageEntries.length})
+								{t('runs.planReview.languagesHeader', { count: languageEntries.length })}
 							</div>
 							<div className="flex flex-wrap gap-1.5">
 								{languageEntries.map(([lang, count]) => (
@@ -397,10 +436,10 @@ export function RunPlanReview({
 				<LayerCard className="xl:col-span-7">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
-							<LayerCard.Title>Included Cases</LayerCard.Title>
+							<LayerCard.Title>{t('runs.planReview.includedCasesTitle')}</LayerCard.Title>
 							<CountPill
 								count={`${filteredCases.length}/${plan.cases.length}`}
-								tooltip="本次计划实际包含并排序展示的 Case 清单"
+								tooltip={t('runs.planReview.includedCasesTooltip')}
 							/>
 						</div>
 						<div className="flex flex-wrap items-center gap-2">
@@ -411,13 +450,15 @@ export function RunPlanReview({
 									if (v === 'order' || v === 'longest') setCaseSort(v)
 								}}
 							>
-								<ToggleGroupItem value="order">Order</ToggleGroupItem>
-								<ToggleGroupItem value="longest">Longest</ToggleGroupItem>
+								<ToggleGroupItem value="order">{t('runs.planReview.sortOrder')}</ToggleGroupItem>
+								<ToggleGroupItem value="longest">
+									{t('runs.planReview.sortLongest')}
+								</ToggleGroupItem>
 							</ToggleGroup>
 							<SearchInput
 								value={caseQuery}
 								onValueChange={setCaseQuery}
-								placeholder="Filter case ID, slice, lang..."
+								placeholder={t('runs.planReview.filterPlaceholder')}
 								className="w-56"
 							/>
 						</div>
@@ -425,7 +466,7 @@ export function RunPlanReview({
 					<LayerCard.Body className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
 						{filteredCases.length === 0 ? (
 							<div className="py-6 text-center text-basalt-sm text-basalt-muted-foreground">
-								No cases match the current filter.
+								{t('runs.planReview.noCasesMatch')}
 							</div>
 						) : (
 							filteredCases.map((c, idx) => (
@@ -454,7 +495,7 @@ export function RunPlanReview({
 									</div>
 									<MetricPill
 										value={formatDurationCompact(c.durationMs)}
-										tooltip="单条 Case 音频时长"
+										tooltip={t('runs.planReview.caseDurationTooltip')}
 									/>
 								</div>
 							))

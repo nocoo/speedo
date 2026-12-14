@@ -6,6 +6,7 @@ import type {
 	SelectorPreviewCaseItem,
 	SelectorPreviewResponse,
 } from '@speedo/shared'
+import { type Locale, translate } from '../i18n/index.ts'
 import { formatShortRunId } from './run-identity.state.ts'
 
 export interface RunPlanSpecInput {
@@ -68,12 +69,15 @@ export interface EvalExecutionPlan {
 	canConfirm: boolean
 }
 
-export function resolveProviderPricing(provider: ProviderDescriptor | undefined): {
+export function resolveProviderPricing(
+	provider: ProviderDescriptor | undefined,
+	locale: Locale = 'en',
+): {
 	ratePerHourUsd: number
 	pricingBasis: string
 } {
 	if (!provider) {
-		return { ratePerHourUsd: 0, pricingBasis: 'Local (Free)' }
+		return { ratePerHourUsd: 0, pricingBasis: translate(locale, 'runs.plan.localFree') }
 	}
 	return {
 		ratePerHourUsd: provider.pricing.ratePerHourUsd,
@@ -108,21 +112,24 @@ function resolveFallbackRtfx(provider: ProviderDescriptor | undefined): number {
 	}
 }
 
-export function estimateSpecWallMs(params: {
-	mode: EvalMode
-	totalDurationMs: number
-	matchedCount: number
-	provider: ProviderDescriptor | undefined
-	runs: readonly RunSummaryItem[]
-}): { estimatedWallMs: number; speedBasis: string } {
+export function estimateSpecWallMs(
+	params: {
+		mode: EvalMode
+		totalDurationMs: number
+		matchedCount: number
+		provider: ProviderDescriptor | undefined
+		runs: readonly RunSummaryItem[]
+	},
+	locale: Locale = 'en',
+): { estimatedWallMs: number; speedBasis: string } {
 	const { mode, totalDurationMs, matchedCount, provider, runs } = params
 	if (matchedCount === 0) {
-		return { estimatedWallMs: 0, speedBasis: 'No matching cases' }
+		return { estimatedWallMs: 0, speedBasis: translate(locale, 'runs.plan.speedBasis.noCases') }
 	}
 	if (mode === 'streaming') {
 		return {
 			estimatedWallMs: Math.round(totalDurationMs + matchedCount * 1500),
-			speedBasis: 'Real-time 1.0x + 1.5s/case tail & WS',
+			speedBasis: translate(locale, 'runs.plan.speedBasis.streaming'),
 		}
 	}
 
@@ -145,7 +152,10 @@ export function estimateSpecWallMs(params: {
 		const warmupMs = providerId === 'mock' ? 0 : 1500
 		return {
 			estimatedWallMs: Math.round(totalDurationMs / observedRtfx + matchedCount * 120 + warmupMs),
-			speedBasis: `Observed ${observedRtfx.toFixed(1)}x RTFx (${histRtfx.length} runs)`,
+			speedBasis: translate(locale, 'runs.plan.speedBasis.observed', {
+				rtfx: observedRtfx.toFixed(1),
+				count: histRtfx.length,
+			}),
 		}
 	}
 
@@ -153,19 +163,22 @@ export function estimateSpecWallMs(params: {
 	const warmupMs = providerId === 'mock' ? 0 : 1500
 	return {
 		estimatedWallMs: Math.round(totalDurationMs / fallbackRtfx + matchedCount * 120 + warmupMs),
-		speedBasis: `Est. ${fallbackRtfx}x RTFx (c=2)`,
+		speedBasis: translate(locale, 'runs.plan.speedBasis.estimated', { rtfx: fallbackRtfx }),
 	}
 }
 
-export function buildEvalExecutionPlan(params: {
-	suiteId: string
-	suiteName: string
-	groupName: string
-	preview: SelectorPreviewResponse
-	specs: readonly RunPlanSpecInput[]
-	providers: readonly ProviderDescriptor[]
-	runs: readonly RunSummaryItem[]
-}): EvalExecutionPlan {
+export function buildEvalExecutionPlan(
+	params: {
+		suiteId: string
+		suiteName: string
+		groupName: string
+		preview: SelectorPreviewResponse
+		specs: readonly RunPlanSpecInput[]
+		providers: readonly ProviderDescriptor[]
+		runs: readonly RunSummaryItem[]
+	},
+	locale: Locale = 'en',
+): EvalExecutionPlan {
 	const { suiteId, suiteName, groupName, preview, specs, providers, runs } = params
 	const totalAudioMinutes = preview.totalDurationMs / 60_000
 	const totalAudioHours = preview.totalDurationMs / 3_600_000
@@ -181,15 +194,18 @@ export function buildEvalExecutionPlan(params: {
 				: provider.capabilities.supportsStreaming
 			: false
 		const hotwordsSupported = provider ? provider.capabilities.supportsContextualBiasing : false
-		const { ratePerHourUsd, pricingBasis } = resolveProviderPricing(provider)
+		const { ratePerHourUsd, pricingBasis } = resolveProviderPricing(provider, locale)
 		const estimatedCostUsd = Number((totalAudioHours * ratePerHourUsd).toFixed(4))
-		const { estimatedWallMs, speedBasis } = estimateSpecWallMs({
-			mode: spec.mode,
-			totalDurationMs: preview.totalDurationMs,
-			matchedCount: preview.matchedCount,
-			provider,
-			runs,
-		})
+		const { estimatedWallMs, speedBasis } = estimateSpecWallMs(
+			{
+				mode: spec.mode,
+				totalDurationMs: preview.totalDurationMs,
+				matchedCount: preview.matchedCount,
+				provider,
+				runs,
+			},
+			locale,
+		)
 		const specHotwordsKey = [...spec.hotwords]
 			.map((w) => w.trim().toLowerCase())
 			.filter(Boolean)
@@ -221,7 +237,10 @@ export function buildEvalExecutionPlan(params: {
 			warnings.push({
 				id: `dup-spec-${spec.id}`,
 				level: 'warning',
-				message: `Duplicate target queued: ${spec.providerId} (${spec.mode}).`,
+				message: translate(locale, 'runs.plan.warn.dupSpec', {
+					providerId: spec.providerId,
+					mode: spec.mode,
+				}),
 			})
 		}
 		seenSpecKeys.add(dedupeKey)
@@ -230,21 +249,29 @@ export function buildEvalExecutionPlan(params: {
 			warnings.push({
 				id: `unconfigured-${spec.id}`,
 				level: 'error',
-				message: `Model '${spec.providerId}' is not configured. Check Settings before running.`,
+				message: translate(locale, 'runs.plan.warn.unconfigured', {
+					providerId: spec.providerId,
+				}),
 			})
 		}
 		if (provider && !supportedMode) {
 			warnings.push({
 				id: `unsupported-mode-${spec.id}`,
 				level: 'error',
-				message: `Model '${spec.providerId}' does not support ${spec.mode} mode.`,
+				message: translate(locale, 'runs.plan.warn.unsupportedMode', {
+					providerId: spec.providerId,
+					mode: spec.mode,
+				}),
 			})
 		}
 		if (spec.hotwords.length > 0 && provider && !hotwordsSupported) {
 			warnings.push({
 				id: `hotwords-unsupported-${spec.id}`,
 				level: 'warning',
-				message: `Model '${spec.providerId}' ignores contextual hotwords (${spec.hotwords.length} configured).`,
+				message: translate(locale, 'runs.plan.warn.hotwordsUnsupported', {
+					providerId: spec.providerId,
+					count: spec.hotwords.length,
+				}),
 			})
 		} else if (
 			spec.hotwords.length > 0 &&
@@ -255,14 +282,22 @@ export function buildEvalExecutionPlan(params: {
 			warnings.push({
 				id: `hotwords-exceed-limit-${spec.id}`,
 				level: 'warning',
-				message: `Model '${spec.providerId}' supports up to ${hotwordMaxTerms.toLocaleString('en-US')} terms (${spec.hotwords.length} configured; excess terms will be truncated).`,
+				message: translate(locale, 'runs.plan.warn.hotwordsExceedLimit', {
+					providerId: spec.providerId,
+					limit: hotwordMaxTerms.toLocaleString('en-US'),
+					count: spec.hotwords.length,
+				}),
 			})
 		}
 		if (duplicateRunId) {
 			warnings.push({
 				id: `already-run-${spec.id}`,
 				level: 'info',
-				message: `${spec.providerId} (${spec.mode}) was already evaluated on this exact case set (${formatShortRunId(duplicateRunId)}).`,
+				message: translate(locale, 'runs.plan.warn.alreadyRun', {
+					providerId: spec.providerId,
+					mode: spec.mode,
+					shortRunId: formatShortRunId(duplicateRunId),
+				}),
 			})
 		}
 
@@ -291,29 +326,30 @@ export function buildEvalExecutionPlan(params: {
 		warnings.push({
 			id: 'empty-selector',
 			level: 'error',
-			message: 'Current selector matches 0 cases. Adjust Slice, Limit, or MFA filters.',
+			message: translate(locale, 'runs.plan.warn.emptySelector'),
 		})
 	}
 	if (specs.length === 0) {
 		warnings.push({
 			id: 'no-specs',
 			level: 'error',
-			message: 'No model targets queued. Add at least one model to run.',
+			message: translate(locale, 'runs.plan.warn.noSpecs'),
 		})
 	}
 	if (specs.some((s) => s.mode === 'streaming') && preview.mfaAlignedCount === 0) {
 		warnings.push({
 			id: 'streaming-no-mfa',
 			level: 'warning',
-			message:
-				'Streaming mode selected, but 0 matched cases have MFA word alignments (TTFT/WFC/Stable latency will be N/A).',
+			message: translate(locale, 'runs.plan.warn.streamingNoMfa'),
 		})
 	}
 	if (preview.maxDurationMs >= 300_000) {
 		warnings.push({
 			id: 'long-case',
 			level: 'warning',
-			message: `Longest matched case is ${formatEstimatedDuration(preview.maxDurationMs).replace(/^~/, '')}; verify model timeout budgets.`,
+			message: translate(locale, 'runs.plan.warn.longCase', {
+				duration: formatEstimatedDuration(preview.maxDurationMs).replace(/^~/, ''),
+			}),
 		})
 	}
 
@@ -325,7 +361,9 @@ export function buildEvalExecutionPlan(params: {
 		warnings.push({
 			id: 'long-wall-time',
 			level: 'warning',
-			message: `Estimated total wall time exceeds 10 minutes (${formatEstimatedDuration(totalEstimatedWallMs)}).`,
+			message: translate(locale, 'runs.plan.warn.longWallTime', {
+				duration: formatEstimatedDuration(totalEstimatedWallMs),
+			}),
 		})
 	}
 

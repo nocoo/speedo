@@ -38,6 +38,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { type SettingsUpdatePatch, useSettingsController } from '../services/use-speedo-hooks.ts'
 import {
 	formatHotwordCapacityShort,
@@ -96,6 +97,7 @@ export function ModelsView({
 	onOpenRunDetail: (runId: string) => void
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
 }) {
+	const { t } = useI18n()
 	const [filter, setFilter] = useState<ModelCatalogFilter>(() => defaultModelCatalogFilter())
 	const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards')
 	const [page, setPage] = useState(1)
@@ -165,7 +167,7 @@ export function ModelsView({
 	const handleProbeVisible = async () => {
 		const targets = filteredEntries.filter((e) => e.provider.configured)
 		if (targets.length === 0) {
-			toast.danger('No configured models in the current view to probe')
+			toast.danger(t('models.catalog.toast.noConfiguredToProbe'))
 			return
 		}
 		setProbingAll(true)
@@ -182,7 +184,7 @@ export function ModelsView({
 					// Individual probe error already handled on card state
 				}
 			}
-			toast.success(`Probed ${targets.length} models (${okCount} reachable)`)
+			toast.success(t('models.catalog.toast.probedSummary', { total: targets.length, ok: okCount }))
 		} finally {
 			setProbingId(null)
 			setProbingAll(false)
@@ -193,7 +195,7 @@ export function ModelsView({
 		try {
 			await saveSettings(patch)
 			onSettingsChanged()
-			toast.success('Model integration config saved')
+			toast.success(t('models.catalog.toast.integrationSaved'))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		}
@@ -205,8 +207,8 @@ export function ModelsView({
 			onSettingsChanged()
 			toast.success(
 				res.synced
-					? 'Imported Larky MAI & Magpie settings from ~/.roso/app.sqlite'
-					: 'No Larky MAI settings found in ~/.roso/app.sqlite',
+					? t('models.catalog.toast.syncRosoSuccess')
+					: t('models.catalog.toast.syncRosoEmpty'),
 			)
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -216,7 +218,7 @@ export function ModelsView({
 	const tableColumns: DataTableColumn<ModelCatalogEntry>[] = [
 		{
 			id: 'model',
-			header: 'Model · Vendor',
+			header: t('models.catalog.table.colModel'),
 			accessor: (e) => (
 				<div className="flex items-center gap-2.5">
 					<VendorLogo
@@ -249,7 +251,7 @@ export function ModelsView({
 		},
 		{
 			id: 'caps',
-			header: 'Track',
+			header: t('models.catalog.table.colTrack'),
 			accessor: (e) => (
 				<div className="flex flex-wrap gap-1">
 					{e.provider.capabilities.supportsBatch ? (
@@ -272,7 +274,7 @@ export function ModelsView({
 		},
 		{
 			id: 'price',
-			header: 'Price',
+			header: t('models.catalog.table.colPrice'),
 			textAlign: 'end',
 			accessor: (e) => (
 				<span className="text-basalt-sm font-medium tabular-nums">
@@ -283,13 +285,16 @@ export function ModelsView({
 		},
 		{
 			id: 'mer',
-			header: 'Avg MER',
+			header: t('models.catalog.table.colAvgMer'),
 			textAlign: 'end',
 			accessor: (e) => (
 				<div className="flex flex-col items-end gap-0.5">
 					<MerBadge pct={e.avgNormMerPct} />
 					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-						{e.includedRunCount}/{e.runCount} runs
+						{t('models.catalog.card.includedRunsCount', {
+							included: e.includedRunCount,
+							total: e.runCount,
+						})}
 					</span>
 				</div>
 			),
@@ -297,26 +302,30 @@ export function ModelsView({
 		},
 		{
 			id: 'status',
-			header: 'Status',
+			header: t('models.catalog.table.colStatus'),
 			accessor: (e) => {
 				const pr = probes[e.provider.providerId]
 				if (pr) {
 					return (
 						<InfoBadge tone={pr.ok ? 'success' : 'danger'} variant="soft" dot>
-							{pr.ok ? `OK (${Math.round(pr.latencyMs)}ms)` : 'Failed'}
+							{pr.ok
+								? t('models.catalog.status.ok', { ms: Math.round(pr.latencyMs) })
+								: t('models.catalog.status.failed')}
 						</InfoBadge>
 					)
 				}
 				return (
 					<InfoBadge tone={e.provider.configured ? 'success' : 'warning'} variant="soft" dot>
-						{e.provider.configured ? 'Ready' : 'Setup'}
+						{e.provider.configured
+							? t('models.catalog.status.ready')
+							: t('models.catalog.status.setup')}
 					</InfoBadge>
 				)
 			},
 		},
 		{
 			id: 'actions',
-			header: 'Actions',
+			header: t('models.catalog.table.colActions'),
 			sortable: false,
 			accessor: (e) => (
 				<div className="flex items-center gap-1">
@@ -326,7 +335,7 @@ export function ModelsView({
 						variant="ghost"
 						onClick={() => setInspectedProviderId(e.provider.providerId)}
 					>
-						Inspect
+						{t('models.catalog.actions.inspect')}
 					</Button>
 					<Button
 						type="button"
@@ -337,7 +346,7 @@ export function ModelsView({
 							void handleProbe(e.provider.providerId)
 						}}
 					>
-						Test
+						{t('models.catalog.actions.test')}
 					</Button>
 				</div>
 			),
@@ -375,13 +384,13 @@ export function ModelsView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				title="Models"
-				description="Multi-vendor ASR model catalog, hourly pricing, capabilities, benchmarks, and integration setup."
+				title={t('models.catalog.title')}
+				description={t('models.catalog.description')}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<Button type="button" variant="outline" onClick={handleSyncRoso}>
 							<RefreshCw className="mr-1.5 size-3.5" />
-							Sync Roso
+							{t('models.catalog.actions.syncRoso')}
 						</Button>
 						<Button
 							type="button"
@@ -390,7 +399,9 @@ export function ModelsView({
 							onClick={handleProbeVisible}
 						>
 							<Activity className="mr-1.5 size-3.5" />
-							{probingAll ? 'Probing...' : 'Probe Ready'}
+							{probingAll
+								? t('models.catalog.actions.probing')
+								: t('models.catalog.actions.probeReady')}
 						</Button>
 					</div>
 				}
@@ -398,42 +409,46 @@ export function ModelsView({
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Registered Models"
+					label={t('models.catalog.stats.registeredModels')}
 					value={stats.totalModels}
-					subtitle={`${stats.vendorCount} vendors · ${stats.cloudCount} cloud · ${stats.localCount} local`}
+					subtitle={t('models.catalog.stats.registeredSubtitle', {
+						vendors: stats.vendorCount,
+						cloud: stats.cloudCount,
+						local: stats.localCount,
+					})}
 					trendContent={
 						<CountPill
-							count={`${stats.readyCount} ready`}
+							count={t('models.catalog.stats.readyCount', { count: stats.readyCount })}
 							tone={stats.readyCount > 0 ? 'success' : 'warning'}
-							tooltip="已完成凭据或本地端点配置、可直接参与评测的模型数量"
+							tooltip={t('models.catalog.stats.readyTooltip')}
 						/>
 					}
 				/>
 				<StatCard
-					label="Track Support"
+					label={t('models.catalog.stats.trackSupport')}
 					value={`${stats.batchCount} / ${stats.streamingCount}`}
-					subtitle="Batch / Streaming capable"
+					subtitle={t('models.catalog.stats.trackSubtitle')}
 					trendContent={
 						<MetricPill
-							value={`${stats.evaluatedCount} evaluated`}
+							value={t('models.catalog.stats.evaluatedCount', { count: stats.evaluatedCount })}
 							tone="info"
-							tooltip="在本地 SQLite 中至少已有 1 次评测记录的模型数"
+							tooltip={t('models.catalog.stats.evaluatedTooltip')}
 						/>
 					}
 				/>
 				<StatCard
-					label="Historical Runs"
+					label={t('models.catalog.stats.historicalRuns')}
 					value={stats.totalRuns}
-					subtitle={`Across ${stats.evaluatedCount} benchmarked models`}
+					subtitle={t('models.catalog.stats.historicalSubtitle', { count: stats.evaluatedCount })}
 				/>
 				<StatCard
-					label="Price Span"
+					label={t('models.catalog.stats.priceSpan')}
 					value={
 						stats.minCloudRatePerHour !== null && stats.maxCloudRatePerHour !== null
 							? `$${stats.minCloudRatePerHour.toFixed(2)}–$${stats.maxCloudRatePerHour.toFixed(2)}/hr`
-							: 'Free'
+							: t('models.catalog.stats.priceFree')
 					}
-					subtitle={`${stats.freeCount} free local / mock · cloud ref rates`}
+					subtitle={t('models.catalog.stats.priceSubtitle', { count: stats.freeCount })}
 				/>
 			</StatGrid>
 
@@ -446,7 +461,7 @@ export function ModelsView({
 								setFilter((prev) => ({ ...prev, query: next }))
 								setPage(1)
 							}}
-							placeholder="Search model, vendor, family, tag, language..."
+							placeholder={t('models.catalog.filter.searchPlaceholder')}
 							className="min-w-[240px] flex-1"
 						/>
 						<Select
@@ -457,10 +472,12 @@ export function ModelsView({
 							}}
 						>
 							<SelectTrigger className="w-[210px]">
-								<SelectValue placeholder="All vendors" />
+								<SelectValue placeholder={t('models.catalog.filter.allVendorsPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="all">All vendors ({stats.totalModels})</SelectItem>
+								<SelectItem value="all">
+									{t('models.catalog.filter.allVendorsOption', { count: stats.totalModels })}
+								</SelectItem>
 								{vendors.map((v) => (
 									<SelectItem key={v.vendorId} value={v.vendorId}>
 										{v.vendorName} ({v.count})
@@ -476,14 +493,14 @@ export function ModelsView({
 							}}
 						>
 							<SelectTrigger className="w-[180px]">
-								<SelectValue placeholder="Sort by" />
+								<SelectValue placeholder={t('models.catalog.filter.sortByPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="vendor">Sort: Vendor & Name</SelectItem>
-								<SelectItem value="best-mer">Sort: Best Unified MER</SelectItem>
-								<SelectItem value="fastest">Sort: Fastest RTFx</SelectItem>
-								<SelectItem value="cheapest">Sort: Lowest Price</SelectItem>
-								<SelectItem value="most-runs">Sort: Most Runs</SelectItem>
+								<SelectItem value="vendor">{t('models.catalog.filter.sortVendor')}</SelectItem>
+								<SelectItem value="best-mer">{t('models.catalog.filter.sortBestMer')}</SelectItem>
+								<SelectItem value="fastest">{t('models.catalog.filter.sortFastest')}</SelectItem>
+								<SelectItem value="cheapest">{t('models.catalog.filter.sortCheapest')}</SelectItem>
+								<SelectItem value="most-runs">{t('models.catalog.filter.sortMostRuns')}</SelectItem>
 							</SelectContent>
 						</Select>
 						<ToggleGroup
@@ -493,8 +510,12 @@ export function ModelsView({
 								if (v === 'cards' || v === 'table') setViewMode(v)
 							}}
 						>
-							<ToggleGroupItem value="cards">Cards</ToggleGroupItem>
-							<ToggleGroupItem value="table">Table</ToggleGroupItem>
+							<ToggleGroupItem value="cards">
+								{t('models.catalog.filter.viewCards')}
+							</ToggleGroupItem>
+							<ToggleGroupItem value="table">
+								{t('models.catalog.filter.viewTable')}
+							</ToggleGroupItem>
 						</ToggleGroup>
 					</div>
 
@@ -510,12 +531,22 @@ export function ModelsView({
 									}
 								}}
 							>
-								<ToggleGroupItem value="all">All Tracks</ToggleGroupItem>
-								<ToggleGroupItem value="batch">Batch</ToggleGroupItem>
-								<ToggleGroupItem value="streaming">Streaming</ToggleGroupItem>
-								<ToggleGroupItem value="hotwords">Hotwords</ToggleGroupItem>
-								<ToggleGroupItem value="local">Local</ToggleGroupItem>
-								<ToggleGroupItem value="cloud">Cloud</ToggleGroupItem>
+								<ToggleGroupItem value="all">{t('models.catalog.filter.trackAll')}</ToggleGroupItem>
+								<ToggleGroupItem value="batch">
+									{t('models.catalog.filter.trackBatch')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="streaming">
+									{t('models.catalog.filter.trackStreaming')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="hotwords">
+									{t('models.catalog.filter.trackHotwords')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="local">
+									{t('models.catalog.filter.trackLocal')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="cloud">
+									{t('models.catalog.filter.trackCloud')}
+								</ToggleGroupItem>
 							</ToggleGroup>
 							<ToggleGroup
 								type="single"
@@ -527,15 +558,28 @@ export function ModelsView({
 									}
 								}}
 							>
-								<ToggleGroupItem value="all">All Status</ToggleGroupItem>
-								<ToggleGroupItem value="ready">Ready</ToggleGroupItem>
-								<ToggleGroupItem value="setup">Needs Setup</ToggleGroupItem>
-								<ToggleGroupItem value="evaluated">Evaluated</ToggleGroupItem>
+								<ToggleGroupItem value="all">
+									{t('models.catalog.filter.statusAll')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="ready">
+									{t('models.catalog.filter.statusReady')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="setup">
+									{t('models.catalog.filter.statusSetup')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="evaluated">
+									{t('models.catalog.filter.statusEvaluated')}
+								</ToggleGroupItem>
 							</ToggleGroup>
 						</div>
 
 						<div className="flex items-center gap-2">
-							<CountPill count={`${filteredEntries.length}/${entries.length} models`} />
+							<CountPill
+								count={t('models.catalog.filter.countLabel', {
+									shown: filteredEntries.length,
+									total: entries.length,
+								})}
+							/>
 							{hasActiveFilter ? (
 								<Button
 									type="button"
@@ -545,7 +589,7 @@ export function ModelsView({
 										setPage(1)
 									}}
 								>
-									Reset
+									{t('common.reset')}
 								</Button>
 							) : null}
 						</div>
@@ -557,15 +601,15 @@ export function ModelsView({
 				{filteredEntries.length === 0 ? (
 					<LayerCard>
 						<LayerCard.Empty
-							title="No matching models"
-							description="Try clearing search keywords or switching vendor and capability filters."
+							title={t('models.catalog.empty.title')}
+							description={t('models.catalog.empty.description')}
 						/>
 					</LayerCard>
 				) : viewMode === 'table' ? (
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="flex items-center gap-2">
-								<LayerCard.Title>Model Registry</LayerCard.Title>
+								<LayerCard.Title>{t('models.catalog.table.title')}</LayerCard.Title>
 								<CountPill count={filteredEntries.length} />
 							</div>
 						</LayerCard.Header>
@@ -576,7 +620,7 @@ export function ModelsView({
 							pageSize={filteredEntries.length > 15 ? 15 : undefined}
 							density="compact"
 							getRowId={(e) => e.provider.providerId}
-							aria-label="Models catalog table"
+							aria-label={t('models.catalog.table.ariaLabel')}
 						/>
 					</LayerCard>
 				) : (
@@ -591,7 +635,7 @@ export function ModelsView({
 									totalItems={filteredEntries.length}
 									pageSize={CARDS_PER_PAGE}
 									onPageChange={setPage}
-									ariaLabel="Models pagination top"
+									ariaLabel={t('models.catalog.pager.topAria')}
 								/>
 							</div>
 						) : null}
@@ -652,11 +696,11 @@ export function ModelsView({
 												>
 													{pr
 														? pr.ok
-															? `OK (${Math.round(pr.latencyMs)}ms)`
-															: 'Failed'
+															? t('models.catalog.status.ok', { ms: Math.round(pr.latencyMs) })
+															: t('models.catalog.status.failed')
 														: provider.configured
-															? 'Ready'
-															: 'Setup'}
+															? t('models.catalog.status.ready')
+															: t('models.catalog.status.setup')}
 												</InfoBadge>
 											</div>
 										</LayerCard.Header>
@@ -722,7 +766,7 @@ export function ModelsView({
 														variant="outline"
 														tooltip={describeProviderCapabilityTooltip('partials', true)}
 													>
-														Partials
+														{t('models.catalog.card.partials')}
 													</InfoBadge>
 												) : null}
 												{provider.tags.slice(0, 2).map((tag) => (
@@ -732,7 +776,9 @@ export function ModelsView({
 
 											<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs">
 												<div className="flex items-center gap-1.5">
-													<span className="text-basalt-muted-foreground">Avg MER</span>
+													<span className="text-basalt-muted-foreground">
+														{t('models.catalog.card.avgMer')}
+													</span>
 													<MerBadge pct={entry.avgNormMerPct} />
 												</div>
 												<div className="flex items-center gap-2 text-basalt-muted-foreground tabular-nums">
@@ -743,8 +789,11 @@ export function ModelsView({
 													) : null}
 													<span>
 														{entry.excludedRunCount > 0
-															? `${entry.includedRunCount}/${entry.runCount} runs`
-															: `${entry.runCount} runs`}
+															? t('models.catalog.card.includedRunsCount', {
+																	included: entry.includedRunCount,
+																	total: entry.runCount,
+																})
+															: t('models.catalog.card.runsCount', { count: entry.runCount })}
 													</span>
 												</div>
 											</div>
@@ -762,7 +811,9 @@ export function ModelsView({
 													}}
 												>
 													<Activity className="mr-1 size-3.5" />
-													{probingId === provider.providerId ? 'Testing...' : 'Test'}
+													{probingId === provider.providerId
+														? t('models.catalog.actions.testing')
+														: t('models.catalog.actions.test')}
 												</Button>
 												<Button
 													type="button"
@@ -770,7 +821,7 @@ export function ModelsView({
 													variant={isInspected ? 'secondary' : 'ghost'}
 													onClick={() => setInspectedProviderId(provider.providerId)}
 												>
-													Inspect
+													{t('models.catalog.actions.inspect')}
 												</Button>
 											</div>
 											<Button
@@ -782,7 +833,7 @@ export function ModelsView({
 												}
 											>
 												<Play className="mr-1 size-3.5" />
-												Run Eval
+												{t('models.catalog.actions.runEval')}
 											</Button>
 										</LayerCard.Footer>
 									</LayerCard>
@@ -800,7 +851,7 @@ export function ModelsView({
 										setPage(next)
 										cardsGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 									}}
-									ariaLabel="Models pagination bottom"
+									ariaLabel={t('models.catalog.pager.bottomAria')}
 								/>
 							</div>
 						) : null}
@@ -852,7 +903,9 @@ export function ModelsView({
 													dot
 													tooltip={inspectedEntry.provider.statusNote}
 												>
-													{inspectedEntry.provider.configured ? 'Ready' : 'Needs Setup'}
+													{inspectedEntry.provider.configured
+														? t('models.catalog.status.ready')
+														: t('models.catalog.status.needsSetup')}
 												</InfoBadge>
 											</div>
 										</div>
@@ -869,7 +922,7 @@ export function ModelsView({
 											onSelectModelPage(pid)
 										}}
 									>
-										Full Page
+										{t('models.catalog.actions.fullPage')}
 									</Button>
 									<Button
 										type="button"
@@ -881,7 +934,7 @@ export function ModelsView({
 										}}
 									>
 										<Play className="mr-1.5 size-3.5" />
-										Run Eval
+										{t('models.catalog.actions.runEval')}
 									</Button>
 								</div>
 							</SheetHeader>

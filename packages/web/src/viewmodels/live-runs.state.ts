@@ -9,6 +9,7 @@ import type {
 	RunStreamSseEvent,
 	RunSummaryItem,
 } from '@speedo/shared'
+import { type Locale, translate } from '../i18n/index.ts'
 import { formatEvalModeLabel } from './badge-format.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { hasHotwordsConfig } from './run-identity.state.ts'
@@ -532,6 +533,7 @@ function specHasHotwords(spec: GroupSpecSummaryInput): boolean {
 function summarizeGroupSpecs(
 	specs: readonly GroupSpecSummaryInput[],
 	providers?: readonly ProviderDescriptor[],
+	locale: Locale = 'en',
 ): string {
 	const modelNames: string[] = []
 	const seenModels = new Set<string>()
@@ -558,15 +560,16 @@ function summarizeGroupSpecs(
 	}
 
 	if (modelNames.length === 1) {
-		const soleModel = modelNames[0] ?? specs[0]?.providerId ?? 'Model'
+		const soleModel =
+			modelNames[0] ?? specs[0]?.providerId ?? translate(locale, 'runs.groupName.defaultModel')
 		if (modes.length > 1) {
 			return `${soleModel} (${modes.map(formatEvalModeLabel).join(' vs ')})`
 		}
 		if (anyHw && anyPlain) {
-			return `${soleModel} (Base vs +HW)`
+			return translate(locale, 'runs.groupName.baseVsHw', { model: soleModel })
 		}
 		if (specs.length > 1) {
-			return `${soleModel} (${specs.length} runs)`
+			return translate(locale, 'runs.groupName.nRuns', { model: soleModel, count: specs.length })
 		}
 		return soleModel
 	}
@@ -578,31 +581,36 @@ function summarizeGroupSpecs(
 	return `${modelNames[0]} vs ${modelNames[1]} +${modelNames.length - 2}`
 }
 
-export function buildDefaultEvalGroupName(params: {
-	datasetId: string
-	datasetName?: string | null
-	slices?: readonly string[]
-	specs: ReadonlyArray<{
-		providerId: string
-		mode: EvalMode
-		hotwords?: readonly string[]
-		hotwordsText?: string
-	}>
-	providers?: readonly ProviderDescriptor[]
-}): string {
+export function buildDefaultEvalGroupName(
+	params: {
+		datasetId: string
+		datasetName?: string | null
+		slices?: readonly string[]
+		specs: ReadonlyArray<{
+			providerId: string
+			mode: EvalMode
+			hotwords?: readonly string[]
+			hotwordsText?: string
+		}>
+		providers?: readonly ProviderDescriptor[]
+	},
+	locale: Locale = 'en',
+): string {
 	const suiteLabel = formatShortSuiteName(params.datasetId, params.datasetName)
 	const sliceSuffix =
 		params.slices && params.slices.length === 1
 			? ` [${params.slices[0]}]`
 			: params.slices && params.slices.length > 1
-				? ` [${params.slices.length} slices]`
+				? ` ${translate(locale, 'runs.groupName.nSlices', { count: params.slices.length })}`
 				: ''
 
 	if (params.specs.length === 0) {
-		return `${suiteLabel}${sliceSuffix} Comparison`
+		return translate(locale, 'runs.groupName.comparison', {
+			suite: `${suiteLabel}${sliceSuffix}`,
+		})
 	}
 
-	const modelPart = summarizeGroupSpecs(params.specs, params.providers)
+	const modelPart = summarizeGroupSpecs(params.specs, params.providers, locale)
 	return `${suiteLabel}${sliceSuffix} · ${modelPart}`
 }
 
@@ -610,8 +618,9 @@ export function buildDefaultGroupNameFromRuns(
 	runs: readonly RunSummaryItem[],
 	datasets?: readonly DatasetCatalogEntry[],
 	providers?: readonly ProviderDescriptor[],
+	locale: Locale = 'en',
 ): string {
-	if (runs.length === 0) return 'Comparison Group'
+	if (runs.length === 0) return translate(locale, 'runs.groupName.emptyComparison')
 
 	const uniqueDatasetIds = [...new Set(runs.map((r) => r.run.datasetId))]
 	const specs: GroupSpecSummaryInput[] = runs.map((r) => ({
@@ -623,13 +632,19 @@ export function buildDefaultGroupNameFromRuns(
 	if (uniqueDatasetIds.length === 1) {
 		const dsId = uniqueDatasetIds[0] ?? ''
 		const dsName = datasets?.find((d) => d.datasetId === dsId)?.name
-		return buildDefaultEvalGroupName({
-			datasetId: dsId,
-			datasetName: dsName,
-			specs,
-			providers,
-		})
+		return buildDefaultEvalGroupName(
+			{
+				datasetId: dsId,
+				datasetName: dsName,
+				specs,
+				providers,
+			},
+			locale,
+		)
 	}
 
-	return `Multi-Suite (${uniqueDatasetIds.length} suites) · ${summarizeGroupSpecs(specs, providers)}`
+	return translate(locale, 'runs.groupName.multiSuite', {
+		count: uniqueDatasetIds.length,
+		models: summarizeGroupSpecs(specs, providers, locale),
+	})
 }

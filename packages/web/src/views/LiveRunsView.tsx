@@ -42,6 +42,7 @@ import {
 } from '../components/Select.tsx'
 import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useDatasetSelectorPreview, useRunLauncher } from '../services/use-speedo-hooks.ts'
 import {
 	formatEvalModeLabel,
@@ -151,6 +152,7 @@ export function LiveRunsView({
 	}) => void
 	onOpenProgress: () => void
 }) {
+	const { t, locale } = useI18n()
 	const [selector, setSelector] = useState<DatasetRunSelector>(
 		() =>
 			initialSelector ?? {
@@ -254,28 +256,33 @@ export function LiveRunsView({
 	const activeDataset = datasets.find((d) => d.datasetId === effectiveSelector.datasetId)
 	const autoGroupName = useMemo(
 		() =>
-			buildDefaultEvalGroupName({
-				datasetId: effectiveSelector.datasetId,
-				datasetName: activeDataset?.name,
-				slices: selectedSlices,
-				specs,
-				providers,
-			}),
-		[activeDataset?.name, effectiveSelector.datasetId, providers, selectedSlices, specs],
+			buildDefaultEvalGroupName(
+				{
+					datasetId: effectiveSelector.datasetId,
+					datasetName: activeDataset?.name,
+					slices: selectedSlices,
+					specs,
+					providers,
+				},
+				locale,
+			),
+		[activeDataset?.name, effectiveSelector.datasetId, locale, providers, selectedSlices, specs],
 	)
 
 	const selectedRunsAutoGroupName = useMemo(() => {
 		const selected = selectedRunIds
 			.map((id) => runs.find((r) => r.run.runId === id))
 			.filter((x): x is RunSummaryItem => Boolean(x))
-		return buildDefaultGroupNameFromRuns(selected, datasets, providers)
-	}, [datasets, providers, runs, selectedRunIds])
+		return buildDefaultGroupNameFromRuns(selected, datasets, providers, locale)
+	}, [datasets, locale, providers, runs, selectedRunIds])
 
 	const availableSlices = activeDataset ? Object.keys(activeDataset.slices).sort() : []
 	const sliceOptions: MultiSelectOption[] = availableSlices.map((sl) => ({
 		value: sl,
 		label: sl,
-		description: `${activeDataset?.slices[sl] ?? 0} cases`,
+		description: t('models.detail.runsTable.casesCount', {
+			count: activeDataset?.slices[sl] ?? 0,
+		}),
 	}))
 	const modeProviders = filterProvidersForMode(providers, addMode)
 	const batchQueuePool = providers.filter(
@@ -349,7 +356,7 @@ export function LiveRunsView({
 
 	const handleLaunch = async () => {
 		if (specs.length === 0) {
-			toast.danger('Add at least one evaluation spec')
+			toast.danger(t('runs.builder.toast.noSpecs'))
 			return
 		}
 		setLaunching(true)
@@ -373,7 +380,7 @@ export function LiveRunsView({
 					selector: effectiveSelector,
 					invokeConfig: Object.keys(invokeConfig).length > 0 ? invokeConfig : undefined,
 				})
-				toast.success(`Launched single run (${res.matchedCount} cases)`)
+				toast.success(t('runs.builder.toast.launchedSingle', { count: res.matchedCount }))
 				setInternalStage('configure')
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
@@ -402,7 +409,12 @@ export function LiveRunsView({
 						}
 					}),
 				})
-				toast.success(`Launched group '${res.group.name}' (${res.matchedCount} cases)`)
+				toast.success(
+					t('runs.builder.toast.launchedGroup', {
+						name: res.group.name,
+						count: res.matchedCount,
+					}),
+				)
 				setInternalStage('configure')
 				onLaunchStarted({
 					datasetId: effectiveSelector.datasetId,
@@ -433,7 +445,7 @@ export function LiveRunsView({
 
 	const handleGroupExisting = async () => {
 		if (selectedRunIds.length < 2) {
-			toast.danger('Select at least 2 existing runs to form a group')
+			toast.danger(t('runs.builder.toast.selectTwoRuns'))
 			return
 		}
 		try {
@@ -441,7 +453,7 @@ export function LiveRunsView({
 				name: groupName.trim() || selectedRunsAutoGroupName,
 				runIds: selectedRunIds,
 			})
-			toast.success(`Created Eval Group '${res.group.name}'`)
+			toast.success(t('runs.builder.toast.createdGroup', { name: res.group.name }))
 			setSelectedRunIds([])
 			onRefreshOverview()
 		} catch (err) {
@@ -461,7 +473,7 @@ export function LiveRunsView({
 			sortable: false,
 			accessor: (r) => (
 				<Checkbox
-					aria-label={`Select ${r.run.runId}`}
+					aria-label={t('runs.builder.selectRunAria', { runId: r.run.runId })}
 					checked={selectedRunIds.includes(r.run.runId)}
 					onCheckedChange={(val) =>
 						setSelectedRunIds((prev) =>
@@ -473,7 +485,7 @@ export function LiveRunsView({
 		},
 		{
 			id: 'run',
-			header: 'Run',
+			header: t('runs.builder.colRun'),
 			accessor: (r) => (
 				<RunBadge
 					runId={r.run.runId}
@@ -487,7 +499,7 @@ export function LiveRunsView({
 		},
 		{
 			id: 'model',
-			header: 'Model · Suite',
+			header: t('runs.builder.colModelSuite'),
 			accessor: (r) => (
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5">
@@ -503,14 +515,16 @@ export function LiveRunsView({
 					</div>
 					<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
 						<SuiteChip datasetId={r.run.datasetId} size="sm" className="max-w-[165px]" />
-						<span className="shrink-0 tabular-nums">· {r.run.selectedSampleCount} cases</span>
+						<span className="shrink-0 tabular-nums">
+							· {t('models.detail.runsTable.casesCount', { count: r.run.selectedSampleCount })}
+						</span>
 					</div>
 				</div>
 			),
 		},
 		{
 			id: 'mer',
-			header: 'Unified MER',
+			header: t('runs.builder.colUnifiedMer'),
 			textAlign: 'end',
 			accessor: (r) => {
 				const primaryMer = resolvePrimarySliceMer(r.overall)
@@ -533,7 +547,7 @@ export function LiveRunsView({
 		},
 		{
 			id: 'actions',
-			header: 'Actions',
+			header: t('models.catalog.table.colActions'),
 			sortable: false,
 			accessor: (r) => (
 				<div className="flex items-center gap-1 whitespace-nowrap">
@@ -543,7 +557,7 @@ export function LiveRunsView({
 						variant="outline"
 						onClick={() => onOpenReplay(r.run.runId)}
 					>
-						Details
+						{t('models.detail.runsTable.details')}
 					</Button>
 					<Button
 						type="button"
@@ -551,7 +565,7 @@ export function LiveRunsView({
 						variant="ghost"
 						onClick={() => onOpenAiEval('run', r.run.runId)}
 					>
-						AI Judge
+						{t('runs.builder.aiJudge')}
 					</Button>
 				</div>
 			),
@@ -561,30 +575,34 @@ export function LiveRunsView({
 	const activeGlossaryTerms = activeDataset?.glossary?.terms ?? []
 	const executionPlan = useMemo(() => {
 		if (!preview) return null
-		return buildEvalExecutionPlan({
-			suiteId: effectiveSelector.datasetId,
-			suiteName: activeDataset?.name ?? effectiveSelector.datasetId,
-			groupName: groupName.trim() || autoGroupName,
-			preview,
-			specs: specs.map((s) => {
-				const { hotwords, hotwordSource } = resolveSpecHotwords(s, activeGlossaryTerms)
-				return {
-					id: s.id,
-					providerId: s.providerId,
-					mode: s.mode,
-					hotwords,
-					hotwordSource,
-				}
-			}),
-			providers,
-			runs,
-		})
+		return buildEvalExecutionPlan(
+			{
+				suiteId: effectiveSelector.datasetId,
+				suiteName: activeDataset?.name ?? effectiveSelector.datasetId,
+				groupName: groupName.trim() || autoGroupName,
+				preview,
+				specs: specs.map((s) => {
+					const { hotwords, hotwordSource } = resolveSpecHotwords(s, activeGlossaryTerms)
+					return {
+						id: s.id,
+						providerId: s.providerId,
+						mode: s.mode,
+						hotwords,
+						hotwordSource,
+					}
+				}),
+				providers,
+				runs,
+			},
+			locale,
+		)
 	}, [
 		activeDataset?.name,
 		activeGlossaryTerms,
 		autoGroupName,
 		effectiveSelector.datasetId,
 		groupName,
+		locale,
 		preview,
 		providers,
 		runs,
@@ -615,18 +633,18 @@ export function LiveRunsView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				title="Eval Runs"
-				description="Configure suites, slices, and model tracks to launch single runs or multi-model evaluation groups."
+				title={t('runs.builder.title')}
+				description={t('runs.builder.description')}
 			/>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 				<LayerCard className="xl:col-span-4">
 					<LayerCard.Header divided>
-						<LayerCard.Title>New Run</LayerCard.Title>
+						<LayerCard.Title>{t('runs.builder.newRun')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
 						<div className="space-y-3">
-							<Field label="Suite">
+							<Field label={t('runs.builder.suite')}>
 								<Select
 									value={effectiveSelector.datasetId}
 									onValueChange={(datasetId) => {
@@ -635,7 +653,7 @@ export function LiveRunsView({
 									}}
 								>
 									<SelectTrigger className="[&>span]:truncate">
-										<SelectValue placeholder="Suite" />
+										<SelectValue placeholder={t('runs.builder.suite')} />
 									</SelectTrigger>
 									<SelectContent>
 										{datasets.map((d) => (
@@ -649,7 +667,7 @@ export function LiveRunsView({
 							<Field
 								label={
 									<span className="flex w-full items-center justify-between gap-2">
-										<span>Slices</span>
+										<span>{t('runs.builder.slices')}</span>
 										{selectedSlices.length > 0 ? (
 											<Button
 												type="button"
@@ -658,7 +676,7 @@ export function LiveRunsView({
 												className="h-auto px-1.5 py-0 text-basalt-xs"
 												onClick={() => setSelectedSlices([])}
 											>
-												Clear
+												{t('common.clear')}
 											</Button>
 										) : null}
 									</span>
@@ -666,29 +684,36 @@ export function LiveRunsView({
 								required={false}
 							>
 								<MultiSelect
-									label="Slices"
+									label={t('runs.builder.slices')}
 									options={sliceOptions}
 									value={selectedSlices}
 									onValueChange={setSelectedSlices}
-									placeholder="All slices"
-									searchPlaceholder="Search slices..."
-									emptyLabel="No slices found."
-									formatSelectionCount={(count) => `${count} slice${count > 1 ? 's' : ''} selected`}
+									placeholder={t('runs.builder.allSlices')}
+									searchPlaceholder={t('runs.builder.searchSlices')}
+									emptyLabel={t('runs.builder.noSlicesFound')}
+									formatSelectionCount={(count) =>
+										t(
+											count === 1
+												? 'runs.builder.slicesSelectedOne'
+												: 'runs.builder.slicesSelectedMany',
+											{ count },
+										)
+									}
 								/>
 							</Field>
 						</div>
 
 						<div className="grid grid-cols-2 gap-3">
-							<Field label="Limit" required={false}>
+							<Field label={t('runs.builder.limit')} required={false}>
 								<Input
 									value={maxSamplesInput}
 									onChange={(e) => setMaxSamplesInput(e.target.value)}
-									placeholder="All"
+									placeholder={t('runs.builder.limitAllPlaceholder')}
 								/>
 							</Field>
-							<Field label="MFA Only">
+							<Field label={t('runs.builder.mfaOnly')}>
 								<div className="flex h-basalt-control items-center justify-between rounded-basalt-md border border-basalt-border/70 px-3">
-									<span className="text-basalt-md">Aligned</span>
+									<span className="text-basalt-md">{t('runs.builder.aligned')}</span>
 									<Switch
 										checked={Boolean(effectiveSelector.requireWordAlignments)}
 										onCheckedChange={(v) =>
@@ -705,13 +730,13 @@ export function LiveRunsView({
 									tone="info"
 									variant="soft"
 									className="tabular-nums"
-									tooltip="本次选择器命中的待测 Case 数"
+									tooltip={t('runs.builder.matchedCasesTooltip')}
 								>
-									{preview.matchedCount} cases
+									{t('models.detail.runsTable.casesCount', { count: preview.matchedCount })}
 								</InfoBadge>
 								<MetricPill
 									value={formatDurationCompact(preview.totalDurationMs)}
-									tooltip="选中待测 Case 的音频总时长"
+									tooltip={t('runs.builder.totalDurationTooltip')}
 								/>
 								<InfoBadge
 									tone="success"
@@ -719,12 +744,12 @@ export function LiveRunsView({
 									className="tabular-nums"
 									tooltip={describeMfaTooltip(preview.mfaAlignedCount)}
 								>
-									{preview.mfaAlignedCount} MFA
+									{t('runs.builder.mfaCount', { count: preview.mfaAlignedCount })}
 								</InfoBadge>
 								{executionPlan ? (
 									<MetricPill
 										value={`${formatEstimatedDuration(executionPlan.totalEstimatedWallMs)} · ${formatEstimatedCost(executionPlan.totalEstimatedCostUsd)}`}
-										tooltip="预估耗时与参考费用（点击下方 Review Plan 查看明细）"
+										tooltip={t('runs.builder.estimateTooltip')}
 									/>
 								) : null}
 							</div>
@@ -732,26 +757,28 @@ export function LiveRunsView({
 
 						<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 							<div className="flex items-center justify-between gap-2">
-								<span className="text-basalt-base font-medium">Models</span>
+								<span className="text-basalt-base font-medium">{t('runs.builder.models')}</span>
 								<div className="flex items-center gap-1.5">
 									<Button type="button" size="sm" variant="ghost" onClick={handleQueueAllBatch}>
-										All Batch
+										{t('runs.builder.allBatch')}
 									</Button>
 									<InfoBadge
 										tone={specs.length > 1 ? 'info' : 'neutral'}
 										variant="soft"
 										tooltip={
 											specs.length > 1
-												? `将在相同 Case 指纹上串行跑 ${specs.length} 个模型并自动创建 EvalGroup 对比组`
-												: '当前仅队列 1 个模型，将作为单次 EvalRun 独立运行'
+												? t('runs.builder.groupTooltip', { count: specs.length })
+												: t('runs.builder.singleTooltip')
 										}
 									>
-										{specs.length > 1 ? `Group (${specs.length})` : 'Single'}
+										{specs.length > 1
+											? t('runs.builder.groupBadge', { count: specs.length })
+											: t('runs.builder.singleBadge')}
 									</InfoBadge>
 								</div>
 							</div>
 							{specs.length > 1 ? (
-								<Field label="Group Name">
+								<Field label={t('runs.builder.groupName')}>
 									<Input
 										value={groupName}
 										onChange={(e) => setGroupName(e.target.value)}
@@ -766,7 +793,10 @@ export function LiveRunsView({
 								>
 									<div className="flex items-center justify-between gap-2">
 										<div className="flex min-w-0 items-center gap-1.5">
-											<CountPill count={`#${idx + 1}`} tooltip="队列中的串行执行顺序" />
+											<CountPill
+												count={`#${idx + 1}`}
+												tooltip={t('runs.builder.queueOrderTooltip')}
+											/>
 											<ModelChip providerId={spec.providerId} size="md" />
 											<InfoBadge
 												tone={spec.mode === 'streaming' ? 'info' : 'neutral'}
@@ -780,7 +810,9 @@ export function LiveRunsView({
 											type="button"
 											size="icon-sm"
 											variant="ghost"
-											aria-label={`Remove ${spec.providerId}`}
+											aria-label={t('runs.builder.removeSpecAria', {
+												providerId: spec.providerId,
+											})}
 											onClick={() => setSpecs((prev) => prev.filter((x) => x.id !== spec.id))}
 										>
 											<Trash2 className="size-3.5" />
@@ -801,13 +833,15 @@ export function LiveRunsView({
 												<SelectTrigger
 													size="sm"
 													className="[&>span]:truncate"
-													aria-label={`VAD mode for ${spec.providerId}`}
+													aria-label={t('runs.builder.vadModeAria', {
+														providerId: spec.providerId,
+													})}
 												>
 													<SelectValue />
 												</SelectTrigger>
 												<SelectContent>
-													<SelectItem value="server_vad">Server VAD</SelectItem>
-													<SelectItem value="client_rms">Client RMS</SelectItem>
+													<SelectItem value="server_vad">{t('runs.builder.serverVad')}</SelectItem>
+													<SelectItem value="client_rms">{t('runs.builder.clientRms')}</SelectItem>
 												</SelectContent>
 											</Select>
 											<Select
@@ -825,14 +859,16 @@ export function LiveRunsView({
 												<SelectTrigger
 													size="sm"
 													className="[&>span]:truncate"
-													aria-label={`Stream concurrency for ${spec.providerId}`}
+													aria-label={t('runs.builder.concurrencyAria', {
+														providerId: spec.providerId,
+													})}
 												>
 													<SelectValue />
 												</SelectTrigger>
 												<SelectContent>
-													<SelectItem value="1">1x Strict</SelectItem>
-													<SelectItem value="2">2x Fast</SelectItem>
-													<SelectItem value="4">4x Stress</SelectItem>
+													<SelectItem value="1">{t('runs.builder.conc1x')}</SelectItem>
+													<SelectItem value="2">{t('runs.builder.conc2x')}</SelectItem>
+													<SelectItem value="4">{t('runs.builder.conc4x')}</SelectItem>
 												</SelectContent>
 											</Select>
 										</div>
@@ -850,18 +886,22 @@ export function LiveRunsView({
 															<div className="flex items-center gap-1.5">
 																<BookOpen className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
 																<span className="text-basalt-xs font-medium text-basalt-foreground whitespace-nowrap">
-																	Use Suite Glossary ({activeGlossaryTerms.length} terms)
+																	{t('runs.builder.useSuiteGlossary', {
+																		count: activeGlossaryTerms.length,
+																	})}
 																</span>
 															</div>
 															{capLabel ? (
 																<div className="pl-5 text-basalt-xs text-basalt-muted-foreground">
-																	{supportsVocab ? capLabel : 'Not supported by this model'}
+																	{supportsVocab ? capLabel : t('runs.builder.glossaryUnsupported')}
 																</div>
 															) : null}
 														</div>
 														<Switch
 															className="shrink-0"
-															aria-label={`Use Suite Glossary for ${spec.providerId}`}
+															aria-label={t('runs.builder.useGlossaryAria', {
+																providerId: spec.providerId,
+															})}
 															checked={supportsVocab && spec.useSuiteGlossary}
 															disabled={!supportsVocab}
 															onCheckedChange={(checked) =>
@@ -886,10 +926,14 @@ export function LiveRunsView({
 													}
 													placeholder={
 														!supportsVocab
-															? 'Vocabulary biasing not supported by this model'
+															? t('runs.builder.hotwordsUnsupportedPlaceholder')
 															: activeGlossaryTerms.length > 0 && spec.useSuiteGlossary
-																? 'Extra custom hotwords (merged with Suite Glossary)'
-																: `Hotwords (comma separated${capLabel ? ` · ${capLabel}` : ''})`
+																? t('runs.builder.hotwordsExtraPlaceholder')
+																: capLabel
+																	? t('runs.builder.hotwordsPlaceholderWithLimit', {
+																			limit: capLabel,
+																		})
+																	: t('runs.builder.hotwordsPlaceholder')
 													}
 												/>
 											</div>
@@ -905,7 +949,7 @@ export function LiveRunsView({
 										</SelectTrigger>
 										<SelectContent>
 											<SelectItem value="batch">Batch</SelectItem>
-											<SelectItem value="streaming">Stream</SelectItem>
+											<SelectItem value="streaming">{t('runs.builder.streamShort')}</SelectItem>
 										</SelectContent>
 									</Select>
 									<Select value={addProviderId} onValueChange={setAddProviderId}>
@@ -930,7 +974,7 @@ export function LiveRunsView({
 										onClick={handleAddSpec}
 									>
 										<Plus className="mr-1 size-3.5" />
-										Add Target
+										{t('runs.builder.addTarget')}
 									</Button>
 									{activeGlossaryTerms.length > 0 &&
 									providers.find((p) => p.providerId === addProviderId)?.capabilities
@@ -942,7 +986,8 @@ export function LiveRunsView({
 											className="flex-1 whitespace-nowrap"
 											onClick={handleAddVocabAbPair}
 										>
-											<BookOpen className="mr-1 size-3.5" />+ Vocab A/B Pair
+											<BookOpen className="mr-1 size-3.5" />
+											{t('runs.builder.addVocabAbPair')}
 										</Button>
 									) : null}
 								</div>
@@ -956,7 +1001,9 @@ export function LiveRunsView({
 							onClick={() => setStage('plan')}
 						>
 							<Play className="mr-1.5 size-4" />
-							{specs.length > 1 ? `Review Group Plan (${specs.length})` : 'Review Plan'}
+							{specs.length > 1
+								? t('runs.builder.reviewGroupPlan', { count: specs.length })
+								: t('runs.builder.reviewPlan')}
 						</Button>
 					</LayerCard.Body>
 				</LayerCard>
@@ -966,7 +1013,7 @@ export function LiveRunsView({
 						<LayerCard>
 							<LayerCard.Header divided>
 								<div className="flex items-center gap-2">
-									<LayerCard.Title>Live Progress</LayerCard.Title>
+									<LayerCard.Title>{t('runs.builder.liveProgress')}</LayerCard.Title>
 									<InfoBadge
 										tone={
 											lagHealth === 'saturated'
@@ -980,15 +1027,15 @@ export function LiveRunsView({
 										className="shrink-0 tabular-nums"
 										tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)}
 									>
-										Lag P99:{' '}
+										{t('runs.builder.lagP99')}{' '}
 										{liveState.loopLagP99Ms !== null
 											? `${liveState.loopLagP99Ms.toFixed(1)}ms`
-											: 'Idle'}
+											: t('runs.builder.idle')}
 									</InfoBadge>
 								</div>
 								<Button type="button" size="sm" variant="secondary" onClick={onOpenProgress}>
 									<Activity className="mr-1.5 size-3.5" />
-									Open Progress Page
+									{t('runs.builder.openProgressPage')}
 								</Button>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-3">
@@ -1009,9 +1056,9 @@ export function LiveRunsView({
 												) : null}
 											</>
 										) : liveState.phase === 'failed' ? (
-											'Failed'
+											t('runs.builder.failed')
 										) : (
-											'Completed'
+											t('runs.builder.completed')
 										)}
 									</div>
 									{liveState.total > 0 ? (
@@ -1019,7 +1066,7 @@ export function LiveRunsView({
 											tone="info"
 											variant="soft"
 											className="tabular-nums"
-											tooltip="当前 Run 已完成 Case 进度（点击右上角 Open Progress Page 查看实时明细）"
+											tooltip={t('runs.builder.liveProgressTooltip')}
 										>
 											{liveState.completed} / {liveState.total} ({progressPct}%)
 										</InfoBadge>
@@ -1033,7 +1080,7 @@ export function LiveRunsView({
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="flex items-center gap-2">
-								<LayerCard.Title>Runs</LayerCard.Title>
+								<LayerCard.Title>{t('runs.builder.runsTitle')}</LayerCard.Title>
 								<CountPill count={runs.length} />
 							</div>
 							<Button
@@ -1043,12 +1090,14 @@ export function LiveRunsView({
 								disabled={selectedRunIds.length < 2}
 								title={
 									selectedRunIds.length >= 2
-										? `Auto name: ${groupName.trim() || selectedRunsAutoGroupName}`
+										? t('runs.builder.createGroupAutoTitle', {
+												name: groupName.trim() || selectedRunsAutoGroupName,
+											})
 										: undefined
 								}
 								onClick={handleGroupExisting}
 							>
-								Create Group ({selectedRunIds.length})
+								{t('runs.builder.createGroup', { count: selectedRunIds.length })}
 							</Button>
 						</LayerCard.Header>
 						<DataTable
@@ -1058,7 +1107,7 @@ export function LiveRunsView({
 							pageSize={runs.length > 8 ? 8 : undefined}
 							density="compact"
 							getRowId={(r) => r.run.runId}
-							aria-label="Eval runs"
+							aria-label={t('runs.builder.runsTableAria')}
 						/>
 					</LayerCard>
 
@@ -1066,7 +1115,7 @@ export function LiveRunsView({
 						<LayerCard>
 							<LayerCard.Header divided>
 								<div className="flex items-center gap-2">
-									<LayerCard.Title>Groups</LayerCard.Title>
+									<LayerCard.Title>{t('runs.builder.groupsTitle')}</LayerCard.Title>
 									<CountPill count={groups.length} />
 								</div>
 							</LayerCard.Header>
@@ -1110,7 +1159,7 @@ export function LiveRunsView({
 														}
 													}}
 												>
-													Compare
+													{t('runs.builder.compare')}
 												</Button>
 											) : null}
 											<Button
@@ -1119,7 +1168,7 @@ export function LiveRunsView({
 												variant="secondary"
 												onClick={() => onOpenAiEval('group', grp.groupId)}
 											>
-												AI Judge
+												{t('runs.builder.aiJudge')}
 											</Button>
 										</div>
 									</div>
