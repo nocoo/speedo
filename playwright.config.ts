@@ -12,6 +12,7 @@ export default defineConfig({
 	reporter: [['line'], ['html', { open: 'never' }]],
 	use: {
 		baseURL: e2eBaseUrl,
+		locale: 'en-US',
 		trace: 'on-first-retry',
 	},
 	projects: [

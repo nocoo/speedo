@@ -20,6 +20,7 @@ Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Provide
 - Preserve multi-dataset coexistence (`data/datasets/catalog.json`, hard-linked `_audio_pool/`) and arbitrary-granularity `DatasetRunSelector` execution.
 - Route local ASR runtimes through Kiwy (`http://127.0.0.1:37070/v1`) and keep the offline forced aligner under `~/workspace/references/forced-aligner`; offline seeding uses `uv`, while evaluation stays pure TS.
 - Enforce MVVM in `packages/web` (`@nocoo/basalt`): read-only Cases Explorer, zero-DOM `*.state.ts` ViewModels, and Views without raw controls or `fetch`.
+- Keep all user-visible UI strings in `packages/web/src/i18n/messages/` (co-located `en` + `zh` per domain); when adding, renaming, or removing UI features, update both locales and pass `i18n.state.test.ts` (key parity, `{param}` match, and unused-key check).
 - Isolate tests from `./data/` and dev ports (`7069`/`37069`): unit/L3 use `mkdtempSync` + port `0`; L4 uses `127.0.0.1:27069` (`SPEEDO_MOCK_PROVIDERS=1`).
 
 ## Quality Exceptions
