@@ -1,0 +1,51 @@
+{
+  "datasetId": "baseline-100-v1.0",
+  "name": "Baseline-100 Multi-Slice Benchmark",
+  "version": "1.0.0",
+  "description": "100-sample proportional baseline across LibriSpeech+MFA (25), ASCEND zh-en (20), ContextASR+VoiceCodeBench (25), FLEURS zh/ja/fr/es (20), and Redline/60s-Chunking (10).",
+  "manifestFile": "manifest.jsonl",
+  "slicesIndexFile": "slices.json",
+  "manifestSha256": "45fac156aee6cadfa20da6203ce039ddfae1ed4e60fcb41144577ad334233cf2",
+  "sampleCount": 100,
+  "speechSampleCount": 93,
+  "nonSpeechCount": 7,
+  "nonSpeechFixtureSamples": 7,
+  "mfaWordAlignedSamples": 93,
+  "totalDurationMs": 2094297,
+  "audioFormat": "16000Hz_16bit_mono_pcm_wav",
+  "alignerInfo": "Holger1997/LibriSpeech-Alignments (MFA) + 20ms RMS energy VAD + Qwen3-ForcedAligner-0.6B (80ms)",
+  "tierBreakdown": {
+    "tier0_smoke": 16,
+    "tier1_golden": 84
+  },
+  "sliceBreakdown": {
+    "en_mfa_latency": 25,
+    "zhen_codeswitch": 20,
+    "entity_and_itn": 25,
+    "multilingual_parallel": 20,
+    "redline_and_longform": 10
+  },
+  "subsliceBreakdown": {
+    "librispeech_clean": 13,
+    "librispeech_other": 12,
+    "ascend_spontaneous": 20,
+    "zh_named_entity": 13,
+    "en_strict_itn": 12,
+    "fleurs_zh": 5,
+    "fleurs_ja": 5,
+    "fleurs_fr": 5,
+    "fleurs_es": 5,
+    "redline_nonspeech": 7,
+    "longform_chunking_60s": 3
+  },
+  "languageBreakdown": {
+    "en": 40,
+    "zh-en": 20,
+    "zh": 18,
+    "ja": 5,
+    "fr": 5,
+    "es": 5,
+    "none": 7
+  },
+  "createdAt": "2026-12-08T03:33:25.915704+00:00"
+}

@@ -1,0 +1,43 @@
+{
+  "datasetId": "smoke-v1.0",
+  "name": "Tier-0 Fast Smoke & Red-Line Suite",
+  "version": "1.0.0",
+  "description": "Fast 20-second connectivity, code-switching, ITN, MFA latency, and silence/noise red-line suite.",
+  "manifestFile": "manifest.jsonl",
+  "slicesIndexFile": "slices.json",
+  "manifestSha256": "a82523cf94fba73d4e68c451f12184ec3f7a375d1f843756d2cfcbdadc0b60d5",
+  "sampleCount": 16,
+  "speechSampleCount": 11,
+  "nonSpeechCount": 5,
+  "nonSpeechFixtureSamples": 5,
+  "mfaWordAlignedSamples": 11,
+  "totalDurationMs": 331733,
+  "audioFormat": "16000Hz_16bit_mono_pcm_wav",
+  "alignerInfo": "Holger1997/LibriSpeech-Alignments (MFA) + 20ms RMS energy VAD + Qwen3-ForcedAligner-0.6B (80ms)",
+  "tierBreakdown": {
+    "tier0_smoke": 16
+  },
+  "sliceBreakdown": {
+    "en_mfa_latency": 3,
+    "zhen_codeswitch": 2,
+    "entity_and_itn": 4,
+    "multilingual_parallel": 2,
+    "redline_and_longform": 5
+  },
+  "subsliceBreakdown": {
+    "librispeech_clean": 2,
+    "librispeech_other": 1,
+    "ascend_spontaneous": 2,
+    "zh_named_entity": 2,
+    "en_strict_itn": 2,
+    "fleurs_zh": 2,
+    "redline_nonspeech": 5
+  },
+  "languageBreakdown": {
+    "en": 5,
+    "zh-en": 2,
+    "zh": 4,
+    "none": 5
+  },
+  "createdAt": "2026-12-08T03:33:25.969761+00:00"
+}

@@ -1,0 +1,363 @@
+{
+  "counts": {
+    "byTier": {
+      "tier0_smoke": 16
+    },
+    "bySlice": {
+      "en_mfa_latency": 3,
+      "zhen_codeswitch": 2,
+      "entity_and_itn": 4,
+      "multilingual_parallel": 2,
+      "redline_and_longform": 5
+    },
+    "bySubslice": {
+      "librispeech_clean": 2,
+      "librispeech_other": 1,
+      "ascend_spontaneous": 2,
+      "zh_named_entity": 2,
+      "en_strict_itn": 2,
+      "fleurs_zh": 2,
+      "redline_nonspeech": 5
+    },
+    "byLanguage": {
+      "en": 5,
+      "zh-en": 2,
+      "zh": 4,
+      "none": 5
+    },
+    "byDomain": {
+      "audiobook": 3,
+      "spontaneous_persona": 2,
+      "entity_金融信贷": 1,
+      "entity_移动支付": 1,
+      "voice_agent_contact_routing": 2,
+      "encyclopedic_parallel": 2,
+      "adversarial_fixture": 5
+    },
+    "byAcoustic": {
+      "clean_nearfield": 4,
+      "challenging_nearfield": 1,
+      "conversational_mic": 2,
+      "office_mic": 2,
+      "clean_read": 2,
+      "digital_silence": 1,
+      "digital_silence_over30s": 1,
+      "stationary_pink_noise": 1,
+      "stationary_white_noise_over30s": 1,
+      "mains_hum_50hz": 1
+    },
+    "byPhenomenon": {
+      "mfa_word_timestamps": 3,
+      "code_switching": 2,
+      "spontaneous_disfluency": 2,
+      "qwen3_fa_aligned": 8,
+      "named_entities": 4,
+      "hotword_biasing": 2,
+      "itn_strict": 2,
+      "alphanumeric_codes": 2,
+      "multilingual_parallel": 2,
+      "hallucination_guard": 5,
+      "zero_speech": 4,
+      "non_speech_music_hum": 1
+    },
+    "special": {
+      "mfaWordAligned": 11,
+      "nonSpeechFixtures": 5,
+      "speechOnly": 11,
+      "hasEntities": 6,
+      "over30s": 6
+    }
+  },
+  "index": {
+    "byTier": {
+      "tier0_smoke": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "en_libri_other_001",
+        "zhen_ascend_001",
+        "zhen_ascend_002",
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002",
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002",
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04",
+        "fixture_ambience_mains_hum_15s_05"
+      ]
+    },
+    "bySlice": {
+      "en_mfa_latency": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "en_libri_other_001"
+      ],
+      "zhen_codeswitch": [
+        "zhen_ascend_001",
+        "zhen_ascend_002"
+      ],
+      "entity_and_itn": [
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "multilingual_parallel": [
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "redline_and_longform": [
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04",
+        "fixture_ambience_mains_hum_15s_05"
+      ]
+    },
+    "bySubslice": {
+      "librispeech_clean": [
+        "en_libri_clean_001",
+        "en_libri_clean_002"
+      ],
+      "librispeech_other": [
+        "en_libri_other_001"
+      ],
+      "ascend_spontaneous": [
+        "zhen_ascend_001",
+        "zhen_ascend_002"
+      ],
+      "zh_named_entity": [
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002"
+      ],
+      "en_strict_itn": [
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "fleurs_zh": [
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "redline_nonspeech": [
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04",
+        "fixture_ambience_mains_hum_15s_05"
+      ]
+    },
+    "byLanguage": {
+      "en": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "en_libri_other_001",
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "zh-en": [
+        "zhen_ascend_001",
+        "zhen_ascend_002"
+      ],
+      "zh": [
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "none": [
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04",
+        "fixture_ambience_mains_hum_15s_05"
+      ]
+    },
+    "byDomain": {
+      "audiobook": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "en_libri_other_001"
+      ],
+      "spontaneous_persona": [
+        "zhen_ascend_001",
+        "zhen_ascend_002"
+      ],
+      "entity_金融信贷": [
+        "zh_ctx_entity_001"
+      ],
+      "entity_移动支付": [
+        "zh_ctx_entity_002"
+      ],
+      "voice_agent_contact_routing": [
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "encyclopedic_parallel": [
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "adversarial_fixture": [
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04",
+        "fixture_ambience_mains_hum_15s_05"
+      ]
+    },
+    "byAcoustic": {
+      "clean_nearfield": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002"
+      ],
+      "challenging_nearfield": [
+        "en_libri_other_001"
+      ],
+      "conversational_mic": [
+        "zhen_ascend_001",
+        "zhen_ascend_002"
+      ],
+      "office_mic": [
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "clean_read": [
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "digital_silence": [
+        "fixture_silence_15s_01"
+      ],
+      "digital_silence_over30s": [
+        "fixture_silence_32s_02"
+      ],
+      "stationary_pink_noise": [
+        "fixture_noise_pink_15s_03"
+      ],
+      "stationary_white_noise_over30s": [
+        "fixture_noise_white_32s_04"
+      ],
+      "mains_hum_50hz": [
+        "fixture_ambience_mains_hum_15s_05"
+      ]
+    },
+    "byPhenomenon": {
+      "mfa_word_timestamps": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "en_libri_other_001"
+      ],
+      "code_switching": [
+        "zhen_ascend_001",
+        "zhen_ascend_002"
+      ],
+      "spontaneous_disfluency": [
+        "zhen_ascend_001",
+        "zhen_ascend_002"
+      ],
+      "qwen3_fa_aligned": [
+        "zhen_ascend_001",
+        "zhen_ascend_002",
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002",
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "named_entities": [
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "hotword_biasing": [
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002"
+      ],
+      "itn_strict": [
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "alphanumeric_codes": [
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "multilingual_parallel": [
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "hallucination_guard": [
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04",
+        "fixture_ambience_mains_hum_15s_05"
+      ],
+      "zero_speech": [
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04"
+      ],
+      "non_speech_music_hum": [
+        "fixture_ambience_mains_hum_15s_05"
+      ]
+    },
+    "special": {
+      "mfaWordAligned": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "en_libri_other_001",
+        "zhen_ascend_001",
+        "zhen_ascend_002",
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002",
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "nonSpeechFixtures": [
+        "fixture_silence_15s_01",
+        "fixture_silence_32s_02",
+        "fixture_noise_pink_15s_03",
+        "fixture_noise_white_32s_04",
+        "fixture_ambience_mains_hum_15s_05"
+      ],
+      "speechOnly": [
+        "en_libri_clean_001",
+        "en_libri_clean_002",
+        "en_libri_other_001",
+        "zhen_ascend_001",
+        "zhen_ascend_002",
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002",
+        "multi_fleurs_zh_001",
+        "multi_fleurs_zh_002"
+      ],
+      "hasEntities": [
+        "zhen_ascend_001",
+        "zhen_ascend_002",
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002"
+      ],
+      "over30s": [
+        "zh_ctx_entity_001",
+        "zh_ctx_entity_002",
+        "en_voicecode_001",
+        "en_voicecode_002",
+        "fixture_silence_32s_02",
+        "fixture_noise_white_32s_04"
+      ]
+    }
+  }
+}

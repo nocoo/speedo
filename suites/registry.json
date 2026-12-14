@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "1.0.0",
+  "collectionId": "speedo-builtin",
+  "name": "Speedo Built-in ASR Eval Suites",
+  "description": "Public open-source smoke and baseline benchmark suites checked into the Speedo repository.",
+  "visibility": "builtin",
+  "audioFormat": "16000Hz_16bit_mono_pcm_wav",
+  "requiredSuiteFiles": [
+    "dataset.json",
+    "manifest.jsonl",
+    "slices.json",
+    "README.md",
+    "audio/"
+  ],
+  "suiteCount": 2,
+  "totalSamples": 116,
+  "totalSpeechSamples": 104,
+  "totalNonSpeechSamples": 12,
+  "totalAlignedSamples": 104,
+  "totalDurationMs": 2426030,
+  "updatedAt": "2026-12-14T07:02:40.797Z",
+  "suites": [
+    {
+      "datasetId": "baseline-100-v1.0",
+      "name": "Baseline-100 Multi-Slice Benchmark",
+      "version": "1.0.0",
+      "relativeDir": "baseline-100-v1.0",
+      "sampleCount": 100,
+      "speechSampleCount": 93,
+      "nonSpeechCount": 7,
+      "alignedSamples": 93,
+      "totalDurationMs": 2094297,
+      "manifestSha256": "45fac156aee6cadfa20da6203ce039ddfae1ed4e60fcb41144577ad334233cf2",
+      "alignerInfo": "Holger1997/LibriSpeech-Alignments (MFA) + 20ms RMS energy VAD + Qwen3-ForcedAligner-0.6B (80ms)",
+      "languages": [
+        "en",
+        "es",
+        "fr",
+        "ja",
+        "none",
+        "zh",
+        "zh-en"
+      ],
+      "slices": [
+        "en_mfa_latency",
+        "entity_and_itn",
+        "multilingual_parallel",
+        "redline_and_longform",
+        "zhen_codeswitch"
+      ]
+    },
+    {
+      "datasetId": "smoke-v1.0",
+      "name": "Tier-0 Fast Smoke & Red-Line Suite",
+      "version": "1.0.0",
+      "relativeDir": "smoke-v1.0",
+      "sampleCount": 16,
+      "speechSampleCount": 11,
+      "nonSpeechCount": 5,
+      "alignedSamples": 11,
+      "totalDurationMs": 331733,
+      "manifestSha256": "a82523cf94fba73d4e68c451f12184ec3f7a375d1f843756d2cfcbdadc0b60d5",
+      "alignerInfo": "Holger1997/LibriSpeech-Alignments (MFA) + 20ms RMS energy VAD + Qwen3-ForcedAligner-0.6B (80ms)",
+      "languages": [
+        "en",
+        "none",
+        "zh",
+        "zh-en"
+      ],
+      "slices": [
+        "en_mfa_latency",
+        "entity_and_itn",
+        "multilingual_parallel",
+        "redline_and_longform",
+        "zhen_codeswitch"
+      ]
+    }
+  ]
+}
