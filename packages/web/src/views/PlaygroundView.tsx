@@ -29,6 +29,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { playFullAudioUrl, stopAudioPlayback } from '../services/audio-clip-player.ts'
 import { type MicRecordingHandle, startMicWavRecording } from '../services/mic-recorder.ts'
 import {
@@ -67,6 +68,7 @@ export function PlaygroundView({
 	back?: WorkspacePageBackAction
 	onSessionCreated: (session: PlaygroundSessionRecord) => void
 }) {
+	const { t } = useI18n()
 	const [inputTab, setInputTab] = useState<'dataset_sample' | 'upload_wav' | 'mic_recording'>(
 		'dataset_sample',
 	)
@@ -177,7 +179,7 @@ export function PlaygroundView({
 			const blob = await micHandle.stop()
 			setMicHandle(null)
 			setMicWavBlob(blob)
-			toast.success(`Recorded ${(blob.size / 1024).toFixed(1)} KB canonical 16kHz WAV`)
+			toast.success(t('playground.toast.recorded', { kb: (blob.size / 1024).toFixed(1) }))
 			return
 		}
 		try {
@@ -191,7 +193,7 @@ export function PlaygroundView({
 
 	const handleRunPlayground = async () => {
 		if (selectedTargets.length === 0) {
-			toast.danger('Select at least one model target')
+			toast.danger(t('playground.toast.selectTarget'))
 			return
 		}
 		const hotwords = hotwordsInput
@@ -211,7 +213,7 @@ export function PlaygroundView({
 				})
 			} else if (inputTab === 'upload_wav') {
 				if (!uploadedFile) {
-					toast.danger('Choose a WAV file first')
+					toast.danger(t('playground.toast.chooseWav'))
 					setRunning(false)
 					return
 				}
@@ -224,14 +226,14 @@ export function PlaygroundView({
 				})
 			} else {
 				if (!micWavBlob) {
-					toast.danger('Record audio with the microphone first')
+					toast.danger(t('playground.toast.recordMicFirst'))
 					setRunning(false)
 					return
 				}
 				res = await runAudio({
 					sourceKind: 'mic_recording',
 					audioBlob: micWavBlob,
-					title: `Mic Recording (${new Date().toLocaleTimeString()})`,
+					title: t('playground.micTitle', { time: new Date().toLocaleTimeString() }),
 					targets: selectedTargets,
 					hotwords,
 				})
@@ -239,7 +241,7 @@ export function PlaygroundView({
 			setActiveSession(res.session)
 			reloadSessions()
 			onSessionCreated(res.session)
-			toast.success(`Playground saved (${res.session.outputs.length} targets)`)
+			toast.success(t('playground.toast.saved', { count: res.session.outputs.length }))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -253,28 +255,28 @@ export function PlaygroundView({
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
 				back={back}
-				title="Playground"
-				description="Interactive single-utterance transcription sandbox for suite cases, WAV uploads, and mic captures."
+				title={t('playground.title')}
+				description={t('playground.description')}
 			/>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 				<LayerCard className="xl:col-span-5">
 					<LayerCard.Header divided>
-						<LayerCard.Title>Input</LayerCard.Title>
+						<LayerCard.Title>{t('playground.input.title')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
 						<Tabs value={inputTab} onValueChange={(v) => setInputTab(v as typeof inputTab)}>
 							<TabsList>
-								<TabsTrigger value="dataset_sample">Case</TabsTrigger>
-								<TabsTrigger value="upload_wav">Upload</TabsTrigger>
-								<TabsTrigger value="mic_recording">Mic</TabsTrigger>
+								<TabsTrigger value="dataset_sample">{t('playground.tab.case')}</TabsTrigger>
+								<TabsTrigger value="upload_wav">{t('playground.tab.upload')}</TabsTrigger>
+								<TabsTrigger value="mic_recording">{t('playground.tab.mic')}</TabsTrigger>
 							</TabsList>
 
 							<TabsContent value="dataset_sample" className="space-y-3 pt-3">
-								<Field label="Suite">
+								<Field label={t('playground.field.suite')}>
 									<Select value={datasetId} onValueChange={setDatasetId}>
 										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Suite" />
+											<SelectValue placeholder={t('playground.field.suite')} />
 										</SelectTrigger>
 										<SelectContent>
 											{datasets.map((d) => (
@@ -291,10 +293,10 @@ export function PlaygroundView({
 										</SelectContent>
 									</Select>
 								</Field>
-								<Field label="Case">
+								<Field label={t('playground.field.case')}>
 									<Select value={sampleId} onValueChange={setSampleId}>
 										<SelectTrigger className="[&>span]:truncate">
-											<SelectValue placeholder="Select case" />
+											<SelectValue placeholder={t('playground.field.selectCase')} />
 										</SelectTrigger>
 										<SelectContent>
 											{samples.map((s) => (
@@ -309,17 +311,17 @@ export function PlaygroundView({
 								{selectedCase ? (
 									<div className="space-y-1 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											Reference
+											{t('playground.reference')}
 										</div>
 										<div className="text-basalt-base leading-basalt-relaxed">
-											{selectedCase.groundTruth.refFormatted || '(Non-Speech)'}
+											{selectedCase.groundTruth.refFormatted || t('playground.nonSpeech')}
 										</div>
 									</div>
 								) : null}
 							</TabsContent>
 
 							<TabsContent value="upload_wav" className="space-y-3 pt-3">
-								<Field label="WAV File" hint="Normalized to 16kHz Mono PCM16">
+								<Field label={t('playground.field.wavFile')} hint={t('playground.field.wavHint')}>
 									<Input
 										type="file"
 										accept=".wav,audio/wav"
@@ -338,12 +340,12 @@ export function PlaygroundView({
 										{micHandle ? (
 											<>
 												<Square className="mr-1.5 size-4" />
-												Stop Recording
+												{t('playground.mic.stop')}
 											</>
 										) : (
 											<>
 												<Mic className="mr-1.5 size-4" />
-												Record Mic
+												{t('playground.mic.record')}
 											</>
 										)}
 									</Button>
@@ -352,9 +354,9 @@ export function PlaygroundView({
 											tone="success"
 											variant="soft"
 											className="tabular-nums"
-											tooltip="已通过浏览器纯 TS 转码为标准 16kHz Mono PCM16 WAV，可直接发起多模型对比"
+											tooltip={t('playground.mic.capturedTooltip')}
 										>
-											Captured {(micWavBlob.size / 1024).toFixed(1)} KB
+											{t('playground.mic.captured', { kb: (micWavBlob.size / 1024).toFixed(1) })}
 										</InfoBadge>
 									) : null}
 								</div>
@@ -362,7 +364,7 @@ export function PlaygroundView({
 						</Tabs>
 
 						<div className="space-y-2">
-							<div className="text-basalt-base font-medium">Models</div>
+							<div className="text-basalt-base font-medium">{t('playground.models')}</div>
 							<div className="space-y-2">
 								{targetChoices.map((choice) => {
 									const checked = selectedTargets.some(
@@ -400,11 +402,13 @@ export function PlaygroundView({
 													dot
 													tooltip={
 														choice.configured
-															? '该模型凭据或本地服务地址已就绪，可直接运行'
-															: '该模型尚未配置凭据或接口地址，请先在 Settings 页面配置'
+															? t('playground.model.readyTooltip')
+															: t('playground.model.setupTooltip')
 													}
 												>
-													{choice.configured ? 'Ready' : 'Setup'}
+													{choice.configured
+														? t('playground.model.ready')
+														: t('playground.model.setup')}
 												</InfoBadge>
 											</div>
 										</div>
@@ -413,11 +417,11 @@ export function PlaygroundView({
 							</div>
 						</div>
 
-						<Field label="Hotwords" required={false}>
+						<Field label={t('playground.field.hotwords')} required={false}>
 							<Input
 								value={hotwordsInput}
 								onChange={(e) => setHotwordsInput(e.target.value)}
-								placeholder="Comma separated terms"
+								placeholder={t('playground.field.hotwordsPlaceholder')}
 							/>
 						</Field>
 
@@ -428,7 +432,9 @@ export function PlaygroundView({
 							onClick={handleRunPlayground}
 						>
 							<Play className="mr-1.5 size-4" />
-							{running ? 'Running...' : `Run (${selectedTargets.length})`}
+							{running
+								? t('playground.running')
+								: t('playground.runCount', { count: selectedTargets.length })}
 						</Button>
 					</LayerCard.Body>
 				</LayerCard>
@@ -437,7 +443,9 @@ export function PlaygroundView({
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="min-w-0">
-								<LayerCard.Title>{activeSession ? activeSession.title : 'Output'}</LayerCard.Title>
+								<LayerCard.Title>
+									{activeSession ? activeSession.title : t('playground.output.title')}
+								</LayerCard.Title>
 							</div>
 							{activeSession ? (
 								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -450,11 +458,11 @@ export function PlaygroundView({
 									</InfoBadge>
 									<MetricPill
 										value={`${(activeSession.durationMs / 1000).toFixed(2)}s`}
-										tooltip="试跑输入音频总时长"
+										tooltip={t('playground.output.durationTooltip')}
 									/>
 									<MetricPill
 										value={`${activeSession.sampleRate} Hz`}
-										tooltip="输入音频采样率（规范格式为 16000 Hz Mono PCM16）"
+										tooltip={t('playground.output.sampleRateTooltip')}
 									/>
 								</div>
 							) : null}
@@ -475,17 +483,17 @@ export function PlaygroundView({
 										}
 									>
 										<Play className="mr-1.5 size-3.5" />
-										Play Audio
+										{t('playground.output.playAudio')}
 									</Button>
 									<Button type="button" size="sm" variant="ghost" onClick={stopAudioPlayback}>
-										Stop
+										{t('playground.output.stop')}
 									</Button>
 								</div>
 
 								{activeSession.refFormatted ? (
 									<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											Reference
+											{t('playground.reference')}
 										</div>
 										<div className="text-basalt-base leading-basalt-relaxed">
 											{activeSession.refFormatted}
@@ -532,21 +540,23 @@ export function PlaygroundView({
 												) : null}
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">
-												{out.errorMessage ? `Error: ${out.errorMessage}` : out.text || '(empty)'}
+												{out.errorMessage
+													? t('playground.output.errorText', { message: out.errorMessage })
+													: out.text || t('playground.output.emptyText')}
 											</p>
 										</div>
 									))}
 								</div>
 							</LayerCard.Body>
 						) : (
-							<LayerCard.Empty title="Run a test or select a session" />
+							<LayerCard.Empty title={t('playground.output.emptyState')} />
 						)}
 					</LayerCard>
 
 					<LayerCard>
 						<LayerCard.Header divided>
 							<LayerCard.Title className="flex items-center gap-2">
-								<span>History</span>
+								<span>{t('playground.history.title')}</span>
 								<CountPill count={loadedSessions.length} />
 							</LayerCard.Title>
 						</LayerCard.Header>
@@ -554,7 +564,9 @@ export function PlaygroundView({
 							{loadingSessions && loadedSessions.length === 0 ? (
 								<PlaygroundHistorySkeleton rows={4} />
 							) : loadedSessions.length === 0 ? (
-								<p className="text-basalt-md text-basalt-muted-foreground">No saved runs yet.</p>
+								<p className="text-basalt-md text-basalt-muted-foreground">
+									{t('playground.history.empty')}
+								</p>
 							) : (
 								loadedSessions.slice(0, 8).map((sess) => (
 									<Button
@@ -567,7 +579,11 @@ export function PlaygroundView({
 									>
 										<span className="truncate font-medium">{sess.title}</span>
 										<div className="flex shrink-0 items-center gap-2">
-											<CountPill count={`${sess.outputs.length} targets`} />
+											<CountPill
+												count={t('playground.history.targetsCount', {
+													count: sess.outputs.length,
+												})}
+											/>
 											<span className="tabular-nums text-basalt-sm text-basalt-muted-foreground">
 												{formatRunTimestamp(sess.createdAt)}
 											</span>

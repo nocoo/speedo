@@ -47,6 +47,7 @@ import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
 } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	playFullAudioUrl,
 	playWavSliceRange,
@@ -98,6 +99,7 @@ export function CasesView({
 	onTestInPlayground: (datasetId: string, sampleId: string) => void
 	onLaunchSelector: (selector: DatasetRunSelector) => void
 }) {
+	const { t } = useI18n()
 	const fallbackDataset = initialDatasetId ?? datasets[0]?.datasetId ?? 'smoke-v1.0'
 	const [filter, setFilter] = useState<CasesFilterState>(() => defaultCasesFilter(fallbackDataset))
 	const [samples, setSamples] = useState<ManifestSample[]>([])
@@ -221,8 +223,13 @@ export function CasesView({
 		summary: string,
 	) => {
 		try {
-			await saveAudit(runId, sampleId, tag, `AI suggestion: ${summary.slice(0, 300)}`)
-			toast.success(`Applied ${formatAuditTagLabel(tag)} on ${sampleId}`)
+			await saveAudit(
+				runId,
+				sampleId,
+				tag,
+				t('cases.audit.aiSuggestionPrefix', { summary: summary.slice(0, 300) }),
+			)
+			toast.success(t('cases.toast.appliedAuditTag', { tag: formatAuditTagLabel(tag), sampleId }))
 			reloadCaseHistory()
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -390,8 +397,8 @@ export function CasesView({
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
 				back={back}
-				title="Cases"
-				description="Read-only case explorer with audio playback, forced-alignment timelines, and slice filtering."
+				title={t('cases.title')}
+				description={t('cases.description')}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<Select
@@ -403,7 +410,7 @@ export function CasesView({
 							}}
 						>
 							<SelectTrigger className="w-[280px] sm:w-[300px]">
-								<SelectValue placeholder="Suite" />
+								<SelectValue placeholder={t('cases.filter.suitePlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
 								{datasets.map((d) => (
@@ -419,7 +426,7 @@ export function CasesView({
 							disabled={filteredSamples.length === 0}
 						>
 							<Play className="mr-1.5 size-3.5" />
-							Run Eval ({filteredSamples.length})
+							{t('cases.action.runEvalCount', { count: filteredSamples.length })}
 						</Button>
 					</div>
 				}
@@ -432,7 +439,7 @@ export function CasesView({
 							ref={searchInputRef}
 							value={filter.search}
 							onValueChange={(next) => updateFilter((prev) => ({ ...prev, search: next }))}
-							placeholder="Search ID, transcript, entity... (press /)"
+							placeholder={t('cases.filter.searchPlaceholder')}
 							className="min-w-[220px] flex-1"
 						/>
 						<Select
@@ -442,10 +449,10 @@ export function CasesView({
 							}
 						>
 							<SelectTrigger className="w-[152px]">
-								<SelectValue placeholder="Tier" />
+								<SelectValue placeholder={t('cases.filter.tierPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="all">All tiers</SelectItem>
+								<SelectItem value="all">{t('cases.filter.allTiers')}</SelectItem>
 								{facets.tiers.map((t) => (
 									<SelectItem key={t} value={t}>
 										{t}
@@ -458,10 +465,10 @@ export function CasesView({
 							onValueChange={(v) => updateFilter((prev) => ({ ...prev, language: v }))}
 						>
 							<SelectTrigger className="w-[136px]">
-								<SelectValue placeholder="Lang" />
+								<SelectValue placeholder={t('cases.filter.langPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="all">All langs</SelectItem>
+								<SelectItem value="all">{t('cases.filter.allLangs')}</SelectItem>
 								{facets.languages.map((lang) => (
 									<SelectItem key={lang} value={lang}>
 										{lang}
@@ -479,12 +486,12 @@ export function CasesView({
 							}
 						>
 							<SelectTrigger className="w-[148px]">
-								<SelectValue placeholder="Cases" />
+								<SelectValue placeholder={t('cases.title')} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="include">All cases</SelectItem>
-								<SelectItem value="exclude">Speech only</SelectItem>
-								<SelectItem value="only">Non-speech</SelectItem>
+								<SelectItem value="include">{t('cases.filter.allCases')}</SelectItem>
+								<SelectItem value="exclude">{t('cases.filter.speechOnly')}</SelectItem>
+								<SelectItem value="only">{t('cases.filter.nonSpeech')}</SelectItem>
 							</SelectContent>
 						</Select>
 						<div className="flex h-basalt-control items-center gap-2 rounded-basalt-md border border-basalt-border/70 px-3">
@@ -506,7 +513,7 @@ export function CasesView({
 								}}
 							>
 								<RotateCcw className="mr-1 size-3.5" />
-								Reset
+								{t('common.reset')}
 							</Button>
 						) : null}
 					</div>
@@ -520,7 +527,7 @@ export function CasesView({
 								onClick={() => updateFilter((prev) => ({ ...prev, slice: 'all', subslice: 'all' }))}
 								className="gap-1.5"
 							>
-								<span>All</span>
+								<span>{t('cases.filter.all')}</span>
 								<CountPill count={samples.length} />
 							</Button>
 							{sliceCounts.map(([sliceName, count]) => (
@@ -546,16 +553,16 @@ export function CasesView({
 
 						<div className="flex shrink-0 flex-wrap items-center gap-1.5">
 							<MetricPill
-								value={`${filteredSamples.length} cases`}
+								value={t('cases.filter.casesCount', { count: filteredSamples.length })}
 								tone="info"
-								tooltip="当前筛选条件下命中的 Case 数量"
+								tooltip={t('cases.filter.casesCountTooltip')}
 							/>
 							<MetricPill
 								value={formatDurationCompact(totalFilteredDuration)}
-								tooltip="当前筛选 Case 的音频总时长"
+								tooltip={t('cases.filter.durationTooltip')}
 							/>
 							<MetricPill
-								value={`${mfaFilteredCount} MFA`}
+								value={t('cases.filter.mfaCount', { count: mfaFilteredCount })}
 								tone="success"
 								tooltip={describeMfaTooltip(mfaFilteredCount)}
 							/>
@@ -565,7 +572,7 @@ export function CasesView({
 					{subsliceCounts.length > 1 ? (
 						<div className="flex flex-wrap items-center gap-1.5">
 							<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-								Subslice:
+								{t('cases.filter.subsliceLabel')}
 							</span>
 							<Button
 								type="button"
@@ -573,7 +580,7 @@ export function CasesView({
 								variant={filter.subslice === 'all' ? 'secondary' : 'ghost'}
 								onClick={() => updateFilter((prev) => ({ ...prev, subslice: 'all' }))}
 							>
-								All
+								{t('cases.filter.all')}
 							</Button>
 							{subsliceCounts.map(([subName, count]) => (
 								<Button
@@ -605,12 +612,12 @@ export function CasesView({
 				<LayerCard className="xl:col-span-7">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
-							<LayerCard.Title>Cases</LayerCard.Title>
+							<LayerCard.Title>{t('cases.title')}</LayerCard.Title>
 							<CountPill count={filteredSamples.length} />
 						</div>
 						{totalPages > 1 ? (
 							<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-								Page {safePage} / {totalPages}
+								{t('cases.list.pageOf', { page: safePage, total: totalPages })}
 							</span>
 						) : null}
 					</LayerCard.Header>
@@ -628,7 +635,7 @@ export function CasesView({
 									setPageSize(nextSize)
 									setPage(1)
 								}}
-								ariaLabel="Cases pagination top"
+								ariaLabel={t('cases.list.paginationTopAria')}
 							/>
 						</div>
 					) : null}
@@ -636,8 +643,8 @@ export function CasesView({
 						<CasesListSkeleton rows={8} />
 					) : pagedSamples.length === 0 ? (
 						<LayerCard.Empty
-							title="No matching cases"
-							description="Adjust search or slice filters."
+							title={t('cases.empty.title')}
+							description={t('cases.empty.description')}
 						/>
 					) : (
 						<div className="divide-y divide-basalt-border/60">
@@ -657,7 +664,11 @@ export function CasesView({
 											type="button"
 											size="icon-sm"
 											variant={isPlayingRow ? 'default' : 'outline'}
-											aria-label={isPlayingRow ? `Stop ${row.sampleId}` : `Play ${row.sampleId}`}
+											aria-label={
+												isPlayingRow
+													? t('cases.list.stopAria', { id: row.sampleId })
+													: t('cases.list.playAria', { id: row.sampleId })
+											}
 											onClick={() => {
 												void handlePlaySample(row)
 											}}
@@ -684,7 +695,7 @@ export function CasesView({
 											<div className="line-clamp-1 text-basalt-base font-medium">
 												{row.groundTruth.isNonSpeechFixture ? (
 													<span className="text-basalt-muted-foreground">
-														(Non-speech · {row.tags.subslice})
+														{t('cases.list.nonSpeechLabel', { subslice: row.tags.subslice })}
 													</span>
 												) : (
 													row.groundTruth.refFormatted
@@ -712,7 +723,9 @@ export function CasesView({
 												</div>
 												<span className="shrink-0 text-basalt-sm text-basalt-muted-foreground tabular-nums">
 													{(row.audio.durationMs / 1000).toFixed(1)}s
-													{row.tags.hasWordAlignments ? ` · ${row.wordAlignments.length}w` : ''}
+													{row.tags.hasWordAlignments
+														? ` · ${t('cases.list.wordCount', { count: row.wordAlignments.length })}`
+														: ''}
 												</span>
 											</div>
 										</button>
@@ -728,7 +741,7 @@ export function CasesView({
 								totalItems={filteredSamples.length}
 								pageSize={pageSize}
 								onPageChange={(next) => handlePageChange(next, true)}
-								ariaLabel="Cases pagination bottom"
+								ariaLabel={t('cases.list.paginationBottomAria')}
 								className="w-full"
 							/>
 						</LayerCard.Footer>
@@ -758,11 +771,11 @@ export function CasesView({
 											</InfoBadge>
 											<MetricPill
 												value={`${(selectedSample.audio.durationMs / 1000).toFixed(2)}s`}
-												tooltip="当前样本 WAV 音频原始时长"
+												tooltip={t('cases.inspector.durationTooltip')}
 											/>
 										</>
 									) : (
-										'Case Inspector'
+										t('cases.inspector.title')
 									)}
 								</LayerCard.Title>
 							</div>
@@ -775,7 +788,7 @@ export function CasesView({
 									onClick={() => onTestInPlayground(filter.datasetId, selectedSample.sampleId)}
 								>
 									<FlaskConical className="mr-1.5 size-3.5" />
-									Playground
+									{t('cases.inspector.playground')}
 								</Button>
 							) : null}
 						</LayerCard.Header>
@@ -791,11 +804,11 @@ export function CasesView({
 												onClick={() => void handlePlaySample(selectedSample)}
 											>
 												<Play className="mr-1.5 size-3.5" />
-												Play
+												{t('cases.inspector.play')}
 											</Button>
 											<Button type="button" size="sm" variant="outline" onClick={handleStopAudio}>
 												<Square className="mr-1.5 size-3.5" />
-												Stop
+												{t('cases.inspector.stop')}
 											</Button>
 											{playingState ? (
 												<InfoBadge
@@ -803,9 +816,11 @@ export function CasesView({
 													variant="soft"
 													dot
 													className="tabular-nums"
-													tooltip="当前正在试听的音频范围或词片段"
+													tooltip={t('cases.inspector.playingTooltip')}
 												>
-													{playingState}
+													{playingState === 'Full'
+														? t('cases.inspector.playingFull')
+														: playingState}
 												</InfoBadge>
 											) : null}
 										</div>
@@ -814,7 +829,7 @@ export function CasesView({
 												type="button"
 												size="icon-sm"
 												variant="outline"
-												aria-label="Previous case"
+												aria-label={t('cases.inspector.prevCaseAria')}
 												disabled={selectedIndex <= 0}
 												onClick={() => selectSampleAt(selectedIndex - 1)}
 											>
@@ -827,7 +842,7 @@ export function CasesView({
 												type="button"
 												size="icon-sm"
 												variant="outline"
-												aria-label="Next case"
+												aria-label={t('cases.inspector.nextCaseAria')}
 												disabled={selectedIndex < 0 || selectedIndex >= filteredSamples.length - 1}
 												onClick={() => selectSampleAt(selectedIndex + 1)}
 											>
@@ -848,8 +863,12 @@ export function CasesView({
 												/>
 											</div>
 											<div className="flex items-center justify-between text-basalt-xs text-basalt-muted-foreground tabular-nums">
-												<span>Onset {Math.round(speechWindow.onset)}ms</span>
-												<span>Offset {Math.round(speechWindow.offset)}ms</span>
+												<span>
+													{t('cases.inspector.onset', { ms: Math.round(speechWindow.onset) })}
+												</span>
+												<span>
+													{t('cases.inspector.offset', { ms: Math.round(speechWindow.offset) })}
+												</span>
 											</div>
 										</div>
 									) : null}
@@ -858,11 +877,11 @@ export function CasesView({
 								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
 									<div className="space-y-1 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											Formatted
+											{t('cases.inspector.formatted')}
 										</div>
 										<p className="text-basalt-base leading-basalt-relaxed">
 											{selectedSample.groundTruth.isNonSpeechFixture
-												? '(Non-Speech Fixture)'
+												? t('cases.inspector.nonSpeechFixture')
 												: selectedSample.groundTruth.refFormatted}
 										</p>
 										{selectedSample.groundTruth.entities.length > 0 ? (
@@ -870,7 +889,7 @@ export function CasesView({
 												{selectedSample.groundTruth.entities.map((ent) => (
 													<InfoTooltip
 														key={ent}
-														tooltip={`待考命名实体「${ent}」：模型未准确拼写出该实体将计入 Entity FNR 漏识率`}
+														tooltip={t('cases.inspector.entityTooltip', { entity: ent })}
 													>
 														<TagBadge name={ent} size="sm" />
 													</InfoTooltip>
@@ -880,11 +899,11 @@ export function CasesView({
 									</div>
 									<div className="space-y-1 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											Spoken
+											{t('cases.inspector.spoken')}
 										</div>
 										<p className="text-basalt-base leading-basalt-relaxed">
 											{selectedSample.groundTruth.isNonSpeechFixture
-												? '(Empty)'
+												? t('cases.inspector.empty')
 												: selectedSample.groundTruth.refSpoken}
 										</p>
 									</div>
@@ -893,10 +912,12 @@ export function CasesView({
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 									<div className="flex items-center gap-2">
 										<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-											Word Timestamps
+											{t('cases.inspector.wordTimestamps')}
 										</span>
 										<CountPill
-											count={`${selectedSample.wordAlignments.length}w`}
+											count={t('cases.list.wordCount', {
+												count: selectedSample.wordAlignments.length,
+											})}
 											tooltip={describeMfaTooltip(selectedSample.wordAlignments.length)}
 										/>
 									</div>
@@ -909,14 +930,16 @@ export function CasesView({
 
 								<div className="border-t border-basalt-border/60 pt-3">
 									<DescriptionList columns={2}>
-										<DescriptionList.Item term="Slice">
+										<DescriptionList.Item term={t('cases.inspector.slice')}>
 											{selectedSample.tags.slice} / {selectedSample.tags.subslice}
 										</DescriptionList.Item>
-										<DescriptionList.Item term="Tier">{selectedSample.tier}</DescriptionList.Item>
-										<DescriptionList.Item term="Acoustic">
+										<DescriptionList.Item term={t('cases.inspector.tier')}>
+											{selectedSample.tier}
+										</DescriptionList.Item>
+										<DescriptionList.Item term={t('cases.inspector.acoustic')}>
 											{selectedSample.tags.acoustic}
 										</DescriptionList.Item>
-										<DescriptionList.Item term="Speaker">
+										<DescriptionList.Item term={t('cases.inspector.speaker')}>
 											{selectedSample.tags.speakerId}
 										</DescriptionList.Item>
 									</DescriptionList>
@@ -926,11 +949,11 @@ export function CasesView({
 									<div className="flex flex-wrap items-center justify-between gap-2">
 										<div className="flex items-center gap-2">
 											<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
-												Cross-Model History
+												{t('cases.history.title')}
 											</span>
 											<CountPill
 												count={caseOutcomes.length}
-												tooltip="该 Case 在所有历史 Eval Run 中的多模型评测记录数"
+												tooltip={t('cases.history.countTooltip')}
 											/>
 										</div>
 										{caseSpread.suspectedDirtyGt ? (
@@ -938,18 +961,18 @@ export function CasesView({
 												tone="danger"
 												variant="soft"
 												dot
-												tooltip="多个独立模型均在此样本上产生 >=35% 高误差，疑似参考文本 (GT) 标注有误或音频异常"
+												tooltip={t('cases.history.dirtyGtTooltip')}
 											>
-												Suspected Dirty GT
+												{t('cases.history.dirtyGt')}
 											</InfoBadge>
 										) : caseSpread.spreadPct !== null && caseOutcomes.length >= 2 ? (
 											<InfoBadge
 												tone="info"
 												variant="outline"
 												className="tabular-nums"
-												tooltip="最佳模型与最差模型在此 Case 上的 Unified MER 极差"
+												tooltip={t('cases.history.spreadTooltip')}
 											>
-												Spread {caseSpread.spreadPct.toFixed(1)}%
+												{t('cases.history.spread', { pct: caseSpread.spreadPct.toFixed(1) })}
 											</InfoBadge>
 										) : null}
 									</div>
@@ -957,7 +980,7 @@ export function CasesView({
 										<CrossModelHistorySkeleton rows={3} />
 									) : caseOutcomes.length === 0 ? (
 										<p className="text-basalt-xs text-basalt-muted-foreground">
-											No evaluation runs have scored this case yet.
+											{t('cases.history.empty')}
 										</p>
 									) : (
 										<div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
@@ -996,7 +1019,9 @@ export function CasesView({
 																	variant="soft"
 																	tooltip={
 																		score.extMetrics.semanticReason ||
-																		`Semantic severity: ${score.extMetrics.semanticJudgeSeverity}`
+																		t('cases.history.semanticSeverityTooltip', {
+																			severity: score.extMetrics.semanticJudgeSeverity,
+																		})
 																	}
 																>
 																	{score.extMetrics.semanticJudgeSeverity}
@@ -1013,7 +1038,7 @@ export function CasesView({
 														</div>
 													</div>
 													<p className="mt-1 line-clamp-2 text-basalt-xs text-basalt-foreground">
-														{score.hypRaw || '(empty transcript)'}
+														{score.hypRaw || t('cases.history.emptyTranscript')}
 													</p>
 												</div>
 											))}
@@ -1026,7 +1051,7 @@ export function CasesView({
 										scope="case"
 										targetId={buildCaseTargetId(filter.datasetId, selectedSample.sampleId)}
 										compact
-										emptyHint="Run on-demand cross-model forensic analysis for this case to separate model bugs from GT errors."
+										emptyHint={t('cases.ai.emptyHint')}
 										onApplyAuditTag={(runId, sampleId, tag, summary) => {
 											void handleApplyCaseAuditTag(runId, sampleId, tag, summary)
 										}}
@@ -1034,11 +1059,11 @@ export function CasesView({
 								</div>
 
 								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-2.5 text-basalt-xs text-basalt-muted-foreground">
-									<span>Shortcuts: ↑ ↓ / J K switch case · Space play · / search</span>
+									<span>{t('cases.inspector.shortcuts')}</span>
 								</div>
 							</LayerCard.Body>
 						) : (
-							<LayerCard.Empty title="Select a case" />
+							<LayerCard.Empty title={t('cases.inspector.emptyTitle')} />
 						)}
 					</LayerCard>
 				</div>

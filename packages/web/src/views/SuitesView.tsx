@@ -50,6 +50,7 @@ import { SliceChartSkeleton } from '../components/PageSkeletons.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	useDatasetGlossaryMutation,
 	useDatasetNoteMutation,
@@ -123,6 +124,7 @@ function extractTooltipDatum<T>(payload: readonly ChartTooltipItem[] | undefined
 }
 
 function SuiteVolumeTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	const { t } = useI18n()
 	if (!active) return null
 	const datum = extractTooltipDatum<SuiteVolumeDatum>(payload)
 	if (!datum) return null
@@ -137,21 +139,29 @@ function SuiteVolumeTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
-				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.primary} />
 				<ChartTooltipRow
-					label="Speech / Non-Speech"
+					label={t('suites.metrics.cases')}
+					value={datum.cases}
+					color={chart.primary}
+				/>
+				<ChartTooltipRow
+					label={t('suites.tooltip.speechNonSpeech')}
 					value={`${datum.speech} / ${datum.nonSpeech}`}
 					hideIndicator
 				/>
 				<ChartTooltipRow
-					label="Duration"
+					label={t('suites.tooltip.duration')}
 					value={datum.durationMinutes.toFixed(1)}
-					unit="m"
+					unit={t('suites.tooltip.minutesUnit')}
 					color={chart.teal}
 				/>
-				<ChartTooltipRow label="MFA Aligned" value={datum.mfa} color={chart.jade} />
 				<ChartTooltipRow
-					label="Tier 0 / 1 / 2"
+					label={t('suites.tooltip.mfaAligned')}
+					value={datum.mfa}
+					color={chart.jade}
+				/>
+				<ChartTooltipRow
+					label={t('suites.tooltip.tierBreakdown')}
 					value={`${datum.tier0} / ${datum.tier1} / ${datum.tier2}`}
 					hideIndicator
 				/>
@@ -161,6 +171,7 @@ function SuiteVolumeTooltip({ active, payload }: CustomTooltipRenderArgs) {
 }
 
 function LanguageChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	const { t } = useI18n()
 	if (!active) return null
 	const datum = extractTooltipDatum<CorpusLanguageDatum>(payload)
 	if (!datum) return null
@@ -168,19 +179,19 @@ function LanguageChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 	return (
 		<ChartTooltip style={{ minWidth: '12rem' }}>
 			<div className="mb-1 text-basalt-sm font-semibold text-basalt-popover-foreground">
-				Language: {datum.language}
+				{t('suites.tooltip.languageTitle', { language: datum.language })}
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
-				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.teal} />
+				<ChartTooltipRow label={t('suites.metrics.cases')} value={datum.cases} color={chart.teal} />
 				<ChartTooltipRow
-					label="Share"
+					label={t('suites.tooltip.share')}
 					value={datum.sharePct.toFixed(1)}
 					unit="%"
 					color={chart.primary}
 				/>
 				{datum.suiteCount > 1 ? (
-					<ChartTooltipRow label="Suites" value={datum.suiteCount} hideIndicator />
+					<ChartTooltipRow label={t('suites.title')} value={datum.suiteCount} hideIndicator />
 				) : null}
 			</div>
 		</ChartTooltip>
@@ -188,6 +199,7 @@ function LanguageChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 }
 
 function SliceChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	const { t } = useI18n()
 	if (!active) return null
 	const datum = extractTooltipDatum<SuiteSliceDatum>(payload)
 	if (!datum) return null
@@ -199,9 +211,13 @@ function SliceChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
-				<ChartTooltipRow label="Cases" value={datum.cases} color={chart.primary} />
 				<ChartTooltipRow
-					label="Share"
+					label={t('suites.metrics.cases')}
+					value={datum.cases}
+					color={chart.primary}
+				/>
+				<ChartTooltipRow
+					label={t('suites.tooltip.share')}
 					value={datum.sharePct.toFixed(1)}
 					unit="%"
 					color={chart.jade}
@@ -212,6 +228,7 @@ function SliceChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 }
 
 function DiscriminationChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
+	const { t } = useI18n()
 	if (!active) return null
 	const datum = extractTooltipDatum<SuiteDiscriminationRow>(payload)
 	if (!datum) return null
@@ -224,25 +241,28 @@ function DiscriminationChartTooltip({ active, payload }: CustomTooltipRenderArgs
 			<ChartTooltipDivider />
 			<div className="mt-1.5 space-y-1">
 				<ChartTooltipRow
-					label="Model Spread"
+					label={t('suites.tooltip.modelSpread')}
 					value={datum.spreadPct.toFixed(1)}
 					unit="%"
 					color={chart.purple}
 				/>
 				<ChartTooltipRow
-					label="Mean Unified MER"
+					label={t('suites.tooltip.meanUnifiedMer')}
 					value={datum.meanMerPct.toFixed(1)}
 					unit="%"
 					color={chart.primary}
 				/>
 				<ChartTooltipRow
-					label="Range (Best–Worst)"
+					label={t('suites.tooltip.merRange')}
 					value={`${datum.minMerPct.toFixed(1)}% – ${datum.maxMerPct.toFixed(1)}%`}
 					hideIndicator
 				/>
 				<ChartTooltipRow
-					label="Models · Cases"
-					value={`${datum.modelCount} models · ${datum.sampleCount} cases`}
+					label={t('suites.tooltip.modelsCases')}
+					value={t('suites.tooltip.modelsCasesValue', {
+						models: datum.modelCount,
+						cases: datum.sampleCount,
+					})}
 					hideIndicator
 				/>
 			</div>
@@ -273,6 +293,7 @@ export function SuitesView({
 	onOpenCompare: (baselineRunId: string, candidateRunId: string) => void
 	onNoteSaved: () => void
 }) {
+	const { t } = useI18n()
 	const suiteRows = useMemo(() => buildSuiteRows(datasets, runs), [datasets, runs])
 	const stats = useMemo(() => buildSuiteOverviewStats(suiteRows), [suiteRows])
 	const [query, setQuery] = useState('')
@@ -370,7 +391,7 @@ export function SuitesView({
 		setSavingNote(true)
 		try {
 			await saveNote(selectedSuite.datasetId, noteDraft)
-			toast.success(`Saved note for ${selectedSuite.name}`)
+			toast.success(t('suites.toast.savedNote', { name: selectedSuite.name }))
 			onNoteSaved()
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -385,7 +406,10 @@ export function SuitesView({
 		try {
 			const res = await extractGlossary(selectedSuite.datasetId)
 			toast.success(
-				`Extracted ${res.glossary.terms.length} glossary terms for ${selectedSuite.name}`,
+				t('suites.toast.extractedGlossary', {
+					count: res.glossary.terms.length,
+					name: selectedSuite.name,
+				}),
 			)
 			onNoteSaved()
 		} catch (err) {
@@ -405,11 +429,14 @@ export function SuitesView({
 				.filter(Boolean)
 			if (terms.length === 0) {
 				await clearGlossary(selectedSuite.datasetId)
-				toast.success(`Cleared glossary for ${selectedSuite.name}`)
+				toast.success(t('suites.toast.clearedGlossary', { name: selectedSuite.name }))
 			} else {
 				const res = await saveGlossary(selectedSuite.datasetId, terms, glossarySummaryDraft)
 				toast.success(
-					`Saved ${res.glossary?.terms.length ?? terms.length} glossary terms for ${selectedSuite.name}`,
+					t('suites.toast.savedGlossary', {
+						count: res.glossary?.terms.length ?? terms.length,
+						name: selectedSuite.name,
+					}),
 				)
 			}
 			setEditingGlossary(false)
@@ -424,10 +451,16 @@ export function SuitesView({
 	const columns: Array<DataTableColumn<SuiteRowSummary>> = [
 		{
 			id: 'suite',
-			header: 'Suite',
+			header: t('suites.table.suite'),
 			sortValue: (row) => row.name,
 			accessor: (row) => {
 				const isSelected = selectedSuite?.datasetId === row.datasetId
+				const glossaryTerms = row.glossary?.terms ?? []
+				const glossaryPreview = `${glossaryTerms.slice(0, 8).join(', ')}${glossaryTerms.length > 8 ? '…' : ''}`
+				const glossarySource =
+					row.glossary?.source === 'ai'
+						? t('suites.glossary.sourceAi')
+						: t('suites.glossary.sourceManual')
 				return (
 					<div className="flex items-start gap-2.5">
 						<SuiteLogo datasetId={row.datasetId} dataset={row} size={24} className="mt-0.5" />
@@ -447,30 +480,37 @@ export function SuitesView({
 								</Button>
 								{isSelected ? (
 									<InfoBadge tone="info" variant="soft">
-										Selected
+										{t('suites.badge.selected')}
 									</InfoBadge>
 								) : null}
 								{row.note?.trim() ? (
 									<InfoBadge tone="info" variant="soft" tooltip={row.note.trim()}>
-										Note
+										{t('suites.badge.note')}
 									</InfoBadge>
 								) : null}
-								{(row.glossary?.terms.length ?? 0) > 0 ? (
+								{glossaryTerms.length > 0 ? (
 									<InfoBadge
 										tone="info"
 										variant="soft"
 										className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:border-violet-400/35 dark:bg-violet-500/20 dark:text-violet-300 tabular-nums"
-										tooltip={`已提取 ${row.glossary?.terms.length} 个固定词表（${row.glossary?.source === 'ai' ? 'AI 提取' : '手动维护'}）：${row.glossary?.terms.slice(0, 8).join(', ')}${(row.glossary?.terms.length ?? 0) > 8 ? '…' : ''}`}
+										tooltip={t('suites.glossary.badgeTooltip', {
+											count: glossaryTerms.length,
+											source: glossarySource,
+											preview: glossaryPreview,
+										})}
 									>
 										<BookOpen className="size-3 shrink-0" />
-										<span>Glossary · {row.glossary?.terms.length}</span>
+										<span>{t('suites.chip.glossary', { count: glossaryTerms.length })}</span>
 									</InfoBadge>
 								) : null}
 							</div>
 							<div className="flex flex-wrap items-center gap-1.5">
 								<Code className="text-basalt-xs">{row.datasetId}</Code>
 								<span className="text-basalt-xs text-basalt-muted-foreground">
-									{row.sliceCount} slices · {row.languageCount} langs
+									{t('suites.table.sliceLangMeta', {
+										slices: row.sliceCount,
+										langs: row.languageCount,
+									})}
 								</span>
 							</div>
 						</div>
@@ -480,7 +520,7 @@ export function SuitesView({
 		},
 		{
 			id: 'cases',
-			header: 'Cases',
+			header: t('suites.metrics.cases'),
 			textAlign: 'end',
 			sortValue: (row) => row.sampleCount,
 			accessor: (row) => (
@@ -488,11 +528,14 @@ export function SuitesView({
 					<CountPill
 						count={row.sampleCount}
 						tone="info"
-						tooltip={`语音 ${row.speechSampleCount} 条 / 非语音红线 ${row.nonSpeechCount} 条`}
+						tooltip={t('suites.tooltip.speechCountSplit', {
+							speech: row.speechSampleCount,
+							nonSpeech: row.nonSpeechCount,
+						})}
 					/>
 					{row.mfaWordAlignedSamples > 0 ? (
 						<span className="text-basalt-xs text-basalt-muted-foreground">
-							{row.mfaWordAlignedSamples} MFA
+							{t('suites.table.mfaCount', { count: row.mfaWordAlignedSamples })}
 						</span>
 					) : null}
 				</div>
@@ -500,7 +543,7 @@ export function SuitesView({
 		},
 		{
 			id: 'duration',
-			header: 'Audio',
+			header: t('suites.metrics.audio'),
 			textAlign: 'end',
 			sortValue: (row) => row.totalDurationMs,
 			accessor: (row) => (
@@ -509,24 +552,26 @@ export function SuitesView({
 						{formatHoursCompact(row.totalDurationMs)}
 					</span>
 					<span className="text-basalt-xs text-basalt-muted-foreground">
-						avg {row.avgSampleSec}s
+						{t('suites.table.avgDuration', { sec: row.avgSampleSec })}
 					</span>
 				</div>
 			),
 		},
 		{
 			id: 'evals',
-			header: 'Eval History',
+			header: t('suites.table.evalHistory'),
 			textAlign: 'end',
 			sortValue: (row) => row.bestNormMerPct ?? 999,
 			accessor: (row) =>
 				row.runCount > 0 ? (
 					<div className="flex flex-col items-end gap-1">
 						<div className="flex flex-wrap items-center justify-end gap-1.5">
-							<MerBadge pct={row.bestNormMerPct} prefix="Best" />
+							<MerBadge pct={row.bestNormMerPct} prefix={t('suites.merPrefix.best')} />
 							<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								{row.modelCount} {row.modelCount === 1 ? 'model' : 'models'} · {row.runCount}{' '}
-								{row.runCount === 1 ? 'run' : 'runs'}
+								{row.modelCount}{' '}
+								{t(row.modelCount === 1 ? 'suites.unit.modelOne' : 'suites.unit.modelMany')} ·{' '}
+								{row.runCount}{' '}
+								{t(row.runCount === 1 ? 'suites.unit.runOne' : 'suites.unit.runMany')}
 							</span>
 						</div>
 						{row.bestModelProviderId ? (
@@ -535,25 +580,21 @@ export function SuitesView({
 								{row.modelCount > 1 ? (
 									<CountPill
 										count={`+${row.modelCount - 1}`}
-										tooltip={`该 Suite 共有 ${row.modelCount} 个模型参与历史评测，点击左侧 Suite 查看全部模型明细`}
+										tooltip={t('suites.table.moreModelsTooltip', { count: row.modelCount })}
 									/>
 								) : null}
 							</div>
 						) : null}
 					</div>
 				) : (
-					<InfoBadge
-						tone="neutral"
-						variant="outline"
-						tooltip="该测试集尚无评测记录，可在右侧点击 Run Eval 发起首测"
-					>
-						Untested
+					<InfoBadge tone="neutral" variant="outline" tooltip={t('suites.table.untestedTooltip')}>
+						{t('suites.badge.untested')}
 					</InfoBadge>
 				),
 		},
 		{
 			id: 'actions',
-			header: 'Actions',
+			header: t('suites.table.actions'),
 			sortable: false,
 			accessor: (row) => (
 				<div className="flex items-center gap-1.5">
@@ -566,7 +607,7 @@ export function SuitesView({
 							onBrowseCases(row.datasetId)
 						}}
 					>
-						Cases
+						{t('suites.metrics.cases')}
 					</Button>
 					<Button
 						type="button"
@@ -577,7 +618,7 @@ export function SuitesView({
 							onLaunchRun(row.datasetId)
 						}}
 					>
-						Run
+						{t('suites.action.run')}
 					</Button>
 				</div>
 			),
@@ -587,7 +628,7 @@ export function SuitesView({
 	const modelPerfColumns: Array<DataTableColumn<SuiteModelPerformanceRow>> = [
 		{
 			id: 'model',
-			header: 'Model & Track',
+			header: t('suites.table.modelTrack'),
 			sortValue: (r) => r.bestNormMerPct ?? 999,
 			accessor: (r) => {
 				const idx = suiteModelPerf.findIndex((x) => x.key === r.key)
@@ -610,7 +651,9 @@ export function SuitesView({
 								tone={r.vocabLiftPct <= 0 ? 'success' : 'warning'}
 								variant="soft"
 								className="shrink-0 tabular-nums"
-								tooltip={`同一样本集下，加词表相比无词表基线的 Unified MER 变化（${r.vocabLiftPct > 0 ? '+' : ''}${r.vocabLiftPct.toFixed(2)}pp）`}
+								tooltip={t('suites.tooltip.vocabLift', {
+									delta: `${r.vocabLiftPct > 0 ? '+' : ''}${r.vocabLiftPct.toFixed(2)}pp`,
+								})}
 							>
 								Vocab {r.vocabLiftPct > 0 ? '+' : ''}
 								{r.vocabLiftPct.toFixed(2)}pp
@@ -620,9 +663,9 @@ export function SuitesView({
 								tone="info"
 								variant="soft"
 								className="shrink-0 border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300"
-								tooltip="当前仅有启用词表的 Run，尚未跑无词表基线"
+								tooltip={t('suites.tooltip.vocabOnly')}
 							>
-								+Vocab Only
+								{t('suites.badge.vocabOnly')}
 							</InfoBadge>
 						) : null}
 					</div>
@@ -631,18 +674,21 @@ export function SuitesView({
 		},
 		{
 			id: 'normMer',
-			header: 'Unified MER',
+			header: t('suites.table.unifiedMer'),
 			textAlign: 'end',
 			sortValue: (r) => r.bestNormMerPct ?? 999,
 			accessor: (r) => (
 				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
-					<MerBadge pct={r.bestNormMerPct} prefix={r.runCount > 1 ? 'Best' : undefined} />
+					<MerBadge
+						pct={r.bestNormMerPct}
+						prefix={r.runCount > 1 ? t('suites.merPrefix.best') : undefined}
+					/>
 					<span className="text-basalt-xs text-basalt-muted-foreground">
 						{r.avgSemMerPct !== null
 							? `Sem ${r.avgSemMerPct.toFixed(1)}%${r.avgCerPct !== null ? ` · CER ${r.avgCerPct.toFixed(1)}%` : ''}`
 							: `Fmt ${formatPctValue(r.bestFmtMerPct, 2)}`}
 						{r.runCount > 1 && r.avgNormMerPct !== null
-							? ` · avg ${formatPctValue(r.avgNormMerPct, 2)}`
+							? t('suites.table.avgMerSuffix', { val: formatPctValue(r.avgNormMerPct, 2) })
 							: ''}
 					</span>
 				</div>
@@ -650,7 +696,7 @@ export function SuitesView({
 		},
 		{
 			id: 'score',
-			header: 'Score',
+			header: t('suites.table.score'),
 			textAlign: 'end',
 			sortValue: (r) => r.avgScore5 ?? -1,
 			accessor: (r) => (
@@ -663,7 +709,7 @@ export function SuitesView({
 		},
 		{
 			id: 'speed',
-			header: 'Speed',
+			header: t('suites.table.speed'),
 			textAlign: 'end',
 			sortValue: (r) =>
 				r.mode === 'streaming' ? (r.bestTtftP50Ms ?? 999_999) : (r.medianRtfx ?? 0),
@@ -687,7 +733,7 @@ export function SuitesView({
 		},
 		{
 			id: 'redlines',
-			header: 'Redlines',
+			header: t('suites.table.redlines'),
 			sortValue: (r) => r.redlinePassRatePct ?? -1,
 			accessor: (r) =>
 				r.redlinePassRatePct === null ? (
@@ -703,19 +749,22 @@ export function SuitesView({
 						}
 						variant="soft"
 						dot
-						tooltip={`全部已完成的 ${r.completedRunCount} 次 Run 中有 ${r.redlinePassCount} 次通过全部安全红线`}
+						tooltip={t('suites.tooltip.redlinePassRatio', {
+							total: r.completedRunCount,
+							passed: r.redlinePassCount,
+						})}
 					>
 						{r.redlinePassRatePct === 100
-							? 'Pass'
+							? t('suites.badge.pass')
 							: r.redlinePassRatePct === 0
-								? 'Fail'
+								? t('suites.badge.fail')
 								: `${r.redlinePassRatePct}%`}
 					</InfoBadge>
 				),
 		},
 		{
 			id: 'runs',
-			header: 'Runs',
+			header: t('suites.table.runs'),
 			textAlign: 'end',
 			sortValue: (r) => r.runCount,
 			accessor: (r) => (
@@ -729,7 +778,7 @@ export function SuitesView({
 		},
 		{
 			id: 'actions',
-			header: 'Detail',
+			header: t('suites.table.detail'),
 			sortable: false,
 			accessor: (r) => (
 				<Button
@@ -738,7 +787,7 @@ export function SuitesView({
 					variant="outline"
 					onClick={() => onOpenRunDetail(r.bestRunId)}
 				>
-					Details
+					{t('suites.action.details')}
 				</Button>
 			),
 		},
@@ -747,7 +796,7 @@ export function SuitesView({
 	const runHistoryColumns: Array<DataTableColumn<SuiteRunHistoryRow>> = [
 		{
 			id: 'run',
-			header: 'Run',
+			header: t('suites.table.run'),
 			sortValue: (r) => r.item.run.startedAt,
 			accessor: (r) => (
 				<div className="flex flex-col gap-0.5 whitespace-nowrap">
@@ -764,14 +813,17 @@ export function SuitesView({
 						) : null}
 					</div>
 					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-						{formatRunTimestamp(r.item.run.startedAt)} · {r.item.run.selectedSampleCount} cases
+						{t('suites.table.runCasesMeta', {
+							time: formatRunTimestamp(r.item.run.startedAt),
+							count: r.item.run.selectedSampleCount,
+						})}
 					</span>
 				</div>
 			),
 		},
 		{
 			id: 'model',
-			header: 'Model & Track',
+			header: t('suites.table.modelTrack'),
 			sortValue: (r) => r.item.run.providerId,
 			accessor: (r) => (
 				<div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
@@ -790,7 +842,7 @@ export function SuitesView({
 		},
 		{
 			id: 'mer',
-			header: 'Unified / Rule · Sem',
+			header: t('suites.table.merBreakdown'),
 			textAlign: 'end',
 			sortValue: (r) => r.normMerPct ?? 999,
 			accessor: (r) => (
@@ -806,7 +858,7 @@ export function SuitesView({
 		},
 		{
 			id: 'score',
-			header: 'Score',
+			header: t('suites.table.score'),
 			textAlign: 'end',
 			sortValue: (r) => r.score5 ?? -1,
 			accessor: (r) => (
@@ -819,7 +871,7 @@ export function SuitesView({
 		},
 		{
 			id: 'speed',
-			header: 'Speed',
+			header: t('suites.table.speed'),
 			textAlign: 'end',
 			sortValue: (r) =>
 				r.item.run.mode === 'streaming'
@@ -848,7 +900,7 @@ export function SuitesView({
 		},
 		{
 			id: 'redlines',
-			header: 'Redlines',
+			header: t('suites.table.redlines'),
 			sortValue: (r) => (r.redlinePassed ? 1 : 0),
 			accessor: (r) => (
 				<InfoBadge
@@ -857,13 +909,13 @@ export function SuitesView({
 					dot
 					tooltip={describeRedlineGuardTooltip(r.redlinePassed, r.redlineReasons)}
 				>
-					{r.redlinePassed ? 'Pass' : 'Fail'}
+					{r.redlinePassed ? t('suites.badge.pass') : t('suites.badge.fail')}
 				</InfoBadge>
 			),
 		},
 		{
 			id: 'actions',
-			header: 'Detail',
+			header: t('suites.table.detail'),
 			sortable: false,
 			accessor: (r) => (
 				<Button
@@ -872,7 +924,7 @@ export function SuitesView({
 					variant="outline"
 					onClick={() => onOpenRunDetail(r.item.run.runId)}
 				>
-					Details
+					{t('suites.action.details')}
 				</Button>
 			),
 		},
@@ -881,8 +933,8 @@ export function SuitesView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				title="Suites"
-				description="Local suite inventory, cross-suite analytics, slice taxonomy, and persistent suite notes."
+				title={t('suites.title')}
+				description={t('suites.description')}
 				actions={
 					selectedSuite ? (
 						<div className="flex flex-wrap items-center gap-2">
@@ -892,11 +944,11 @@ export function SuitesView({
 								onClick={() => onBrowseCases(selectedSuite.datasetId)}
 							>
 								<Database className="mr-1.5 size-3.5" />
-								Browse Cases
+								{t('suites.action.browseCases')}
 							</Button>
 							<Button type="button" onClick={() => onLaunchRun(selectedSuite.datasetId)}>
 								<Play className="mr-1.5 size-3.5" />
-								Run Eval
+								{t('suites.action.runEval')}
 							</Button>
 						</div>
 					) : null
@@ -905,47 +957,58 @@ export function SuitesView({
 
 			<StatGrid columns={4}>
 				<StatCard
-					label="Suites"
+					label={t('suites.title')}
 					value={stats.totalSuites}
-					subtitle={`${stats.evaluatedSuites} evaluated · ${stats.annotatedSuites} annotated`}
+					subtitle={t('suites.stat.suitesSubtitle', {
+						evaluated: stats.evaluatedSuites,
+						annotated: stats.annotatedSuites,
+					})}
 					trendContent={
 						<CountPill
-							count={`${stats.evaluatedSuites}/${stats.totalSuites} tested`}
+							count={t('suites.stat.testedRatio', {
+								evaluated: stats.evaluatedSuites,
+								total: stats.totalSuites,
+							})}
 							tone={stats.evaluatedSuites > 0 ? 'success' : 'neutral'}
-							tooltip="已至少运行过 1 次评测的 Suite 比例"
+							tooltip={t('suites.stat.testedRatioTooltip')}
 						/>
 					}
 				/>
 				<StatCard
-					label="Total Cases"
+					label={t('suites.stat.totalCases')}
 					value={stats.totalCases.toLocaleString()}
-					subtitle={`${stats.totalSpeech.toLocaleString()} speech · ${stats.totalNonSpeech} non-speech`}
+					subtitle={t('suites.stat.casesSubtitle', {
+						speech: stats.totalSpeech.toLocaleString(),
+						nonSpeech: stats.totalNonSpeech,
+					})}
 					trendContent={
 						<InfoBadge tone="info" variant="soft" tooltip={describeMfaTooltip(stats.totalMfa)}>
-							{stats.totalMfa} MFA aligned
+							{t('suites.stat.mfaAligned', { count: stats.totalMfa })}
 						</InfoBadge>
 					}
 				/>
 				<StatCard
-					label="Total Audio"
+					label={t('suites.stat.totalAudio')}
 					value={formatHoursCompact(stats.totalDurationMs)}
-					subtitle={`avg ${stats.avgSampleSec}s per case`}
+					subtitle={t('suites.stat.audioSubtitle', { sec: stats.avgSampleSec })}
 					trendContent={
 						<MetricPill
-							value={`${Math.round(stats.totalDurationMs / 60_000)} min`}
-							tooltip="全部 Suite 的音频累加总时长（分钟）"
+							value={t('suites.stat.minutesPill', {
+								min: Math.round(stats.totalDurationMs / 60_000),
+							})}
+							tooltip={t('suites.stat.minutesTooltip')}
 						/>
 					}
 				/>
 				<StatCard
-					label="Slice Taxonomy"
-					value={`${stats.distinctLanguages} langs`}
-					subtitle={`${stats.totalSlices} diagnostic slices`}
+					label={t('suites.stat.sliceTaxonomy')}
+					value={t('suites.chip.langs', { count: stats.distinctLanguages })}
+					subtitle={t('suites.stat.slicesSubtitle', { count: stats.totalSlices })}
 					trendContent={
 						<MetricPill
-							value={`${stats.totalSlices} slices`}
+							value={t('suites.chip.slices', { count: stats.totalSlices })}
 							tone="info"
-							tooltip="全部 Suite 的 Slice 总计"
+							tooltip={t('suites.stat.slicesTooltip')}
 						/>
 					}
 				/>
@@ -955,11 +1018,8 @@ export function SuitesView({
 				<LayerCard className="xl:col-span-7">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
-							<LayerCard.Title>Suite Inventory Comparison</LayerCard.Title>
-							<CountPill
-								count={volumeData.length}
-								tooltip="点击柱条可直接选中对应 Suite 查看 Slice 分布与备注"
-							/>
+							<LayerCard.Title>{t('suites.chart.inventoryTitle')}</LayerCard.Title>
+							<CountPill count={volumeData.length} tooltip={t('suites.chart.inventoryTooltip')} />
 						</div>
 						<ToggleGroup
 							type="single"
@@ -968,14 +1028,14 @@ export function SuitesView({
 								if (v) setVolumeMetric(v as VolumeChartMetric)
 							}}
 						>
-							<ToggleGroupItem value="cases">Cases</ToggleGroupItem>
-							<ToggleGroupItem value="minutes">Minutes</ToggleGroupItem>
-							<ToggleGroupItem value="tiers">Tiers</ToggleGroupItem>
+							<ToggleGroupItem value="cases">{t('suites.metrics.cases')}</ToggleGroupItem>
+							<ToggleGroupItem value="minutes">{t('suites.chart.minutes')}</ToggleGroupItem>
+							<ToggleGroupItem value="tiers">{t('suites.chart.tiers')}</ToggleGroupItem>
 						</ToggleGroup>
 					</LayerCard.Header>
 					<LayerCard.Body>
 						<ChartFrame
-							ariaLabel="Suite volume and duration comparison chart"
+							ariaLabel={t('suites.chart.inventoryAria')}
 							size="lg"
 							legend={
 								<ChartLegend
@@ -983,15 +1043,41 @@ export function SuitesView({
 									items={
 										volumeMetric === 'cases'
 											? [
-													{ key: 'speech', label: 'Speech Cases', color: chart.primary },
-													{ key: 'nonSpeech', label: 'Non-Speech Redline', color: chart.amber },
+													{
+														key: 'speech',
+														label: t('suites.chart.legendSpeech'),
+														color: chart.primary,
+													},
+													{
+														key: 'nonSpeech',
+														label: t('suites.chart.legendNonSpeech'),
+														color: chart.amber,
+													},
 												]
 											: volumeMetric === 'minutes'
-												? [{ key: 'durationMinutes', label: 'Audio Minutes', color: chart.teal }]
+												? [
+														{
+															key: 'durationMinutes',
+															label: t('suites.chart.legendMinutes'),
+															color: chart.teal,
+														},
+													]
 												: [
-														{ key: 'tier0', label: 'Tier 0 Smoke', color: chart.jade },
-														{ key: 'tier1', label: 'Tier 1 Golden', color: chart.primary },
-														{ key: 'tier2', label: 'Tier 2 Stress', color: chart.purple },
+														{
+															key: 'tier0',
+															label: t('suites.chart.legendTier0'),
+															color: chart.jade,
+														},
+														{
+															key: 'tier1',
+															label: t('suites.chart.legendTier1'),
+															color: chart.primary,
+														},
+														{
+															key: 'tier2',
+															label: t('suites.chart.legendTier2'),
+															color: chart.purple,
+														},
 													]
 									}
 								/>
@@ -1021,7 +1107,9 @@ export function SuitesView({
 										{...cartesianAxisProps()}
 									/>
 									<YAxis
-										tickFormatter={(v: number) => (volumeMetric === 'minutes' ? `${v}m` : `${v}`)}
+										tickFormatter={(v: number) =>
+											volumeMetric === 'minutes' ? `${v}${t('suites.tooltip.minutesUnit')}` : `${v}`
+										}
 										{...cartesianAxisProps()}
 									/>
 									<Tooltip
@@ -1034,7 +1122,7 @@ export function SuitesView({
 										<>
 											<Bar
 												dataKey="speech"
-												name="Speech"
+												name={t('suites.chart.barSpeech')}
 												stackId="vol"
 												fill={chart.primary}
 												cursor="pointer"
@@ -1052,7 +1140,7 @@ export function SuitesView({
 											</Bar>
 											<Bar
 												dataKey="nonSpeech"
-												name="Non-Speech"
+												name={t('suites.chart.barNonSpeech')}
 												stackId="vol"
 												fill={chart.amber}
 												radius={BAR_RADIUS.vertical}
@@ -1063,7 +1151,7 @@ export function SuitesView({
 									) : volumeMetric === 'minutes' ? (
 										<Bar
 											dataKey="durationMinutes"
-											name="Audio Minutes"
+											name={t('suites.chart.legendMinutes')}
 											fill={chart.teal}
 											radius={BAR_RADIUS.vertical}
 											cursor="pointer"
@@ -1083,21 +1171,21 @@ export function SuitesView({
 										<>
 											<Bar
 												dataKey="tier0"
-												name="Tier 0"
+												name={t('suites.chart.barTier0')}
 												stackId="tier"
 												fill={chart.jade}
 												{...ANIMATION_PROPS}
 											/>
 											<Bar
 												dataKey="tier1"
-												name="Tier 1"
+												name={t('suites.chart.barTier1')}
 												stackId="tier"
 												fill={chart.primary}
 												{...ANIMATION_PROPS}
 											/>
 											<Bar
 												dataKey="tier2"
-												name="Tier 2"
+												name={t('suites.chart.barTier2')}
 												stackId="tier"
 												fill={chart.purple}
 												radius={BAR_RADIUS.vertical}
@@ -1115,13 +1203,15 @@ export function SuitesView({
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>
-								{distScope === 'corpus' ? 'All Suites Languages' : 'Selected Suite Languages'}
+								{distScope === 'corpus'
+									? t('suites.chart.allLangsTitle')
+									: t('suites.chart.selectedLangsTitle')}
 							</LayerCard.Title>
 							<CountPill
 								count={
 									distScope === 'corpus' ? corpusLangData.length : selectedCharts.languages.length
 								}
-								tooltip="全部 Suite 或当前选中 Suite 的语种 Case 分布"
+								tooltip={t('suites.chart.langsTooltip')}
 							/>
 						</div>
 						<ToggleGroup
@@ -1131,18 +1221,24 @@ export function SuitesView({
 								if (v) setDistScope(v as DistributionScope)
 							}}
 						>
-							<ToggleGroupItem value="corpus">All Suites</ToggleGroupItem>
-							<ToggleGroupItem value="suite">Selected</ToggleGroupItem>
+							<ToggleGroupItem value="corpus">{t('suites.chart.allSuites')}</ToggleGroupItem>
+							<ToggleGroupItem value="suite">{t('suites.badge.selected')}</ToggleGroupItem>
 						</ToggleGroup>
 					</LayerCard.Header>
 					<LayerCard.Body>
 						<ChartFrame
-							ariaLabel="Language distribution bar chart"
+							ariaLabel={t('suites.chart.langsAria')}
 							size="lg"
 							legend={
 								<ChartLegend
 									shape="bar"
-									items={[{ key: 'cases', label: 'Cases by Language', color: chart.teal }]}
+									items={[
+										{
+											key: 'cases',
+											label: t('suites.chart.legendCasesByLang'),
+											color: chart.teal,
+										},
+									]}
 								/>
 							}
 						>
@@ -1163,7 +1259,7 @@ export function SuitesView({
 									/>
 									<Bar
 										dataKey="cases"
-										name="Cases"
+										name={t('suites.metrics.cases')}
 										fill={chart.teal}
 										radius={BAR_RADIUS.horizontal}
 										{...ANIMATION_PROPS}
@@ -1178,14 +1274,14 @@ export function SuitesView({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<div className="flex items-center gap-2">
-						<LayerCard.Title>Suites Directory</LayerCard.Title>
-						<CountPill count={filteredRows.length} tooltip="当前筛选命中的 Suite 数量" />
+						<LayerCard.Title>{t('suites.directory.title')}</LayerCard.Title>
+						<CountPill count={filteredRows.length} tooltip={t('suites.directory.countTooltip')} />
 					</div>
 					<div className="w-72 max-w-full">
 						<SearchInput
 							value={query}
 							onValueChange={setQuery}
-							placeholder="Filter name, model, slice, lang, note..."
+							placeholder={t('suites.directory.searchPlaceholder')}
 						/>
 					</div>
 				</LayerCard.Header>
@@ -1195,7 +1291,7 @@ export function SuitesView({
 					columns={columns}
 					density="compact"
 					getRowId={(r) => r.datasetId}
-					aria-label="Suites inventory table"
+					aria-label={t('suites.directory.tableAria')}
 				/>
 			</LayerCard>
 
@@ -1204,12 +1300,12 @@ export function SuitesView({
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="flex min-w-0 flex-wrap items-center gap-2">
-								<LayerCard.Title>Evaluated Models</LayerCard.Title>
+								<LayerCard.Title>{t('suites.evaluated.title')}</LayerCard.Title>
 								<SuiteChip datasetId={selectedSuite.datasetId} dataset={selectedSuite} size="sm" />
 								<CountPill
-									count={`${suiteModelPerf.length} ${suiteModelPerf.length === 1 ? 'track' : 'tracks'} · ${suiteRunHistory.length} ${suiteRunHistory.length === 1 ? 'run' : 'runs'}`}
+									count={`${suiteModelPerf.length} ${t(suiteModelPerf.length === 1 ? 'suites.unit.trackOne' : 'suites.unit.trackMany')} · ${suiteRunHistory.length} ${t(suiteRunHistory.length === 1 ? 'suites.unit.runOne' : 'suites.unit.runMany')}`}
 									tone={suiteModelPerf.length > 0 ? 'info' : 'neutral'}
-									tooltip="该 Suite 上运行过的模型轨道与历史 Run 总数"
+									tooltip={t('suites.evaluated.countTooltip')}
 								/>
 							</div>
 							<div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -1223,9 +1319,13 @@ export function SuitesView({
 											}
 										}}
 									>
-										<ToggleGroupItem value="all">All</ToggleGroupItem>
-										<ToggleGroupItem value="baseline">Baseline</ToggleGroupItem>
-										<ToggleGroupItem value="vocab">+Vocab ({suiteVocabRunCount})</ToggleGroupItem>
+										<ToggleGroupItem value="all">{t('suites.filter.all')}</ToggleGroupItem>
+										<ToggleGroupItem value="baseline">
+											{t('suites.filter.baseline')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="vocab">
+											{t('suites.filter.vocab', { count: suiteVocabRunCount })}
+										</ToggleGroupItem>
 									</ToggleGroup>
 								) : null}
 								<ToggleGroup
@@ -1238,8 +1338,8 @@ export function SuitesView({
 										}
 									}}
 								>
-									<ToggleGroupItem value="models">By Model</ToggleGroupItem>
-									<ToggleGroupItem value="runs">All Runs</ToggleGroupItem>
+									<ToggleGroupItem value="models">{t('suites.history.byModel')}</ToggleGroupItem>
+									<ToggleGroupItem value="runs">{t('suites.history.allRuns')}</ToggleGroupItem>
 								</ToggleGroup>
 								{suiteModelPerf.length >= 2 && suiteModelPerf[0] && suiteModelPerf[1] ? (
 									<Button
@@ -1252,15 +1352,15 @@ export function SuitesView({
 										}}
 									>
 										<ArrowLeftRight className="mr-1.5 size-3.5" />
-										Compare Top 2
+										{t('suites.action.compareTop2')}
 									</Button>
 								) : null}
 							</div>
 						</LayerCard.Header>
 						{suiteRunHistory.length === 0 ? (
 							<LayerCard.Empty
-								title="No evaluation runs on this suite yet"
-								description="Launch an evaluation run to benchmark and compare ASR models on this suite."
+								title={t('suites.empty.title')}
+								description={t('suites.empty.description')}
 								action={
 									<Button
 										type="button"
@@ -1268,7 +1368,7 @@ export function SuitesView({
 										onClick={() => onLaunchRun(selectedSuite.datasetId)}
 									>
 										<Play className="mr-1.5 size-3.5" />
-										Run Eval
+										{t('suites.action.runEval')}
 									</Button>
 								}
 							/>
@@ -1279,7 +1379,7 @@ export function SuitesView({
 								columns={modelPerfColumns}
 								density="compact"
 								getRowId={(r) => r.key}
-								aria-label="Suite evaluated models"
+								aria-label={t('suites.evaluated.modelsTableAria')}
 							/>
 						) : (
 							<DataTable
@@ -1288,7 +1388,7 @@ export function SuitesView({
 								columns={runHistoryColumns}
 								density="compact"
 								getRowId={(r) => r.item.run.runId}
-								aria-label="Suite run history"
+								aria-label={t('suites.evaluated.runsTableAria')}
 							/>
 						)}
 					</LayerCard>
@@ -1298,7 +1398,7 @@ export function SuitesView({
 						targetId={selectedSuite.datasetId}
 						latestRelatedRunAt={suiteRunHistory[0]?.item.run.completedAt}
 						compact
-						emptyHint="Audit slice discrimination power and uncover suspected dirty ground-truth cases across all evaluated models on this suite."
+						emptyHint={t('suites.ai.emptyHint')}
 					/>
 
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
@@ -1314,15 +1414,21 @@ export function SuitesView({
 										<LayerCard.Title className="truncate">{selectedSuite.name}</LayerCard.Title>
 										<div className="flex flex-wrap items-center gap-1.5">
 											<Code className="text-basalt-xs">{selectedSuite.datasetId}</Code>
-											<MetricPill value={`v${selectedSuite.version}`} tooltip="Suite 清单版本号" />
 											<MetricPill
-												value={`${selectedSuite.sampleCount} cases`}
+												value={`v${selectedSuite.version}`}
+												tooltip={t('suites.detail.versionTooltip')}
+											/>
+											<MetricPill
+												value={t('suites.detail.casesPill', { count: selectedSuite.sampleCount })}
 												tone="info"
-												tooltip={`语音 ${selectedSuite.speechSampleCount} 条 / 非语音红线 ${selectedSuite.nonSpeechCount} 条`}
+												tooltip={t('suites.tooltip.speechCountSplit', {
+													speech: selectedSuite.speechSampleCount,
+													nonSpeech: selectedSuite.nonSpeechCount,
+												})}
 											/>
 											<MetricPill
 												value={formatHoursCompact(selectedSuite.totalDurationMs)}
-												tooltip="当前 Suite 音频总时长"
+												tooltip={t('suites.detail.audioTooltip')}
 											/>
 										</div>
 									</div>
@@ -1360,10 +1466,12 @@ export function SuitesView({
 									<Field
 										label={
 											<span className="inline-flex items-center gap-2">
-												<span>Suite Note</span>
+												<span>{t('suites.note.label')}</span>
 												{selectedSuite.noteUpdatedAt ? (
 													<span className="text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums">
-														Saved {formatRunTimestamp(selectedSuite.noteUpdatedAt)}
+														{t('suites.note.savedAt', {
+															time: formatRunTimestamp(selectedSuite.noteUpdatedAt),
+														})}
 													</span>
 												) : null}
 											</span>
@@ -1374,7 +1482,7 @@ export function SuitesView({
 											rows={3}
 											value={noteDraft}
 											onChange={(e) => setNoteDraft(e.target.value)}
-											placeholder="记录这套 Suite 的适用场景、标注特点、已知真值噪音或评测关注点..."
+											placeholder={t('suites.note.placeholder')}
 										/>
 									</Field>
 									<div className="flex items-center justify-end gap-2">
@@ -1385,11 +1493,11 @@ export function SuitesView({
 											disabled={savingNote || !noteDraft}
 											onClick={() => setNoteDraft('')}
 										>
-											Clear
+											{t('common.clear')}
 										</Button>
 										<Button type="button" size="sm" disabled={savingNote} onClick={handleSaveNote}>
 											<Save className="mr-1.5 size-3.5" />
-											{savingNote ? 'Saving...' : 'Save Note'}
+											{savingNote ? t('suites.note.saving') : t('suites.note.save')}
 										</Button>
 									</div>
 								</div>
@@ -1399,7 +1507,7 @@ export function SuitesView({
 										<div className="flex flex-wrap items-center gap-1.5">
 											<span className="inline-flex items-center gap-1.5 whitespace-nowrap text-basalt-sm font-semibold text-basalt-foreground">
 												<BookOpen className="size-3.5 text-violet-600 dark:text-violet-400" />
-												<span>Suite Glossary</span>
+												<span>{t('suites.glossary.title')}</span>
 											</span>
 											{selectedSuite.glossary && selectedSuite.glossary.terms.length > 0 ? (
 												<InfoBadge
@@ -1407,15 +1515,20 @@ export function SuitesView({
 													variant="soft"
 													className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300 tabular-nums"
 													tooltip={
-														selectedSuite.glossary.summary || '发起 Eval Run 时可一键开关注入此词表'
+														selectedSuite.glossary.summary || t('suites.glossary.tooltipDefault')
 													}
 												>
-													{selectedSuite.glossary.terms.length} terms ·{' '}
-													{selectedSuite.glossary.source === 'ai' ? 'AI' : 'Manual'}
+													{t('suites.glossary.termsCount', {
+														count: selectedSuite.glossary.terms.length,
+														source:
+															selectedSuite.glossary.source === 'ai'
+																? t('suites.glossary.sourceAi')
+																: t('suites.glossary.sourceManual'),
+													})}
 												</InfoBadge>
 											) : (
 												<InfoBadge tone="neutral" variant="outline">
-													None
+													{t('suites.glossary.none')}
 												</InfoBadge>
 											)}
 										</div>
@@ -1429,10 +1542,10 @@ export function SuitesView({
 											>
 												<Sparkles className="mr-1.5 size-3.5" />
 												{extractingGlossary
-													? 'Extracting...'
+													? t('suites.glossary.extracting')
 													: selectedSuite.glossary
-														? 'Re-extract AI'
-														: 'AI Extract'}
+														? t('suites.glossary.reextract')
+														: t('suites.glossary.extract')}
 											</Button>
 											<Button
 												type="button"
@@ -1440,7 +1553,7 @@ export function SuitesView({
 												variant="ghost"
 												onClick={() => setEditingGlossary((v) => !v)}
 											>
-												{editingGlossary ? 'Cancel' : 'Edit'}
+												{editingGlossary ? t('common.cancel') : t('suites.glossary.edit')}
 											</Button>
 										</div>
 									</div>
@@ -1451,7 +1564,7 @@ export function SuitesView({
 												rows={3}
 												value={glossaryDraft}
 												onChange={(e) => setGlossaryDraft(e.target.value)}
-												placeholder="逗号或换行分隔专有名词、人名与术语，如: Xukai, Jingyi, Qiongfang, ACS, LID"
+												placeholder={t('suites.glossary.placeholder')}
 											/>
 											<div className="flex items-center justify-end gap-2">
 												<Button
@@ -1461,7 +1574,7 @@ export function SuitesView({
 													disabled={savingGlossary}
 													onClick={() => setGlossaryDraft('')}
 												>
-													Clear
+													{t('common.clear')}
 												</Button>
 												<Button
 													type="button"
@@ -1470,7 +1583,7 @@ export function SuitesView({
 													onClick={() => void handleSaveGlossary()}
 												>
 													<Save className="mr-1.5 size-3.5" />
-													{savingGlossary ? 'Saving...' : 'Save Glossary'}
+													{savingGlossary ? t('suites.note.saving') : t('suites.glossary.save')}
 												</Button>
 											</div>
 										</div>
@@ -1489,8 +1602,7 @@ export function SuitesView({
 										</div>
 									) : (
 										<p className="text-basalt-xs text-basalt-muted-foreground">
-											尚未配置固定词表。对于会议、企业或专业领域 Suite，可点击「AI
-											Extract」自动提取共性人名与术语。
+											{t('suites.glossary.empty')}
 										</p>
 									)}
 								</div>
@@ -1501,7 +1613,9 @@ export function SuitesView({
 							<LayerCard.Header divided>
 								<div className="flex items-center gap-2">
 									<LayerCard.Title>
-										{sliceChartMode === 'volume' ? 'Slice Breakdown' : 'Slice Discrimination Power'}
+										{sliceChartMode === 'volume'
+											? t('suites.sliceChart.volumeTitle')
+											: t('suites.sliceChart.discriminationTitle')}
 									</LayerCard.Title>
 									<CountPill
 										count={
@@ -1511,8 +1625,8 @@ export function SuitesView({
 										}
 										tooltip={
 											sliceChartMode === 'volume'
-												? '当前选中 Suite 内部各 Slice 的 Case 分布'
-												: '各 Slice 在多模型间的 MER 区分度（Spread = 最差 - 最优）与平均难度'
+												? t('suites.sliceChart.volumeTooltip')
+												: t('suites.sliceChart.discriminationTooltip')
 										}
 									/>
 								</div>
@@ -1524,8 +1638,12 @@ export function SuitesView({
 											if (v === 'volume' || v === 'discrimination') setSliceChartMode(v)
 										}}
 									>
-										<ToggleGroupItem value="volume">Volume</ToggleGroupItem>
-										<ToggleGroupItem value="discrimination">Discrimination</ToggleGroupItem>
+										<ToggleGroupItem value="volume">
+											{t('suites.sliceChart.volumeTab')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="discrimination">
+											{t('suites.sliceChart.discriminationTab')}
+										</ToggleGroupItem>
 									</ToggleGroup>
 								) : null}
 							</LayerCard.Header>
@@ -1536,14 +1654,22 @@ export function SuitesView({
 									<SliceChartSkeleton height={280} />
 								) : sliceChartMode === 'discrimination' && suiteDiscrimination.length > 0 ? (
 									<ChartFrame
-										ariaLabel="Selected suite slice discrimination and difficulty chart"
+										ariaLabel={t('suites.sliceChart.discriminationAria')}
 										size="md"
 										legend={
 											<ChartLegend
 												shape="bar"
 												items={[
-													{ key: 'spreadPct', label: 'Model Spread %', color: chart.purple },
-													{ key: 'meanMerPct', label: 'Mean MER %', color: chart.primary },
+													{
+														key: 'spreadPct',
+														label: t('suites.sliceChart.legendSpread'),
+														color: chart.purple,
+													},
+													{
+														key: 'meanMerPct',
+														label: t('suites.sliceChart.legendMeanMer'),
+														color: chart.primary,
+													},
 												]}
 											/>
 										}
@@ -1576,14 +1702,14 @@ export function SuitesView({
 												/>
 												<Bar
 													dataKey="spreadPct"
-													name="Model Spread %"
+													name={t('suites.sliceChart.legendSpread')}
 													fill={chart.purple}
 													radius={BAR_RADIUS.horizontal}
 													{...ANIMATION_PROPS}
 												/>
 												<Bar
 													dataKey="meanMerPct"
-													name="Mean MER %"
+													name={t('suites.sliceChart.legendMeanMer')}
 													fill={chart.primary}
 													radius={BAR_RADIUS.horizontal}
 													{...ANIMATION_PROPS}
@@ -1593,12 +1719,18 @@ export function SuitesView({
 									</ChartFrame>
 								) : (
 									<ChartFrame
-										ariaLabel="Selected suite slice distribution chart"
+										ariaLabel={t('suites.sliceChart.volumeAria')}
 										size="md"
 										legend={
 											<ChartLegend
 												shape="bar"
-												items={[{ key: 'cases', label: 'Cases per Slice', color: chart.primary }]}
+												items={[
+													{
+														key: 'cases',
+														label: t('suites.sliceChart.legendCasesPerSlice'),
+														color: chart.primary,
+													},
+												]}
 											/>
 										}
 									>
@@ -1624,7 +1756,7 @@ export function SuitesView({
 												/>
 												<Bar
 													dataKey="cases"
-													name="Cases"
+													name={t('suites.metrics.cases')}
 													fill={chart.primary}
 													radius={BAR_RADIUS.horizontal}
 													{...ANIMATION_PROPS}

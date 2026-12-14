@@ -19,6 +19,7 @@ import {
 	SelectValue,
 } from '../components/Select.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useSettingsController } from '../services/use-speedo-hooks.ts'
 import { formatKeySourceLabel } from '../viewmodels/badge-format.state.ts'
 import {
@@ -41,6 +42,7 @@ export function SettingsView({
 	onSettingsChanged: () => void
 	onOpenModels: () => void
 }) {
+	const { t } = useI18n()
 	const [larkyBaseUrl, setLarkyBaseUrl] = useState('')
 	const [larkyApiKey, setLarkyApiKey] = useState('')
 	const [savingLarky, setSavingLarky] = useState(false)
@@ -79,7 +81,7 @@ export function SettingsView({
 			})
 			setLarkyApiKey('')
 			onSettingsChanged()
-			toast.success('Larky MAI gateway settings saved to data/app.sqlite (0600)')
+			toast.success(t('settings.toast.larkySaved'))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -92,8 +94,8 @@ export function SettingsView({
 		try {
 			const res = await probe('magpie-judge')
 			setMagpieProbe(res)
-			if (res.ok) toast.success(`Magpie: ${res.detail}`)
-			else toast.danger(`Magpie: ${res.detail}`)
+			if (res.ok) toast.success(t('settings.toast.magpieDetail', { detail: res.detail }))
+			else toast.danger(t('settings.toast.magpieDetail', { detail: res.detail }))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -113,7 +115,7 @@ export function SettingsView({
 				},
 			})
 			onSettingsChanged()
-			toast.success('Settings saved to data/app.sqlite (0600)')
+			toast.success(t('settings.toast.saved'))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -129,11 +131,7 @@ export function SettingsView({
 			setMagpieUrl(res.settings.magpie.baseUrl)
 			setMagpieModel(res.settings.magpie.model)
 			onSettingsChanged()
-			toast.success(
-				res.synced
-					? 'Imported Larky MAI & Magpie settings from ~/.roso/app.sqlite'
-					: 'No Larky MAI settings found in ~/.roso/app.sqlite',
-			)
+			toast.success(res.synced ? t('settings.toast.rosoSynced') : t('settings.toast.rosoEmpty'))
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		}
@@ -145,13 +143,13 @@ export function SettingsView({
 	return (
 		<div className="w-full space-y-basalt-layout-lg">
 			<WorkspacePageHeader
-				title="Settings"
-				description="AI Judge gateway, local SQLite storage, and cross-tool configuration sync."
+				title={t('settings.title')}
+				description={t('settings.description')}
 				actions={
 					<div className="flex items-center gap-2">
 						<Button type="button" variant="outline" onClick={handleSyncRoso}>
 							<RefreshCw className="mr-1.5 size-3.5" />
-							Sync Roso
+							{t('settings.action.syncRoso')}
 						</Button>
 						<Button
 							type="button"
@@ -159,7 +157,7 @@ export function SettingsView({
 							disabled={probingMagpie}
 							onClick={handleProbeMagpie}
 						>
-							{probingMagpie ? 'Testing...' : 'Test Magpie'}
+							{probingMagpie ? t('settings.action.testingMagpie') : t('settings.action.testMagpie')}
 						</Button>
 					</div>
 				}
@@ -168,19 +166,26 @@ export function SettingsView({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<div className="flex items-center gap-2">
-						<LayerCard.Title>ASR Models Registry</LayerCard.Title>
-						<CountPill count={`${readyCount}/${providers.length} ready`} tone="info" />
+						<LayerCard.Title>{t('settings.models.title')}</LayerCard.Title>
+						<CountPill
+							count={t('settings.models.readyCount', {
+								ready: readyCount,
+								total: providers.length,
+							})}
+							tone="info"
+						/>
 					</div>
 					<Button type="button" size="sm" variant="outline" onClick={onOpenModels}>
 						<Cpu className="mr-1.5 size-3.5" />
-						Open Models Catalog
+						{t('settings.models.openCatalog')}
 					</Button>
 				</LayerCard.Header>
 				<LayerCard.Body className="flex flex-wrap items-center justify-between gap-3">
 					<p className="text-basalt-md text-basalt-muted-foreground">
-						Per-vendor endpoints, credentials, pricing metadata, capabilities, and in-place probes
-						for all <strong>{providers.length}</strong> models across <strong>{vendorCount}</strong>{' '}
-						vendors are managed in the dedicated <strong>Models</strong> workspace.
+						{t('settings.models.summary', {
+							models: providers.length,
+							vendors: vendorCount,
+						})}
 					</p>
 				</LayerCard.Body>
 			</LayerCard>
@@ -188,7 +193,7 @@ export function SettingsView({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<LayerCard.Title className="flex items-center gap-2">
-						<span>Larky MAI Gateway</span>
+						<span>{t('settings.larky.title')}</span>
 						<Code className="text-basalt-sm">~/.config/larky/keys/speedo.env</Code>
 					</LayerCard.Title>
 					<InfoBadge
@@ -203,29 +208,31 @@ export function SettingsView({
 					>
 						{settings?.azureMai.hasApiKey
 							? `${formatKeySourceLabel(settings.azureMai.keySource)} · ${settings.azureMai.apiKeyMasked}`
-							: 'Not Set'}
+							: t('settings.larky.notSet')}
 					</InfoBadge>
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-4">
 					<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
-						<Field label="Larky MAI Base URL">
+						<Field label={t('settings.larky.baseUrl')}>
 							<Input
 								value={larkyBaseUrl}
 								onChange={(e) => setLarkyBaseUrl(e.target.value)}
-								placeholder="https://larky.example.com/mai"
+								placeholder={t('settings.larky.baseUrlPlaceholder')}
 							/>
 						</Field>
-						<Field label="Larky API Key">
+						<Field label={t('settings.larky.apiKey')}>
 							<SensitiveInput
 								value={larkyApiKey}
 								onChange={(e) => setLarkyApiKey(e.target.value)}
-								revealLabel="Show Larky API key"
-								hideLabel="Hide Larky API key"
+								revealLabel={t('settings.larky.revealKey')}
+								hideLabel={t('settings.larky.hideKey')}
 								passwordManagerIgnore
 								placeholder={
 									settings?.azureMai.hasApiKey
-										? `Configured (${settings.azureMai.apiKeyMasked}, leave blank to keep)`
-										: 'lky_... (or auto from ~/.config/larky/keys/speedo.env)'
+										? t('settings.larky.keyConfiguredPlaceholder', {
+												masked: settings.azureMai.apiKeyMasked ?? '',
+											})
+										: t('settings.larky.keyEmptyPlaceholder')
 								}
 							/>
 						</Field>
@@ -234,7 +241,7 @@ export function SettingsView({
 				<LayerCard.Footer>
 					<Button type="button" disabled={savingLarky} onClick={handleSaveLarky}>
 						<Save className="mr-1.5 size-3.5" />
-						{savingLarky ? 'Saving...' : 'Save Gateway'}
+						{savingLarky ? t('settings.action.saving') : t('settings.larky.save')}
 					</Button>
 				</LayerCard.Footer>
 			</LayerCard>
@@ -242,7 +249,7 @@ export function SettingsView({
 			<LayerCard>
 				<LayerCard.Header divided>
 					<LayerCard.Title className="flex items-center gap-2">
-						<span>AI Judge Gateway (Magpie)</span>
+						<span>{t('settings.magpie.title')}</span>
 						<Code className="text-basalt-sm">data/app.sqlite</Code>
 					</LayerCard.Title>
 					{magpieProbe ? (
@@ -251,55 +258,62 @@ export function SettingsView({
 							variant="soft"
 							dot
 							className="tabular-nums"
-							tooltip="本机 Magpie AI 裁判网关与默认评估工作流模型的实时连通状态"
+							tooltip={t('settings.magpie.probeTooltip')}
 						>
-							Magpie: {magpieProbe.detail} ({magpieProbe.latencyMs}ms)
+							{t('settings.magpie.probeBadge', {
+								detail: magpieProbe.detail,
+								ms: magpieProbe.latencyMs,
+							})}
 						</InfoBadge>
 					) : null}
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-4">
 					<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
-						<Field label="Magpie Judge Base URL">
+						<Field label={t('settings.magpie.baseUrl')}>
 							<Input value={magpieUrl} onChange={(e) => setMagpieUrl(e.target.value)} />
 						</Field>
-						<Field label="Magpie Judge Model">
+						<Field label={t('settings.magpie.model')}>
 							<Input value={magpieModel} onChange={(e) => setMagpieModel(e.target.value)} />
 						</Field>
 					</div>
 					<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
 						<div className="mb-3 flex items-center gap-2 text-basalt-sm font-medium text-basalt-foreground">
 							<Sparkles className="size-3.5 text-basalt-primary" />
-							<span>Proactive Post-Eval AI Queue</span>
+							<span>{t('settings.magpie.queueTitle')}</span>
 						</div>
 						<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
 							<div className="flex items-center justify-between gap-3 rounded-basalt-sm border border-basalt-border/50 px-3 py-2">
 								<div className="space-y-0.5">
-									<div className="text-basalt-sm font-medium">Auto-analyze Runs</div>
+									<div className="text-basalt-sm font-medium">
+										{t('settings.magpie.autoRunTitle')}
+									</div>
 									<div className="text-basalt-xs text-basalt-muted-foreground">
-										Run AI diagnosis after standalone runs
+										{t('settings.magpie.autoRunDesc')}
 									</div>
 								</div>
 								<Switch checked={autoAnalyzeRun} onCheckedChange={setAutoAnalyzeRun} />
 							</div>
 							<div className="flex items-center justify-between gap-3 rounded-basalt-sm border border-basalt-border/50 px-3 py-2">
 								<div className="space-y-0.5">
-									<div className="text-basalt-sm font-medium">Auto-analyze Groups</div>
+									<div className="text-basalt-sm font-medium">
+										{t('settings.magpie.autoGroupTitle')}
+									</div>
 									<div className="text-basalt-xs text-basalt-muted-foreground">
-										Run comparative verdict after eval groups
+										{t('settings.magpie.autoGroupDesc')}
 									</div>
 								</div>
 								<Switch checked={autoAnalyzeGroup} onCheckedChange={setAutoAnalyzeGroup} />
 							</div>
-							<Field label="Background Queue Concurrency">
+							<Field label={t('settings.magpie.concurrency')}>
 								<Select value={aiMaxConcurrency} onValueChange={setAiMaxConcurrency}>
 									<SelectTrigger className="[&>span]:truncate">
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
-										<SelectItem value="1">1 concurrent job</SelectItem>
-										<SelectItem value="2">2 concurrent jobs</SelectItem>
-										<SelectItem value="3">3 concurrent jobs</SelectItem>
-										<SelectItem value="4">4 concurrent jobs</SelectItem>
+										<SelectItem value="1">{t('settings.magpie.jobOne')}</SelectItem>
+										<SelectItem value="2">{t('settings.magpie.jobMany', { count: 2 })}</SelectItem>
+										<SelectItem value="3">{t('settings.magpie.jobMany', { count: 3 })}</SelectItem>
+										<SelectItem value="4">{t('settings.magpie.jobMany', { count: 4 })}</SelectItem>
 									</SelectContent>
 								</Select>
 							</Field>
@@ -309,14 +323,14 @@ export function SettingsView({
 				<LayerCard.Footer>
 					<Button type="button" disabled={saving} onClick={handleSave}>
 						<Save className="mr-1.5 size-3.5" />
-						{saving ? 'Saving...' : 'Save'}
+						{saving ? t('settings.action.saving') : t('common.save')}
 					</Button>
 				</LayerCard.Footer>
 			</LayerCard>
 
 			<LayerCard>
 				<LayerCard.Header divided>
-					<LayerCard.Title>Local Storage & Runtime</LayerCard.Title>
+					<LayerCard.Title>{t('settings.storage.title')}</LayerCard.Title>
 					<div className="flex flex-wrap items-center gap-2">
 						<InfoBadge
 							tone="neutral"
@@ -333,29 +347,31 @@ export function SettingsView({
 							onClick={onRescoreAll}
 						>
 							<RefreshCw className={`mr-1.5 size-3.5 ${rescoring ? 'animate-spin' : ''}`} />
-							Rescore All
+							{t('settings.action.rescoreAll')}
 						</Button>
 					</div>
 				</LayerCard.Header>
 				<LayerCard.Body>
 					<DescriptionList columns={2}>
-						<DescriptionList.Item term="Credentials Store">
+						<DescriptionList.Item term={t('settings.storage.credentialsStore')}>
 							<Code className="text-basalt-xs">data/app.sqlite (0600)</Code>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Evaluation Store">
+						<DescriptionList.Item term={t('settings.storage.evalStore')}>
 							<Code className="text-basalt-xs">data/eval.sqlite (WAL)</Code>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Larky Key Fallback">
-							Reuses <Code className="text-basalt-xs">LARKY_MAI_BASE_URL</Code> /{' '}
-							<Code className="text-basalt-xs">LARKY_API_KEY</Code> or{' '}
+						<DescriptionList.Item term={t('settings.storage.larkyFallback')}>
+							{t('settings.storage.reuses')}{' '}
+							<Code className="text-basalt-xs">LARKY_MAI_BASE_URL</Code> /{' '}
+							<Code className="text-basalt-xs">LARKY_API_KEY</Code> {t('settings.storage.or')}{' '}
 							<Code className="text-basalt-xs">~/.config/larky/keys/speedo.env</Code>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="External Roso Sync">
-							Reads Larky MAI gateway config from{' '}
+						<DescriptionList.Item term={t('settings.storage.rosoSync')}>
+							{t('settings.storage.rosoSyncDesc')}{' '}
 							<Code className="text-basalt-xs">~/.roso/app.sqlite</Code>
 						</DescriptionList.Item>
-						<DescriptionList.Item term="Gemini Key Fallback">
-							Reuses <Code className="text-basalt-xs">GEMINI_API_KEY</Code> or{' '}
+						<DescriptionList.Item term={t('settings.storage.geminiFallback')}>
+							{t('settings.storage.reuses')} <Code className="text-basalt-xs">GEMINI_API_KEY</Code>{' '}
+							{t('settings.storage.or')}{' '}
 							<Code className="text-basalt-xs">~/.config/magpie/providers.json</Code>
 						</DescriptionList.Item>
 					</DescriptionList>

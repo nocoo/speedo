@@ -1,4 +1,5 @@
 import type { DatasetCatalogEntry } from '@speedo/shared'
+import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
 export type SuiteVisualGlyph =
 	| 'flame'
@@ -40,42 +41,82 @@ const CUSTOM_ACCENT_PALETTE = [
 
 const SEMANTIC_SUITE_RULES: ReadonlyArray<{
 	pattern: RegExp
-	category: string
+	categoryKey: MessageKey
 	glyph: SuiteVisualGlyph
 	accentHex: string
 }> = [
-	{ pattern: /smoke/, category: 'Smoke', glyph: 'flame', accentHex: '#F59E0B' },
-	{ pattern: /baseline/, category: 'Benchmark', glyph: 'target', accentHex: '#3B82F6' },
+	{
+		pattern: /smoke/,
+		categoryKey: 'suites.identity.category.smoke',
+		glyph: 'flame',
+		accentHex: '#F59E0B',
+	},
+	{
+		pattern: /baseline/,
+		categoryKey: 'suites.identity.category.benchmark',
+		glyph: 'target',
+		accentHex: '#3B82F6',
+	},
 	{
 		pattern: /acoustic|redline/,
-		category: 'Redline Stress',
+		categoryKey: 'suites.identity.category.redline',
 		glyph: 'shield',
 		accentHex: '#F43F5E',
 	},
-	{ pattern: /global/, category: 'Multilingual', glyph: 'globe', accentHex: '#06B6D4' },
-	{ pattern: /acs|teams/, category: 'Meetings', glyph: 'users', accentHex: '#6366F1' },
+	{
+		pattern: /global/,
+		categoryKey: 'suites.identity.category.multilingual',
+		glyph: 'globe',
+		accentHex: '#06B6D4',
+	},
+	{
+		pattern: /acs|teams/,
+		categoryKey: 'suites.identity.category.meetings',
+		glyph: 'users',
+		accentHex: '#6366F1',
+	},
 	{
 		pattern: /golden|meeting/,
-		category: 'Golden Meetings',
+		categoryKey: 'suites.identity.category.goldenMeetings',
 		glyph: 'sparkles',
 		accentHex: '#EAB308',
 	},
-	{ pattern: /enterprise/, category: 'Enterprise', glyph: 'building', accentHex: '#8B5CF6' },
+	{
+		pattern: /enterprise/,
+		categoryKey: 'suites.identity.category.enterprise',
+		glyph: 'building',
+		accentHex: '#8B5CF6',
+	},
 	{
 		pattern: /hallucination|earning|finance/,
-		category: 'Finance & Hallucination',
+		categoryKey: 'suites.identity.category.finance',
 		glyph: 'landmark',
 		accentHex: '#10B981',
 	},
 	{
 		pattern: /multilingual|migration/,
-		category: 'Migration',
+		categoryKey: 'suites.identity.category.migration',
 		glyph: 'languages',
 		accentHex: '#14B8A6',
 	},
-	{ pattern: /field|keynote|repro/, category: 'Field Repro', glyph: 'mic', accentHex: '#EC4899' },
-	{ pattern: /en-realworld/, category: 'EN Real-World', glyph: 'radio', accentHex: '#0EA5E9' },
-	{ pattern: /zh-realworld/, category: 'ZH Real-World', glyph: 'radio', accentHex: '#EF4444' },
+	{
+		pattern: /field|keynote|repro/,
+		categoryKey: 'suites.identity.category.fieldRepro',
+		glyph: 'mic',
+		accentHex: '#EC4899',
+	},
+	{
+		pattern: /en-realworld/,
+		categoryKey: 'suites.identity.category.enRealWorld',
+		glyph: 'radio',
+		accentHex: '#0EA5E9',
+	},
+	{
+		pattern: /zh-realworld/,
+		categoryKey: 'suites.identity.category.zhRealWorld',
+		glyph: 'radio',
+		accentHex: '#EF4444',
+	},
 ]
 
 function hashDatasetId(datasetId: string): number {
@@ -113,6 +154,7 @@ export function formatShortSuiteName(datasetId: string, name?: string | null): s
 export function resolveSuiteIdentity(
 	datasetId: string,
 	dataset?: Pick<DatasetCatalogEntry, 'name' | 'languages' | 'nonSpeechCount'> | null,
+	locale: Locale = 'en',
 ): SuiteIdentity {
 	const lower = datasetId.toLowerCase()
 	const matched = SEMANTIC_SUITE_RULES.find((rule) => rule.pattern.test(lower))
@@ -122,11 +164,11 @@ export function resolveSuiteIdentity(
 	let accentHex: string
 
 	if (matched) {
-		category = matched.category
+		category = translate(locale, matched.categoryKey)
 		glyph = matched.glyph
 		accentHex = matched.accentHex
 	} else {
-		category = 'Custom Suite'
+		category = translate(locale, 'suites.identity.category.custom')
 		const idx = hashDatasetId(datasetId) % CUSTOM_ACCENT_PALETTE.length
 		accentHex = CUSTOM_ACCENT_PALETTE[idx] ?? '#3B82F6'
 		if (dataset && Object.keys(dataset.languages).length >= 3) {

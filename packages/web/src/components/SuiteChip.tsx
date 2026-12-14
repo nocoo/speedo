@@ -17,6 +17,7 @@ import {
 	Users,
 } from '@nocoo/basalt/icons'
 import type { DatasetCatalogEntry } from '@speedo/shared'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import { type SuiteVisualGlyph, resolveSuiteIdentity } from '../viewmodels/suite-identity.state.ts'
 import { formatHoursCompact } from '../viewmodels/suites.state.ts'
 import { InfoBadge } from './MetricBadges.tsx'
@@ -85,9 +86,10 @@ export function SuiteLogo({
 	size?: number
 	className?: string
 }) {
+	const { locale } = useI18n()
 	const { datasetsById } = useModelCatalog()
 	const resolvedDataset = dataset ?? datasetsById.get(datasetId) ?? null
-	const identity = resolveSuiteIdentity(datasetId, resolvedDataset)
+	const identity = resolveSuiteIdentity(datasetId, resolvedDataset, locale)
 	const iconSize = Math.max(11, Math.round(size * 0.62))
 
 	return (
@@ -123,9 +125,10 @@ export function SuiteLabel({
 	showCount?: boolean
 	className?: string
 }) {
+	const { locale } = useI18n()
 	const { datasetsById } = useModelCatalog()
 	const resolvedDataset = dataset ?? datasetsById.get(datasetId) ?? null
-	const identity = resolveSuiteIdentity(datasetId, resolvedDataset)
+	const identity = resolveSuiteIdentity(datasetId, resolvedDataset, locale)
 	const logoSize = size === 'sm' ? 18 : 22
 
 	return (
@@ -171,10 +174,11 @@ export function SuiteChip({
 	onClick?: () => void
 	className?: string
 }) {
+	const { locale, t } = useI18n()
 	const { datasetsById, suiteRowsById, onOpenSuite, onBrowseSuiteCases } = useModelCatalog()
 	const resolvedDataset = dataset ?? datasetsById.get(datasetId) ?? null
 	const suiteRow = suiteRowsById.get(datasetId)
-	const identity = resolveSuiteIdentity(datasetId, resolvedDataset)
+	const identity = resolveSuiteIdentity(datasetId, resolvedDataset, locale)
 
 	const langCount = resolvedDataset ? Object.keys(resolvedDataset.languages).length : 0
 	const sliceCount = resolvedDataset ? Object.keys(resolvedDataset.slices).length : 0
@@ -263,11 +267,11 @@ export function SuiteChip({
 						className="shrink-0"
 						tooltip={
 							(suiteRow?.runCount ?? 0) > 0
-								? `该 Suite 已有 ${suiteRow?.runCount} 条历史评测记录`
-								: '该 Suite 尚未运行评测'
+								? t('suites.chip.testedTooltip', { count: suiteRow?.runCount ?? 0 })
+								: t('suites.chip.untestedTooltip')
 						}
 					>
-						{(suiteRow?.runCount ?? 0) > 0 ? 'Tested' : 'Untested'}
+						{(suiteRow?.runCount ?? 0) > 0 ? t('suites.badge.tested') : t('suites.badge.untested')}
 					</InfoBadge>
 				</div>
 
@@ -283,13 +287,17 @@ export function SuiteChip({
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{resolvedDataset ? resolvedDataset.sampleCount : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Cases</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+								{t('suites.metrics.cases')}
+							</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{resolvedDataset ? formatHoursCompact(resolvedDataset.totalDurationMs) : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Audio</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+								{t('suites.metrics.audio')}
+							</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div
@@ -299,29 +307,33 @@ export function SuiteChip({
 									? `${suiteRow.bestNormMerPct.toFixed(2)}%`
 									: '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Best MER</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+								{t('suites.metrics.bestMer')}
+							</div>
 						</div>
 					</div>
 
 					{resolvedDataset ? (
 						<div className="flex flex-wrap items-center gap-1">
 							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
-								{langCount} langs
+								{t('suites.chip.langs', { count: langCount })}
 							</span>
 							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
-								{sliceCount} slices
+								{t('suites.chip.slices', { count: sliceCount })}
 							</span>
 							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
-								MFA {mfaPct}%
+								{t('suites.chip.mfaPct', { pct: mfaPct })}
 							</span>
 							{nonSpeechCount > 0 ? (
 								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-rose-600 dark:text-rose-400 tabular-nums">
-									{nonSpeechCount} non-speech
+									{t('suites.chip.nonSpeech', { count: nonSpeechCount })}
 								</span>
 							) : null}
 							{(resolvedDataset.glossary?.terms.length ?? 0) > 0 ? (
 								<span className="rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-basalt-xs font-medium text-violet-700 dark:text-violet-300 tabular-nums">
-									Glossary · {resolvedDataset.glossary?.terms.length}
+									{t('suites.chip.glossary', {
+										count: resolvedDataset.glossary?.terms.length ?? 0,
+									})}
 								</span>
 							) : null}
 						</div>
@@ -331,8 +343,11 @@ export function SuiteChip({
 				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
 					<span className="text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 						{suiteRow
-							? `${suiteRow.modelCount} models · ${suiteRow.runCount} runs`
-							: 'Suite metadata'}
+							? t('suites.chip.summary', {
+									models: suiteRow.modelCount,
+									runs: suiteRow.runCount,
+								})
+							: t('suites.chip.metadata')}
 					</span>
 					<div className="flex items-center gap-2">
 						<Button
@@ -340,21 +355,21 @@ export function SuiteChip({
 							variant="link"
 							size="sm"
 							onClick={() => onBrowseSuiteCases(datasetId)}
-							aria-label="Browse Suite Cases"
+							aria-label={t('suites.chip.browseCasesAria')}
 							className="!h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-muted-foreground hover:text-basalt-foreground hover:no-underline [&_svg]:!size-3"
 						>
 							<FolderOpen />
-							<span>Cases</span>
+							<span>{t('suites.metrics.cases')}</span>
 						</Button>
 						<Button
 							type="button"
 							variant="link"
 							size="sm"
 							onClick={handleOpenSuite}
-							aria-label="View Suite Details"
+							aria-label={t('suites.chip.viewDetailsAria')}
 							className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
 						>
-							<span>Details</span>
+							<span>{t('suites.action.details')}</span>
 							<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
 						</Button>
 					</div>
