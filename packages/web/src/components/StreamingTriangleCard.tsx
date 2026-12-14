@@ -162,6 +162,36 @@ function TriangleTooltip({
 					unit="ms"
 					color={chart.teal}
 				/>
+				{datum.wfcP50Ms !== null && datum.stableP50Ms !== null ? (
+					<>
+						<ChartTooltipRow
+							label={t('leaderboard.anatomy.wfcP50')}
+							value={datum.wfcP50Ms}
+							unit="ms"
+							hideIndicator
+						/>
+						<ChartTooltipRow
+							label={t('leaderboard.anatomy.stableP50')}
+							value={datum.stableP50Ms}
+							unit="ms"
+							hideIndicator
+						/>
+						{datum.revisionLagP50Ms !== null ? (
+							<ChartTooltipRow
+								label={t('leaderboard.metric.revisionLagFull')}
+								value={`+${datum.revisionLagP50Ms}`}
+								unit="ms"
+								color={
+									datum.revisionLagP50Ms <= 150
+										? chart.jade
+										: datum.revisionLagP50Ms <= 800
+											? chart.gold
+											: chart.crimson
+								}
+							/>
+						) : null}
+					</>
+				) : null}
 				<ChartTooltipRow
 					label={t('leaderboard.triangle.semanticNeFlicker')}
 					value={datum.semanticNePct.toFixed(1)}

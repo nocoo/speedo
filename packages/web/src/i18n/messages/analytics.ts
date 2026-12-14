@@ -14,6 +14,9 @@ export const analyticsEn = {
 	'leaderboard.metric.latency': 'Latency',
 	'leaderboard.metric.latencyMs': 'Latency (ms)',
 	'leaderboard.metric.rtfx': 'RTFx',
+	'leaderboard.metric.revisionLag': 'Rev Lag Δ',
+	'leaderboard.metric.revisionLagFull': 'Revision Lag (Stable−WFC)',
+	'leaderboard.metric.wbeMae': 'WBE MAE',
 	'leaderboard.vocab.baseline': 'Baseline',
 	'leaderboard.vocab.plusVocab': '+Vocab',
 	'leaderboard.vocab.plusVocabGlossary': '+Vocab (Glossary)',
@@ -70,6 +73,7 @@ export const analyticsEn = {
 	'leaderboard.standings.ttftValue': 'TTFT {ms}ms',
 	'leaderboard.standings.ttftEmpty': 'TTFT —',
 	'leaderboard.standings.neValue': 'NE {pct}%',
+	'leaderboard.standings.wbeWtsLine': 'MAE {mae}ms · WTS100 {wts}',
 	'leaderboard.standings.rtfxValue': '{rtfx}x RTFx',
 	'leaderboard.standings.redlineValue': 'Redline {pct}%',
 	'leaderboard.standings.bestValue': 'Best: {pct}%',
@@ -110,6 +114,12 @@ export const analyticsEn = {
 	'leaderboard.standings.strength.fastRtfxDetail': 'High batch decoding throughput',
 	'leaderboard.standings.weakness.slowRtfxLabel': 'Slow ({rtfx}x)',
 	'leaderboard.standings.weakness.slowRtfxDetail': 'Slower batch throughput vs peers',
+	'leaderboard.standings.strength.tightTimestampsLabel': 'Tight WBE {ms}ms',
+	'leaderboard.standings.strength.tightTimestampsDetail':
+		'Accurate word-level boundary timestamps (WBE MAE ≤ 110ms)',
+	'leaderboard.standings.weakness.looseTimestampsLabel': 'Loose WBE {ms}ms',
+	'leaderboard.standings.weakness.looseTimestampsDetail':
+		'Higher word-boundary timestamp drift (WBE MAE ≥ 200ms)',
 	'leaderboard.standings.strength.redlinePassLabel': '100% Redline Pass',
 	'leaderboard.standings.strength.redlinePassDetail':
 		'Zero failure/hallucination guardrail breaches',
@@ -117,6 +127,12 @@ export const analyticsEn = {
 	'leaderboard.standings.weakness.weakSuiteDetail': '{mer}% MER (+{delta}pp vs #1)',
 	'leaderboard.standings.strength.ttftLabel': 'TTFT {ms}ms',
 	'leaderboard.standings.strength.ttftDetail': 'Responsive first-token streaming latency',
+	'leaderboard.standings.strength.lowRevLagLabel': 'Low Rev Lag +{ms}ms',
+	'leaderboard.standings.strength.lowRevLagDetail':
+		'Minimal revision lag from first emission to committed final (Stable − WFC ≤ 150ms)',
+	'leaderboard.standings.weakness.highRevLagLabel': 'Rev Lag +{ms}ms',
+	'leaderboard.standings.weakness.highRevLagDetail':
+		'Long wait between first word emission and stable final commit (Stable − WFC ≥ 800ms)',
 	'leaderboard.standings.weakness.flickerLabel': 'Flicker {pct}%',
 	'leaderboard.standings.weakness.flickerDetail': 'High partial-text revision churn (NE)',
 	'leaderboard.standings.role.evaluated': 'Evaluated',
@@ -140,6 +156,8 @@ export const analyticsEn = {
 	'leaderboard.champions.metric.unifiedMer': 'Unified MER',
 	'leaderboard.champions.metric.avgUnifiedMer': 'Avg Unified MER',
 	'leaderboard.champions.metric.medianRtfx': 'Median RTFx',
+	'leaderboard.champions.metric.wbeMae': 'Avg WBE MAE',
+	'leaderboard.champions.metric.revisionLagP50': 'Median Rev Lag',
 	'leaderboard.champions.metric.bestStableP90': 'Best Stable P90',
 	'leaderboard.champions.metric.bestTtftP50': 'Best TTFT P50',
 	'leaderboard.champions.metric.avgNeFlicker': 'Avg NE Flicker',
@@ -160,6 +178,10 @@ export const analyticsEn = {
 	'leaderboard.champions.fastest.title': 'Throughput Champion',
 	'leaderboard.champions.fastest.subtitle': 'Highest median real-time decoding speed (RTFx)',
 	'leaderboard.champions.fastest.noteMer': '{mer}% avg MER · {price}',
+	'leaderboard.champions.timestamps.title': 'Best Word Timestamps',
+	'leaderboard.champions.timestamps.subtitle':
+		'Lowest word-boundary error against forced alignment (WBE MAE)',
+	'leaderboard.champions.timestamps.noteWts': 'WTS@100ms {wts}%',
 	'leaderboard.champions.streamAcc.title': 'Streaming Accuracy #1',
 	'leaderboard.champions.streamAcc.subtitle': 'Lowest macro Unified MER on real-time track',
 	'leaderboard.champions.streamStable.title': 'Lowest Stable P90',
@@ -171,6 +193,10 @@ export const analyticsEn = {
 	'leaderboard.champions.streamNe.title': 'Most Stable Partials',
 	'leaderboard.champions.streamNe.subtitle': 'Lowest Normalized Erasure (partial flicker rate)',
 	'leaderboard.champions.streamNe.note': '{count} suites',
+	'leaderboard.champions.streamRevLag.title': 'Lowest Revision Lag',
+	'leaderboard.champions.streamRevLag.subtitle':
+		'Shortest gap between first token & stable commit (Stable − WFC)',
+	'leaderboard.champions.streamRevLag.note': 'WFC {wfc} → Stable {stable}',
 
 	// Operating Regimes & Heatmap Matrix
 	'leaderboard.matrix.regimesTitle': 'Operating Regimes Matrix',
@@ -189,6 +215,7 @@ export const analyticsEn = {
 	'leaderboard.matrix.avgHeader': 'Avg',
 	'leaderboard.matrix.avgDeltaHeader': 'Avg Δ',
 	'leaderboard.matrix.plusGlossary': '+Glossary',
+	'leaderboard.matrix.noTimestamps': 'No Timestamps',
 	'leaderboard.matrix.regimesEmpty': 'No {mode} operating-regime measurements yet',
 	'leaderboard.matrix.heatmapEmpty': 'No evaluated suites match this filter',
 	'leaderboard.matrix.suiteCases': '{count} cases',
@@ -211,6 +238,8 @@ export const analyticsEn = {
 	'leaderboard.matrix.metricScore5': 'Overall Score (0–5)',
 	'leaderboard.matrix.metricStreamLatency': 'Best Streaming Latency',
 	'leaderboard.matrix.metricBatchRtfx': 'Best Throughput RTFx',
+	'leaderboard.matrix.metricRevisionLag': 'Median Revision Lag (Stable − WFC)',
+	'leaderboard.matrix.metricWbeMae': 'Word Boundary MAE (WBE)',
 	'leaderboard.matrix.redlinePass': 'Redline Pass',
 	'leaderboard.matrix.redlineAlert': 'Redline Alert',
 	'leaderboard.regime.en_realworld.label': 'English Real-World',
@@ -314,6 +343,8 @@ export const analyticsEn = {
 	'leaderboard.anatomy.insPct': 'Ins %',
 	'leaderboard.anatomy.fmtGapPct': 'Fmt Gap %',
 	'leaderboard.anatomy.wfcP50': 'WFC P50',
+	'leaderboard.anatomy.stableP50': 'Stable P50',
+	'leaderboard.anatomy.stableP50Summary': 'Stable P50 (Commit)',
 	'leaderboard.anatomy.endpointP50': 'Endpoint P50',
 	'leaderboard.anatomy.unifiedMerPct': 'Unified MER %',
 	'leaderboard.anatomy.semMerPct': 'Sem-MER %',
@@ -395,8 +426,12 @@ export const analyticsEn = {
 	'leaderboard.specialist.wtsF1.label': 'Timestamp F1',
 	'leaderboard.specialist.wtsF1.subAll': '±50ms · 20ms {f20}% · 100ms {f100}%',
 	'leaderboard.specialist.wtsF1.sub50': '±50ms tolerance',
+	'leaderboard.specialist.wtsF1.sub100Only': '±100ms · Qwen3-FA 80ms',
 	'leaderboard.specialist.wtsF1.tooltip':
 		'Word timestamp hit F1 (WTS F1 within ±20ms / ±50ms / ±100ms tolerance windows)',
+	'leaderboard.specialist.wtsF1_100.label': 'Timestamp F1 @100ms',
+	'leaderboard.specialist.wtsF1_100.tooltip':
+		'Word timestamp hit F1 within ±100ms tolerance against forced-aligned word boundaries (±50ms gated to 10ms MFA Gold)',
 	'leaderboard.specialist.longformDeg.label': 'Longform MER Δ',
 	'leaderboard.specialist.longformDeg.sub': '≥60s vs <30s clips',
 	'leaderboard.specialist.longformDeg.tooltip':
@@ -503,6 +538,7 @@ export const analyticsEn = {
 	'replay.diff.noErrorsInTrack': 'Zero edits in this track',
 	'replay.diff.hoverTokenEq': 'Match "{token}" · {start}–{end}',
 	'replay.diff.hoverTokenErr': '{op} "{label}" · {start}–{end} · +{pp}pp Rule MER',
+	'replay.diff.tokenStreamLatency': 'WFC {wfc} · Stable {stable} · Δ {lag}',
 	'replay.derivation.title': 'MER Scoring Derivation',
 	'replay.derivation.nonSpeechFailTitle': 'False Emission on Non-Speech Audio',
 	'replay.derivation.nonSpeechFailDesc':
@@ -573,6 +609,9 @@ export const analyticsEn = {
 		'Low forced-alignment health ({pct}%, zero={zero}, clamped={clamped}) — check for audio/transcript mismatch or Dirty Ground Truth',
 	'replay.derivation.alignHealthOkTooltip':
 		'Forced-alignment health score {pct}% (zero-duration={zero}, clamped={clamped})',
+	'replay.derivation.revLagLabel': 'Rev Lag Δ',
+	'replay.derivation.revLagTooltip':
+		'Median revision lag (Stable − WFC): how long after a word finishes speaking before the stream finalizes it without further edits',
 	'replay.derivation.durationLabel': 'Audio',
 	'replay.timeline.title': 'Stream Timeline',
 	'replay.timeline.pause': 'Pause',
@@ -754,6 +793,9 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.metric.latency': '延迟',
 	'leaderboard.metric.latencyMs': '延迟 (ms)',
 	'leaderboard.metric.rtfx': 'RTFx',
+	'leaderboard.metric.revisionLag': '回改滞后 Δ',
+	'leaderboard.metric.revisionLagFull': '回改滞后 (Stable−WFC)',
+	'leaderboard.metric.wbeMae': '词界 MAE',
 	'leaderboard.vocab.baseline': 'Baseline',
 	'leaderboard.vocab.plusVocab': '+Vocab',
 	'leaderboard.vocab.plusVocabGlossary': '+Vocab（词表）',
@@ -809,6 +851,7 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.standings.ttftValue': 'TTFT {ms}ms',
 	'leaderboard.standings.ttftEmpty': 'TTFT —',
 	'leaderboard.standings.neValue': 'NE {pct}%',
+	'leaderboard.standings.wbeWtsLine': 'MAE {mae}ms · WTS100 {wts}',
 	'leaderboard.standings.rtfxValue': '{rtfx}x RTFx',
 	'leaderboard.standings.redlineValue': '红线 {pct}%',
 	'leaderboard.standings.bestValue': '最佳：{pct}%',
@@ -844,12 +887,24 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.standings.strength.fastRtfxDetail': 'Batch 离线解码吞吐极高',
 	'leaderboard.standings.weakness.slowRtfxLabel': '吞吐偏慢 ({rtfx}x)',
 	'leaderboard.standings.weakness.slowRtfxDetail': 'Batch 解码速度低于同组均值',
+	'leaderboard.standings.strength.tightTimestampsLabel': '词界精准 {ms}ms',
+	'leaderboard.standings.strength.tightTimestampsDetail':
+		'词级时间戳起止边界精度高（WBE MAE ≤ 110ms）',
+	'leaderboard.standings.weakness.looseTimestampsLabel': '词界偏漂 {ms}ms',
+	'leaderboard.standings.weakness.looseTimestampsDetail':
+		'词级时间戳平均边界偏差较大（WBE MAE ≥ 200ms）',
 	'leaderboard.standings.strength.redlinePassLabel': '100% 过红线',
 	'leaderboard.standings.strength.redlinePassDetail': '无任何失败或幻觉门禁越界',
 	'leaderboard.standings.weakness.weakSuiteLabel': '短板：{suite}',
 	'leaderboard.standings.weakness.weakSuiteDetail': 'MER {mer}%（较 #1 高 +{delta}pp）',
 	'leaderboard.standings.strength.ttftLabel': 'TTFT {ms}ms',
 	'leaderboard.standings.strength.ttftDetail': '流式首字响应迅速',
+	'leaderboard.standings.strength.lowRevLagLabel': '低回改滞后 +{ms}ms',
+	'leaderboard.standings.strength.lowRevLagDetail':
+		'从首次吐字到稳定定稿间隔极短（Stable − WFC ≤ 150ms）',
+	'leaderboard.standings.weakness.highRevLagLabel': '回改滞后 +{ms}ms',
+	'leaderboard.standings.weakness.highRevLagDetail':
+		'首字吐出后需等待较久才最终稳定不再回改（Stable − WFC ≥ 800ms）',
 	'leaderboard.standings.weakness.flickerLabel': '闪烁 {pct}%',
 	'leaderboard.standings.weakness.flickerDetail': '流式中间结果回改频次偏高 (NE)',
 	'leaderboard.standings.role.evaluated': '已评测',
@@ -873,6 +928,8 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.champions.metric.unifiedMer': 'Unified MER',
 	'leaderboard.champions.metric.avgUnifiedMer': '平均 Unified MER',
 	'leaderboard.champions.metric.medianRtfx': '中位 RTFx',
+	'leaderboard.champions.metric.wbeMae': '平均词界 MAE',
+	'leaderboard.champions.metric.revisionLagP50': '中位回改滞后',
 	'leaderboard.champions.metric.bestStableP90': '最优 Stable P90',
 	'leaderboard.champions.metric.bestTtftP50': '最优 TTFT P50',
 	'leaderboard.champions.metric.avgNeFlicker': '平均 NE 闪烁率',
@@ -893,6 +950,9 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.champions.fastest.title': '吞吐速度冠军',
 	'leaderboard.champions.fastest.subtitle': '中位实时解码倍率 (RTFx) 最高',
 	'leaderboard.champions.fastest.noteMer': '平均 MER {mer}% · {price}',
+	'leaderboard.champions.timestamps.title': '词时间戳最准',
+	'leaderboard.champions.timestamps.subtitle': '相对强制对齐真值的词边界绝对误差最低 (WBE MAE)',
+	'leaderboard.champions.timestamps.noteWts': 'WTS@100ms {wts}%',
 	'leaderboard.champions.streamAcc.title': 'Streaming 精度 #1',
 	'leaderboard.champions.streamAcc.subtitle': '实时流式轨道宏平均 Unified MER 最低',
 	'leaderboard.champions.streamStable.title': '最低 Stable P90',
@@ -903,6 +963,9 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.champions.streamNe.title': '最稳中间输出',
 	'leaderboard.champions.streamNe.subtitle': '归一化擦除率 NE（闪烁度）最低',
 	'leaderboard.champions.streamNe.note': '{count} 套',
+	'leaderboard.champions.streamRevLag.title': '最小回改滞后',
+	'leaderboard.champions.streamRevLag.subtitle': '首字吐出到最终稳定确认间隔最短（Stable − WFC）',
+	'leaderboard.champions.streamRevLag.note': 'WFC {wfc} → Stable {stable}',
 
 	// Operating Regimes & Heatmap Matrix
 	'leaderboard.matrix.regimesTitle': '工况矩阵',
@@ -921,6 +984,7 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.matrix.avgHeader': '均值',
 	'leaderboard.matrix.avgDeltaHeader': '平均 Δ',
 	'leaderboard.matrix.plusGlossary': '+Glossary',
+	'leaderboard.matrix.noTimestamps': '无时间戳',
 	'leaderboard.matrix.regimesEmpty': '暂无 {mode} 轨道工况评测数据',
 	'leaderboard.matrix.heatmapEmpty': '当前筛选条件下暂无已测评测集',
 	'leaderboard.matrix.suiteCases': '{count} 用例',
@@ -941,6 +1005,8 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.matrix.metricScore5': '综合评分 (0–5)',
 	'leaderboard.matrix.metricStreamLatency': '最优流式延迟',
 	'leaderboard.matrix.metricBatchRtfx': '最优吞吐 RTFx',
+	'leaderboard.matrix.metricRevisionLag': '中位回改滞后 (Stable − WFC)',
+	'leaderboard.matrix.metricWbeMae': '词边界误差 MAE (WBE)',
 	'leaderboard.matrix.redlinePass': '红线通过',
 	'leaderboard.matrix.redlineAlert': '触发红线告警',
 	'leaderboard.regime.en_realworld.label': '英文真实场景',
@@ -1040,6 +1106,8 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.anatomy.insPct': '插入 Ins %',
 	'leaderboard.anatomy.fmtGapPct': 'Fmt 差距 %',
 	'leaderboard.anatomy.wfcP50': 'WFC P50',
+	'leaderboard.anatomy.stableP50': 'Stable P50',
+	'leaderboard.anatomy.stableP50Summary': 'Stable P50（稳定定稿）',
 	'leaderboard.anatomy.endpointP50': 'Endpoint P50',
 	'leaderboard.anatomy.unifiedMerPct': 'Unified MER %',
 	'leaderboard.anatomy.semMerPct': 'Sem-MER %',
@@ -1120,8 +1188,12 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'leaderboard.specialist.wtsF1.label': '时间戳 F1',
 	'leaderboard.specialist.wtsF1.subAll': '±50ms · 20ms {f20}% · 100ms {f100}%',
 	'leaderboard.specialist.wtsF1.sub50': '±50ms 容差',
+	'leaderboard.specialist.wtsF1.sub100Only': '±100ms · Qwen3-FA 80ms 网格',
 	'leaderboard.specialist.wtsF1.tooltip':
 		'词级时间戳命中 F1（WTS F1，±20ms / ±50ms / ±100ms 容差窗口）',
+	'leaderboard.specialist.wtsF1_100.label': '时间戳 F1 @100ms',
+	'leaderboard.specialist.wtsF1_100.tooltip':
+		'词级时间戳 ±100ms 容差命中 F1（±50ms 门控仅限 10ms MFA 金标样本）',
 	'leaderboard.specialist.longformDeg.label': '长音频 MER Δ',
 	'leaderboard.specialist.longformDeg.sub': '≥60s 对比 <30s 片段',
 	'leaderboard.specialist.longformDeg.tooltip':
@@ -1225,6 +1297,7 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 	'replay.diff.noErrorsInTrack': '当前轨道零编辑误差',
 	'replay.diff.hoverTokenEq': '匹配「{token}」· {start}–{end}',
 	'replay.diff.hoverTokenErr': '{op}「{label}」· {start}–{end} · 贡献 +{pp}pp Rule MER',
+	'replay.diff.tokenStreamLatency': 'WFC {wfc} · Stable {stable} · Δ {lag}',
 	'replay.derivation.title': 'MER 评分推演与归因',
 	'replay.derivation.nonSpeechFailTitle': '非语音静音幻觉误输出',
 	'replay.derivation.nonSpeechFailDesc':
@@ -1292,6 +1365,9 @@ export const analyticsZh: Record<keyof typeof analyticsEn, string> = {
 		'强制对齐健康度偏低（{pct}%，零时长={zero}，单调修复={clamped}），高度疑似音频与参考真值错配或脏真值',
 	'replay.derivation.alignHealthOkTooltip':
 		'强制对齐健康度 {pct}%（零时长={zero}，单调修复={clamped}）',
+	'replay.derivation.revLagLabel': '回改滞后 Δ',
+	'replay.derivation.revLagTooltip':
+		'中位回改滞后（Stable − WFC）：说话结束到流式结果稳定不再回改之间的等待时长',
 	'replay.derivation.durationLabel': '音频时长',
 	'replay.timeline.title': '流式时间轴',
 	'replay.timeline.pause': '暂停',

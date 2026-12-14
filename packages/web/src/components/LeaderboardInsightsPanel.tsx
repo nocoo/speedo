@@ -49,7 +49,9 @@ function renderScenarioIcon(id: string) {
 		id.includes('speed') ||
 		id.includes('fastest') ||
 		id.includes('stable') ||
-		id.includes('ttft')
+		id.includes('ttft') ||
+		id.includes('timestamps') ||
+		id.includes('revision_lag')
 	) {
 		return <Gauge className="size-3.5" />
 	}
@@ -369,12 +371,31 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 											<td className="px-3 py-3 text-right align-top tabular-nums">
 												{trackMode === 'streaming' ? (
 													<div className="space-y-0.5 text-basalt-xs">
-														<div className="font-semibold text-basalt-foreground">
+														{row.medianWfcP50Ms !== null && row.medianStableP50Ms !== null ? (
+															<div className="flex flex-wrap items-center justify-end gap-1 font-semibold text-basalt-foreground">
+																<span>
+																	{row.medianWfcP50Ms}→{row.medianStableP50Ms}ms
+																</span>
+																{row.medianRevisionLagP50Ms !== null ? (
+																	<span
+																		className={`inline-flex rounded-basalt-sm border px-1 py-0 text-[11px] font-semibold ${
+																			row.medianRevisionLagP50Ms <= 150
+																				? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+																				: row.medianRevisionLagP50Ms >= 800
+																					? 'border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300'
+																					: 'border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+																		}`}
+																	>
+																		Δ+{row.medianRevisionLagP50Ms}ms
+																	</span>
+																) : null}
+															</div>
+														) : null}
+														<div className="text-basalt-muted-foreground">
 															{row.bestStableP90Ms !== null
 																? t('leaderboard.standings.p90Value', { ms: row.bestStableP90Ms })
 																: '—'}
-														</div>
-														<div className="text-basalt-muted-foreground">
+															{' · '}
 															{row.bestTtftP50Ms !== null
 																? t('leaderboard.standings.ttftValue', { ms: row.bestTtftP50Ms })
 																: t('leaderboard.standings.ttftEmpty')}
@@ -410,7 +431,17 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																		: '—',
 															})}
 														</div>
-														{row.bestSuite ? (
+														{row.avgWbeMaeMs !== null ? (
+															<div className="truncate text-basalt-muted-foreground">
+																{t('leaderboard.standings.wbeWtsLine', {
+																	mae: Math.round(row.avgWbeMaeMs),
+																	wts:
+																		row.avgWts100Pct !== null
+																			? `${row.avgWts100Pct.toFixed(0)}%`
+																			: '—',
+																})}
+															</div>
+														) : row.bestSuite ? (
 															<div className="truncate text-basalt-muted-foreground">
 																{t('leaderboard.standings.bestValue', {
 																	pct: row.bestSuite.merPct.toFixed(1),

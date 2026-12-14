@@ -54,7 +54,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await page.mouse.move(10, 10)
 		await expect(page.getByRole('tooltip').filter({ hasText: /Text normalizer/ })).toBeHidden()
 
-		const mfaPill = page.getByText('1 MFA', { exact: true }).first()
+		const mfaPill = page.getByText('1 Aligned', { exact: true }).first()
 		await mfaPill.hover()
 		await expect(page.getByRole('tooltip').filter({ hasText: /Forced Aligner/ })).toBeVisible()
 		await page.mouse.move(10, 10)

@@ -139,7 +139,11 @@ interface ParetoPointDatum {
 	hourlyPriceUsd: number | null
 	ttftP50Ms: number | null
 	wfcP50Ms: number | null
+	stableLatencyP50Ms: number | null
 	stableLatencyP90Ms: number | null
+	revisionLagP50Ms: number | null
+	wbeMaeMs: number | null
+	wtsF1_100msPct: number | null
 	neMean: number | null
 	optimal: boolean
 	redlinePassed: boolean
@@ -172,6 +176,8 @@ interface BreakdownBarDatum {
 	entityFnrPct: number
 	tail3MissPct: number
 	wfcP50Ms: number
+	revisionLagP50Ms: number
+	stableP50Ms: number
 	ttftP50Ms: number
 	endpointP50Ms: number
 	stableP90Ms: number
@@ -409,6 +415,22 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 							value={datum.rtfxThroughput !== null ? `${datum.rtfxThroughput.toFixed(1)}x` : '—'}
 							color={chart.sky}
 						/>
+						{datum.wbeMaeMs !== null ? (
+							<ChartTooltipRow
+								label={t('leaderboard.specialist.wbeMae.label')}
+								value={Math.round(datum.wbeMaeMs)}
+								unit="ms"
+								color={chart.teal}
+							/>
+						) : null}
+						{datum.wtsF1_100msPct !== null ? (
+							<ChartTooltipRow
+								label="WTS@100ms"
+								value={datum.wtsF1_100msPct.toFixed(1)}
+								unit="%"
+								color={chart.jade}
+							/>
+						) : null}
 						<ChartTooltipRow
 							label={t('leaderboard.tooltip.hourlyRate')}
 							value={
@@ -433,6 +455,28 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 							unit="ms"
 							color={chart.purple}
 						/>
+						{datum.wfcP50Ms !== null ? (
+							<ChartTooltipRow
+								label={t('leaderboard.anatomy.wfcP50')}
+								value={Math.round(datum.wfcP50Ms)}
+								unit="ms"
+								color={chart.teal}
+							/>
+						) : null}
+						{datum.revisionLagP50Ms !== null ? (
+							<ChartTooltipRow
+								label={t('leaderboard.metric.revisionLagFull')}
+								value={`+${datum.revisionLagP50Ms}`}
+								unit="ms"
+								color={
+									datum.revisionLagP50Ms <= 150
+										? chart.jade
+										: datum.revisionLagP50Ms <= 800
+											? chart.gold
+											: chart.crimson
+								}
+							/>
+						) : null}
 						<ChartTooltipRow
 							label={t('leaderboard.triangle.ttftP50')}
 							value={datum.ttftP50Ms !== null ? Math.round(datum.ttftP50Ms) : null}
@@ -534,6 +578,18 @@ function BreakdownBarTooltip({
 					/>
 				))}
 			</div>
+			{unit === 'ms' && datum.stableP50Ms > 0 ? (
+				<>
+					<ChartTooltipDivider />
+					<div className="mt-1.5">
+						<ChartTooltipRow
+							label={t('leaderboard.anatomy.stableP50Summary')}
+							value={`${datum.stableP50Ms}ms (${datum.wfcP50Ms} + Δ${datum.revisionLagP50Ms})`}
+							hideIndicator
+						/>
+					</div>
+				</>
+			) : null}
 		</ChartTooltip>
 	)
 }
@@ -888,14 +944,19 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 										: trackMode === 'streaming'
 											? [
 													{
+														key: 'ttftP50Ms',
+														label: t('leaderboard.triangle.ttftP50'),
+														color: chart.primary,
+													},
+													{
 														key: 'wfcP50Ms',
 														label: t('leaderboard.anatomy.wfcP50'),
 														color: chart.teal,
 													},
 													{
-														key: 'ttftP50Ms',
-														label: t('leaderboard.triangle.ttftP50'),
-														color: chart.primary,
+														key: 'revisionLagP50Ms',
+														label: t('leaderboard.metric.revisionLagFull'),
+														color: chart.vermilion,
 													},
 													{
 														key: 'endpointP50Ms',
@@ -1000,16 +1061,24 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 										})}
 									/>
 									<Bar
-										dataKey="wfcP50Ms"
-										name={t('leaderboard.anatomy.wfcP50')}
-										fill={chart.teal}
+										dataKey="ttftP50Ms"
+										name={t('leaderboard.triangle.ttftP50')}
+										fill={chart.primary}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
 									<Bar
-										dataKey="ttftP50Ms"
-										name={t('leaderboard.triangle.ttftP50')}
-										fill={chart.primary}
+										dataKey="wfcP50Ms"
+										name={t('leaderboard.anatomy.wfcP50')}
+										stackId="commit"
+										fill={chart.teal}
+										{...animProps}
+									/>
+									<Bar
+										dataKey="revisionLagP50Ms"
+										name={t('leaderboard.metric.revisionLagFull')}
+										stackId="commit"
+										fill={chart.vermilion}
 										radius={BAR_RADIUS.vertical}
 										{...animProps}
 									/>
@@ -1308,7 +1377,11 @@ export function LeaderboardView({
 						hourlyPriceUsd: r.hourlyPriceUsd,
 						ttftP50Ms: r.ttftP50Ms,
 						wfcP50Ms: r.wfcP50Ms,
+						stableLatencyP50Ms: r.stableLatencyP50Ms,
 						stableLatencyP90Ms: r.stableLatencyP90Ms,
+						revisionLagP50Ms: r.revisionLagP50Ms,
+						wbeMaeMs: r.wbeMaeMs,
+						wtsF1_100msPct: r.wtsF1_100msPct,
 						neMean: r.neMean,
 						optimal: r.isParetoOptimal,
 						redlinePassed: r.redline.passed,
@@ -1394,6 +1467,8 @@ export function LeaderboardView({
 					tail3MissPct:
 						r.tail3ExactPct !== null ? Number(Math.max(0, 100 - r.tail3ExactPct).toFixed(2)) : 0,
 					wfcP50Ms: Math.round(r.wfcP50Ms ?? 0),
+					revisionLagP50Ms: r.revisionLagP50Ms ?? 0,
+					stableP50Ms: Math.round(r.stableLatencyP50Ms ?? 0),
 					ttftP50Ms: Math.round(r.ttftP50Ms ?? 0),
 					endpointP50Ms: Math.round(r.endpointP50Ms ?? 0),
 					stableP90Ms: Math.round(r.stableLatencyP90Ms ?? 0),
@@ -1573,17 +1648,39 @@ export function LeaderboardView({
 				accessor: (row) =>
 					trackMode === 'streaming' ? (
 						<div className="flex flex-col items-end gap-1">
-							<MetricPill
-								label="TTFT"
-								value={row.ttftP50Ms !== null ? `${Math.round(row.ttftP50Ms)}ms` : '—'}
-								tone="info"
-							/>
-							<MetricPill
-								label="P90"
-								value={
-									row.stableLatencyP90Ms !== null ? `${Math.round(row.stableLatencyP90Ms)}ms` : '—'
-								}
-							/>
+							<div className="flex flex-wrap items-center justify-end gap-1">
+								<MetricPill
+									label="TTFT"
+									value={row.ttftP50Ms !== null ? `${Math.round(row.ttftP50Ms)}ms` : '—'}
+									tone="info"
+								/>
+								{row.wfcP50Ms !== null ? (
+									<MetricPill label="WFC" value={`${Math.round(row.wfcP50Ms)}ms`} />
+								) : null}
+							</div>
+							<div className="flex flex-wrap items-center justify-end gap-1">
+								{row.revisionLagP50Ms !== null ? (
+									<MetricPill
+										label="Δ"
+										value={`+${row.revisionLagP50Ms}ms`}
+										tone={
+											row.revisionLagP50Ms <= 150
+												? 'success'
+												: row.revisionLagP50Ms >= 800
+													? 'warning'
+													: 'neutral'
+										}
+									/>
+								) : null}
+								<MetricPill
+									label="P90"
+									value={
+										row.stableLatencyP90Ms !== null
+											? `${Math.round(row.stableLatencyP90Ms)}ms`
+											: '—'
+									}
+								/>
+							</div>
 						</div>
 					) : row.rtfxThroughput !== null ? (
 						<div className="flex flex-col items-end gap-1">
@@ -1595,7 +1692,12 @@ export function LeaderboardView({
 							>
 								{row.rtfxThroughput.toFixed(1)}x
 							</InfoBadge>
-							{row.decodeCostMsPerSec !== null ? (
+							{row.wbeMaeMs !== null ? (
+								<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+									MAE {Math.round(row.wbeMaeMs)}ms
+									{row.wtsF1_100msPct !== null ? ` · WTS ${row.wtsF1_100msPct.toFixed(0)}%` : ''}
+								</span>
+							) : row.decodeCostMsPerSec !== null ? (
 								<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 									{row.decodeCostMsPerSec.toFixed(1)} ms/s
 								</span>
@@ -1879,7 +1981,12 @@ export function LeaderboardView({
 											type="single"
 											value={suiteMatrixMetric}
 											onValueChange={(v) => {
-												if (v === 'norm_mer' || v === 'score5' || v === 'speed') {
+												if (
+													v === 'norm_mer' ||
+													v === 'score5' ||
+													v === 'speed' ||
+													v === 'alignment'
+												) {
 													setSuiteMatrixMetric(v)
 												}
 											}}
@@ -1894,6 +2001,11 @@ export function LeaderboardView({
 												{trackMode === 'streaming'
 													? t('leaderboard.metric.latency')
 													: t('leaderboard.metric.rtfx')}
+											</ToggleGroupItem>
+											<ToggleGroupItem value="alignment">
+												{trackMode === 'streaming'
+													? t('leaderboard.metric.revisionLag')
+													: t('leaderboard.metric.wbeMae')}
 											</ToggleGroupItem>
 										</ToggleGroup>
 									) : null}

@@ -7,7 +7,7 @@ import {
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { type Locale, translate } from '../i18n/index.ts'
-import { evaluateRedlines } from './leaderboard-compare.state.ts'
+import { computeRevisionLagMs, evaluateRedlines } from './leaderboard-compare.state.ts'
 import { isFullSuiteRun } from './leaderboard-insights.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { type DualTrackModelScorecard, computeModelScorecard } from './model-scorecard.state.ts'
@@ -19,7 +19,7 @@ import {
 	matchesVocabFilter,
 } from './run-identity.state.ts'
 
-export type HeatmapMetricMode = 'norm_mer' | 'score5' | 'speed'
+export type HeatmapMetricMode = 'norm_mer' | 'score5' | 'speed' | 'alignment'
 export type HeatmapVocabMode = VocabFilterMode | 'vocab_delta'
 
 export interface HeatmapCell {
@@ -93,6 +93,35 @@ function pickBestRunForCell(
 				display: val !== null ? val.toFixed(2) : '—',
 				sub: primaryMer !== null ? `${(primaryMer * 100).toFixed(1)}%` : null,
 				higherBetter: true,
+			}
+		}
+		if (metric === 'alignment') {
+			if (trackMode === 'streaming') {
+				const lag = computeRevisionLagMs(ov?.wfcP50Ms, ov?.stableLatencyP50Ms)
+				return {
+					run: item,
+					value: lag,
+					display: lag !== null ? `+${lag}ms` : '—',
+					sub:
+						ov?.wfcP50Ms !== null &&
+						ov?.wfcP50Ms !== undefined &&
+						ov?.stableLatencyP50Ms !== null &&
+						ov?.stableLatencyP50Ms !== undefined
+							? `WFC ${Math.round(ov.wfcP50Ms)}→${Math.round(ov.stableLatencyP50Ms)}`
+							: null,
+					higherBetter: false,
+				}
+			}
+			const mae = ov?.extMetrics?.wbeMaeMs ?? null
+			return {
+				run: item,
+				value: mae,
+				display: mae !== null ? `${Math.round(mae)}ms` : '—',
+				sub:
+					ov?.extMetrics?.wtsF1_100ms !== null && ov?.extMetrics?.wtsF1_100ms !== undefined
+						? `WTS100 ${(ov.extMetrics.wtsF1_100ms * 100).toFixed(0)}%`
+						: null,
+				higherBetter: false,
 			}
 		}
 		// metric === 'speed'
@@ -265,10 +294,16 @@ export function buildModelSuiteHeatmap(
 		for (const ds of suites) {
 			const picked = rowMap.get(ds.datasetId)
 			if (!picked) {
-				const unsupported =
+				const unsupportedVocab =
 					(isDeltaMode || vocabFilter === 'vocab') &&
 					provider !== undefined &&
 					!provider.capabilities.supportsContextualBiasing
+				const unsupportedTimestamps =
+					metric === 'alignment' &&
+					trackMode === 'batch' &&
+					provider !== undefined &&
+					!provider.capabilities.supportsWordTimestamps
+				const unsupported = unsupportedVocab || unsupportedTimestamps
 				cells[ds.datasetId] = {
 					status: unsupported ? 'unsupported' : 'missing',
 					datasetId: ds.datasetId,
@@ -276,7 +311,11 @@ export function buildModelSuiteHeatmap(
 					runId: null,
 					rawValue: null,
 					displayValue: unsupported ? 'N/A' : '—',
-					subLabel: unsupported ? translate(locale, 'leaderboard.vocab.noVocab') : null,
+					subLabel: unsupportedTimestamps
+						? translate(locale, 'leaderboard.matrix.noTimestamps')
+						: unsupportedVocab
+							? translate(locale, 'leaderboard.vocab.noVocab')
+							: null,
 					heat: null,
 					redlinePassed: true,
 					sampleCount: 0,
@@ -337,9 +376,13 @@ export function buildModelSuiteHeatmap(
 						? `${avgRawValue.toFixed(1)}%`
 						: metric === 'score5'
 							? avgRawValue.toFixed(2)
-							: trackMode === 'streaming'
-								? `${Math.round(avgRawValue)}ms`
-								: `${avgRawValue.toFixed(1)}x`
+							: metric === 'alignment'
+								? trackMode === 'streaming'
+									? `+${Math.round(avgRawValue)}ms`
+									: `${Math.round(avgRawValue)}ms`
+								: trackMode === 'streaming'
+									? `${Math.round(avgRawValue)}ms`
+									: `${avgRawValue.toFixed(1)}x`
 
 		const avgSortScore =
 			avgRawValue === null ? Number.POSITIVE_INFINITY : higherBetter ? -avgRawValue : avgRawValue
@@ -384,6 +427,9 @@ export interface StreamingTrianglePoint {
 	color: string
 	latencyMs: number
 	latencySource: 'stable_p90' | 'endpoint_p95' | 'ttft_p50'
+	wfcP50Ms: number | null
+	stableP50Ms: number | null
+	revisionLagP50Ms: number | null
 	normMerPct: number
 	ruleMerPct: number
 	semMerPct: number | null
@@ -449,6 +495,9 @@ export function buildStreamingTrianglePoints(
 			color: getRunSwatch(item.run.runId).cssColor,
 			latencyMs: Number(latencyMs.toFixed(1)),
 			latencySource,
+			wfcP50Ms: ov.wfcP50Ms !== null ? Math.round(ov.wfcP50Ms) : null,
+			stableP50Ms: ov.stableLatencyP50Ms !== null ? Math.round(ov.stableLatencyP50Ms) : null,
+			revisionLagP50Ms: computeRevisionLagMs(ov.wfcP50Ms, ov.stableLatencyP50Ms),
 			normMerPct: Number((primaryMer * 100).toFixed(2)),
 			ruleMerPct: Number(((ov.normMer ?? primaryMer) * 100).toFixed(2)),
 			semMerPct:
@@ -649,6 +698,16 @@ export function buildSpecialistMetricsCards(
 					: translate(locale, 'leaderboard.specialist.wtsF1.sub50'),
 			tone: f50 >= 85 ? 'success' : f50 >= 65 ? 'info' : 'warning',
 			tooltip: translate(locale, 'leaderboard.specialist.wtsF1.tooltip'),
+		})
+	} else if (ext.wtsF1_100ms !== undefined && ext.wtsF1_100ms !== null) {
+		const f100 = ext.wtsF1_100ms * 100
+		cards.push({
+			id: 'wtsF1',
+			label: translate(locale, 'leaderboard.specialist.wtsF1_100.label'),
+			value: `${f100.toFixed(1)}%`,
+			subLabel: translate(locale, 'leaderboard.specialist.wtsF1.sub100Only'),
+			tone: f100 >= 80 ? 'success' : f100 >= 60 ? 'info' : 'warning',
+			tooltip: translate(locale, 'leaderboard.specialist.wtsF1_100.tooltip'),
 		})
 	}
 	if (ext.longformMerDegradation !== undefined && ext.longformMerDegradation !== null) {

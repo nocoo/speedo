@@ -660,6 +660,11 @@ export const modelsRunsEn = {
 	'runs.detail.colFmtMer': 'Fmt MER',
 	'runs.detail.colSdi': 'S / D / I',
 	'runs.detail.colEntityFnr': 'Entity FNR',
+	'runs.detail.colStreamTiming': 'WFC→Stable · TTFT/P90',
+	'runs.detail.colBatchPerf': 'RTFx · WBE / WTS',
+	'runs.detail.lowAlignHealthBadge': 'Align {pct}%',
+	'runs.detail.lowAlignHealthTooltip':
+		'Low forced-alignment health ({pct}%): likely audio/transcript mismatch or Dirty Ground Truth',
 	'runs.detail.colFailEmpty': 'Fail / Empty',
 	'runs.detail.executedCasesTitle': 'Executed Cases',
 	'runs.detail.executedCasesTooltip':
@@ -1313,6 +1318,11 @@ export const modelsRunsZh: Record<keyof typeof modelsRunsEn, string> = {
 	'runs.detail.colFmtMer': 'Fmt MER',
 	'runs.detail.colSdi': '替 / 删 / 插',
 	'runs.detail.colEntityFnr': '实体漏召',
+	'runs.detail.colStreamTiming': 'WFC→Stable · TTFT/P90',
+	'runs.detail.colBatchPerf': 'RTFx · WBE / WTS',
+	'runs.detail.lowAlignHealthBadge': '对齐 {pct}%',
+	'runs.detail.lowAlignHealthTooltip':
+		'强制对齐健康度偏低 ({pct}%)：高概率存在音频与真值错配或脏真值',
 	'runs.detail.colFailEmpty': '失败 / 空输出',
 	'runs.detail.executedCasesTitle': '已执行用例',
 	'runs.detail.executedCasesTooltip':

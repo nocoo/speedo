@@ -84,6 +84,8 @@ export function MerDerivationCard({
 		signals.alignmentHealthScore !== null ||
 		signals.rtfx !== null ||
 		signals.ttftMs !== null ||
+		signals.wfcMedianMs !== null ||
+		signals.wbeMaeMs !== null ||
 		signals.neNormalizedPct !== null
 
 	const activeErrorCount = activeTrackSummary.totalErrors
@@ -718,16 +720,61 @@ export function MerDerivationCard({
 								{signals.ttftMs !== null ? (
 									<MetricPill label="TTFT" value={`${Math.round(signals.ttftMs)}ms`} />
 								) : null}
+								{signals.wfcMedianMs !== null ? (
+									<MetricPill label="WFC P50" value={`${Math.round(signals.wfcMedianMs)}ms`} />
+								) : null}
 								{signals.stableLatencyMedianMs !== null ? (
 									<MetricPill
 										label="Stable P50"
 										value={`${Math.round(signals.stableLatencyMedianMs)}ms`}
 									/>
 								) : null}
+								{signals.revisionLagMedianMs !== null ? (
+									<MetricPill
+										label={t('replay.derivation.revLagLabel')}
+										value={`+${signals.revisionLagMedianMs}ms`}
+										tone={
+											signals.revisionLagMedianMs <= 150
+												? 'success'
+												: signals.revisionLagMedianMs >= 800
+													? 'warning'
+													: 'info'
+										}
+										tooltip={t('replay.derivation.revLagTooltip')}
+									/>
+								) : null}
 								{signals.endpointLatencyMs !== null ? (
 									<MetricPill
 										label="Endpoint"
 										value={`${Math.round(signals.endpointLatencyMs)}ms`}
+									/>
+								) : null}
+								{signals.wbeMaeMs !== null ? (
+									<MetricPill
+										label="WBE MAE"
+										value={`${signals.wbeMaeMs.toFixed(1)}ms`}
+										tone={
+											signals.wbeMaeMs <= 35
+												? 'success'
+												: signals.wbeMaeMs <= 100
+													? 'info'
+													: 'warning'
+										}
+										tooltip={t('leaderboard.specialist.wbeMae.tooltip')}
+									/>
+								) : null}
+								{signals.wts100Pct !== null ? (
+									<MetricPill
+										label="WTS@100ms"
+										value={`${signals.wts100Pct.toFixed(1)}%`}
+										tone={signals.wts100Pct >= 80 ? 'success' : 'neutral'}
+									/>
+								) : null}
+								{signals.wts50Pct !== null ? (
+									<MetricPill
+										label="WTS@50ms"
+										value={`${signals.wts50Pct.toFixed(1)}%`}
+										tone={signals.wts50Pct >= 85 ? 'success' : 'neutral'}
 									/>
 								) : null}
 								{signals.neNormalizedPct !== null ? (

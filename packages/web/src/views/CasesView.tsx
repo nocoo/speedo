@@ -2,7 +2,6 @@ import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { Switch } from '@nocoo/basalt/components/switch'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import {
@@ -68,11 +67,15 @@ import {
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
 	CASES_DEFAULT_PAGE_SIZE,
+	type CaseAlignmentFilter,
 	type CasesFilterState,
 	casesFilterToRunSelector,
+	classifySampleAlignment,
 	defaultCasesFilter,
 	filterDatasetCases,
 	formatDurationCompact,
+	isLowAlignmentHealth,
+	summarizeCasesAlignment,
 } from '../viewmodels/cases.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
@@ -242,8 +245,9 @@ export function CasesView({
 		() => filteredSamples.reduce((acc, s) => acc + s.audio.durationMs, 0),
 		[filteredSamples],
 	)
-	const mfaFilteredCount = useMemo(
-		() => filteredSamples.filter((s) => s.tags.hasWordAlignments).length,
+	const corpusAlignmentStats = useMemo(() => summarizeCasesAlignment(samples), [samples])
+	const filteredAlignmentStats = useMemo(
+		() => summarizeCasesAlignment(filteredSamples),
 		[filteredSamples],
 	)
 
@@ -253,7 +257,7 @@ export function CasesView({
 		filter.subslice !== 'all' ||
 		filter.language !== 'all' ||
 		filter.fixtureMode !== 'include' ||
-		filter.onlyMfa ||
+		filter.alignment !== 'all' ||
 		filter.search.trim().length > 0
 
 	const updateFilter = (updater: (prev: CasesFilterState) => CasesFilterState) => {
@@ -496,15 +500,40 @@ export function CasesView({
 								<SelectItem value="only">{t('cases.filter.nonSpeech')}</SelectItem>
 							</SelectContent>
 						</Select>
-						<div className="flex h-basalt-control items-center gap-2 rounded-basalt-md border border-basalt-border/70 px-3">
-							<span className="text-basalt-sm font-medium">MFA</span>
-							<Switch
-								checked={filter.onlyMfa}
-								onCheckedChange={(checked) =>
-									updateFilter((prev) => ({ ...prev, onlyMfa: checked }))
-								}
-							/>
-						</div>
+						<Select
+							value={filter.alignment}
+							onValueChange={(v) =>
+								updateFilter((prev) => ({ ...prev, alignment: v as CaseAlignmentFilter }))
+							}
+						>
+							<SelectTrigger className="w-[172px]">
+								<SelectValue placeholder={t('cases.filter.alignPlaceholder')} />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">{t('cases.filter.alignAll')}</SelectItem>
+								<SelectItem value="aligned">
+									{t('cases.filter.alignAligned', { count: corpusAlignmentStats.alignedCount })}
+								</SelectItem>
+								<SelectItem value="mfa_gold">
+									{t('cases.filter.alignMfaGold', { count: corpusAlignmentStats.mfaGoldCount })}
+								</SelectItem>
+								<SelectItem value="qwen3_fa">
+									{t('cases.filter.alignQwen3Fa', { count: corpusAlignmentStats.qwen3FaCount })}
+								</SelectItem>
+								{corpusAlignmentStats.lowHealthCount > 0 ? (
+									<SelectItem value="low_health">
+										{t('cases.filter.alignLowHealth', {
+											count: corpusAlignmentStats.lowHealthCount,
+										})}
+									</SelectItem>
+								) : null}
+								<SelectItem value="unaligned">
+									{t('cases.filter.alignUnaligned', {
+										count: corpusAlignmentStats.unalignedCount,
+									})}
+								</SelectItem>
+							</SelectContent>
+						</Select>
 						{isFiltered ? (
 							<Button
 								type="button"
@@ -564,10 +593,34 @@ export function CasesView({
 								tooltip={t('cases.filter.durationTooltip')}
 							/>
 							<MetricPill
-								value={t('cases.filter.mfaCount', { count: mfaFilteredCount })}
+								value={t('cases.filter.mfaCount', { count: filteredAlignmentStats.alignedCount })}
 								tone="success"
-								tooltip={describeMfaTooltip(mfaFilteredCount, locale)}
+								tooltip={describeMfaTooltip(filteredAlignmentStats.alignedCount, locale)}
 							/>
+							{corpusAlignmentStats.lowHealthCount > 0 ? (
+								<InfoTooltip
+									tooltip={t('cases.filter.lowHealthPillTooltip', {
+										count: corpusAlignmentStats.lowHealthCount,
+									})}
+								>
+									<Button
+										type="button"
+										size="sm"
+										variant={filter.alignment === 'low_health' ? 'secondary' : 'outline'}
+										onClick={() =>
+											updateFilter((prev) => ({
+												...prev,
+												alignment: prev.alignment === 'low_health' ? 'all' : 'low_health',
+											}))
+										}
+										className="h-6 border-amber-500/40 bg-amber-500/10 px-2 text-basalt-xs font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 tabular-nums"
+									>
+										{t('cases.filter.lowHealthPill', {
+											count: corpusAlignmentStats.lowHealthCount,
+										})}
+									</Button>
+								</InfoTooltip>
+							) : null}
 						</div>
 					</div>
 
@@ -724,6 +777,29 @@ export function CasesView({
 															locale,
 														)}
 													</InfoBadge>
+													{(() => {
+														const alignKind = classifySampleAlignment(row)
+														if (alignKind === 'mfa_gold') {
+															return (
+																<InfoBadge tone="success" variant="soft">
+																	{t('replay.derivation.alignSourceMfa')}
+																</InfoBadge>
+															)
+														}
+														if (alignKind === 'qwen3_fa') {
+															return (
+																<InfoBadge tone="info" variant="soft">
+																	Qwen3-FA
+																</InfoBadge>
+															)
+														}
+														return null
+													})()}
+													{isLowAlignmentHealth(row) && row.alignmentMeta ? (
+														<InfoBadge tone="danger" variant="soft">
+															Align {(row.alignmentMeta.healthScore * 100).toFixed(0)}%
+														</InfoBadge>
+													) : null}
 												</div>
 												<span className="shrink-0 text-basalt-sm text-basalt-muted-foreground tabular-nums">
 													{(row.audio.durationMs / 1000).toFixed(1)}s
@@ -916,7 +992,7 @@ export function CasesView({
 								</div>
 
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
-									<div className="flex items-center gap-2">
+									<div className="flex flex-wrap items-center gap-2">
 										<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
 											{t('cases.inspector.wordTimestamps')}
 										</span>
@@ -926,6 +1002,37 @@ export function CasesView({
 											})}
 											tooltip={describeMfaTooltip(selectedSample.wordAlignments.length, locale)}
 										/>
+										{(() => {
+											const alignKind = classifySampleAlignment(selectedSample)
+											if (alignKind === 'mfa_gold') {
+												return (
+													<InfoBadge tone="success" variant="soft">
+														{t('replay.derivation.alignSourceMfa')}
+													</InfoBadge>
+												)
+											}
+											if (alignKind === 'qwen3_fa') {
+												return (
+													<InfoBadge tone="info" variant="soft">
+														{t('replay.derivation.alignSourceQwen3Fa')}
+													</InfoBadge>
+												)
+											}
+											return null
+										})()}
+										{selectedSample.alignmentMeta ? (
+											<MetricPill
+												label={t('replay.derivation.alignHealthLabel')}
+												value={`${(selectedSample.alignmentMeta.healthScore * 100).toFixed(0)}%`}
+												tone={
+													selectedSample.alignmentMeta.healthScore < 0.75
+														? 'danger'
+														: selectedSample.alignmentMeta.healthScore < 0.9
+															? 'warning'
+															: 'success'
+												}
+											/>
+										) : null}
 									</div>
 									<MfaWordChips
 										words={selectedSample.wordAlignments}

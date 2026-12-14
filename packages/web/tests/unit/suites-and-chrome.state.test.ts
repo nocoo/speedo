@@ -1240,5 +1240,42 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(customPlain.glyph).toBe('layers')
 		expect(customPlain.tintBg).toContain('color-mix')
 		expect(customPlain.borderColor).toContain('color-mix')
+
+		// Stream word tooltip latency suffix + RunSliceBreakdown alignment fields
+		const tipWithLag = describeStreamWordStateTooltip('current', 'speedo', 900, 1800, 'en', {
+			wfcMs: 320,
+			stableLatencyMs: 640,
+			revisionLagMs: 320,
+		})
+		expect(tipWithLag).toContain('WFC 320ms')
+		expect(tipWithLag).toContain('+320ms')
+		const tipZh = describeStreamWordStateTooltip('spoken', '好', 100, 300, 'zh', {
+			wfcMs: 200,
+			stableLatencyMs: null,
+			revisionLagMs: null,
+		})
+		expect(tipZh).toContain('WFC 200ms')
+
+		const baseSlice = runSummaryFixture('r_slice', 0.08, 40).overall as SliceAggregateRecord
+		const breakdown = buildRunSliceBreakdown([
+			baseSlice,
+			{
+				...baseSlice,
+				sliceKey: 'slice:en_mfa_latency',
+				wfcP50Ms: 410,
+				stableLatencyP50Ms: 650,
+				stableLatencyP90Ms: 1100,
+				extMetrics: {
+					wbeMaeMs: 88.2,
+					wtsF1_100ms: 0.74,
+					wtsF1_50ms: 0.52,
+				},
+			},
+		])
+		expect(breakdown[0]?.wfcP50Ms).toBe(410)
+		expect(breakdown[0]?.revisionLagP50Ms).toBe(240)
+		expect(breakdown[0]?.wbeMaeMs).toBe(88.2)
+		expect(breakdown[0]?.wtsF1_100msPct).toBe(74)
+		expect(breakdown[0]?.wtsF1_50msPct).toBe(52)
 	})
 })

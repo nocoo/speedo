@@ -22,6 +22,7 @@ function makeProvider(params: {
 	vendor: string
 	supportsBatch: boolean
 	supportsStreaming: boolean
+	supportsWordTimestamps?: boolean
 	hourlyUsd?: number
 }): ProviderDescriptor {
 	return {
@@ -40,7 +41,7 @@ function makeProvider(params: {
 			supportsBatch: params.supportsBatch,
 			supportsStreaming: params.supportsStreaming,
 			supportsPartials: params.supportsStreaming,
-			supportsWordTimestamps: true,
+			supportsWordTimestamps: params.supportsWordTimestamps ?? true,
 			supportsContextualBiasing: true,
 			outputsFormattedText: true,
 		},
@@ -96,11 +97,14 @@ function makeRun(params: {
 	rtfxThroughput?: number | null
 	ttftP50Ms?: number | null
 	wfcP50Ms?: number | null
+	stableLatencyP50Ms?: number | null
 	stableLatencyP90Ms?: number | null
 	endpointP50Ms?: number | null
 	endpointP95Ms?: number | null
 	neNormalizedMean?: number | null
 	neFormattedMean?: number | null
+	wbeMaeMs?: number | null
+	wtsF1_100ms?: number | null
 	extraSlices?: Array<{ sliceKey: string; sampleCount: number; normMer: number }>
 }): RunSummaryItem {
 	const base = runSummaryFixture(params.runId, params.normMer, params.rtfxThroughput ?? 10)
@@ -117,11 +121,19 @@ function makeRun(params: {
 		base.overall.rtfxSampleP50 = params.rtfxThroughput ?? null
 		base.overall.ttftP50Ms = params.ttftP50Ms ?? null
 		base.overall.wfcP50Ms = params.wfcP50Ms ?? null
+		base.overall.stableLatencyP50Ms = params.stableLatencyP50Ms ?? null
 		base.overall.stableLatencyP90Ms = params.stableLatencyP90Ms ?? null
 		base.overall.endpointP50Ms = params.endpointP50Ms ?? null
 		base.overall.endpointP95Ms = params.endpointP95Ms ?? null
 		base.overall.neNormalizedMean = params.neNormalizedMean ?? null
 		base.overall.neFormattedMean = params.neFormattedMean ?? null
+		if (params.wbeMaeMs !== undefined || params.wtsF1_100ms !== undefined) {
+			base.overall.extMetrics = {
+				...(base.overall.extMetrics ?? {}),
+				...(params.wbeMaeMs !== undefined ? { wbeMaeMs: params.wbeMaeMs } : {}),
+				...(params.wtsF1_100ms !== undefined ? { wtsF1_100ms: params.wtsF1_100ms } : {}),
+			}
+		}
 	}
 	const extra: SliceAggregateRecord[] = (params.extraSlices ?? []).map((sl) => ({
 		...(base.overall as SliceAggregateRecord),
@@ -218,6 +230,7 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 			fmtMer: 0.095,
 			ttftP50Ms: 220,
 			wfcP50Ms: 310,
+			stableLatencyP50Ms: 490,
 			stableLatencyP90Ms: 680,
 			endpointP50Ms: 420,
 			endpointP95Ms: 790,
@@ -403,6 +416,70 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 		expect(
 			withPartial.rows.find((r) => r.providerId === 'gemini-2.5-flash')?.cells['zh-en-mix']?.status,
 		).toBe('missing')
+
+		// Alignment heatmap metric: Batch shows WBE MAE (marking non-timestamp models unsupported), Streaming shows Revision Lag
+		const batchRunsWithWbe = [
+			makeRun({
+				runId: 'r_mai25_wbe',
+				providerId: 'azure-mai-2.5',
+				datasetId: 'baseline-100',
+				mode: 'batch',
+				normMer: 0.04,
+				wbeMaeMs: 82.4,
+				wtsF1_100ms: 0.78,
+			}),
+			...runs,
+		]
+		const batchAlignMatrix = buildModelSuiteHeatmap(
+			[
+				...providers,
+				makeProvider({
+					providerId: 'qwen-no-ts',
+					displayName: 'Qwen No TS',
+					vendor: 'qwen',
+					supportsBatch: true,
+					supportsStreaming: false,
+					supportsWordTimestamps: false,
+				}),
+			],
+			datasets,
+			batchRunsWithWbe,
+			[],
+			'batch',
+			'alignment',
+		)
+		const maiAlignCell = batchAlignMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')?.cells[
+			'baseline-100'
+		]
+		expect(maiAlignCell?.displayValue).toBe('82ms')
+		expect(maiAlignCell?.subLabel).toBe('WTS100 78%')
+		expect(
+			batchAlignMatrix.rows.find((r) => r.providerId === 'azure-mai-2.5')?.avgDisplayValue,
+		).toBe('82ms')
+		expect(
+			batchAlignMatrix.rows.find((r) => r.providerId === 'qwen-no-ts')?.cells['baseline-100']
+				?.status,
+		).toBe('unsupported')
+		expect(
+			batchAlignMatrix.rows.find((r) => r.providerId === 'qwen-no-ts')?.cells['baseline-100']
+				?.subLabel,
+		).toBe('No Timestamps')
+
+		const streamAlignMatrix = buildModelSuiteHeatmap(
+			providers,
+			datasets,
+			runs,
+			[],
+			'streaming',
+			'alignment',
+		)
+		const streamAlignCell = streamAlignMatrix.rows.find((r) => r.providerId === 'azure-mai-2')
+			?.cells['baseline-100']
+		expect(streamAlignCell?.displayValue).toBe('+180ms')
+		expect(streamAlignCell?.subLabel).toBe('WFC 310→490')
+		expect(
+			streamAlignMatrix.rows.find((r) => r.providerId === 'azure-mai-2')?.avgDisplayValue,
+		).toBe('+180ms')
 	})
 
 	test('buildStreamingTrianglePoints extracts Latency × MER × Semantic NE Flicker bubbles with Pareto flags', () => {
@@ -414,6 +491,9 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 		expect(fast?.normMerPct).toBeCloseTo(7.0, 1)
 		expect(fast?.semanticNePct).toBeCloseTo(6.0, 1)
 		expect(fast?.pareto).toBe(true)
+		expect(fast?.wfcP50Ms).toBe(310)
+		expect(fast?.stableP50Ms).toBe(490)
+		expect(fast?.revisionLagP50Ms).toBe(180)
 		expect(slow?.pareto).toBe(false)
 		expect(slow?.bubbleSize).toBeGreaterThan(fast?.bubbleSize ?? 0)
 
@@ -494,6 +574,16 @@ describe('Phase 4B: Rich Visual Dashboards ViewModel (TDD)', () => {
 		expect(dualCards.find((c) => c.id === 'semMer')?.subLabel).toContain('Waived 42%')
 		expect(dualCards.find((c) => c.id === 'criticalErrorRate')?.subLabel).toContain('Dirty GT 2')
 		expect(dualCards.find((c) => c.id === 'tradSimpDiffs')?.value).toBe('148')
+
+		// Qwen3-FA-only suite omits wtsF1_50ms while retaining wtsF1_100ms
+		const qwenFaCards = buildSpecialistMetricsCards({
+			wbeMaeMs: 112.4,
+			wtsF1_100ms: 0.64,
+		})
+		expect(qwenFaCards.map((c) => c.id)).toEqual(['wbeMae', 'wtsF1'])
+		expect(qwenFaCards.find((c) => c.id === 'wtsF1')?.label).toBe('Timestamp F1 @100ms')
+		expect(qwenFaCards.find((c) => c.id === 'wtsF1')?.value).toBe('64.0%')
+		expect(qwenFaCards.find((c) => c.id === 'wtsF1')?.subLabel).toContain('Qwen3-FA')
 	})
 
 	test('buildDualTrackGapBars compares shared axes between Batch and Streaming scorecards', () => {

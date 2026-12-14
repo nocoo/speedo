@@ -202,7 +202,7 @@ export const tooltipsEn = {
 		'Event loop healthy (within timing threshold; latency metrics trustworthy)',
 	'tooltip.loopLag.idle': 'No background evaluation running',
 	'tooltip.mfa.base':
-		'MFA Physical Word Alignments (Montreal Forced Aligner): {detail}streaming latencies (TTFT / WFC / Stable) are anchored to true acoustic onset to prevent premature emission skew. Click any word to play its clip.',
+		'Physical Word Alignments (Montreal Forced Aligner 10ms + Qwen3-ForcedAligner 80ms): {detail}streaming latencies (TTFT / WFC / Stable) and batch word-boundary errors are anchored to true acoustic onset. Click any word to play its clip.',
 	'tooltip.mfa.withCount': '{count} aligned units. ',
 	'tooltip.pareto':
 		'Pareto Frontier: optimal trade-off set on this track where no other run beats a member on both error rate and speed/latency simultaneously.',
@@ -355,7 +355,9 @@ export const tooltipsEn = {
 		'Currently spoken word "{unit}" (MFA window [{startMs}ms – {endMs}ms])',
 	'tooltip.streamWord.spoken':
 		'Already spoken before cursor "{unit}" (MFA window [{startMs}ms – {endMs}ms])',
-	'tooltip.streamWord.upcoming': 'Not yet spoken "{unit}" (MFA window [{startMs}ms – {endMs}ms])',
+	'tooltip.streamWord.upcoming':
+		'Not yet spoken "{unit}" (Aligned window [{startMs}ms – {endMs}ms])',
+	'tooltip.streamWord.latencyNote': ' · WFC {wfc} · Stable {stable} · Δ {lag}',
 } as const
 
 export const tooltipsZh: Record<keyof typeof tooltipsEn, string> = {
@@ -550,7 +552,7 @@ export const tooltipsZh: Record<keyof typeof tooltipsEn, string> = {
 	'tooltip.loopLag.healthy': '事件循环健康（延迟在采样门限内，测速可信）',
 	'tooltip.loopLag.idle': '当前未运行后台评测任务',
 	'tooltip.mfa.base':
-		'MFA 物理词边界 (Montreal Forced Aligner)：{detail}流式延迟（TTFT / WFC / Stable）均以真实物理发声时刻为基准，防止模型偷跑或虚报低延迟，点击词块可试听原声片段。',
+		'物理词级时间对齐（MFA 10ms 金标 + Qwen3-ForcedAligner 80ms）：{detail}将流式延迟（TTFT / WFC / Stable）与 Batch 词界误差锚定到真实发声位置。点击任意词元可试听对应片段。',
 	'tooltip.mfa.withCount': '当前已对齐 {count} 个单元。',
 	'tooltip.pareto':
 		'Pareto 最优前沿：在“错误率越低”与“速度越快 / 延迟越低”双目标下，没有任何其他同赛道 Run 能全面碾压它的最优折中模型集合。',
@@ -687,5 +689,6 @@ export const tooltipsZh: Record<keyof typeof tooltipsEn, string> = {
 	'tooltip.streamWord.spoken':
 		'已在游标前完成发声「{unit}」（MFA 物理窗口 [{startMs}ms – {endMs}ms]）',
 	'tooltip.streamWord.upcoming':
-		'游标后尚未发声「{unit}」（MFA 物理窗口 [{startMs}ms – {endMs}ms]）',
+		'游标后尚未发声「{unit}」（物理对齐窗口 [{startMs}ms – {endMs}ms]）',
+	'tooltip.streamWord.latencyNote': ' · WFC {wfc} · Stable {stable} · Δ {lag}',
 }

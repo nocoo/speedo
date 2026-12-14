@@ -34,6 +34,7 @@ import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import { buildSpecialistMetricsCards } from '../viewmodels/dashboards.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
+import { computeRevisionLagMs } from '../viewmodels/leaderboard-compare.state.ts'
 import { formatElapsedCompact } from '../viewmodels/live-runs.state.ts'
 import { LIST_PAGE_SIZE_OPTIONS, computePageBounds } from '../viewmodels/pagination.state.ts'
 import {
@@ -268,18 +269,38 @@ export function RunDetailPanel({
 		},
 		{
 			id: 'perf',
-			header: run.mode === 'streaming' ? 'TTFT · Stable P90' : 'RTFx',
+			header:
+				run.mode === 'streaming' ? t('runs.detail.colStreamTiming') : t('runs.detail.colBatchPerf'),
 			textAlign: 'end',
 			accessor: (row) =>
 				run.mode === 'streaming' ? (
-					<span className="text-basalt-sm tabular-nums">
-						{row.ttftP50Ms !== null ? `${Math.round(row.ttftP50Ms)}ms` : '—'} ·{' '}
-						{row.stableLatencyP90Ms !== null ? `${Math.round(row.stableLatencyP90Ms)}ms` : '—'}
-					</span>
+					<div className="flex flex-col items-end gap-0.5 text-basalt-xs tabular-nums">
+						<span className="font-medium text-basalt-foreground">
+							{row.wfcP50Ms !== null && row.stableLatencyP50Ms !== null
+								? `${Math.round(row.wfcP50Ms)}→${Math.round(row.stableLatencyP50Ms)}ms${
+										row.revisionLagP50Ms !== null ? ` (Δ+${row.revisionLagP50Ms})` : ''
+									}`
+								: row.ttftP50Ms !== null
+									? `TTFT ${Math.round(row.ttftP50Ms)}ms`
+									: '—'}
+						</span>
+						<span className="text-basalt-muted-foreground">
+							TTFT {row.ttftP50Ms !== null ? `${Math.round(row.ttftP50Ms)}ms` : '—'} · P90{' '}
+							{row.stableLatencyP90Ms !== null ? `${Math.round(row.stableLatencyP90Ms)}ms` : '—'}
+						</span>
+					</div>
 				) : (
-					<span className="text-basalt-sm tabular-nums">
-						{row.rtfxThroughput !== null ? `${row.rtfxThroughput.toFixed(1)}x` : '—'}
-					</span>
+					<div className="flex flex-col items-end gap-0.5 text-basalt-xs tabular-nums">
+						<span className="text-basalt-sm font-medium">
+							{row.rtfxThroughput !== null ? `${row.rtfxThroughput.toFixed(1)}x` : '—'}
+						</span>
+						{row.wbeMaeMs !== null ? (
+							<span className="text-basalt-muted-foreground">
+								MAE {Math.round(row.wbeMaeMs)}ms
+								{row.wtsF1_100msPct !== null ? ` · WTS ${row.wtsF1_100msPct.toFixed(0)}%` : ''}
+							</span>
+						) : null}
+					</div>
 				),
 		},
 		{
@@ -437,11 +458,24 @@ export function RunDetailPanel({
 								{overall.rtfxThroughput.toFixed(1)}x RTFx
 							</InfoBadge>
 						) : run.mode === 'streaming' && overall?.ttftP50Ms !== null && overall?.ttftP50Ms ? (
-							<MetricPill
-								label="TTFT P50"
-								value={`${Math.round(overall.ttftP50Ms)}ms`}
-								tone="info"
-							/>
+							<div className="flex flex-wrap items-center justify-end gap-1">
+								<MetricPill
+									label="TTFT P50"
+									value={`${Math.round(overall.ttftP50Ms)}ms`}
+									tone="info"
+								/>
+								{(() => {
+									const lag = computeRevisionLagMs(overall.wfcP50Ms, overall.stableLatencyP50Ms)
+									if (overall.wfcP50Ms === null || lag === null) return null
+									return (
+										<MetricPill
+											label={`WFC ${Math.round(overall.wfcP50Ms)}ms`}
+											value={`Δ+${lag}ms`}
+											tone={lag <= 150 ? 'success' : lag >= 800 ? 'warning' : 'neutral'}
+										/>
+									)
+								})()}
+							</div>
 						) : undefined
 					}
 				/>
@@ -888,6 +922,50 @@ export function RunDetailPanel({
 														value={`${Math.round(score.ttftMs)}ms`}
 														tone="info"
 													/>
+												) : null}
+												{score.wfcMedianMs !== null ? (
+													<MetricPill label="WFC" value={`${Math.round(score.wfcMedianMs)}ms`} />
+												) : null}
+												{(() => {
+													const lag = computeRevisionLagMs(
+														score.wfcMedianMs,
+														score.stableLatencyMedianMs,
+													)
+													if (lag === null) return null
+													return (
+														<MetricPill
+															label="Δ"
+															value={`+${lag}ms`}
+															tone={lag <= 150 ? 'success' : lag >= 800 ? 'warning' : 'neutral'}
+														/>
+													)
+												})()}
+												{score.extMetrics?.wbeMaeMs !== null &&
+												score.extMetrics?.wbeMaeMs !== undefined ? (
+													<MetricPill
+														label="MAE"
+														value={`${Math.round(score.extMetrics.wbeMaeMs)}ms`}
+														tone={
+															score.extMetrics.wbeMaeMs <= 35
+																? 'success'
+																: score.extMetrics.wbeMaeMs <= 100
+																	? 'info'
+																	: 'warning'
+														}
+													/>
+												) : null}
+												{sample.alignmentMeta && sample.alignmentMeta.healthScore < 0.75 ? (
+													<InfoBadge
+														tone="danger"
+														variant="soft"
+														tooltip={t('runs.detail.lowAlignHealthTooltip', {
+															pct: (sample.alignmentMeta.healthScore * 100).toFixed(1),
+														})}
+													>
+														{t('runs.detail.lowAlignHealthBadge', {
+															pct: (sample.alignmentMeta.healthScore * 100).toFixed(0),
+														})}
+													</InfoBadge>
 												) : null}
 												{score.neNormalized !== null ? (
 													<MetricPill

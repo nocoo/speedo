@@ -446,8 +446,16 @@ export function ReplayCompareView({
 			tracePayload.records,
 			activeDetail.sample.wordAlignments,
 			cursorMs,
+			activeDetail.score.wordTimings,
 		)
 	}, [tracePayload, activeDetail, cursorMs])
+
+	useEffect(() => {
+		if (playbackMode !== 'full' || audioPaused || playbackMs === null) return
+		if (!tracePayload || tracePayload.kind !== 'streaming') return
+		setScrubberPlaying(false)
+		setCursorMs(Math.round(playbackMs))
+	}, [playbackMode, audioPaused, playbackMs, tracePayload])
 
 	useEffect(() => {
 		if (!scrubberPlaying || !streamTimeline) return
@@ -677,7 +685,12 @@ export function ReplayCompareView({
 
 	const diffTokens = useMemo(() => {
 		if (!activeDetail) return []
-		return buildInteractiveDiffTokens(activeSteps, activeDetail.sample, 1500)
+		return buildInteractiveDiffTokens(
+			activeSteps,
+			activeDetail.sample,
+			1500,
+			activeDetail.score.wordTimings,
+		)
 	}, [activeSteps, activeDetail])
 
 	const refDisplayText = useMemo(() => {
@@ -1627,36 +1640,56 @@ export function ReplayCompareView({
 											</div>
 										</div>
 
-										<div className="flex min-h-6 items-center text-basalt-xs text-basalt-muted-foreground tabular-nums">
+										<div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 											{inspectedToken ? (
-												inspectedToken.op === 'eq' ? (
-													<span>
-														{t('replay.diff.hoverTokenEq', {
-															token: inspectedToken.label,
-															start: formatPlaybackTime(inspectedToken.tokenStartMs),
-															end: formatPlaybackTime(inspectedToken.tokenEndMs),
-														})}
-													</span>
-												) : (
-													<span className="font-medium text-basalt-foreground">
-														{t('replay.diff.hoverTokenErr', {
-															op:
-																inspectedToken.op === 'sub'
-																	? t('replay.derivation.opSub')
-																	: inspectedToken.op === 'del'
-																		? t('replay.derivation.opDel')
-																		: t('replay.derivation.opIns'),
-															label: inspectedToken.label,
-															start: formatPlaybackTime(inspectedToken.tokenStartMs),
-															end: formatPlaybackTime(inspectedToken.tokenEndMs),
-															pp:
-																merDerivation?.activeTrackSummary.n &&
-																merDerivation.activeTrackSummary.n > 0
-																	? (100 / merDerivation.activeTrackSummary.n).toFixed(2)
-																	: '—',
-														})}
-													</span>
-												)
+												<>
+													{inspectedToken.op === 'eq' ? (
+														<span>
+															{t('replay.diff.hoverTokenEq', {
+																token: inspectedToken.label,
+																start: formatPlaybackTime(inspectedToken.tokenStartMs),
+																end: formatPlaybackTime(inspectedToken.tokenEndMs),
+															})}
+														</span>
+													) : (
+														<span className="font-medium text-basalt-foreground">
+															{t('replay.diff.hoverTokenErr', {
+																op:
+																	inspectedToken.op === 'sub'
+																		? t('replay.derivation.opSub')
+																		: inspectedToken.op === 'del'
+																			? t('replay.derivation.opDel')
+																			: t('replay.derivation.opIns'),
+																label: inspectedToken.label,
+																start: formatPlaybackTime(inspectedToken.tokenStartMs),
+																end: formatPlaybackTime(inspectedToken.tokenEndMs),
+																pp:
+																	merDerivation?.activeTrackSummary.n &&
+																	merDerivation.activeTrackSummary.n > 0
+																		? (100 / merDerivation.activeTrackSummary.n).toFixed(2)
+																		: '—',
+															})}
+														</span>
+													)}
+													{inspectedToken.wfcMs !== null ||
+													inspectedToken.stableLatencyMs !== null ? (
+														<span className="font-mono text-basalt-muted-foreground">
+															·{' '}
+															{t('replay.diff.tokenStreamLatency', {
+																wfc:
+																	inspectedToken.wfcMs !== null ? `${inspectedToken.wfcMs}ms` : '—',
+																stable:
+																	inspectedToken.stableLatencyMs !== null
+																		? `${inspectedToken.stableLatencyMs}ms`
+																		: '—',
+																lag:
+																	inspectedToken.revisionLagMs !== null
+																		? `+${inspectedToken.revisionLagMs}ms`
+																		: '—',
+															})}
+														</span>
+													) : null}
+												</>
 											) : (
 												<span>{t('replay.inspector.clickTokenHint')}</span>
 											)}
@@ -1777,20 +1810,46 @@ export function ReplayCompareView({
 												</div>
 												<div className="flex flex-wrap gap-1.5">
 													{streamTimeline.activeWords.map((w, idx) => (
-														<InfoBadge
+														<InfoTooltip
 															key={`${w.unit}-${idx}`}
-															tone={w.current ? 'info' : w.spoken ? 'success' : 'neutral'}
-															variant={w.current ? 'solid' : 'soft'}
 															tooltip={describeStreamWordStateTooltip(
 																w.current ? 'current' : w.spoken ? 'spoken' : 'upcoming',
 																w.unit,
 																w.startMs,
 																w.endMs,
 																locale,
+																{
+																	wfcMs: w.wfcMs,
+																	stableLatencyMs: w.stableLatencyMs,
+																	revisionLagMs: w.revisionLagMs,
+																},
 															)}
 														>
-															{w.unit}
-														</InfoBadge>
+															<Button
+																type="button"
+																size="sm"
+																variant={w.current ? 'default' : w.spoken ? 'secondary' : 'outline'}
+																onClick={() =>
+																	void handlePlayTokenWindow(
+																		Math.max(0, w.startMs - 250),
+																		Math.min(activeDetail.sample.audio.durationMs, w.endMs + 250),
+																		`${w.unit} (${Math.round(w.startMs)}–${Math.round(w.endMs)}ms)`,
+																	)
+																}
+																className="h-auto px-2 py-0.5 text-basalt-xs font-medium tabular-nums"
+															>
+																<span>{w.unit}</span>
+																{w.wfcMs !== null ? (
+																	<span className="ml-1 opacity-75">
+																		{w.wfcMs}
+																		{w.revisionLagMs !== null && w.revisionLagMs > 0
+																			? `+${w.revisionLagMs}`
+																			: ''}
+																		ms
+																	</span>
+																) : null}
+															</Button>
+														</InfoTooltip>
 													))}
 												</div>
 											</div>

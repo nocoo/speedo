@@ -277,7 +277,22 @@ describe('Replay Inspector Cross-Highlight, Acoustic Sync & MER Derivation', () 
 			},
 		})
 		const derivQfa = buildSampleMerDerivation(
-			{ sample: qwenAlignedSample, score: scoreMinor },
+			{
+				sample: qwenAlignedSample,
+				score: {
+					...scoreMinor,
+					wfcMedianMs: 390,
+					stableLatencyMedianMs: 1150,
+					extMetrics: {
+						...scoreMinor.extMetrics,
+						wbeMaeMs: 70.57,
+						wtsRefCount: 182,
+						wtsHypCount: 173,
+						wtsTp100ms: 133,
+						wtsTp50ms: null,
+					},
+				},
+			},
 			run,
 			'normalized',
 		)
@@ -286,6 +301,29 @@ describe('Replay Inspector Cross-Highlight, Acoustic Sync & MER Derivation', () 
 		expect(derivQfa.signals.alignmentHealthScore).toBe(0.72)
 		expect(derivQfa.signals.alignmentZeroDurationCount).toBe(2)
 		expect(derivQfa.signals.alignmentClampedCount).toBe(1)
+		expect(derivQfa.signals.revisionLagMedianMs).toBe(760)
+		expect(derivQfa.signals.wbeMaeMs).toBe(70.57)
+		expect(derivQfa.signals.wts100Pct).toBeCloseTo(74.9, 1)
+		expect(derivQfa.signals.wts50Pct).toBeNull()
+		const derivMfaWts = buildSampleMerDerivation(
+			{
+				sample,
+				score: {
+					...scoreMinor,
+					extMetrics: {
+						...scoreMinor.extMetrics,
+						wtsRefCount: 10,
+						wtsHypCount: 10,
+						wtsTp50ms: 8,
+						wtsTp100ms: 9,
+					},
+				},
+			},
+			run,
+			'normalized',
+		)
+		expect(derivMfaWts.signals.wts50Pct).toBe(80)
+		expect(derivMfaWts.signals.wts100Pct).toBe(90)
 
 		// 2. Zero-cost exact match
 		const exactScore = makeScore({

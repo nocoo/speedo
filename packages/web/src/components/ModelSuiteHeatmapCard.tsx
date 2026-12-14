@@ -67,9 +67,13 @@ function describeCellTooltip(
 			? t('leaderboard.matrix.metricBestMer')
 			: metric === 'score5'
 				? t('leaderboard.matrix.metricScore5')
-				: mode === 'streaming'
-					? t('leaderboard.matrix.metricStreamLatency')
-					: t('leaderboard.matrix.metricBatchRtfx')
+				: metric === 'alignment'
+					? mode === 'streaming'
+						? t('leaderboard.matrix.metricRevisionLag')
+						: t('leaderboard.matrix.metricWbeMae')
+					: mode === 'streaming'
+						? t('leaderboard.matrix.metricStreamLatency')
+						: t('leaderboard.matrix.metricBatchRtfx')
 	const redlineNote = cell.redlinePassed
 		? t('leaderboard.matrix.redlinePass')
 		: t('leaderboard.matrix.redlineAlert')
@@ -329,7 +333,9 @@ export function ModelSuiteHeatmapCard({
 							type="single"
 							value={metric}
 							onValueChange={(v) => {
-								if (v === 'norm_mer' || v === 'score5' || v === 'speed') setMetric(v)
+								if (v === 'norm_mer' || v === 'score5' || v === 'speed' || v === 'alignment') {
+									setMetric(v)
+								}
 							}}
 						>
 							<ToggleGroupItem value="norm_mer">
@@ -340,6 +346,11 @@ export function ModelSuiteHeatmapCard({
 								{trackMode === 'streaming'
 									? t('leaderboard.metric.latencyMs')
 									: t('leaderboard.metric.rtfx')}
+							</ToggleGroupItem>
+							<ToggleGroupItem value="alignment">
+								{trackMode === 'streaming'
+									? t('leaderboard.metric.revisionLag')
+									: t('leaderboard.metric.wbeMae')}
 							</ToggleGroupItem>
 						</ToggleGroup>
 					) : null}

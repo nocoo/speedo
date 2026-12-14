@@ -116,6 +116,10 @@ function mkRun(params: {
 	rtfx?: number | null
 	hotwords?: string[]
 	stableP90Ms?: number | null
+	wfcP50Ms?: number | null
+	stableP50Ms?: number | null
+	wbeMaeMs?: number | null
+	wtsF1_100ms?: number | null
 	ttftP50Ms?: number | null
 	neMean?: number | null
 	falseEmissionRate?: number
@@ -139,6 +143,8 @@ function mkRun(params: {
 		item.overall.falseEmissionRate = params.falseEmissionRate ?? 0
 		item.overall.rtfxThroughput = params.rtfx ?? null
 		item.overall.rtfxSampleP50 = params.rtfx ?? null
+		item.overall.wfcP50Ms = params.wfcP50Ms ?? null
+		item.overall.stableLatencyP50Ms = params.stableP50Ms ?? null
 		item.overall.stableLatencyP90Ms = params.stableP90Ms ?? null
 		item.overall.ttftP50Ms = params.ttftP50Ms ?? null
 		item.overall.neNormalizedMean = params.neMean ?? null
@@ -146,6 +152,8 @@ function mkRun(params: {
 			unifiedMer: params.mer,
 			semMer: params.mer * 0.9,
 			criticalErrorRate: params.cer ?? 0.01,
+			...(params.wbeMaeMs !== undefined ? { wbeMaeMs: params.wbeMaeMs } : {}),
+			...(params.wtsF1_100ms !== undefined ? { wtsF1_100ms: params.wtsF1_100ms } : {}),
 		}
 	}
 	return item
@@ -483,6 +491,115 @@ describe('Leaderboard Multi-Scenario Insights ViewModel', () => {
 			'stream_stability',
 		])
 		expect(streamChamps[0]?.providerId).toBe('azure-mai-2-stream')
+
+		// Forced-alignment enriched standings & Scenario Champions (WBE MAE + 0ms vs high Revision Lag)
+		const alignBatchRuns = [
+			mkRun({
+				runId: 'r_mai_wbe',
+				providerId: 'azure-mai-2.5',
+				datasetId: 'en-realworld-120-v1.0',
+				mode: 'batch',
+				sampleCount: 120,
+				mer: 0.04,
+				rtfx: 55,
+				wbeMaeMs: 240,
+				wtsF1_100ms: 0.58,
+			}),
+			mkRun({
+				runId: 'r_coh_wbe',
+				providerId: 'cohere-transcribe-2-nano',
+				datasetId: 'en-realworld-120-v1.0',
+				mode: 'batch',
+				sampleCount: 120,
+				mer: 0.042,
+				rtfx: 140,
+				wbeMaeMs: 92,
+				wtsF1_100ms: 0.81,
+			}),
+		]
+		const wbeStandings = buildModelStandings({
+			providers,
+			datasets,
+			runs: alignBatchRuns,
+			excludedRunIds: [],
+			trackMode: 'batch',
+			vocabFilter: 'baseline',
+		})
+		const cohWbe = wbeStandings.find((s) => s.providerId === 'cohere-transcribe-2-nano')
+		const maiWbe = wbeStandings.find((s) => s.providerId === 'azure-mai-2.5')
+		expect(cohWbe?.avgWbeMaeMs).toBe(92)
+		expect(cohWbe?.avgWts100Pct).toBe(81)
+		expect(cohWbe?.strengths.some((s) => s.label.includes('Tight WBE'))).toBe(true)
+		expect(maiWbe?.weaknesses.some((w) => w.label.includes('Loose WBE'))).toBe(true)
+
+		const wbeChamps = buildScenarioChampions({
+			providers,
+			datasets,
+			runs: alignBatchRuns,
+			excludedRunIds: [],
+			trackMode: 'batch',
+		})
+		const tsChamp = wbeChamps.find((c) => c.id === 'best_timestamps')
+		expect(tsChamp?.providerId).toBe('cohere-transcribe-2-nano')
+		expect(tsChamp?.primaryMetricValue).toBe('92ms')
+		expect(tsChamp?.secondaryNote).toContain('81.0%')
+
+		const alignStreamRuns = [
+			mkRun({
+				runId: 'r_str_zero_lag',
+				providerId: 'azure-mai-2-stream',
+				datasetId: 'en-realworld-120-v1.0',
+				mode: 'streaming',
+				sampleCount: 120,
+				mer: 0.05,
+				rtfx: null,
+				wfcP50Ms: 500,
+				stableP50Ms: 500,
+				stableP90Ms: 700,
+				ttftP50Ms: 520,
+				neMean: 0.02,
+			}),
+			mkRun({
+				runId: 'r_str_high_lag',
+				providerId: 'gemini-transcribe-live-1',
+				datasetId: 'en-realworld-120-v1.0',
+				mode: 'streaming',
+				sampleCount: 120,
+				mer: 0.06,
+				rtfx: null,
+				wfcP50Ms: 400,
+				stableP50Ms: 1350,
+				stableP90Ms: 2100,
+				ttftP50Ms: 490,
+				neMean: 0.08,
+			}),
+		]
+		const lagStandings = buildModelStandings({
+			providers,
+			datasets,
+			runs: alignStreamRuns,
+			excludedRunIds: [],
+			trackMode: 'streaming',
+			vocabFilter: 'baseline',
+		})
+		const zeroLagRow = lagStandings.find((s) => s.providerId === 'azure-mai-2-stream')
+		const highLagRow = lagStandings.find((s) => s.providerId === 'gemini-transcribe-live-1')
+		expect(zeroLagRow?.medianRevisionLagP50Ms).toBe(0)
+		expect(zeroLagRow?.strengths.some((s) => s.label.includes('+0ms'))).toBe(true)
+		expect(highLagRow?.medianRevisionLagP50Ms).toBe(950)
+		expect(highLagRow?.weaknesses.some((w) => w.label.includes('+950ms'))).toBe(true)
+
+		const lagChamps = buildScenarioChampions({
+			providers,
+			datasets,
+			runs: alignStreamRuns,
+			excludedRunIds: [],
+			trackMode: 'streaming',
+		})
+		const revLagChamp = lagChamps.find((c) => c.id === 'stream_revision_lag')
+		expect(revLagChamp?.providerId).toBe('azure-mai-2-stream')
+		expect(revLagChamp?.primaryMetricValue).toBe('+0ms')
+		expect(revLagChamp?.runnerUpText).toContain('+950ms')
 	})
 
 	test('suite scope helpers split <300 vs 300+ suites and exclude partial-slice runs from full-suite standings', () => {

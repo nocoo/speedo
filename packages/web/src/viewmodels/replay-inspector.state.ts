@@ -3,7 +3,9 @@ import type {
 	ManifestSample,
 	StreamTraceRecord,
 	WordAlignment,
+	WordLatencyPoint,
 } from '@speedo/shared'
+import { computeRevisionLagMs } from './leaderboard-compare.state.ts'
 
 const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/
 const WORD_CHAR_RE = /[\p{L}\p{N}]/u
@@ -21,6 +23,9 @@ export interface InteractiveDiffToken {
 	clipStartMs: number
 	clipEndMs: number
 	hasPhysicalAlignment: boolean
+	wfcMs: number | null
+	stableLatencyMs: number | null
+	revisionLagMs: number | null
 }
 
 export interface TextHighlightSpan {
@@ -51,6 +56,9 @@ export interface StreamTimelineState {
 		endMs: number
 		spoken: boolean
 		current: boolean
+		wfcMs: number | null
+		stableLatencyMs: number | null
+		revisionLagMs: number | null
 	}>
 	currentText: string
 	lastEventType: string | null
@@ -108,10 +116,44 @@ function recoverAnchorsFromWordAlignments(
 	return anchors
 }
 
+function matchStepWordTimings(
+	steps: readonly AlignmentStep[],
+	resolvedBounds: ReadonlyArray<{ tokenStartMs: number; tokenEndMs: number; hasPhysical: boolean }>,
+	wordTimings: readonly WordLatencyPoint[] | undefined,
+): Array<WordLatencyPoint | null> {
+	const matched: Array<WordLatencyPoint | null> = steps.map(() => null)
+	if (!wordTimings || wordTimings.length === 0) return matched
+
+	let wtCursor = 0
+	const lookahead = 6
+	for (let i = 0; i < steps.length; i++) {
+		const step = steps[i]
+		const bounds = resolvedBounds[i]
+		if (!step || !bounds || step.op === 'ins') continue
+		const cleanRef = step.ref ? normalizeTokenClean(step.ref) : ''
+		if (!cleanRef && !bounds.hasPhysical) continue
+
+		const maxSearch = Math.min(wordTimings.length, wtCursor + lookahead)
+		for (let j = wtCursor; j < maxSearch; j++) {
+			const wt = wordTimings[j]
+			if (!wt) continue
+			const unitMatch = cleanRef.length > 0 && normalizeTokenClean(wt.unit) === cleanRef
+			const endMatch = bounds.hasPhysical && Math.abs(wt.endMs - bounds.tokenEndMs) <= 80
+			if (unitMatch || endMatch) {
+				matched[i] = wt
+				wtCursor = j + 1
+				break
+			}
+		}
+	}
+	return matched
+}
+
 export function buildInteractiveDiffTokens(
 	steps: readonly AlignmentStep[],
 	sample: ManifestSample,
 	paddingMs = 1500,
+	wordTimings?: readonly WordLatencyPoint[],
 ): InteractiveDiffToken[] {
 	if (steps.length === 0) return []
 
@@ -187,6 +229,8 @@ export function buildInteractiveDiffTokens(
 		}
 	}
 
+	const matchedTimings = matchStepWordTimings(steps, resolvedBounds, wordTimings)
+
 	return steps.map((step, index) => {
 		const bounds = resolvedBounds[index] ?? {
 			tokenStartMs: onset,
@@ -195,6 +239,10 @@ export function buildInteractiveDiffTokens(
 		}
 		const clipStartMs = Math.max(0, bounds.tokenStartMs - paddingMs)
 		const clipEndMs = Math.min(durationMs, bounds.tokenEndMs + paddingMs)
+		const wt = matchedTimings[index] ?? null
+		const wfcMs = wt && wt.wfcMs !== null ? Math.round(wt.wfcMs) : null
+		const stableLatencyMs =
+			wt && wt.stableLatencyMs !== null ? Math.round(wt.stableLatencyMs) : null
 
 		return {
 			index,
@@ -207,6 +255,9 @@ export function buildInteractiveDiffTokens(
 			clipStartMs,
 			clipEndMs,
 			hasPhysicalAlignment: bounds.hasPhysical,
+			wfcMs,
+			stableLatencyMs,
+			revisionLagMs: computeRevisionLagMs(wfcMs, stableLatencyMs),
 		}
 	})
 }
@@ -564,6 +615,7 @@ export function computeStreamTimelineState(
 	records: readonly StreamTraceRecord[],
 	wordAlignments: readonly WordAlignment[],
 	cursorMs: number,
+	wordTimings?: readonly WordLatencyPoint[],
 ): StreamTimelineState {
 	let maxOffsetMs = 0
 	for (const rec of records) {
@@ -615,13 +667,39 @@ export function computeStreamTimelineState(
 		}
 	}
 
-	const activeWords = wordAlignments.map((w) => ({
-		unit: w.unit,
-		startMs: w.startMs,
-		endMs: w.endMs,
-		spoken: w.startMs <= clampedCursor,
-		current: clampedCursor >= w.startMs && clampedCursor <= w.endMs,
-	}))
+	let wtCursor = 0
+	const activeWords = wordAlignments.map((w) => {
+		let matchedWt: WordLatencyPoint | null = null
+		if (wordTimings && wordTimings.length > 0) {
+			const cleanUnit = normalizeTokenClean(w.unit)
+			const maxSearch = Math.min(wordTimings.length, wtCursor + 6)
+			for (let j = wtCursor; j < maxSearch; j++) {
+				const wt = wordTimings[j]
+				if (!wt) continue
+				if (
+					(cleanUnit.length > 0 && normalizeTokenClean(wt.unit) === cleanUnit) ||
+					Math.abs(wt.endMs - w.endMs) <= 80
+				) {
+					matchedWt = wt
+					wtCursor = j + 1
+					break
+				}
+			}
+		}
+		const wfcMs = matchedWt && matchedWt.wfcMs !== null ? Math.round(matchedWt.wfcMs) : null
+		const stableLatencyMs =
+			matchedWt && matchedWt.stableLatencyMs !== null ? Math.round(matchedWt.stableLatencyMs) : null
+		return {
+			unit: w.unit,
+			startMs: w.startMs,
+			endMs: w.endMs,
+			spoken: w.startMs <= clampedCursor,
+			current: clampedCursor >= w.startMs && clampedCursor <= w.endMs,
+			wfcMs,
+			stableLatencyMs,
+			revisionLagMs: computeRevisionLagMs(wfcMs, stableLatencyMs),
+		}
+	})
 
 	return {
 		maxOffsetMs,

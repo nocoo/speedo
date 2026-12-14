@@ -8,6 +8,7 @@ import {
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { type Locale, translate } from '../i18n/index.ts'
+import { computeRevisionLagMs } from './leaderboard-compare.state.ts'
 
 export type RunCaseFilter = 'all' | 'ok' | 'issues' | 'high-mer' | 'audited'
 
@@ -57,7 +58,13 @@ export interface RunSliceBreakdownRow {
 	emptyRatePct: number
 	rtfxThroughput: number | null
 	ttftP50Ms: number | null
+	wfcP50Ms: number | null
+	stableLatencyP50Ms: number | null
 	stableLatencyP90Ms: number | null
+	revisionLagP50Ms: number | null
+	wbeMaeMs: number | null
+	wtsF1_100msPct: number | null
+	wtsF1_50msPct: number | null
 	falseEmissionRatePct: number | null
 }
 
@@ -176,7 +183,13 @@ export function buildRunSliceBreakdown(
 			emptyRatePct: Number((s.emptyRate * 100).toFixed(1)),
 			rtfxThroughput: s.rtfxThroughput,
 			ttftP50Ms: s.ttftP50Ms,
+			wfcP50Ms: s.wfcP50Ms,
+			stableLatencyP50Ms: s.stableLatencyP50Ms,
 			stableLatencyP90Ms: s.stableLatencyP90Ms,
+			revisionLagP50Ms: computeRevisionLagMs(s.wfcP50Ms, s.stableLatencyP50Ms),
+			wbeMaeMs: s.extMetrics?.wbeMaeMs ?? null,
+			wtsF1_100msPct: toPct(s.extMetrics?.wtsF1_100ms),
+			wtsF1_50msPct: toPct(s.extMetrics?.wtsF1_50ms),
 			falseEmissionRatePct: toPct(s.falseEmissionRate),
 		}))
 		.sort((a, b) => {

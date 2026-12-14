@@ -7,7 +7,7 @@ import {
 } from '@speedo/shared'
 import { type Locale, translate } from '../i18n/index.ts'
 import { formatHotwordCapacityShort } from './badge-format.state.ts'
-import { evaluateRedlines } from './leaderboard-compare.state.ts'
+import { computeRevisionLagMs, evaluateRedlines } from './leaderboard-compare.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { computeModelScorecard } from './model-scorecard.state.ts'
 import {
@@ -183,6 +183,12 @@ export interface ModelStandingRow {
 	avgVocabLiftPct: number | null
 	vocabPairedSuites: number
 	medianRtfx: number | null
+	medianWfcP50Ms: number | null
+	medianStableP50Ms: number | null
+	medianRevisionLagP50Ms: number | null
+	avgWbeMaeMs: number | null
+	avgWts100Pct: number | null
+	avgWts50Pct: number | null
 	bestStableP90Ms: number | null
 	bestTtftP50Ms: number | null
 	avgNePct: number | null
@@ -270,6 +276,15 @@ function medianPositive(values: readonly number[]): number | null {
 	const med =
 		sorted.length % 2 === 1 ? (sorted[mid] ?? 0) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 	return Number(med.toFixed(1))
+}
+
+function medianNonNegative(values: readonly number[]): number | null {
+	const sorted = values.filter((v) => Number.isFinite(v) && v >= 0).sort((a, b) => a - b)
+	if (sorted.length === 0) return null
+	const mid = Math.floor(sorted.length / 2)
+	const med =
+		sorted.length % 2 === 1 ? (sorted[mid] ?? 0) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+	return Math.round(med)
 }
 
 function isValidCompletedRun(
@@ -409,6 +424,12 @@ export function buildModelStandings(params: {
 		const fmtVals: number[] = []
 		const score5Vals: number[] = []
 		const rtfxVals: number[] = []
+		const wfcP50Vals: number[] = []
+		const stableP50Vals: number[] = []
+		const revisionLagVals: number[] = []
+		const wbeVals: number[] = []
+		const wts100Vals: number[] = []
+		const wts50Vals: number[] = []
 		const stableVals: number[] = []
 		const ttftVals: number[] = []
 		const neVals: number[] = []
@@ -467,6 +488,21 @@ export function buildModelStandings(params: {
 			if (sc.overallScore5 !== null) score5Vals.push(sc.overallScore5)
 			const rtfx = ov.rtfxThroughput ?? ov.rtfxSampleP50
 			if (rtfx !== null && rtfx > 0) rtfxVals.push(rtfx)
+			if (ov.wfcP50Ms !== null && ov.wfcP50Ms >= 0) wfcP50Vals.push(ov.wfcP50Ms)
+			if (ov.stableLatencyP50Ms !== null && ov.stableLatencyP50Ms >= 0) {
+				stableP50Vals.push(ov.stableLatencyP50Ms)
+			}
+			const revLag = computeRevisionLagMs(ov.wfcP50Ms, ov.stableLatencyP50Ms)
+			if (revLag !== null) revisionLagVals.push(revLag)
+			if (ov.extMetrics?.wbeMaeMs !== null && ov.extMetrics?.wbeMaeMs !== undefined) {
+				wbeVals.push(ov.extMetrics.wbeMaeMs)
+			}
+			if (ov.extMetrics?.wtsF1_100ms !== null && ov.extMetrics?.wtsF1_100ms !== undefined) {
+				wts100Vals.push(ov.extMetrics.wtsF1_100ms * 100)
+			}
+			if (ov.extMetrics?.wtsF1_50ms !== null && ov.extMetrics?.wtsF1_50ms !== undefined) {
+				wts50Vals.push(ov.extMetrics.wtsF1_50ms * 100)
+			}
 			if (ov.stableLatencyP90Ms !== null && ov.stableLatencyP90Ms > 0) {
 				stableVals.push(ov.stableLatencyP90Ms)
 			}
@@ -541,6 +577,12 @@ export function buildModelStandings(params: {
 			avgVocabLiftPct: meanOf(pairedDeltas),
 			vocabPairedSuites: pairedDeltas.length,
 			medianRtfx: medianPositive(rtfxVals),
+			medianWfcP50Ms: medianNonNegative(wfcP50Vals),
+			medianStableP50Ms: medianNonNegative(stableP50Vals),
+			medianRevisionLagP50Ms: medianNonNegative(revisionLagVals),
+			avgWbeMaeMs: meanOf(wbeVals),
+			avgWts100Pct: meanOf(wts100Vals),
+			avgWts50Pct: meanOf(wts50Vals),
 			bestStableP90Ms: stableVals.length > 0 ? Math.round(Math.min(...stableVals)) : null,
 			bestTtftP50Ms: ttftVals.length > 0 ? Math.round(Math.min(...ttftVals)) : null,
 			avgNePct: meanOf(neVals),
@@ -732,6 +774,26 @@ export function buildModelStandings(params: {
 			})
 		}
 
+		if (trackMode === 'batch' && row.avgWbeMaeMs !== null) {
+			if (row.avgWbeMaeMs <= 110 && strengths.length < 3) {
+				strengths.push({
+					label: translate(locale, 'leaderboard.standings.strength.tightTimestampsLabel', {
+						ms: Math.round(row.avgWbeMaeMs),
+					}),
+					detail: translate(locale, 'leaderboard.standings.strength.tightTimestampsDetail'),
+					tone: 'strength',
+				})
+			} else if (row.avgWbeMaeMs >= 200 && weaknesses.length < 3) {
+				weaknesses.push({
+					label: translate(locale, 'leaderboard.standings.weakness.looseTimestampsLabel', {
+						ms: Math.round(row.avgWbeMaeMs),
+					}),
+					detail: translate(locale, 'leaderboard.standings.weakness.looseTimestampsDetail'),
+					tone: 'weakness',
+				})
+			}
+		}
+
 		if (
 			row.redlinePassRatePct === 100 &&
 			row.evaluatedSuiteCount >= 3 &&
@@ -774,6 +836,31 @@ export function buildModelStandings(params: {
 					}),
 					detail: translate(locale, 'leaderboard.standings.strength.ttftDetail'),
 					tone: 'strength',
+				})
+			}
+			if (
+				row.medianRevisionLagP50Ms !== null &&
+				row.medianRevisionLagP50Ms <= 150 &&
+				strengths.length < 3
+			) {
+				strengths.push({
+					label: translate(locale, 'leaderboard.standings.strength.lowRevLagLabel', {
+						ms: row.medianRevisionLagP50Ms,
+					}),
+					detail: translate(locale, 'leaderboard.standings.strength.lowRevLagDetail'),
+					tone: 'strength',
+				})
+			} else if (
+				row.medianRevisionLagP50Ms !== null &&
+				row.medianRevisionLagP50Ms >= 800 &&
+				weaknesses.length < 3
+			) {
+				weaknesses.push({
+					label: translate(locale, 'leaderboard.standings.weakness.highRevLagLabel', {
+						ms: row.medianRevisionLagP50Ms,
+					}),
+					detail: translate(locale, 'leaderboard.standings.weakness.highRevLagDetail'),
+					tone: 'weakness',
 				})
 			}
 			if (row.avgNePct !== null && row.avgNePct >= 15 && weaknesses.length < 3) {
@@ -1232,6 +1319,48 @@ export function buildScenarioChampions(params: {
 				vocabBoosted: false,
 			})
 		}
+
+		// 7. Tightest Word Timestamps Champion (WBE MAE)
+		const wbeCands = measuredBase
+			.filter((r) => r.avgWbeMaeMs !== null)
+			.sort((a, b) => (a.avgWbeMaeMs ?? 99_999) - (b.avgWbeMaeMs ?? 99_999))
+		const topWbe = wbeCands[0]
+		if (topWbe && topWbe.avgWbeMaeMs !== null) {
+			const secondWbe = wbeCands[1]
+			cards.push({
+				id: 'best_timestamps',
+				title: translate(locale, 'leaderboard.champions.timestamps.title'),
+				subtitle: translate(locale, 'leaderboard.champions.timestamps.subtitle'),
+				accent: 'sky',
+				providerId: topWbe.providerId,
+				canonicalName: topWbe.canonicalName,
+				vendorId: topWbe.vendorId,
+				vendorName: topWbe.vendorName,
+				primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.wbeMae'),
+				primaryMetricValue: `${topWbe.avgWbeMaeMs.toFixed(0)}ms`,
+				secondaryNote:
+					topWbe.avgWts100Pct !== null
+						? translate(locale, 'leaderboard.champions.timestamps.noteWts', {
+								wts: topWbe.avgWts100Pct.toFixed(1),
+							})
+						: translate(
+								locale,
+								topWbe.evaluatedSuiteCount > 1
+									? 'leaderboard.champions.suitesMeasuredMany'
+									: 'leaderboard.champions.suitesMeasuredOne',
+								{ count: topWbe.evaluatedSuiteCount },
+							),
+				runnerUpText:
+					secondWbe && secondWbe.avgWbeMaeMs !== null
+						? translate(locale, 'leaderboard.champions.runnerUpSpeed', {
+								name: secondWbe.canonicalName,
+								val: `${secondWbe.avgWbeMaeMs.toFixed(0)}ms`,
+							})
+						: null,
+				runId: topWbe.bestRunId,
+				vocabBoosted: false,
+			})
+		}
 		return cards
 	}
 
@@ -1360,6 +1489,39 @@ export function buildScenarioChampions(params: {
 						})
 					: null,
 			runId: topNe.bestRunId,
+			vocabBoosted: false,
+		})
+	}
+
+	const revLagCands = measuredStream
+		.filter((r) => r.medianRevisionLagP50Ms !== null)
+		.sort((a, b) => (a.medianRevisionLagP50Ms ?? 99_999) - (b.medianRevisionLagP50Ms ?? 99_999))
+	const topRevLag = revLagCands[0]
+	if (topRevLag && topRevLag.medianRevisionLagP50Ms !== null) {
+		const second = revLagCands[1]
+		cards.push({
+			id: 'stream_revision_lag',
+			title: translate(locale, 'leaderboard.champions.streamRevLag.title'),
+			subtitle: translate(locale, 'leaderboard.champions.streamRevLag.subtitle'),
+			accent: 'violet',
+			providerId: topRevLag.providerId,
+			canonicalName: topRevLag.canonicalName,
+			vendorId: topRevLag.vendorId,
+			vendorName: topRevLag.vendorName,
+			primaryMetricLabel: translate(locale, 'leaderboard.champions.metric.revisionLagP50'),
+			primaryMetricValue: `+${topRevLag.medianRevisionLagP50Ms}ms`,
+			secondaryNote: translate(locale, 'leaderboard.champions.streamRevLag.note', {
+				wfc: topRevLag.medianWfcP50Ms !== null ? `${topRevLag.medianWfcP50Ms}ms` : '—',
+				stable: topRevLag.medianStableP50Ms !== null ? `${topRevLag.medianStableP50Ms}ms` : '—',
+			}),
+			runnerUpText:
+				second && second.medianRevisionLagP50Ms !== null
+					? translate(locale, 'leaderboard.champions.runnerUpSpeed', {
+							name: second.canonicalName,
+							val: `+${second.medianRevisionLagP50Ms}ms`,
+						})
+					: null,
+			runId: topRevLag.bestRunId,
 			vocabBoosted: false,
 		})
 	}

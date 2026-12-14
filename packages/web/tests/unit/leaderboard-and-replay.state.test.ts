@@ -81,6 +81,7 @@ import {
 	buildAsrRadarData,
 	buildLeaderboardRows,
 	computeFrontierAxisRange,
+	computeRevisionLagMs,
 	evaluateRedlines,
 	filterSampleOutcomes,
 	pickDefaultComparablePair,
@@ -341,6 +342,9 @@ describe('Leaderboard, Compare, Replay & BadCases ViewModels', () => {
 				? {
 						...streamBase.overall,
 						ttftP50Ms: 240,
+						wfcP50Ms: 360,
+						wfcP90Ms: 510,
+						stableLatencyP50Ms: 520,
 						stableLatencyP90Ms: 680,
 					}
 				: null,
@@ -392,17 +396,52 @@ describe('Leaderboard, Compare, Replay & BadCases ViewModels', () => {
 			track: 'normalized',
 		})
 		expect(streamDefault[0]?.paretoX).toBe(680)
+		expect(streamDefault[0]?.revisionLagP50Ms).toBe(160)
+		expect(streamDefault[0]?.revisionLagP90Ms).toBe(170)
+		expect(computeRevisionLagMs(400, 350)).toBe(0)
+		expect(computeRevisionLagMs(null, 500)).toBeNull()
+
+		const rBatchWbe = {
+			...rQwenNew,
+			overall: rQwenNew.overall
+				? {
+						...rQwenNew.overall,
+						extMetrics: {
+							wbeMaeMs: 91.5,
+							wtsF1_100ms: 0.725,
+							wtsF1_50ms: 0.41,
+						},
+					}
+				: null,
+		}
+		const batchWbeRows = buildLeaderboardRows({
+			runs: [rBatchWbe],
+			mode: 'batch',
+			track: 'normalized',
+		})
+		expect(batchWbeRows[0]?.wbeMaeMs).toBe(91.5)
+		expect(batchWbeRows[0]?.wtsF1_100msPct).toBe(72.5)
+		expect(batchWbeRows[0]?.wtsF1_50msPct).toBe(41)
 	})
 
 	test('computes ±1.5s token clip windows and scrubs streaming timeline partials', () => {
 		const sample = sampleFixture()
+		const wordTimings = [
+			{ unit: 'hello', endMs: 800, wfcMs: 210, stableLatencyMs: 210 },
+			{ unit: 'speedo', endMs: 1800, wfcMs: 320, stableLatencyMs: 640 },
+			{ unit: 'world', endMs: 3600, wfcMs: 280, stableLatencyMs: 390 },
+		]
 		const tokens = buildInteractiveDiffTokens(
 			[{ op: 'sub', ref: 'speedo', hyp: 'spido', startMs: 900, endMs: 1800 }],
 			sample,
 			1500,
+			wordTimings,
 		)
 		expect(tokens[0]?.clipStartMs).toBe(0)
 		expect(tokens[0]?.clipEndMs).toBe(3300)
+		expect(tokens[0]?.wfcMs).toBe(320)
+		expect(tokens[0]?.stableLatencyMs).toBe(640)
+		expect(tokens[0]?.revisionLagMs).toBe(320)
 
 		const records: StreamTraceRecord[] = [
 			{
@@ -442,11 +481,15 @@ describe('Leaderboard, Compare, Replay & BadCases ViewModels', () => {
 				rawPayload: {},
 			},
 		]
-		const mid = computeStreamTimelineState(records, sample.wordAlignments, 1300)
+		const mid = computeStreamTimelineState(records, sample.wordAlignments, 1300, wordTimings)
 		expect(mid.currentText).toBe('hello spido')
 		expect(mid.partialRevisions).toBe(2)
 		expect(mid.erasedCharsCount).toBe(2)
 		expect(mid.activeWords[1]?.current).toBe(true)
+		expect(mid.activeWords[0]?.wfcMs).toBe(210)
+		expect(mid.activeWords[0]?.revisionLagMs).toBe(0)
+		expect(mid.activeWords[1]?.wfcMs).toBe(320)
+		expect(mid.activeWords[1]?.revisionLagMs).toBe(320)
 	})
 
 	test('computeFrontierAxisRange clamps extreme outliers in focused mode and preserves full range', () => {

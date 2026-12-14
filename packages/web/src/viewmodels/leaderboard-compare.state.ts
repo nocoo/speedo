@@ -38,6 +38,23 @@ export interface RedlineCheckResult {
 	reasons: string[]
 }
 
+export function computeRevisionLagMs(
+	wfcMs: number | null | undefined,
+	stableMs: number | null | undefined,
+): number | null {
+	if (
+		wfcMs === null ||
+		wfcMs === undefined ||
+		stableMs === null ||
+		stableMs === undefined ||
+		!Number.isFinite(wfcMs) ||
+		!Number.isFinite(stableMs)
+	) {
+		return null
+	}
+	return Math.max(0, Math.round(stableMs - wfcMs))
+}
+
 export interface LeaderboardRow {
 	runId: string
 	providerId: string
@@ -71,6 +88,11 @@ export interface LeaderboardRow {
 	wfcP90Ms: number | null
 	stableLatencyP50Ms: number | null
 	stableLatencyP90Ms: number | null
+	revisionLagP50Ms: number | null
+	revisionLagP90Ms: number | null
+	wbeMaeMs: number | null
+	wtsF1_100msPct: number | null
+	wtsF1_50msPct: number | null
 	endpointP50Ms: number | null
 	neMean: number | null
 	prematureCutoffPct: number | null
@@ -269,6 +291,17 @@ export function buildLeaderboardRows(params: {
 			item.provider ? [item.provider] : undefined,
 		)
 
+		const wfcP50Ms = sliceAgg?.wfcP50Ms ?? overall?.wfcP50Ms ?? null
+		const wfcP90Ms = sliceAgg?.wfcP90Ms ?? overall?.wfcP90Ms ?? null
+		const stableLatencyP50Ms = sliceAgg?.stableLatencyP50Ms ?? overall?.stableLatencyP50Ms ?? null
+		const wbeMaeMs = sliceAgg?.extMetrics?.wbeMaeMs ?? overall?.extMetrics?.wbeMaeMs ?? null
+		const wtsF1_100msPct = pctOrNull(
+			sliceAgg?.extMetrics?.wtsF1_100ms ?? overall?.extMetrics?.wtsF1_100ms,
+		)
+		const wtsF1_50msPct = pctOrNull(
+			sliceAgg?.extMetrics?.wtsF1_50ms ?? overall?.extMetrics?.wtsF1_50ms,
+		)
+
 		return {
 			runId: item.run.runId,
 			providerId: item.run.providerId,
@@ -301,10 +334,15 @@ export function buildLeaderboardRows(params: {
 			hourlyPriceUsd,
 			ttftP50Ms,
 			ttftP90Ms: sliceAgg?.ttftP90Ms ?? overall?.ttftP90Ms ?? null,
-			wfcP50Ms: sliceAgg?.wfcP50Ms ?? overall?.wfcP50Ms ?? null,
-			wfcP90Ms: sliceAgg?.wfcP90Ms ?? overall?.wfcP90Ms ?? null,
-			stableLatencyP50Ms: sliceAgg?.stableLatencyP50Ms ?? overall?.stableLatencyP50Ms ?? null,
+			wfcP50Ms,
+			wfcP90Ms,
+			stableLatencyP50Ms,
 			stableLatencyP90Ms,
+			revisionLagP50Ms: computeRevisionLagMs(wfcP50Ms, stableLatencyP50Ms),
+			revisionLagP90Ms: computeRevisionLagMs(wfcP90Ms, stableLatencyP90Ms),
+			wbeMaeMs,
+			wtsF1_100msPct,
+			wtsF1_50msPct,
 			endpointP50Ms: sliceAgg?.endpointP50Ms ?? overall?.endpointP50Ms ?? null,
 			neMean: sliceAgg?.neNormalizedMean ?? overall?.neNormalizedMean ?? null,
 			prematureCutoffPct:

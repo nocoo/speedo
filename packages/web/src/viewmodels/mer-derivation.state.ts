@@ -12,6 +12,7 @@ import {
 	type SemanticJudgeSeverity,
 	resolvePrimarySampleMer,
 } from '@speedo/shared'
+import { computeRevisionLagMs } from './leaderboard-compare.state.ts'
 import { buildInteractiveDiffTokens } from './replay-inspector.state.ts'
 
 export type DerivationRegime = 'non_speech' | 'call_failed' | 'empty_speech' | 'speech'
@@ -129,7 +130,11 @@ export interface SampleMerDerivation {
 		ttftMs: number | null
 		wfcMedianMs: number | null
 		stableLatencyMedianMs: number | null
+		revisionLagMedianMs: number | null
 		endpointLatencyMs: number | null
+		wbeMaeMs: number | null
+		wts100Pct: number | null
+		wts50Pct: number | null
 		neNormalizedPct: number | null
 		neFormattedPct: number | null
 		hasHotwords: boolean
@@ -394,7 +399,23 @@ export function buildSampleMerDerivation(
 			ttftMs: score.ttftMs,
 			wfcMedianMs: score.wfcMedianMs,
 			stableLatencyMedianMs: score.stableLatencyMedianMs,
+			revisionLagMedianMs: computeRevisionLagMs(score.wfcMedianMs, score.stableLatencyMedianMs),
 			endpointLatencyMs: score.endpointLatencyMs,
+			wbeMaeMs: ext?.wbeMaeMs ?? null,
+			wts100Pct: (() => {
+				const denom = (ext?.wtsRefCount ?? 0) + (ext?.wtsHypCount ?? 0)
+				if (denom > 0 && ext?.wtsTp100ms !== null && ext?.wtsTp100ms !== undefined) {
+					return Number((((2 * ext.wtsTp100ms) / denom) * 100).toFixed(1))
+				}
+				return null
+			})(),
+			wts50Pct: (() => {
+				const denom = (ext?.wtsRefCount ?? 0) + (ext?.wtsHypCount ?? 0)
+				if (denom > 0 && ext?.wtsTp50ms !== null && ext?.wtsTp50ms !== undefined) {
+					return Number((((2 * ext.wtsTp50ms) / denom) * 100).toFixed(1))
+				}
+				return null
+			})(),
 			neNormalizedPct: score.neNormalized !== null ? score.neNormalized * 100 : null,
 			neFormattedPct: score.neFormatted !== null ? score.neFormatted * 100 : null,
 			hasHotwords: hotwords.length > 0,

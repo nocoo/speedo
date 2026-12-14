@@ -477,6 +477,11 @@ export function describeStreamWordStateTooltip(
 	startMs: number,
 	endMs: number,
 	locale: Locale = 'en',
+	timing?: {
+		wfcMs?: number | null
+		stableLatencyMs?: number | null
+		revisionLagMs?: number | null
+	},
 ): string {
 	const key: MessageKey =
 		state === 'current'
@@ -484,9 +489,18 @@ export function describeStreamWordStateTooltip(
 			: state === 'spoken'
 				? 'tooltip.streamWord.spoken'
 				: 'tooltip.streamWord.upcoming'
-	return translate(locale, key, {
+	const base = translate(locale, key, {
 		unit,
 		startMs: Math.round(startMs),
 		endMs: Math.round(endMs),
 	})
+	if (timing && (timing.wfcMs != null || timing.stableLatencyMs != null)) {
+		const timingNote = translate(locale, 'tooltip.streamWord.latencyNote', {
+			wfc: timing.wfcMs != null ? `${Math.round(timing.wfcMs)}ms` : '—',
+			stable: timing.stableLatencyMs != null ? `${Math.round(timing.stableLatencyMs)}ms` : '—',
+			lag: timing.revisionLagMs != null ? `+${Math.round(timing.revisionLagMs)}ms` : '—',
+		})
+		return `${base}${timingNote}`
+	}
+	return base
 }

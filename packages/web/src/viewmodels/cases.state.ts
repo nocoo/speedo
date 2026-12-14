@@ -1,6 +1,23 @@
 import type { DatasetRunSelector, DatasetTier, ManifestSample } from '@speedo/shared'
 
 export const CASES_DEFAULT_PAGE_SIZE = 30
+export const LOW_ALIGNMENT_HEALTH_THRESHOLD = 0.75
+
+export type CaseAlignmentFilter =
+	| 'all'
+	| 'aligned'
+	| 'mfa_gold'
+	| 'qwen3_fa'
+	| 'low_health'
+	| 'unaligned'
+
+export interface CaseAlignmentSummary {
+	alignedCount: number
+	mfaGoldCount: number
+	qwen3FaCount: number
+	unalignedCount: number
+	lowHealthCount: number
+}
 
 export interface CasesFilterState {
 	datasetId: string
@@ -9,7 +26,7 @@ export interface CasesFilterState {
 	subslice: string
 	language: string
 	fixtureMode: 'include' | 'exclude' | 'only'
-	onlyMfa: boolean
+	alignment: CaseAlignmentFilter
 	search: string
 }
 
@@ -23,6 +40,47 @@ export interface HierarchyTierNode {
 	}>
 }
 
+export function classifySampleAlignment(
+	sample: ManifestSample,
+): 'mfa_gold' | 'qwen3_fa' | 'unaligned' {
+	if (!sample.tags.hasWordAlignments && sample.wordAlignments.length === 0) {
+		return 'unaligned'
+	}
+	if (sample.alignmentMeta?.source === 'qwen3_fa_80ms') {
+		return 'qwen3_fa'
+	}
+	return 'mfa_gold'
+}
+
+export function isLowAlignmentHealth(sample: ManifestSample): boolean {
+	return (
+		sample.alignmentMeta !== undefined &&
+		sample.alignmentMeta.healthScore < LOW_ALIGNMENT_HEALTH_THRESHOLD
+	)
+}
+
+export function summarizeCasesAlignment(samples: readonly ManifestSample[]): CaseAlignmentSummary {
+	let alignedCount = 0
+	let mfaGoldCount = 0
+	let qwen3FaCount = 0
+	let unalignedCount = 0
+	let lowHealthCount = 0
+	for (const s of samples) {
+		const kind = classifySampleAlignment(s)
+		if (kind === 'unaligned') {
+			unalignedCount++
+		} else {
+			alignedCount++
+			if (kind === 'mfa_gold') mfaGoldCount++
+			else qwen3FaCount++
+		}
+		if (isLowAlignmentHealth(s)) {
+			lowHealthCount++
+		}
+	}
+	return { alignedCount, mfaGoldCount, qwen3FaCount, unalignedCount, lowHealthCount }
+}
+
 export function defaultCasesFilter(datasetId = 'smoke-v1.0'): CasesFilterState {
 	return {
 		datasetId,
@@ -31,7 +89,7 @@ export function defaultCasesFilter(datasetId = 'smoke-v1.0'): CasesFilterState {
 		subslice: 'all',
 		language: 'all',
 		fixtureMode: 'include',
-		onlyMfa: false,
+		alignment: 'all',
 		search: '',
 	}
 }
@@ -83,7 +141,14 @@ export function filterDatasetCases(
 		if (filter.language !== 'all' && s.groundTruth.language !== filter.language) return false
 		if (filter.fixtureMode === 'exclude' && s.groundTruth.isNonSpeechFixture) return false
 		if (filter.fixtureMode === 'only' && !s.groundTruth.isNonSpeechFixture) return false
-		if (filter.onlyMfa && !s.tags.hasWordAlignments) return false
+		if (filter.alignment !== 'all') {
+			const kind = classifySampleAlignment(s)
+			if (filter.alignment === 'aligned' && kind === 'unaligned') return false
+			if (filter.alignment === 'mfa_gold' && kind !== 'mfa_gold') return false
+			if (filter.alignment === 'qwen3_fa' && kind !== 'qwen3_fa') return false
+			if (filter.alignment === 'low_health' && !isLowAlignmentHealth(s)) return false
+			if (filter.alignment === 'unaligned' && kind !== 'unaligned') return false
+		}
 		if (q) {
 			const hay = [
 				s.sampleId,
@@ -110,7 +175,11 @@ export function casesFilterToRunSelector(filter: CasesFilterState): DatasetRunSe
 		...(filter.subslice !== 'all' ? { subslices: [filter.subslice] } : {}),
 		...(filter.language !== 'all' ? { languages: [filter.language] } : {}),
 		fixtureMode: filter.fixtureMode,
-		requireWordAlignments: filter.onlyMfa,
+		requireWordAlignments:
+			filter.alignment === 'aligned' ||
+			filter.alignment === 'mfa_gold' ||
+			filter.alignment === 'qwen3_fa' ||
+			filter.alignment === 'low_health',
 	}
 }
 

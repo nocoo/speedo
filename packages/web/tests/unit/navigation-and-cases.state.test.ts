@@ -67,9 +67,12 @@ import {
 	CASES_DEFAULT_PAGE_SIZE,
 	buildDatasetHierarchy,
 	casesFilterToRunSelector,
+	classifySampleAlignment,
 	defaultCasesFilter,
 	filterDatasetCases,
 	formatDurationCompact,
+	isLowAlignmentHealth,
+	summarizeCasesAlignment,
 } from '../../src/viewmodels/cases.state.ts'
 import {
 	formatLatencyMs,
@@ -364,9 +367,81 @@ describe('Navigation & Cases ViewModels', () => {
 		expect(tree.length).toBe(2)
 		expect(tree[0]?.slices.length).toBe(2)
 
-		const f = { ...defaultCasesFilter('smoke-v1.0'), onlyMfa: true, search: 'speedo' }
+		const f = {
+			...defaultCasesFilter('smoke-v1.0'),
+			alignment: 'aligned' as const,
+			search: 'speedo',
+		}
 		expect(CASES_DEFAULT_PAGE_SIZE).toBe(30)
 		expect(filterDatasetCases([s1, s2], f).map((s) => s.sampleId)).toEqual(['s1'])
+
+		// Alignment provenance & health classification filters
+		const sQfa = sampleFixture({
+			sampleId: 'qfa_ok',
+			tags: { ...s1.tags, hasWordAlignments: true },
+			alignmentMeta: {
+				source: 'qwen3_fa_80ms',
+				model: 'qwen3-forced-aligner-0.6b',
+				resolutionMs: 80,
+				zeroDurationCount: 0,
+				clampedCount: 0,
+				monotonicRepaired: false,
+				healthScore: 0.96,
+				alignedAt: '2026-12-14T00:00:00Z',
+			},
+		})
+		const sLowHealth = sampleFixture({
+			sampleId: 'qfa_dirty',
+			tags: { ...s1.tags, hasWordAlignments: true },
+			alignmentMeta: {
+				source: 'qwen3_fa_80ms',
+				model: 'qwen3-forced-aligner-0.6b',
+				resolutionMs: 80,
+				zeroDurationCount: 12,
+				clampedCount: 5,
+				monotonicRepaired: true,
+				healthScore: 0.58,
+				alignedAt: '2026-12-14T00:00:00Z',
+			},
+		})
+		const alignPool = [s1, s2, sQfa, sLowHealth]
+		expect(classifySampleAlignment(s1)).toBe('mfa_gold')
+		expect(classifySampleAlignment(s2)).toBe('unaligned')
+		expect(classifySampleAlignment(sQfa)).toBe('qwen3_fa')
+		expect(isLowAlignmentHealth(s1)).toBe(false)
+		expect(isLowAlignmentHealth(sQfa)).toBe(false)
+		expect(isLowAlignmentHealth(sLowHealth)).toBe(true)
+		expect(summarizeCasesAlignment(alignPool)).toEqual({
+			alignedCount: 3,
+			mfaGoldCount: 1,
+			qwen3FaCount: 2,
+			unalignedCount: 1,
+			lowHealthCount: 1,
+		})
+		expect(
+			filterDatasetCases(alignPool, {
+				...defaultCasesFilter('smoke-v1.0'),
+				alignment: 'mfa_gold',
+			}).map((s) => s.sampleId),
+		).toEqual(['s1'])
+		expect(
+			filterDatasetCases(alignPool, {
+				...defaultCasesFilter('smoke-v1.0'),
+				alignment: 'qwen3_fa',
+			}).map((s) => s.sampleId),
+		).toEqual(['qfa_ok', 'qfa_dirty'])
+		expect(
+			filterDatasetCases(alignPool, {
+				...defaultCasesFilter('smoke-v1.0'),
+				alignment: 'low_health',
+			}).map((s) => s.sampleId),
+		).toEqual(['qfa_dirty'])
+		expect(
+			filterDatasetCases(alignPool, {
+				...defaultCasesFilter('smoke-v1.0'),
+				alignment: 'unaligned',
+			}).map((s) => s.sampleId),
+		).toEqual(['sil_1'])
 		expect(
 			filterDatasetCases([s1, s2], {
 				...defaultCasesFilter('smoke-v1.0'),
