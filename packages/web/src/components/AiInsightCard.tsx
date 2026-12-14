@@ -110,7 +110,7 @@ export function AiInsightCard({
 			toast.success(
 				res.cached
 					? t('ai.card.cachedVerdict')
-					: t('ai.card.analysisCompleted', { scope: formatEvalScopeLabel(scope) }),
+					: t('ai.card.analysisCompleted', { scope: formatEvalScopeLabel(scope, locale) }),
 			)
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -145,7 +145,7 @@ export function AiInsightCard({
 							dot
 							tooltip={t('ai.card.verdictTooltip')}
 						>
-							{formatVerdictLabel(latest.verdictLevel)}
+							{formatVerdictLabel(latest.verdictLevel, locale)}
 						</InfoBadge>
 					) : null}
 					{latest?.triggerSource ? (
@@ -278,10 +278,10 @@ export function AiInsightCard({
 											>
 												<div className="flex flex-wrap items-center gap-1.5">
 													<InfoBadge tone={severityTone(rc.severity)} variant="soft">
-														{formatSeverityLabel(rc.severity)}
+														{formatSeverityLabel(rc.severity, locale)}
 													</InfoBadge>
 													<InfoBadge tone="neutral" variant="outline">
-														{formatRootCauseCategoryLabel(rc.category)}
+														{formatRootCauseCategoryLabel(rc.category, locale)}
 													</InfoBadge>
 												</div>
 												<p className="mt-1 text-basalt-sm text-basalt-foreground">{rc.summary}</p>
@@ -305,7 +305,7 @@ export function AiInsightCard({
 												<div className="min-w-0 flex-1 space-y-0.5">
 													<div className="flex flex-wrap items-center gap-1.5">
 														<InfoBadge tone={severityTone(cv.severity)} variant="soft">
-															{formatSeverityLabel(cv.severity)}
+															{formatSeverityLabel(cv.severity, locale)}
 														</InfoBadge>
 														{cv.providerId ? (
 															<span className="font-mono text-basalt-xs text-basalt-muted-foreground">

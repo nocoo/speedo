@@ -370,9 +370,14 @@ export function App() {
 	const modelEntries = useMemo(
 		() =>
 			overview
-				? buildModelCatalogEntries(overview.providers, overview.runs, overview.excludedRunIds)
+				? buildModelCatalogEntries(
+						overview.providers,
+						overview.runs,
+						overview.excludedRunIds,
+						locale,
+					)
 				: [],
-		[overview],
+		[locale, overview],
 	)
 
 	const activeRuns = useMemo(() => {

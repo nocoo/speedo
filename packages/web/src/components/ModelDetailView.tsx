@@ -130,7 +130,7 @@ export function ModelDetailView({
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
 	onOpenRunDetail: (runId: string) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [tab, setTab] = useState<ModelDetailTab>(
 		initialTab === 'specs' || initialTab === 'integration' ? initialTab : 'performance',
 	)
@@ -216,7 +216,7 @@ export function ModelDetailView({
 						tone="info"
 						variant="soft"
 						className="tabular-nums"
-						tooltip={describeScore5Tooltip(s.avgScore5)}
+						tooltip={describeScore5Tooltip(s.avgScore5, locale)}
 					>
 						{s.avgScore5.toFixed(2)} / 5
 					</InfoBadge>
@@ -302,9 +302,9 @@ export function ModelDetailView({
 					<InfoBadge
 						tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
 						variant="soft"
-						tooltip={describeModeTooltip(r.run.mode)}
+						tooltip={describeModeTooltip(r.run.mode, locale)}
 					>
-						{formatEvalModeLabel(r.run.mode)}
+						{formatEvalModeLabel(r.run.mode, locale)}
 					</InfoBadge>
 					<VocabBadge run={r.run} showBaseline={vocabRunCount > 0} />
 				</div>
@@ -339,13 +339,13 @@ export function ModelDetailView({
 			header: t('models.detail.runsTable.colScore'),
 			textAlign: 'end',
 			accessor: (r) => {
-				const s5 = computeRunQualityScore5(r)
+				const s5 = computeRunQualityScore5(r, locale)
 				return s5 !== null ? (
 					<InfoBadge
 						tone="info"
 						variant="soft"
 						className="tabular-nums"
-						tooltip={describeScore5Tooltip(s5)}
+						tooltip={describeScore5Tooltip(s5, locale)}
 					>
 						{s5.toFixed(2)} / 5
 					</InfoBadge>
@@ -378,7 +378,7 @@ export function ModelDetailView({
 					<InfoBadge
 						tone="info"
 						variant="outline"
-						tooltip={describeRtfxTooltip(r.overall.rtfxThroughput)}
+						tooltip={describeRtfxTooltip(r.overall.rtfxThroughput, locale)}
 					>
 						{r.overall.rtfxThroughput.toFixed(1)}x
 					</InfoBadge>
@@ -390,13 +390,13 @@ export function ModelDetailView({
 			id: 'redline',
 			header: t('models.detail.runsTable.colRedlines'),
 			accessor: (r) => {
-				const guard = evaluateRedlines(r, r.overall)
+				const guard = evaluateRedlines(r, r.overall, locale)
 				return (
 					<InfoBadge
 						tone={guard.passed ? 'success' : 'danger'}
 						variant="soft"
 						dot
-						tooltip={describeRedlineGuardTooltip(guard.passed, guard.reasons)}
+						tooltip={describeRedlineGuardTooltip(guard.passed, guard.reasons, locale)}
 					>
 						{guard.passed
 							? t('models.detail.runsTable.pass')
@@ -487,7 +487,7 @@ export function ModelDetailView({
 							<InfoBadge
 								tone="info"
 								variant="soft"
-								tooltip={describeScore5Tooltip(entry.avgScore5)}
+								tooltip={describeScore5Tooltip(entry.avgScore5, locale)}
 							>
 								{entry.avgScore5.toFixed(2)} / 5
 							</InfoBadge>
@@ -696,9 +696,9 @@ export function ModelDetailView({
 								<InfoBadge
 									tone={provider.location === 'local' ? 'neutral' : 'info'}
 									variant="outline"
-									tooltip={describeLocationTooltip(provider.location)}
+									tooltip={describeLocationTooltip(provider.location, locale)}
 								>
-									{formatLocationLabel(provider.location)}
+									{formatLocationLabel(provider.location, locale)}
 								</InfoBadge>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
@@ -717,6 +717,8 @@ export function ModelDetailView({
 											tooltip={describeProviderCapabilityTooltip(
 												'batch',
 												capabilities.supportsBatch,
+												undefined,
+												locale,
 											)}
 										>
 											{t('models.inspector.overview.capBatch', {
@@ -731,6 +733,8 @@ export function ModelDetailView({
 											tooltip={describeProviderCapabilityTooltip(
 												'streaming',
 												capabilities.supportsStreaming,
+												undefined,
+												locale,
 											)}
 										>
 											{t('models.inspector.overview.capStreaming', {
@@ -745,6 +749,8 @@ export function ModelDetailView({
 											tooltip={describeProviderCapabilityTooltip(
 												'partials',
 												capabilities.supportsPartials,
+												undefined,
+												locale,
 											)}
 										>
 											{t('models.inspector.overview.capPartials', {
@@ -760,9 +766,10 @@ export function ModelDetailView({
 												'hotwords',
 												capabilities.supportsContextualBiasing,
 												capabilities,
+												locale,
 											)}
 										>
-											{formatHotwordCapacityShort(capabilities)}
+											{formatHotwordCapacityShort(capabilities, locale)}
 										</InfoBadge>
 										<InfoBadge
 											tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
@@ -800,9 +807,9 @@ export function ModelDetailView({
 													key={lang}
 													tone="neutral"
 													variant="outline"
-													tooltip={describeLanguageTooltip(lang, lang === 'none')}
+													tooltip={describeLanguageTooltip(lang, lang === 'none', locale)}
 												>
-													{formatLanguageBadgeLabel(lang, lang === 'none')}
+													{formatLanguageBadgeLabel(lang, lang === 'none', locale)}
 												</InfoBadge>
 											))}
 										</div>
@@ -831,7 +838,7 @@ export function ModelDetailView({
 							<LayerCard.Body className="space-y-4">
 								<DescriptionList columns={1}>
 									<DescriptionList.Item term={t('models.detail.specs.vocabulary')}>
-										{formatHotwordCapacityFull(capabilities)}
+										{formatHotwordCapacityFull(capabilities, locale)}
 									</DescriptionList.Item>
 									<DescriptionList.Item term={t('models.detail.specs.billingModel')}>
 										{pricing.billingModel}

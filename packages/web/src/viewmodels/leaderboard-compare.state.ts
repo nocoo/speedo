@@ -262,7 +262,7 @@ export function buildLeaderboardRows(params: {
 		const semMerPct = pctOrNull(semMerVal)
 		const unifiedMerPct = pctOrNull(unifiedMerVal)
 		const criticalErrorRatePct = pctOrNull(sliceAgg?.extMetrics?.criticalErrorRate)
-		const overallScore5 = computeRunScorecard(item).overallScore5
+		const overallScore5 = computeRunScorecard(item, params.locale ?? 'en').overallScore5
 		const vocab = getRunVocabInfo(item.run)
 		const identity = resolveModelIdentity(
 			item.run.providerId,
@@ -452,8 +452,8 @@ export function buildAsrRadarData(
 	candidate?: RunSummaryItem | null,
 	locale: Locale = 'en',
 ): AsrRadarPoint[] {
-	const baseScorecard = computeRunScorecard(baseline)
-	const candScorecard = candidate ? computeRunScorecard(candidate) : null
+	const baseScorecard = computeRunScorecard(baseline, locale)
+	const candScorecard = candidate ? computeRunScorecard(candidate, locale) : null
 	const isStreaming = baseline.run.mode === 'streaming'
 	return buildScorecardRadarData(baseScorecard, candScorecard).map((pt) => {
 		const key: MessageKey =

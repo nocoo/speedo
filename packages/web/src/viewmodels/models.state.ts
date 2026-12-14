@@ -4,6 +4,7 @@ import {
 	type RunSummaryItem,
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
+import type { Locale } from '../i18n/index.ts'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import {
 	type DualTrackModelScorecard,
@@ -108,11 +109,14 @@ function medianNumber(values: number[]): number | null {
 	return (left + right) / 2
 }
 
-export function computeRunQualityScore5(item: RunSummaryItem): number | null {
-	return computeRunScorecard(item).overallScore5
+export function computeRunQualityScore5(
+	item: RunSummaryItem,
+	locale: Locale = 'en',
+): number | null {
+	return computeRunScorecard(item, locale).overallScore5
 }
 
-function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
+function aggregateRunsMetrics(completed: readonly RunSummaryItem[], locale: Locale = 'en') {
 	let primarySum = 0
 	let primaryCount = 0
 	let bestPrimary = Number.POSITIVE_INFINITY
@@ -182,12 +186,12 @@ function aggregateRunsMetrics(completed: readonly RunSummaryItem[]) {
 				stableCount++
 			}
 		}
-		const sc = computeRunQualityScore5(r)
+		const sc = computeRunQualityScore5(r, locale)
 		if (sc !== null) {
 			score5Sum += sc
 			score5Count++
 		}
-		if (evaluateRedlines(r, ov).passed) redlinePassed++
+		if (evaluateRedlines(r, ov, locale).passed) redlinePassed++
 	}
 
 	const avgPct = (sum: number, count: number) =>
@@ -228,6 +232,7 @@ export function buildModelCatalogEntries(
 	providers: readonly ProviderDescriptor[],
 	runs: readonly RunSummaryItem[],
 	excludedRunIds: readonly string[] = [],
+	locale: Locale = 'en',
 ): ModelCatalogEntry[] {
 	const excludedSet = new Set(excludedRunIds)
 	const runsByProvider = new Map<string, RunSummaryItem[]>()
@@ -245,8 +250,8 @@ export function buildModelCatalogEntries(
 		const excludedCount = providerRuns.length - includedRuns.length
 		const completedIncluded = includedRuns.filter((r) => r.run.status !== 'failed')
 
-		const agg = aggregateRunsMetrics(completedIncluded)
-		const dualTrackScorecard = computeDualTrackModelScorecard(completedIncluded)
+		const agg = aggregateRunsMetrics(completedIncluded, locale)
+		const dualTrackScorecard = computeDualTrackModelScorecard(completedIncluded, locale)
 		const scorecard = dualTrackScorecard.primary
 
 		const bySuite = new Map<string, RunSummaryItem[]>()
@@ -257,7 +262,7 @@ export function buildModelCatalogEntries(
 		}
 		const suiteBreakdown: ModelSuitePerfRow[] = [...bySuite.entries()]
 			.map(([suiteId, suiteRuns]) => {
-				const sAgg = aggregateRunsMetrics(suiteRuns)
+				const sAgg = aggregateRunsMetrics(suiteRuns, locale)
 				return {
 					suiteId,
 					runCount: suiteRuns.length,

@@ -99,7 +99,7 @@ export function CasesView({
 	onTestInPlayground: (datasetId: string, sampleId: string) => void
 	onLaunchSelector: (selector: DatasetRunSelector) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const fallbackDataset = initialDatasetId ?? datasets[0]?.datasetId ?? 'smoke-v1.0'
 	const [filter, setFilter] = useState<CasesFilterState>(() => defaultCasesFilter(fallbackDataset))
 	const [samples, setSamples] = useState<ManifestSample[]>([])
@@ -229,7 +229,9 @@ export function CasesView({
 				tag,
 				t('cases.audit.aiSuggestionPrefix', { summary: summary.slice(0, 300) }),
 			)
-			toast.success(t('cases.toast.appliedAuditTag', { tag: formatAuditTagLabel(tag), sampleId }))
+			toast.success(
+				t('cases.toast.appliedAuditTag', { tag: formatAuditTagLabel(tag, locale), sampleId }),
+			)
 			reloadCaseHistory()
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -564,7 +566,7 @@ export function CasesView({
 							<MetricPill
 								value={t('cases.filter.mfaCount', { count: mfaFilteredCount })}
 								tone="success"
-								tooltip={describeMfaTooltip(mfaFilteredCount)}
+								tooltip={describeMfaTooltip(mfaFilteredCount, locale)}
 							/>
 						</div>
 					</div>
@@ -704,7 +706,7 @@ export function CasesView({
 											<div className="mt-1 flex flex-wrap items-center justify-between gap-2">
 												<div className="flex min-w-0 flex-wrap items-center gap-1.5">
 													<Code className="text-basalt-xs">{row.sampleId}</Code>
-													<InfoTooltip tooltip={describeSliceTooltip(row.tags.slice)}>
+													<InfoTooltip tooltip={describeSliceTooltip(row.tags.slice, locale)}>
 														<TagBadge name={row.tags.slice} size="sm" />
 													</InfoTooltip>
 													<InfoBadge
@@ -713,11 +715,13 @@ export function CasesView({
 														tooltip={describeLanguageTooltip(
 															row.groundTruth.language,
 															row.groundTruth.isNonSpeechFixture,
+															locale,
 														)}
 													>
 														{formatLanguageBadgeLabel(
 															row.groundTruth.language,
 															row.groundTruth.isNonSpeechFixture,
+															locale,
 														)}
 													</InfoBadge>
 												</div>
@@ -762,11 +766,13 @@ export function CasesView({
 												tooltip={describeLanguageTooltip(
 													selectedSample.groundTruth.language,
 													selectedSample.groundTruth.isNonSpeechFixture,
+													locale,
 												)}
 											>
 												{formatLanguageBadgeLabel(
 													selectedSample.groundTruth.language,
 													selectedSample.groundTruth.isNonSpeechFixture,
+													locale,
 												)}
 											</InfoBadge>
 											<MetricPill
@@ -918,7 +924,7 @@ export function CasesView({
 											count={t('cases.list.wordCount', {
 												count: selectedSample.wordAlignments.length,
 											})}
-											tooltip={describeMfaTooltip(selectedSample.wordAlignments.length)}
+											tooltip={describeMfaTooltip(selectedSample.wordAlignments.length, locale)}
 										/>
 									</div>
 									<MfaWordChips
@@ -996,11 +1002,11 @@ export function CasesView({
 																tone={run.mode === 'streaming' ? 'info' : 'neutral'}
 																variant="soft"
 															>
-																{formatEvalModeLabel(run.mode)}
+																{formatEvalModeLabel(run.mode, locale)}
 															</InfoBadge>
 															{score.auditTag ? (
 																<InfoBadge tone="warning" variant="outline">
-																	{formatAuditTagLabel(score.auditTag)}
+																	{formatAuditTagLabel(score.auditTag, locale)}
 																</InfoBadge>
 															) : null}
 														</div>

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import {
 	DOMAIN_MESSAGE_BUCKETS,
 	LOCALE_STORAGE_KEY,
@@ -64,5 +66,52 @@ describe('Web i18n Core & Dictionary Guardrails', () => {
 		}
 
 		expect(Object.keys(MESSAGES.en).sort()).toEqual(Object.keys(MESSAGES.zh).sort())
+	})
+
+	test('keeps code key references and dictionary entries 100% synchronized (no unknown or dead keys)', () => {
+		const webSrcRoot = resolve(import.meta.dir, '../../src')
+		const i18nDirPrefix = `${resolve(webSrcRoot, 'i18n')}/`
+
+		function walkSourceFiles(dir: string): string[] {
+			const files: string[] = []
+			for (const entry of readdirSync(dir, { withFileTypes: true })) {
+				const fullPath = join(dir, entry.name)
+				if (entry.isDirectory()) {
+					files.push(...walkSourceFiles(fullPath))
+				} else if (
+					(entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) &&
+					!fullPath.startsWith(i18nDirPrefix)
+				) {
+					files.push(fullPath)
+				}
+			}
+			return files
+		}
+
+		const sourceFiles = walkSourceFiles(webSrcRoot)
+		expect(sourceFiles.length).toBeGreaterThan(20)
+
+		const allSourceText = sourceFiles.map((file) => readFileSync(file, 'utf8')).join('\n')
+
+		// 1. Every literal key passed to t('...') or translate(locale, '...') must exist in both locales.
+		const unknownReferenced: string[] = []
+		const callRegex = /\b(?:t|translate)\(\s*(?:[^,)]+,\s*)?(['"])([a-zA-Z0-9_.-]+)\1/g
+		for (const match of allSourceText.matchAll(callRegex)) {
+			const key = match[2] ?? ''
+			if (key && !(key in MESSAGES.en)) {
+				unknownReferenced.push(key)
+			}
+		}
+		expect(unknownReferenced).toEqual([])
+
+		// 2. Every dictionary key in MESSAGES.en must appear as a quoted literal in web source files.
+		const quotedLiterals = new Set<string>()
+		for (const match of allSourceText.matchAll(/(['"])([a-zA-Z0-9_.-]+\.[a-zA-Z0-9_.-]+)\1/g)) {
+			const literal = match[2]
+			if (literal) quotedLiterals.add(literal)
+		}
+
+		const unusedKeys = Object.keys(MESSAGES.en).filter((key) => !quotedLiterals.has(key))
+		expect(unusedKeys).toEqual([])
 	})
 })

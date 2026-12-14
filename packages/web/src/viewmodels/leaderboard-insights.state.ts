@@ -463,7 +463,7 @@ export function buildModelStandings(params: {
 				cerVals.push(ov.extMetrics.criticalErrorRate * 100)
 			}
 			if (ov.fmtMer !== null) fmtVals.push(ov.fmtMer * 100)
-			const sc = computeModelScorecard([item], trackMode)
+			const sc = computeModelScorecard([item], trackMode, locale)
 			if (sc.overallScore5 !== null) score5Vals.push(sc.overallScore5)
 			const rtfx = ov.rtfxThroughput ?? ov.rtfxSampleP50
 			if (rtfx !== null && rtfx > 0) rtfxVals.push(rtfx)
@@ -523,7 +523,7 @@ export function buildModelStandings(params: {
 			priceLabel,
 			supportsVocab: provider?.capabilities.supportsContextualBiasing ?? false,
 			vocabCapShort: provider
-				? formatHotwordCapacityShort(provider.capabilities)
+				? formatHotwordCapacityShort(provider.capabilities, locale)
 				: translate(locale, 'leaderboard.vocab.noVocab'),
 			supportsWordTimestamps: provider?.capabilities.supportsWordTimestamps ?? false,
 			evaluatedSuiteCount: suiteItems.length,

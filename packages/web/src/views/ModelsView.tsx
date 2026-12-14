@@ -97,7 +97,7 @@ export function ModelsView({
 	onOpenRunDetail: (runId: string) => void
 	onLaunchWithModel: (providerId: string, mode: EvalMode) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [filter, setFilter] = useState<ModelCatalogFilter>(() => defaultModelCatalogFilter())
 	const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards')
 	const [page, setPage] = useState(1)
@@ -711,9 +711,9 @@ export function ModelsView({
 												<InfoBadge
 													tone={provider.location === 'local' ? 'neutral' : 'info'}
 													variant="outline"
-													tooltip={describeLocationTooltip(provider.location)}
+													tooltip={describeLocationTooltip(provider.location, locale)}
 												>
-													{formatLocationLabel(provider.location)}
+													{formatLocationLabel(provider.location, locale)}
 												</InfoBadge>
 												<MetricPill
 													value={provider.pricing.unitLabel}
@@ -733,6 +733,8 @@ export function ModelsView({
 													tooltip={describeProviderCapabilityTooltip(
 														'batch',
 														provider.capabilities.supportsBatch,
+														undefined,
+														locale,
 													)}
 												>
 													Batch
@@ -743,6 +745,8 @@ export function ModelsView({
 													tooltip={describeProviderCapabilityTooltip(
 														'streaming',
 														provider.capabilities.supportsStreaming,
+														undefined,
+														locale,
 													)}
 												>
 													Streaming
@@ -756,15 +760,21 @@ export function ModelsView({
 														'hotwords',
 														provider.capabilities.supportsContextualBiasing,
 														provider.capabilities,
+														locale,
 													)}
 												>
-													{formatHotwordCapacityShort(provider.capabilities)}
+													{formatHotwordCapacityShort(provider.capabilities, locale)}
 												</InfoBadge>
 												{provider.capabilities.supportsPartials ? (
 													<InfoBadge
 														tone="info"
 														variant="outline"
-														tooltip={describeProviderCapabilityTooltip('partials', true)}
+														tooltip={describeProviderCapabilityTooltip(
+															'partials',
+															true,
+															undefined,
+															locale,
+														)}
 													>
 														{t('models.catalog.card.partials')}
 													</InfoBadge>
@@ -893,9 +903,12 @@ export function ModelsView({
 												<InfoBadge
 													tone={inspectedEntry.provider.location === 'local' ? 'neutral' : 'info'}
 													variant="outline"
-													tooltip={describeLocationTooltip(inspectedEntry.provider.location)}
+													tooltip={describeLocationTooltip(
+														inspectedEntry.provider.location,
+														locale,
+													)}
 												>
-													{formatLocationLabel(inspectedEntry.provider.location)}
+													{formatLocationLabel(inspectedEntry.provider.location, locale)}
 												</InfoBadge>
 												<InfoBadge
 													tone={inspectedEntry.provider.configured ? 'success' : 'warning'}

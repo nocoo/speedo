@@ -51,7 +51,7 @@ export function RunPlanReview({
 	onConfirm: () => void
 	onOpenReplay: (runId: string) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [caseQuery, setCaseQuery] = useState('')
 	const [caseSort, setCaseSort] = useState<'order' | 'longest'>('order')
 
@@ -85,16 +85,16 @@ export function RunPlanReview({
 						<InfoBadge
 							tone={s.mode === 'streaming' ? 'info' : 'neutral'}
 							variant="soft"
-							tooltip={describeModeTooltip(s.mode)}
+							tooltip={describeModeTooltip(s.mode, locale)}
 						>
-							{formatEvalModeLabel(s.mode)}
+							{formatEvalModeLabel(s.mode, locale)}
 						</InfoBadge>
 						<InfoBadge
 							tone={s.location === 'local' ? 'success' : 'neutral'}
 							variant="outline"
-							tooltip={describeLocationTooltip(s.location)}
+							tooltip={describeLocationTooltip(s.location, locale)}
 						>
-							{formatLocationLabel(s.location)}
+							{formatLocationLabel(s.location, locale)}
 						</InfoBadge>
 						{s.hotwordsCount > 0 ? (
 							<InfoBadge
@@ -239,7 +239,7 @@ export function RunPlanReview({
 						<InfoBadge
 							tone="info"
 							variant="soft"
-							tooltip={describeMfaTooltip(plan.mfaAlignedCount)}
+							tooltip={describeMfaTooltip(plan.mfaAlignedCount, locale)}
 						>
 							{t('runs.builder.mfaCount', { count: plan.mfaAlignedCount })}
 						</InfoBadge>
@@ -406,7 +406,7 @@ export function RunPlanReview({
 							</div>
 							<div className="flex flex-wrap gap-1.5">
 								{sliceEntries.map(([sliceName, count]) => (
-									<InfoTooltip key={sliceName} tooltip={describeSliceTooltip(sliceName)}>
+									<InfoTooltip key={sliceName} tooltip={describeSliceTooltip(sliceName, locale)}>
 										<TagBadge name={`${sliceName} (${count})`} size="sm" />
 									</InfoTooltip>
 								))}
@@ -423,9 +423,9 @@ export function RunPlanReview({
 										key={lang}
 										tone={lang === 'none' ? 'warning' : 'neutral'}
 										variant="soft"
-										tooltip={describeLanguageTooltip(lang, lang === 'none')}
+										tooltip={describeLanguageTooltip(lang, lang === 'none', locale)}
 									>
-										{formatLanguageBadgeLabel(lang, lang === 'none')}: {count}
+										{formatLanguageBadgeLabel(lang, lang === 'none', locale)}: {count}
 									</InfoBadge>
 								))}
 							</div>
@@ -477,18 +477,22 @@ export function RunPlanReview({
 									<div className="flex min-w-0 flex-wrap items-center gap-1.5">
 										<CountPill count={`#${idx + 1}`} />
 										<Code className="text-basalt-sm">{c.sampleId}</Code>
-										<InfoTooltip tooltip={describeSliceTooltip(c.slice)}>
+										<InfoTooltip tooltip={describeSliceTooltip(c.slice, locale)}>
 											<TagBadge name={c.slice} size="sm" />
 										</InfoTooltip>
 										<InfoBadge
 											tone={c.isNonSpeech ? 'warning' : 'neutral'}
 											variant="outline"
-											tooltip={describeLanguageTooltip(c.language, c.isNonSpeech)}
+											tooltip={describeLanguageTooltip(c.language, c.isNonSpeech, locale)}
 										>
-											{formatLanguageBadgeLabel(c.language, c.isNonSpeech)}
+											{formatLanguageBadgeLabel(c.language, c.isNonSpeech, locale)}
 										</InfoBadge>
 										{c.hasWordAlignments ? (
-											<InfoBadge tone="success" variant="soft" tooltip={describeMfaTooltip()}>
+											<InfoBadge
+												tone="success"
+												variant="soft"
+												tooltip={describeMfaTooltip(undefined, locale)}
+											>
 												MFA
 											</InfoBadge>
 										) : null}

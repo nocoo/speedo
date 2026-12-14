@@ -80,7 +80,7 @@ export function RunProgressView({
 	onOpenBadCases: (runId: string) => void
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [nowMs, setNowMs] = useState(() => Date.now())
 	const [feedFilter, setFeedFilter] = useState<LiveFeedFilter>('all')
 	const [searchQuery, setSearchQuery] = useState('')
@@ -170,7 +170,7 @@ export function RunProgressView({
 	const isFinished = isCompleted || isFailed
 
 	const phaseTone = getRunStatusTone(effectiveState.phase)
-	const phaseLabel = formatRunStatusLabel(effectiveState.phase)
+	const phaseLabel = formatRunStatusLabel(effectiveState.phase, locale)
 
 	const subtitleParts: string[] = []
 	if (effectiveState.activeGroupName) subtitleParts.push(effectiveState.activeGroupName)
@@ -220,7 +220,7 @@ export function RunProgressView({
 							variant="soft"
 							dot
 							className="tabular-nums"
-							tooltip={describeLoopLagTooltip(lagHealth, effectiveState.loopLagP99Ms)}
+							tooltip={describeLoopLagTooltip(lagHealth, effectiveState.loopLagP99Ms, locale)}
 						>
 							{t('runs.builder.lagP99')}{' '}
 							{effectiveState.loopLagP99Ms !== null
@@ -375,9 +375,9 @@ export function RunProgressView({
 							<InfoBadge
 								tone={effectiveState.mode === 'streaming' ? 'info' : 'neutral'}
 								variant="soft"
-								tooltip={describeModeTooltip(effectiveState.mode)}
+								tooltip={describeModeTooltip(effectiveState.mode, locale)}
 							>
-								{formatEvalModeLabel(effectiveState.mode)}
+								{formatEvalModeLabel(effectiveState.mode, locale)}
 							</InfoBadge>
 						) : null}
 						{effectiveState.total > 0 ? (
@@ -412,9 +412,9 @@ export function RunProgressView({
 											<InfoBadge
 												tone={step.mode === 'streaming' ? 'info' : 'neutral'}
 												variant="soft"
-												tooltip={describeModeTooltip(step.mode)}
+												tooltip={describeModeTooltip(step.mode, locale)}
 											>
-												{formatEvalModeLabel(step.mode)}
+												{formatEvalModeLabel(step.mode, locale)}
 											</InfoBadge>
 										</div>
 										<div className="flex shrink-0 items-center gap-1.5">
@@ -422,7 +422,7 @@ export function RunProgressView({
 												{step.completed}/{step.total}
 											</span>
 											<InfoBadge tone={getRunStatusTone(step.status)} variant="soft" dot>
-												{formatRunStatusLabel(step.status)}
+												{formatRunStatusLabel(step.status, locale)}
 											</InfoBadge>
 										</div>
 									</div>
@@ -469,15 +469,15 @@ export function RunProgressView({
 														tone="info"
 													/>
 													<Code className="text-basalt-sm">{active.sampleId}</Code>
-													<InfoTooltip tooltip={describeSliceTooltip(active.slice)}>
+													<InfoTooltip tooltip={describeSliceTooltip(active.slice, locale)}>
 														<TagBadge name={active.slice} size="sm" />
 													</InfoTooltip>
 													<InfoBadge
 														tone="neutral"
 														variant="outline"
-														tooltip={describeLanguageTooltip(active.language)}
+														tooltip={describeLanguageTooltip(active.language, undefined, locale)}
 													>
-														{formatLanguageBadgeLabel(active.language)}
+														{formatLanguageBadgeLabel(active.language, undefined, locale)}
 													</InfoBadge>
 												</div>
 												<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -591,15 +591,15 @@ export function RunProgressView({
 											tooltip={t('runs.progress.caseIndexTooltip')}
 										/>
 										<Code className="text-basalt-sm">{item.sampleId}</Code>
-										<InfoTooltip tooltip={describeSliceTooltip(item.slice)}>
+										<InfoTooltip tooltip={describeSliceTooltip(item.slice, locale)}>
 											<TagBadge name={item.slice} size="sm" />
 										</InfoTooltip>
 										<InfoBadge
 											tone="neutral"
 											variant="outline"
-											tooltip={describeLanguageTooltip(item.language)}
+											tooltip={describeLanguageTooltip(item.language, undefined, locale)}
 										>
-											{formatLanguageBadgeLabel(item.language)}
+											{formatLanguageBadgeLabel(item.language, undefined, locale)}
 										</InfoBadge>
 									</div>
 									<div className="flex flex-wrap items-center gap-1.5">
@@ -607,9 +607,9 @@ export function RunProgressView({
 											tone={getCallStatusTone(item.callStatus)}
 											variant="soft"
 											dot
-											tooltip={describeCallStatusTooltip(item.callStatus)}
+											tooltip={describeCallStatusTooltip(item.callStatus, locale)}
 										>
-											{formatCallStatusLabel(item.callStatus)}
+											{formatCallStatusLabel(item.callStatus, locale)}
 										</InfoBadge>
 										{item.normErrorRate !== null ? (
 											<MerBadge rate={item.normErrorRate} prefix="Rule" />

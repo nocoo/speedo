@@ -133,8 +133,8 @@ export function RunDetailPanel({
 		[selectedRun],
 	)
 	const redline = useMemo(
-		() => (selectedRun ? evaluateRedlines(selectedRun, overall) : null),
-		[selectedRun, overall],
+		() => (selectedRun ? evaluateRedlines(selectedRun, overall, locale) : null),
+		[locale, selectedRun, overall],
 	)
 	const comparePeerId = useMemo(
 		() => (selectedRun ? pickBestComparePeer(selectedRun, runs) : null),
@@ -145,8 +145,8 @@ export function RunDetailPanel({
 		[locale, run],
 	)
 	const specialistCards = useMemo(
-		() => buildSpecialistMetricsCards(overall?.extMetrics),
-		[overall?.extMetrics],
+		() => buildSpecialistMetricsCards(overall?.extMetrics, locale),
+		[locale, overall?.extMetrics],
 	)
 
 	const availableSlices = useMemo(() => {
@@ -390,7 +390,7 @@ export function RunDetailPanel({
 							tone={redline.passed ? 'success' : 'danger'}
 							variant="soft"
 							dot
-							tooltip={describeRedlineGuardTooltip(redline.passed, redline.reasons)}
+							tooltip={describeRedlineGuardTooltip(redline.passed, redline.reasons, locale)}
 						>
 							{redline.passed
 								? t('runs.detail.redlinesPass')
@@ -411,9 +411,9 @@ export function RunDetailPanel({
 							tone={getRunStatusTone(run.status)}
 							variant="soft"
 							dot
-							tooltip={describeCallStatusTooltip(run.status)}
+							tooltip={describeCallStatusTooltip(run.status, locale)}
 						>
-							{formatRunStatusLabel(run.status)}
+							{formatRunStatusLabel(run.status, locale)}
 						</InfoBadge>
 					}
 				/>
@@ -432,7 +432,7 @@ export function RunDetailPanel({
 							<InfoBadge
 								tone="info"
 								variant="outline"
-								tooltip={describeRtfxTooltip(overall.rtfxThroughput)}
+								tooltip={describeRtfxTooltip(overall.rtfxThroughput, locale)}
 							>
 								{overall.rtfxThroughput.toFixed(1)}x RTFx
 							</InfoBadge>
@@ -454,9 +454,9 @@ export function RunDetailPanel({
 							<InfoBadge
 								tone={run.mode === 'streaming' ? 'info' : 'neutral'}
 								variant="soft"
-								tooltip={describeModeTooltip(run.mode)}
+								tooltip={describeModeTooltip(run.mode, locale)}
 							>
-								{formatEvalModeLabel(run.mode)}
+								{formatEvalModeLabel(run.mode, locale)}
 							</InfoBadge>
 							{run.mode === 'streaming' ? (
 								<InfoBadge
@@ -790,7 +790,7 @@ export function RunDetailPanel({
 										<div className="flex flex-wrap items-center justify-between gap-2">
 											<div className="flex flex-wrap items-center gap-1.5">
 												<Code className="text-basalt-sm">{sample.sampleId}</Code>
-												<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice)}>
+												<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice, locale)}>
 													<TagBadge name={sample.tags.slice} size="sm" />
 												</InfoTooltip>
 												<InfoBadge
@@ -799,20 +799,22 @@ export function RunDetailPanel({
 													tooltip={describeLanguageTooltip(
 														sample.groundTruth.language,
 														sample.groundTruth.isNonSpeechFixture,
+														locale,
 													)}
 												>
 													{formatLanguageBadgeLabel(
 														sample.groundTruth.language,
 														sample.groundTruth.isNonSpeechFixture,
+														locale,
 													)}
 												</InfoBadge>
 												{score.auditTag ? (
 													<InfoBadge
 														tone="info"
 														variant="soft"
-														tooltip={describeAuditTagTooltip(score.auditTag)}
+														tooltip={describeAuditTagTooltip(score.auditTag, locale)}
 													>
-														{formatAuditTagLabel(score.auditTag)}
+														{formatAuditTagLabel(score.auditTag, locale)}
 													</InfoBadge>
 												) : null}
 											</div>
@@ -821,9 +823,9 @@ export function RunDetailPanel({
 													tone={getCallStatusTone(score.callStatus)}
 													variant="soft"
 													dot
-													tooltip={describeCallStatusTooltip(score.callStatus)}
+													tooltip={describeCallStatusTooltip(score.callStatus, locale)}
 												>
-													{formatCallStatusLabel(score.callStatus)}
+													{formatCallStatusLabel(score.callStatus, locale)}
 												</InfoBadge>
 												<MerBadge rate={score.normErrorRate} prefix="Rule" />
 												{score.extMetrics?.semanticJudgeSeverity ? (

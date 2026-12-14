@@ -98,7 +98,7 @@ export function ModelInspectorPanel({
 	onOpenRunDetail: (runId: string) => void
 	onOpenModelPage?: (providerId: string) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [tab, setTab] = useState<'overview' | 'integration' | 'test'>('overview')
 	const [saving, setSaving] = useState(false)
 
@@ -354,10 +354,11 @@ export function ModelInspectorPanel({
 											settings?.azureMai.keySource,
 											Boolean(settings?.azureMai.hasApiKey),
 											settings?.azureMai.apiKeyMasked,
+											locale,
 										)}
 									>
 										{settings?.azureMai.hasApiKey
-											? `${formatKeySourceLabel(settings.azureMai.keySource)} · ${settings.azureMai.apiKeyMasked}`
+											? `${formatKeySourceLabel(settings.azureMai.keySource, locale)} · ${settings.azureMai.apiKeyMasked}`
 											: t('models.inspector.form.notSet')}
 									</InfoBadge>
 								</span>
@@ -450,11 +451,12 @@ export function ModelInspectorPanel({
 										tooltip={describeKeySourceTooltip(
 											settings?.gemini.keySource,
 											Boolean(settings?.gemini.hasApiKey),
+											locale,
 										)}
 									>
 										{settings?.gemini.hasApiKey
 											? t('models.inspector.form.sourcePrefix', {
-													source: formatKeySourceLabel(settings.gemini.keySource),
+													source: formatKeySourceLabel(settings.gemini.keySource, locale),
 												})
 											: t('models.inspector.form.notSet')}
 									</InfoBadge>
@@ -698,9 +700,9 @@ export function ModelInspectorPanel({
 									tone={getCallStatusTone(quickOutput.callStatus)}
 									variant="soft"
 									dot
-									tooltip={describeCallStatusTooltip(quickOutput.callStatus)}
+									tooltip={describeCallStatusTooltip(quickOutput.callStatus, locale)}
 								>
-									{formatCallStatusLabel(quickOutput.callStatus)}
+									{formatCallStatusLabel(quickOutput.callStatus, locale)}
 								</InfoBadge>
 								<MerBadge rate={quickOutput.normErrorRate} prefix="Rule" />
 								<MetricPill value={`${Math.round(quickOutput.wallElapsedMs)}ms`} />
@@ -796,7 +798,12 @@ export function ModelInspectorPanel({
 						<InfoBadge
 							tone={capabilities.supportsBatch ? 'success' : 'neutral'}
 							variant="soft"
-							tooltip={describeProviderCapabilityTooltip('batch', capabilities.supportsBatch)}
+							tooltip={describeProviderCapabilityTooltip(
+								'batch',
+								capabilities.supportsBatch,
+								undefined,
+								locale,
+							)}
 						>
 							{t('models.inspector.overview.capBatch', {
 								yn: capabilities.supportsBatch
@@ -810,6 +817,8 @@ export function ModelInspectorPanel({
 							tooltip={describeProviderCapabilityTooltip(
 								'streaming',
 								capabilities.supportsStreaming,
+								undefined,
+								locale,
 							)}
 						>
 							{t('models.inspector.overview.capStreaming', {
@@ -821,7 +830,12 @@ export function ModelInspectorPanel({
 						<InfoBadge
 							tone={capabilities.supportsPartials ? 'info' : 'neutral'}
 							variant="soft"
-							tooltip={describeProviderCapabilityTooltip('partials', capabilities.supportsPartials)}
+							tooltip={describeProviderCapabilityTooltip(
+								'partials',
+								capabilities.supportsPartials,
+								undefined,
+								locale,
+							)}
 						>
 							{t('models.inspector.overview.capPartials', {
 								yn: capabilities.supportsPartials
@@ -836,9 +850,10 @@ export function ModelInspectorPanel({
 								'hotwords',
 								capabilities.supportsContextualBiasing,
 								capabilities,
+								locale,
 							)}
 						>
-							{formatHotwordCapacityShort(capabilities)}
+							{formatHotwordCapacityShort(capabilities, locale)}
 						</InfoBadge>
 						<InfoBadge
 							tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
@@ -864,7 +879,7 @@ export function ModelInspectorPanel({
 					<div className="text-basalt-xs text-basalt-muted-foreground">
 						{t('models.inspector.overview.vocabulary')}{' '}
 						<span className="font-medium text-basalt-foreground">
-							{formatHotwordCapacityFull(capabilities)}
+							{formatHotwordCapacityFull(capabilities, locale)}
 						</span>
 					</div>
 				</div>
@@ -973,9 +988,9 @@ export function ModelInspectorPanel({
 									key={lang}
 									tone="neutral"
 									variant="outline"
-									tooltip={describeLanguageTooltip(lang, lang === 'none')}
+									tooltip={describeLanguageTooltip(lang, lang === 'none', locale)}
 								>
-									{formatLanguageBadgeLabel(lang, lang === 'none')}
+									{formatLanguageBadgeLabel(lang, lang === 'none', locale)}
 								</InfoBadge>
 							))}
 						</div>
@@ -1027,9 +1042,9 @@ export function ModelInspectorPanel({
 						<InfoBadge
 							tone={provider.location === 'local' ? 'neutral' : 'info'}
 							variant="outline"
-							tooltip={describeLocationTooltip(provider.location)}
+							tooltip={describeLocationTooltip(provider.location, locale)}
 						>
-							{formatLocationLabel(provider.location)}
+							{formatLocationLabel(provider.location, locale)}
 						</InfoBadge>
 						<InfoBadge
 							tone={provider.configured ? 'success' : 'warning'}

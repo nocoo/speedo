@@ -80,7 +80,7 @@ export function AiReportsView({
 	onEvaluationSaved: (evaluation: AiEvaluationRecord) => void
 	onReplaySample: (runId: string, sampleId: string) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [scope, setScope] = useState<AiEvaluationScope>(
 		initialScope ?? (groups.length > 0 ? 'group' : 'run'),
 	)
@@ -317,10 +317,10 @@ export function AiReportsView({
 											variant="soft"
 											dot
 											className="shrink-0 whitespace-nowrap"
-											tooltip={describeVerdictTooltip(ev.verdictLevel ?? ev.status)}
+											tooltip={describeVerdictTooltip(ev.verdictLevel ?? ev.status, locale)}
 										>
-											{formatEvalScopeLabel(ev.scope)} ·{' '}
-											{formatVerdictLabel(ev.verdictLevel ?? ev.status)}
+											{formatEvalScopeLabel(ev.scope, locale)} ·{' '}
+											{formatVerdictLabel(ev.verdictLevel ?? ev.status, locale)}
 										</InfoBadge>
 										<span className="shrink-0 whitespace-nowrap tabular-nums text-basalt-xs text-basalt-muted-foreground">
 											{formatRunTimestamp(ev.createdAt)}
@@ -374,9 +374,9 @@ export function AiReportsView({
 													: 'info'
 										}
 										variant="solid"
-										tooltip={describeVerdictTooltip(activeEval.structured.verdictLevel)}
+										tooltip={describeVerdictTooltip(activeEval.structured.verdictLevel, locale)}
 									>
-										{formatVerdictLabel(activeEval.structured.verdictLevel)}
+										{formatVerdictLabel(activeEval.structured.verdictLevel, locale)}
 									</InfoBadge>
 									{activeEval.structured.recommendedRunId ? (
 										<div className="flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
@@ -439,7 +439,9 @@ export function AiReportsView({
 												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
 											>
 												<div className="flex flex-wrap items-center justify-between gap-2">
-													<InfoTooltip tooltip={describeUnexpectedBehaviorTooltip(ub.behavior)}>
+													<InfoTooltip
+														tooltip={describeUnexpectedBehaviorTooltip(ub.behavior, locale)}
+													>
 														<TagBadge name={ub.behavior} size="sm" />
 													</InfoTooltip>
 													<InfoBadge
@@ -509,12 +511,17 @@ export function AiReportsView({
 													}
 													variant="soft"
 													dot
-													tooltip={describeSeverityTooltip(rc.severity)}
+													tooltip={describeSeverityTooltip(rc.severity, locale)}
 												>
-													{formatSeverityLabel(rc.severity)}
+													{formatSeverityLabel(rc.severity, locale)}
 												</InfoBadge>
-												<InfoTooltip tooltip={describeRootCauseCategoryTooltip(rc.category)}>
-													<TagBadge name={formatRootCauseCategoryLabel(rc.category)} size="sm" />
+												<InfoTooltip
+													tooltip={describeRootCauseCategoryTooltip(rc.category, locale)}
+												>
+													<TagBadge
+														name={formatRootCauseCategoryLabel(rc.category, locale)}
+														size="sm"
+													/>
 												</InfoTooltip>
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">{rc.summary}</p>

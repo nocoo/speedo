@@ -4,6 +4,7 @@ import {
 	type RunSummaryItem,
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
+import type { Locale } from '../i18n/index.ts'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { computeRunQualityScore5 } from './models.state.ts'
 import {
@@ -238,6 +239,7 @@ export function buildSuiteModelPerformance(
 	datasetId: string,
 	runs: readonly RunSummaryItem[],
 	vocabFilter: VocabFilterMode = 'all',
+	locale: Locale = 'en',
 ): SuiteModelPerformanceRow[] {
 	const dsRuns = runs.filter(
 		(r) => r.run.datasetId === datasetId && matchesVocabFilter(r.run, vocabFilter),
@@ -299,7 +301,7 @@ export function buildSuiteModelPerformance(
 			.filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v))
 
 		const redlinePassCount = completed.filter(
-			(r) => evaluateRedlines(r, r.overall ?? null).passed,
+			(r) => evaluateRedlines(r, r.overall ?? null, locale).passed,
 		).length
 		const redlinePassRatePct =
 			completed.length > 0 ? Math.round((redlinePassCount / completed.length) * 100) : null
@@ -383,6 +385,7 @@ export function buildSuiteRunHistory(
 	datasetId: string,
 	runs: readonly RunSummaryItem[],
 	vocabFilter: VocabFilterMode = 'all',
+	locale: Locale = 'en',
 ): SuiteRunHistoryRow[] {
 	return runs
 		.filter((r) => r.run.datasetId === datasetId && matchesVocabFilter(r.run, vocabFilter))
@@ -393,8 +396,8 @@ export function buildSuiteRunHistory(
 			const semMer = item.overall?.extMetrics?.semMer
 			const cer = item.overall?.extMetrics?.criticalErrorRate
 			const fmtMer = item.overall?.fmtMer
-			const score5 = item.run.status === 'completed' ? computeRunQualityScore5(item) : null
-			const redline = evaluateRedlines(item, item.overall ?? null)
+			const score5 = item.run.status === 'completed' ? computeRunQualityScore5(item, locale) : null
+			const redline = evaluateRedlines(item, item.overall ?? null, locale)
 			const pct = (v: number | null | undefined) =>
 				v !== null && v !== undefined && Number.isFinite(v) ? Number((v * 100).toFixed(2)) : null
 			return {

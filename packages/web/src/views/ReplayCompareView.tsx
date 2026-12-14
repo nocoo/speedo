@@ -472,7 +472,7 @@ export function ReplayCompareView({
 			id: 'slice',
 			header: t('replay.compare.col.slice'),
 			accessor: (o) => (
-				<InfoTooltip tooltip={describeSliceTooltip(o.slice)}>
+				<InfoTooltip tooltip={describeSliceTooltip(o.slice, locale)}>
 					<TagBadge name={o.slice} size="sm" />
 				</InfoTooltip>
 			),
@@ -506,9 +506,9 @@ export function ReplayCompareView({
 					variant="soft"
 					dot
 					className="tabular-nums"
-					tooltip={describeVerdictTooltip(o.verdict)}
+					tooltip={describeVerdictTooltip(o.verdict, locale)}
 				>
-					{formatVerdictLabel(o.verdict)} ({(o.deltaErr * 100).toFixed(1)}%)
+					{formatVerdictLabel(o.verdict, locale)} ({(o.deltaErr * 100).toFixed(1)}%)
 				</InfoBadge>
 			),
 		},
@@ -723,6 +723,7 @@ export function ReplayCompareView({
 										tooltip={describeComparabilityTooltip(
 											compareResult.guard.comparable,
 											compareResult.guard.hardBlocks,
+											locale,
 										)}
 									>
 										{compareResult.guard.comparable
@@ -730,7 +731,7 @@ export function ReplayCompareView({
 											: (compareResult.guard.hardBlocks[0] ?? t('replay.compare.notComparable'))}
 									</InfoBadge>
 									{compareResult.guard.disclosures.map((d) => (
-										<InfoTooltip key={d} tooltip={describeDisclosureTooltip(d)}>
+										<InfoTooltip key={d} tooltip={describeDisclosureTooltip(d, locale)}>
 											<TagBadge name={d} size="sm" />
 										</InfoTooltip>
 									))}
@@ -797,9 +798,9 @@ export function ReplayCompareView({
 												}
 												variant="soft"
 												dot
-												tooltip={describeVerdictTooltip(compareResult.overall.verdict)}
+												tooltip={describeVerdictTooltip(compareResult.overall.verdict, locale)}
 											>
-												{formatVerdictLabel(compareResult.overall.verdict)}
+												{formatVerdictLabel(compareResult.overall.verdict, locale)}
 											</InfoBadge>
 										}
 									/>
@@ -823,7 +824,11 @@ export function ReplayCompareView({
 													tone="success"
 													variant="soft"
 													className="tabular-nums"
-													tooltip={describeWinTieLossTooltip('win', compareResult.summary.wins)}
+													tooltip={describeWinTieLossTooltip(
+														'win',
+														compareResult.summary.wins,
+														locale,
+													)}
 												>
 													{t('replay.compare.wtlW', { count: compareResult.summary.wins })}
 												</InfoBadge>
@@ -831,7 +836,11 @@ export function ReplayCompareView({
 													tone="neutral"
 													variant="soft"
 													className="tabular-nums"
-													tooltip={describeWinTieLossTooltip('tie', compareResult.summary.ties)}
+													tooltip={describeWinTieLossTooltip(
+														'tie',
+														compareResult.summary.ties,
+														locale,
+													)}
 												>
 													{t('replay.compare.wtlT', { count: compareResult.summary.ties })}
 												</InfoBadge>
@@ -839,7 +848,11 @@ export function ReplayCompareView({
 													tone="danger"
 													variant="soft"
 													className="tabular-nums"
-													tooltip={describeWinTieLossTooltip('loss', compareResult.summary.losses)}
+													tooltip={describeWinTieLossTooltip(
+														'loss',
+														compareResult.summary.losses,
+														locale,
+													)}
 												>
 													{t('replay.compare.wtlL', { count: compareResult.summary.losses })}
 												</InfoBadge>
@@ -1161,7 +1174,9 @@ export function ReplayCompareView({
 												providerId={inspectRunMeta.providerId}
 											/>
 											<Code className="text-basalt-md">{activeDetail.sample.sampleId}</Code>
-											<InfoTooltip tooltip={describeSliceTooltip(activeDetail.sample.tags.slice)}>
+											<InfoTooltip
+												tooltip={describeSliceTooltip(activeDetail.sample.tags.slice, locale)}
+											>
 												<TagBadge name={activeDetail.sample.tags.slice} size="sm" />
 											</InfoTooltip>
 											<InfoBadge
@@ -1172,11 +1187,13 @@ export function ReplayCompareView({
 												tooltip={describeLanguageTooltip(
 													activeDetail.sample.groundTruth.language,
 													activeDetail.sample.groundTruth.isNonSpeechFixture,
+													locale,
 												)}
 											>
 												{formatLanguageBadgeLabel(
 													activeDetail.sample.groundTruth.language,
 													activeDetail.sample.groundTruth.isNonSpeechFixture,
+													locale,
 												)}
 											</InfoBadge>
 											<MerBadge
@@ -1389,6 +1406,7 @@ export function ReplayCompareView({
 																w.unit,
 																w.startMs,
 																w.endMs,
+																locale,
 															)}
 														>
 															{w.unit}
@@ -1412,9 +1430,12 @@ export function ReplayCompareView({
 														}
 														variant="soft"
 														dot
-														tooltip={describeStreamEventTypeTooltip(streamTimeline.lastEventType)}
+														tooltip={describeStreamEventTypeTooltip(
+															streamTimeline.lastEventType,
+															locale,
+														)}
 													>
-														{formatStreamEventLabel(streamTimeline.lastEventType)}
+														{formatStreamEventLabel(streamTimeline.lastEventType, locale)}
 													</InfoBadge>
 												) : null}
 											</div>

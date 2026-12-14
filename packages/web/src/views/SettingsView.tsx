@@ -42,7 +42,7 @@ export function SettingsView({
 	onSettingsChanged: () => void
 	onOpenModels: () => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [larkyBaseUrl, setLarkyBaseUrl] = useState('')
 	const [larkyApiKey, setLarkyApiKey] = useState('')
 	const [savingLarky, setSavingLarky] = useState(false)
@@ -204,10 +204,11 @@ export function SettingsView({
 							settings?.azureMai.keySource,
 							Boolean(settings?.azureMai.hasApiKey),
 							settings?.azureMai.apiKeyMasked,
+							locale,
 						)}
 					>
 						{settings?.azureMai.hasApiKey
-							? `${formatKeySourceLabel(settings.azureMai.keySource)} · ${settings.azureMai.apiKeyMasked}`
+							? `${formatKeySourceLabel(settings.azureMai.keySource, locale)} · ${settings.azureMai.apiKeyMasked}`
 							: t('settings.larky.notSet')}
 					</InfoBadge>
 				</LayerCard.Header>
@@ -335,7 +336,7 @@ export function SettingsView({
 						<InfoBadge
 							tone="neutral"
 							variant="soft"
-							tooltip={describeNormalizerTooltip(normalizerVersion)}
+							tooltip={describeNormalizerTooltip(normalizerVersion, locale)}
 						>
 							{normalizerVersion}
 						</InfoBadge>

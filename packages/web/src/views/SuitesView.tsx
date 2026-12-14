@@ -293,7 +293,7 @@ export function SuitesView({
 	onOpenCompare: (baselineRunId: string, candidateRunId: string) => void
 	onNoteSaved: () => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const suiteRows = useMemo(() => buildSuiteRows(datasets, runs), [datasets, runs])
 	const stats = useMemo(() => buildSuiteOverviewStats(suiteRows), [suiteRows])
 	const [query, setQuery] = useState('')
@@ -364,12 +364,15 @@ export function SuitesView({
 	}, [runs, selectedSuite])
 	const suiteModelPerf = useMemo(
 		() =>
-			selectedSuite ? buildSuiteModelPerformance(selectedSuite.datasetId, runs, vocabFilter) : [],
-		[runs, selectedSuite, vocabFilter],
+			selectedSuite
+				? buildSuiteModelPerformance(selectedSuite.datasetId, runs, vocabFilter, locale)
+				: [],
+		[locale, runs, selectedSuite, vocabFilter],
 	)
 	const suiteRunHistory = useMemo(
-		() => (selectedSuite ? buildSuiteRunHistory(selectedSuite.datasetId, runs, vocabFilter) : []),
-		[runs, selectedSuite, vocabFilter],
+		() =>
+			selectedSuite ? buildSuiteRunHistory(selectedSuite.datasetId, runs, vocabFilter, locale) : [],
+		[locale, runs, selectedSuite, vocabFilter],
 	)
 	const { slicesByRun: suiteSlicesByRun, loading: loadingSuiteSlices } = useDatasetSliceAggregates(
 		selectedSuite?.datasetId,
@@ -642,9 +645,9 @@ export function SuitesView({
 							tone={r.mode === 'streaming' ? 'info' : 'neutral'}
 							variant="outline"
 							className="shrink-0"
-							tooltip={describeModeTooltip(r.mode)}
+							tooltip={describeModeTooltip(r.mode, locale)}
 						>
-							{formatEvalModeLabel(r.mode)}
+							{formatEvalModeLabel(r.mode, locale)}
 						</InfoBadge>
 						{r.vocabLiftPct !== null ? (
 							<InfoBadge
@@ -808,7 +811,7 @@ export function SuitesView({
 						/>
 						{r.item.run.status !== 'completed' ? (
 							<InfoBadge tone={getRunStatusTone(r.item.run.status)} variant="soft">
-								{formatRunStatusLabel(r.item.run.status)}
+								{formatRunStatusLabel(r.item.run.status, locale)}
 							</InfoBadge>
 						) : null}
 					</div>
@@ -832,9 +835,9 @@ export function SuitesView({
 						tone={r.item.run.mode === 'streaming' ? 'info' : 'neutral'}
 						variant="outline"
 						className="shrink-0"
-						tooltip={describeModeTooltip(r.item.run.mode)}
+						tooltip={describeModeTooltip(r.item.run.mode, locale)}
 					>
-						{formatEvalModeLabel(r.item.run.mode)}
+						{formatEvalModeLabel(r.item.run.mode, locale)}
 					</InfoBadge>
 					<VocabBadge run={r.item.run} showBaseline={suiteVocabRunCount > 0} />
 				</div>
@@ -907,7 +910,7 @@ export function SuitesView({
 					tone={r.redlinePassed ? 'success' : 'danger'}
 					variant="soft"
 					dot
-					tooltip={describeRedlineGuardTooltip(r.redlinePassed, r.redlineReasons)}
+					tooltip={describeRedlineGuardTooltip(r.redlinePassed, r.redlineReasons, locale)}
 				>
 					{r.redlinePassed ? t('suites.badge.pass') : t('suites.badge.fail')}
 				</InfoBadge>
@@ -982,7 +985,11 @@ export function SuitesView({
 						nonSpeech: stats.totalNonSpeech,
 					})}
 					trendContent={
-						<InfoBadge tone="info" variant="soft" tooltip={describeMfaTooltip(stats.totalMfa)}>
+						<InfoBadge
+							tone="info"
+							variant="soft"
+							tooltip={describeMfaTooltip(stats.totalMfa, locale)}
+						>
 							{t('suites.stat.mfaAligned', { count: stats.totalMfa })}
 						</InfoBadge>
 					}
@@ -1447,16 +1454,16 @@ export function SuitesView({
 											key={lang}
 											tone={lang === 'none' ? 'warning' : 'neutral'}
 											variant="soft"
-											tooltip={describeLanguageTooltip(lang, lang === 'none')}
+											tooltip={describeLanguageTooltip(lang, lang === 'none', locale)}
 										>
-											{formatLanguageBadgeLabel(lang, lang === 'none')}: {cnt}
+											{formatLanguageBadgeLabel(lang, lang === 'none', locale)}: {cnt}
 										</InfoBadge>
 									))}
 								</div>
 
 								<div className="flex flex-wrap gap-1.5">
 									{Object.entries(selectedSuite.slices).map(([sliceName, cnt]) => (
-										<InfoTooltip key={sliceName} tooltip={describeSliceTooltip(sliceName)}>
+										<InfoTooltip key={sliceName} tooltip={describeSliceTooltip(sliceName, locale)}>
 											<TagBadge name={`${sliceName} (${cnt})`} size="sm" />
 										</InfoTooltip>
 									))}

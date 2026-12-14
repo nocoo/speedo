@@ -376,8 +376,8 @@ export function RunBadge({
 		overall?.fmtMer !== null && overall?.fmtMer !== undefined && Number.isFinite(overall.fmtMer)
 			? overall.fmtMer * 100
 			: null
-	const score5 = computeRunQualityScore5(summary)
-	const redlines = evaluateRedlines(summary, overall)
+	const score5 = computeRunQualityScore5(summary, locale)
+	const redlines = evaluateRedlines(summary, overall, locale)
 	const isStreaming = summary.run.mode === 'streaming'
 	const speedLabel =
 		!isStreaming && overall?.rtfxThroughput != null

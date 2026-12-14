@@ -68,7 +68,7 @@ export function PlaygroundView({
 	back?: WorkspacePageBackAction
 	onSessionCreated: (session: PlaygroundSessionRecord) => void
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [inputTab, setInputTab] = useState<'dataset_sample' | 'upload_wav' | 'mic_recording'>(
 		'dataset_sample',
 	)
@@ -392,9 +392,9 @@ export function PlaygroundView({
 												<InfoBadge
 													tone={choice.spec.mode === 'streaming' ? 'info' : 'neutral'}
 													variant="outline"
-													tooltip={describeModeTooltip(choice.spec.mode)}
+													tooltip={describeModeTooltip(choice.spec.mode, locale)}
 												>
-													{formatEvalModeLabel(choice.spec.mode)}
+													{formatEvalModeLabel(choice.spec.mode, locale)}
 												</InfoBadge>
 												<InfoBadge
 													tone={choice.configured ? 'success' : 'warning'}
@@ -452,9 +452,9 @@ export function PlaygroundView({
 									<InfoBadge
 										tone="info"
 										variant="soft"
-										tooltip={describeSourceKindTooltip(activeSession.sourceKind)}
+										tooltip={describeSourceKindTooltip(activeSession.sourceKind, locale)}
 									>
-										{formatSourceKindLabel(activeSession.sourceKind)}
+										{formatSourceKindLabel(activeSession.sourceKind, locale)}
 									</InfoBadge>
 									<MetricPill
 										value={`${(activeSession.durationMs / 1000).toFixed(2)}s`}
@@ -514,9 +514,10 @@ export function PlaygroundView({
 													variant="soft"
 													dot
 													className="shrink-0 whitespace-nowrap"
-													tooltip={`${describeModeTooltip(out.mode)} · ${describeCallStatusTooltip(out.callStatus)}`}
+													tooltip={`${describeModeTooltip(out.mode, locale)} · ${describeCallStatusTooltip(out.callStatus, locale)}`}
 												>
-													{formatEvalModeLabel(out.mode)} · {formatCallStatusLabel(out.callStatus)}
+													{formatEvalModeLabel(out.mode, locale)} ·{' '}
+													{formatCallStatusLabel(out.callStatus, locale)}
 												</InfoBadge>
 											</div>
 											<div className="flex flex-wrap items-center gap-1.5">

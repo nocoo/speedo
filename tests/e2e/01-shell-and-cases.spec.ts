@@ -49,10 +49,10 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		).toBeVisible()
 		const normBadge = telemetryDeck.getByText(/^norm-ts-v/i).first()
 		await normBadge.hover()
-		await expect(page.getByRole('tooltip').filter({ hasText: /归一化引擎版本/ })).toBeVisible()
+		await expect(page.getByRole('tooltip').filter({ hasText: /Text normalizer/ })).toBeVisible()
 
 		await page.mouse.move(10, 10)
-		await expect(page.getByRole('tooltip').filter({ hasText: /归一化引擎版本/ })).toBeHidden()
+		await expect(page.getByRole('tooltip').filter({ hasText: /Text normalizer/ })).toBeHidden()
 
 		const mfaPill = page.getByText('1 MFA', { exact: true }).first()
 		await mfaPill.hover()
@@ -132,14 +132,14 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await page.getByRole('button', { name: 'E2E Paged 35', exact: true }).click()
 		await expect(page.getByText('No evaluation runs on this suite yet')).toBeVisible()
 
-		const noteBox = page.getByPlaceholder(/记录这套 Suite/)
+		const noteBox = page.getByPlaceholder(/Document use cases/)
 		await expect(noteBox).toBeVisible()
 		await noteBox.fill('重点关注中英混说与静音红线表现')
 		await page.getByRole('button', { name: 'Save Note', exact: true }).click()
 		await expect(page.getByText(/Saved note/i)).toBeVisible()
 
 		await page.reload()
-		await expect(page.getByPlaceholder(/记录这套 Suite/)).toHaveValue(
+		await expect(page.getByPlaceholder(/Document use cases/)).toHaveValue(
 			'重点关注中英混说与静音红线表现',
 		)
 		await expect(page.getByText('Note', { exact: true }).first()).toBeVisible()
@@ -191,6 +191,49 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await expect(page.getByText('pg_35').first()).toBeVisible()
 		await page.getByRole('button', { name: 'Clear search', exact: true }).click()
 		await expect(page.getByText('1–30 of 35').first()).toBeVisible()
+
+		expect(consoleErrors).toEqual([])
+	})
+
+	test('toggles top-right zh/en locale switcher and persists across reload', async ({ page }) => {
+		const consoleErrors: string[] = []
+		page.on('console', (msg) => {
+			if (msg.type() === 'error') consoleErrors.push(msg.text())
+		})
+
+		await page.goto('/leaderboard')
+		const localeToggle = page.getByTestId('locale-toggle')
+		await expect(localeToggle).toBeVisible()
+		await expect(localeToggle).toHaveAttribute('data-locale', 'en')
+		await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+		await expect(
+			page.getByRole('heading', { name: 'Leaderboard', exact: true }).first(),
+		).toBeVisible()
+
+		await localeToggle.click()
+		await expect(localeToggle).toHaveAttribute('data-locale', 'zh')
+		await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+		await expect(page.getByText('工作台', { exact: true }).first()).toBeVisible()
+		await expect(page.getByRole('button', { name: '评测集', exact: true }).first()).toBeVisible()
+		await expect(page.getByRole('button', { name: '用例', exact: true }).first()).toBeVisible()
+		await expect(page.getByRole('heading', { name: '排行榜', exact: true }).first()).toBeVisible()
+
+		const telemetryDeck = page.getByRole('region', { name: '工作台遥测' })
+		const normBadge = telemetryDeck.getByText(/^norm-ts-v/i).first()
+		await normBadge.hover()
+		await expect(page.getByRole('tooltip').filter({ hasText: /文本归一化引擎版本/ })).toBeVisible()
+		await page.mouse.move(10, 10)
+
+		await page.reload()
+		await expect(page.getByTestId('locale-toggle')).toHaveAttribute('data-locale', 'zh')
+		await expect(page.getByRole('heading', { name: '排行榜', exact: true }).first()).toBeVisible()
+
+		await page.getByTestId('locale-toggle').click()
+		await expect(page.getByTestId('locale-toggle')).toHaveAttribute('data-locale', 'en')
+		await expect(
+			page.getByRole('heading', { name: 'Leaderboard', exact: true }).first(),
+		).toBeVisible()
+		await expect(page.getByText('Workbench', { exact: true }).first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

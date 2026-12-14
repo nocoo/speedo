@@ -137,7 +137,7 @@ export function BadCasesView({
 							tone="danger"
 							variant="soft"
 							dot
-							tooltip={describeRedlineReasonTooltip(reason)}
+							tooltip={describeRedlineReasonTooltip(reason, locale)}
 						>
 							{reason}
 						</InfoBadge>
@@ -153,7 +153,7 @@ export function BadCasesView({
 					tone="neutral"
 					variant="soft"
 					className="whitespace-nowrap"
-					tooltip={describeAuditTagTooltip(r.auditTag)}
+					tooltip={describeAuditTagTooltip(r.auditTag, locale)}
 				>
 					{formatAuditTagLabel(r.auditTag, locale)}
 				</InfoBadge>
@@ -293,7 +293,7 @@ export function BadCasesView({
 				<InfoBadge
 					tone={c.op === 'sub' ? 'danger' : c.op === 'del' ? 'warning' : 'info'}
 					variant="soft"
-					tooltip={describeEditOpTooltip(c.op)}
+					tooltip={describeEditOpTooltip(c.op, locale)}
 				>
 					{c.op.toUpperCase()}
 				</InfoBadge>
@@ -406,7 +406,7 @@ export function BadCasesView({
 									<div className="flex items-center gap-2">
 										<LayerCard.Title>{t('badcases.scorecard.title')}</LayerCard.Title>
 										{report.diagnostics.isCharModeDominant ? (
-											<InfoTooltip tooltip={describeCerModeTooltip()}>
+											<InfoTooltip tooltip={describeCerModeTooltip(locale)}>
 												<TagBadge name={t('badcases.scorecard.cerMode')} size="sm" />
 											</InfoTooltip>
 										) : null}
@@ -416,7 +416,7 @@ export function BadCasesView({
 											tone="info"
 											variant="soft"
 											className="tabular-nums"
-											tooltip={describeScore5Tooltip(report.diagnostics.overallScore5)}
+											tooltip={describeScore5Tooltip(report.diagnostics.overallScore5, locale)}
 										>
 											{report.diagnostics.overallScore5.toFixed(2)} / 5
 										</InfoBadge>
@@ -549,7 +549,7 @@ export function BadCasesView({
 														tone={b.count > 0 ? 'warning' : 'success'}
 														variant="soft"
 														className="tabular-nums"
-														tooltip={describeUnexpectedBehaviorTooltip(b.key)}
+														tooltip={describeUnexpectedBehaviorTooltip(b.key, locale)}
 													>
 														{b.ratePct.toFixed(1)}% ({b.count})
 													</InfoBadge>

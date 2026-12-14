@@ -507,9 +507,9 @@ export function LiveRunsView({
 						<InfoBadge
 							tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
 							variant="soft"
-							tooltip={describeModeTooltip(r.run.mode)}
+							tooltip={describeModeTooltip(r.run.mode, locale)}
 						>
-							{formatEvalModeLabel(r.run.mode)}
+							{formatEvalModeLabel(r.run.mode, locale)}
 						</InfoBadge>
 						<VocabBadge run={r.run} />
 					</div>
@@ -742,7 +742,7 @@ export function LiveRunsView({
 									tone="success"
 									variant="soft"
 									className="tabular-nums"
-									tooltip={describeMfaTooltip(preview.mfaAlignedCount)}
+									tooltip={describeMfaTooltip(preview.mfaAlignedCount, locale)}
 								>
 									{t('runs.builder.mfaCount', { count: preview.mfaAlignedCount })}
 								</InfoBadge>
@@ -801,9 +801,9 @@ export function LiveRunsView({
 											<InfoBadge
 												tone={spec.mode === 'streaming' ? 'info' : 'neutral'}
 												variant="soft"
-												tooltip={describeModeTooltip(spec.mode)}
+												tooltip={describeModeTooltip(spec.mode, locale)}
 											>
-												{formatEvalModeLabel(spec.mode)}
+												{formatEvalModeLabel(spec.mode, locale)}
 											</InfoBadge>
 										</div>
 										<Button
@@ -1025,7 +1025,7 @@ export function LiveRunsView({
 										variant="soft"
 										dot
 										className="shrink-0 tabular-nums"
-										tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms)}
+										tooltip={describeLoopLagTooltip(lagHealth, liveState.loopLagP99Ms, locale)}
 									>
 										{t('runs.builder.lagP99')}{' '}
 										{liveState.loopLagP99Ms !== null
@@ -1132,9 +1132,9 @@ export function LiveRunsView({
 													tone={getRunStatusTone(grp.status)}
 													variant="soft"
 													dot
-													tooltip={describeCallStatusTooltip(grp.status)}
+													tooltip={describeCallStatusTooltip(grp.status, locale)}
 												>
-													{formatRunStatusLabel(grp.status)}
+													{formatRunStatusLabel(grp.status, locale)}
 												</InfoBadge>
 												<span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
 													{formatRunTimestamp(grp.createdAt)}

@@ -400,6 +400,7 @@ export function buildStreamingTrianglePoints(
 	runs: readonly RunSummaryItem[],
 	providers: readonly ProviderDescriptor[],
 	excludedRunIds: readonly string[],
+	locale: Locale = 'en',
 ): StreamingTrianglePoint[] {
 	const excluded = new Set(excludedRunIds)
 	const streamRuns = runs.filter(
@@ -433,7 +434,7 @@ export function buildStreamingTrianglePoints(
 		const semanticNePct = Number(((ov.neNormalizedMean ?? 0) * 100).toFixed(2))
 		const formattedNePct = Number(((ov.neFormattedMean ?? 0) * 100).toFixed(2))
 		const formatChurnPct = Number(Math.max(0, formattedNePct - semanticNePct).toFixed(2))
-		const redline = evaluateRedlines(item, ov)
+		const redline = evaluateRedlines(item, ov, locale)
 		// Higher flicker -> larger bubble radius to highlight instability visually
 		const bubbleSize = Math.round(180 + Math.min(40, semanticNePct) * 14)
 

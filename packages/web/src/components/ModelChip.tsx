@@ -90,7 +90,7 @@ export function ModelChip({
 	showVendor?: boolean
 	className?: string
 }) {
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const { entriesById, providers, onOpenModel } = useModelCatalog()
 	const entry = entriesById.get(providerId)
 	const provider = entry?.provider
@@ -119,7 +119,7 @@ export function ModelChip({
 		? [
 				provider.capabilities.supportsBatch ? 'Batch' : null,
 				provider.capabilities.supportsStreaming ? 'Streaming' : null,
-				formatHotwordCapacityShort(provider.capabilities),
+				formatHotwordCapacityShort(provider.capabilities, locale),
 				provider.capabilities.supportsPartials ? t('models.catalog.card.partials') : null,
 			].filter((x): x is string => x !== null)
 		: []

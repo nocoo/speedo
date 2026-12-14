@@ -1454,7 +1454,12 @@ export function LeaderboardView({
 								/>
 							) : null}
 							{row.isParetoOptimal ? (
-								<InfoBadge tone="success" variant="soft" dot tooltip={describeParetoTooltip()}>
+								<InfoBadge
+									tone="success"
+									variant="soft"
+									dot
+									tooltip={describeParetoTooltip(locale)}
+								>
 									{t('leaderboard.table.paretoBadge')}
 								</InfoBadge>
 							) : null}
@@ -1529,7 +1534,7 @@ export function LeaderboardView({
 							tone="info"
 							variant="soft"
 							className="tabular-nums"
-							tooltip={describeScore5Tooltip(row.overallScore5)}
+							tooltip={describeScore5Tooltip(row.overallScore5, locale)}
 						>
 							{row.overallScore5.toFixed(2)} / 5
 						</InfoBadge>
@@ -1586,7 +1591,7 @@ export function LeaderboardView({
 								tone="info"
 								variant="outline"
 								className="tabular-nums"
-								tooltip={describeRtfxTooltip(row.rtfxThroughput)}
+								tooltip={describeRtfxTooltip(row.rtfxThroughput, locale)}
 							>
 								{row.rtfxThroughput.toFixed(1)}x
 							</InfoBadge>
@@ -1609,7 +1614,7 @@ export function LeaderboardView({
 						variant="soft"
 						dot
 						className="whitespace-nowrap"
-						tooltip={describeRedlineGuardTooltip(row.redline.passed, row.redline.reasons)}
+						tooltip={describeRedlineGuardTooltip(row.redline.passed, row.redline.reasons, locale)}
 					>
 						{row.redline.passed
 							? t('leaderboard.tooltip.pass')
@@ -1638,7 +1643,7 @@ export function LeaderboardView({
 				),
 			},
 		],
-		[metricTrack, trackMode, runsById, onOpenRunDetail, onOpenReplay, t],
+		[metricTrack, trackMode, runsById, onOpenRunDetail, onOpenReplay, locale, t],
 	)
 
 	const effectiveExcluded = useMemo(
@@ -2046,14 +2051,14 @@ export function LeaderboardView({
 							<MetricPill
 								value={t('leaderboard.pill.paretoCount', { count: paretoCount })}
 								tone="success"
-								tooltip={describeParetoTooltip()}
+								tooltip={describeParetoTooltip(locale)}
 							/>
 							{bestMerRow?.merPct !== null && bestMerRow ? (
 								<MetricPill
 									label={t('leaderboard.pill.bestMer')}
 									value={`${bestMerRow.merPct.toFixed(2)}%`}
 									tone="info"
-									tooltip={describeMetricLabelTooltip('Best MER')}
+									tooltip={describeMetricLabelTooltip('Best MER', locale)}
 								/>
 							) : null}
 							{bestPerfLabel ? (
