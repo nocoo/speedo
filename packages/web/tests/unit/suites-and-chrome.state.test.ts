@@ -128,6 +128,8 @@ import {
 	WORKSPACE_LABELS,
 	buildWorkspaceHeaderTrail,
 	describeReturnTargetLabel,
+	getWorkspaceGroupLabel,
+	getWorkspaceLabel,
 	parseHistoryState,
 	parseNavigationLocation,
 	resolveBackNavigation,
@@ -194,26 +196,43 @@ import {
 import { runSummaryFixture } from './_fixtures.ts'
 
 describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
-	test('explains all badge glossary tooltips cleanly', () => {
-		expect(describeMerTooltip('Norm', 3.2)).toContain('归一化')
-		expect(describeMerTooltip('Fmt', 12)).toContain('书面格式')
-		expect(describeMerTooltip(undefined, 20)).toContain('偏高')
+	test('explains all badge glossary tooltips cleanly in both en and zh', () => {
+		expect(describeMerTooltip('Norm', 3.2)).toContain('Rule MER')
+		expect(describeMerTooltip('Norm', 3.2, 'zh')).toContain('归一化')
+		expect(describeMerTooltip('Fmt', 12)).toContain('Formatted MER')
+		expect(describeMerTooltip('Fmt', 12, 'zh')).toContain('书面格式')
+		expect(describeMerTooltip('Uni', 20)).toContain('high >15%')
+		expect(describeMerTooltip(undefined, 20, 'zh')).toContain('偏高')
 		expect(describeMerTooltip('Norm', null)).toContain('N/A')
-		expect(describeMetricLabelTooltip('TTFT')).toContain('首字延迟')
+		expect(describeMerTooltip('Norm', null, 'zh')).toContain('N/A')
+		expect(describeMetricLabelTooltip('TTFT')).toContain('Time To First Token')
+		expect(describeMetricLabelTooltip('TTFT', 'zh')).toContain('首字延迟')
 		expect(describeMetricLabelTooltip('Unknown')).toBeUndefined()
 		expect(describeNormalizerTooltip('norm-ts-v1.0.0')).toContain('norm-ts-v1.0.0')
-		expect(describeLoopLagTooltip('idle', null)).toContain('未运行')
-		expect(describeLoopLagTooltip('healthy', 1.2)).toContain('健康')
-		expect(describeLoopLagTooltip('elevated', 12)).toContain('拥挤')
-		expect(describeLoopLagTooltip('saturated', 55)).toContain('过载')
-		expect(describeMfaTooltip(8)).toContain('8 个单元')
+		expect(describeNormalizerTooltip('norm-ts-v1.0.0', 'zh')).toContain('归一化引擎版本')
+		expect(describeLoopLagTooltip('idle', null)).toContain('No background')
+		expect(describeLoopLagTooltip('idle', null, 'zh')).toContain('未运行')
+		expect(describeLoopLagTooltip('healthy', 1.2)).toContain('healthy')
+		expect(describeLoopLagTooltip('healthy', 1.2, 'zh')).toContain('健康')
+		expect(describeLoopLagTooltip('elevated', 12)).toContain('mildly busy')
+		expect(describeLoopLagTooltip('elevated', 12, 'zh')).toContain('拥挤')
+		expect(describeLoopLagTooltip('saturated', 55)).toContain('overloaded')
+		expect(describeLoopLagTooltip('saturated', 55, 'zh')).toContain('过载')
+		expect(describeMfaTooltip(8)).toContain('8 aligned units')
+		expect(describeMfaTooltip(8, 'zh')).toContain('8 个单元')
 		expect(describeMfaTooltip()).toContain('Forced Aligner')
-		expect(describeParetoTooltip()).toContain('Pareto')
+		expect(describeParetoTooltip()).toContain('Pareto Frontier')
+		expect(describeParetoTooltip('zh')).toContain('Pareto 最优前沿')
 		expect(describeScore5Tooltip(4.6)).toContain('4.60')
+		expect(describeScore5Tooltip(4.6, 'zh')).toContain('8 维加权综合分')
 		expect(describeRtfxTooltip(30)).toContain('30.00x')
+		expect(describeRtfxTooltip(30, 'zh')).toContain('实时倍速比')
 		expect(describeModeTooltip('streaming')).toContain('Streaming')
+		expect(describeModeTooltip('streaming', 'zh')).toContain('流式轨道')
 		expect(describeModeTooltip('batch')).toContain('Batch')
+		expect(describeModeTooltip('batch', 'zh')).toContain('批处理轨道')
 		expect(describeHotwordsTooltip()).toContain('No Vocab')
+		expect(describeHotwordsTooltip(null, 'zh')).toContain('无词表基线')
 		expect(
 			describeHotwordsTooltip({
 				hasVocab: true,
@@ -223,17 +242,46 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 				shortLabel: 'Glossary · 8',
 				previewTerms: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
 			}),
+		).toContain('Suite Glossary')
+		expect(
+			describeHotwordsTooltip(
+				{
+					hasVocab: true,
+					count: 8,
+					source: 'suite_glossary',
+					label: 'Suite Glossary (8 terms)',
+					shortLabel: 'Glossary · 8',
+					previewTerms: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
+				},
+				'zh',
+			),
 		).toContain('Suite 固定词表')
 		expect(
-			describeHotwordsTooltip({
-				hasVocab: true,
-				count: 2,
-				source: 'suite_glossary+custom',
-				label: 'Suite Glossary + Custom (2 terms)',
-				shortLabel: 'Glossary+ · 2',
-				previewTerms: ['OneDrive', 'MSAI'],
-			}),
+			describeHotwordsTooltip(
+				{
+					hasVocab: true,
+					count: 2,
+					source: 'suite_glossary+custom',
+					label: 'Suite Glossary + Custom (2 terms)',
+					shortLabel: 'Glossary+ · 2',
+					previewTerms: ['OneDrive', 'MSAI'],
+				},
+				'zh',
+			),
 		).toContain('自定义补充')
+		expect(
+			describeHotwordsTooltip(
+				{
+					hasVocab: true,
+					count: 1,
+					source: 'custom',
+					label: 'Custom Vocab (1 terms)',
+					shortLabel: 'Vocab · 1',
+					previewTerms: ['Speedo'],
+				},
+				'zh',
+			),
+		).toContain('自定义词表')
 		expect(
 			describeHotwordsTooltip({
 				hasVocab: true,
@@ -241,15 +289,20 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 				source: 'custom',
 				label: 'Custom Vocab (1 terms)',
 				shortLabel: 'Vocab · 1',
-				previewTerms: ['Speedo'],
+				previewTerms: [],
 			}),
-		).toContain('自定义词表')
+		).toContain('Custom Vocab')
 		expect(describeLocationTooltip('local')).toContain('Local')
+		expect(describeLocationTooltip('local', 'zh')).toContain('本地推理引擎')
 		expect(describeLocationTooltip('cloud')).toContain('Cloud')
-		expect(describeProviderCapabilityTooltip('batch', true)).toContain('支持')
-		expect(describeProviderCapabilityTooltip('streaming', false)).toContain('不支持')
-		expect(describeProviderCapabilityTooltip('partials', true)).toContain('中间')
-		expect(describeProviderCapabilityTooltip('hotwords', false)).toContain('词表')
+		expect(describeLocationTooltip('cloud', 'zh')).toContain('云端 API')
+		expect(describeProviderCapabilityTooltip('batch', true)).toContain('Supports')
+		expect(describeProviderCapabilityTooltip('batch', true, undefined, 'zh')).toContain('支持')
+		expect(describeProviderCapabilityTooltip('streaming', false, undefined, 'zh')).toContain(
+			'不支持',
+		)
+		expect(describeProviderCapabilityTooltip('partials', true, undefined, 'zh')).toContain('中间')
+		expect(describeProviderCapabilityTooltip('hotwords', false, undefined, 'zh')).toContain('词表')
 		expect(
 			describeProviderCapabilityTooltip('hotwords', true, {
 				supportsBatch: true,
@@ -263,16 +316,40 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 				hotwordMechanism: 'phrase_list',
 			}),
 		).toContain('10,000')
+		for (const mech of ['custom_vocabulary', 'initial_prompt', 'prompt'] as const) {
+			expect(
+				describeProviderCapabilityTooltip('hotwords', true, {
+					supportsBatch: true,
+					supportsStreaming: false,
+					supportsPartials: false,
+					supportsWordTimestamps: false,
+					supportsContextualBiasing: true,
+					outputsFormattedText: true,
+					hotwordMechanism: mech,
+				}).length,
+			).toBeGreaterThan(10)
+		}
+		expect(
+			describeProviderCapabilityTooltip('hotwords', false, {
+				supportsBatch: true,
+				supportsStreaming: false,
+				supportsPartials: false,
+				supportsWordTimestamps: false,
+				supportsContextualBiasing: false,
+				outputsFormattedText: true,
+			}),
+		).toContain('does not support')
 		expect(describeLarkyKeySourceTooltip('none', false)).toContain('LARKY_API_KEY')
 		expect(describeLarkyKeySourceTooltip('settings', true, 'lky_test****')).toContain(
 			'lky_test****',
 		)
 		expect(describeLarkyKeySourceTooltip('env', true)).toContain('LARKY_API_KEY')
-		expect(describeLarkyKeySourceTooltip('file', true, 'lky_file****')).toContain(
+		expect(describeLarkyKeySourceTooltip('file', true, 'lky_file****', 'zh')).toContain(
 			'~/.config/larky/keys/speedo.env',
 		)
-		expect(describeKeySourceTooltip('none', false)).toContain('未检测')
-		expect(describeKeySourceTooltip('settings', true)).toContain('本地配置库')
+		expect(describeKeySourceTooltip('none', false)).toContain('No Gemini API Key')
+		expect(describeKeySourceTooltip('none', false, 'zh')).toContain('未检测')
+		expect(describeKeySourceTooltip('settings', true, 'zh')).toContain('本地配置库')
 		expect(describeKeySourceTooltip('env', true)).toContain('GEMINI_API_KEY')
 		expect(describeKeySourceTooltip('magpie', true)).toContain('magpie')
 		for (const st of [
@@ -287,32 +364,42 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 			'custom',
 		]) {
 			expect(describeCallStatusTooltip(st).length).toBeGreaterThan(4)
+			expect(describeCallStatusTooltip(st, 'zh').length).toBeGreaterThan(4)
 		}
-		expect(describeLanguageTooltip('none', true)).toContain('非语音')
-		expect(describeLanguageTooltip('zh')).toContain('中文')
+		expect(describeLanguageTooltip('none', true)).toContain('Non-Speech')
+		expect(describeLanguageTooltip('none', true, 'zh')).toContain('非语音')
+		expect(describeLanguageTooltip('zh', false, 'zh')).toContain('中文')
+		expect(describeLanguageTooltip('en')).toContain('English')
 		expect(describeLanguageTooltip('custom')).toContain('custom')
 		expect(describeSliceTooltip('en_mfa_latency')).toContain('MFA')
 		expect(describeSliceTooltip('custom_slice')).toContain('custom_slice')
-		expect(describeSourceKindTooltip('dataset_sample')).toContain('Suite 内置标注 Case')
-		expect(describeSourceKindTooltip('upload_wav')).toContain('上传')
-		expect(describeSourceKindTooltip('mic_recording')).toContain('麦克风')
+		expect(describeSourceKindTooltip('dataset_sample')).toContain('suite case')
+		expect(describeSourceKindTooltip('dataset_sample', 'zh')).toContain('Suite 内置标注 Case')
+		expect(describeSourceKindTooltip('upload_wav', 'zh')).toContain('上传')
+		expect(describeSourceKindTooltip('mic_recording', 'zh')).toContain('麦克风')
 		expect(describeSourceKindTooltip('other')).toContain('other')
 		expect(describeRedlineGuardTooltip(true)).toContain('PASS')
 		expect(describeRedlineGuardTooltip(false, ['Empty Hypothesis'])).toContain('Empty Hypothesis')
-		expect(describeRedlineReasonTooltip('Empty Hypothesis')).toContain('空转写')
-		expect(describeRedlineReasonTooltip('Call Failure: 2/16')).toContain('接口调用异常')
+		expect(describeRedlineGuardTooltip(false, ['Empty Hypothesis'], 'zh')).toContain('触发项')
+		expect(describeRedlineReasonTooltip('Empty Hypothesis')).toContain('Empty Hypothesis')
+		expect(describeRedlineReasonTooltip('Empty Hypothesis', 'zh')).toContain('空转写')
+		expect(describeRedlineReasonTooltip('Call Failure: 2/16', 'zh')).toContain('接口调用异常')
 		expect(describeRedlineReasonTooltip('Other')).toContain('Other')
-		expect(describeAuditTagTooltip(null)).toContain('尚未')
+		expect(describeAuditTagTooltip(null)).toContain('Unaudited')
+		expect(describeAuditTagTooltip(null, 'zh')).toContain('尚未')
 		expect(describeAuditTagTooltip('dirty_ground_truth')).toContain('Dirty Ground Truth')
 		expect(describeAuditTagTooltip('custom_tag')).toContain('custom_tag')
 		for (const op of ['sub', 'del', 'ins', 'eq']) {
 			expect(describeEditOpTooltip(op).length).toBeGreaterThan(4)
+			expect(describeEditOpTooltip(op, 'zh').length).toBeGreaterThan(4)
 		}
-		expect(describeCerModeTooltip()).toContain('字符错误率')
+		expect(describeCerModeTooltip()).toContain('CER')
+		expect(describeCerModeTooltip('zh')).toContain('字符错误率')
 		expect(describeUnexpectedBehaviorTooltip('Hallucination')).toContain('False Emission')
 		expect(describeUnexpectedBehaviorTooltip('Other')).toContain('Other')
 		expect(describeComparabilityTooltip(true)).toContain('PASS')
 		expect(describeComparabilityTooltip(false, ['Dataset mismatch'])).toContain('Dataset mismatch')
+		expect(describeComparabilityTooltip(false, ['Dataset mismatch'], 'zh')).toContain('阻断原因')
 		for (const d of [
 			'Cross-track',
 			'hotwords differ',
@@ -321,23 +408,27 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 			'Other',
 		]) {
 			expect(describeDisclosureTooltip(d).length).toBeGreaterThan(4)
+			expect(describeDisclosureTooltip(d, 'zh').length).toBeGreaterThan(4)
 		}
 		expect(describeVerdictTooltip('pass')).toContain('Pass')
 		expect(describeVerdictTooltip('unknown_v')).toContain('unknown_v')
 		expect(describeWinTieLossTooltip('win', 5)).toContain('5W')
 		expect(describeWinTieLossTooltip('tie', 2)).toContain('2T')
 		expect(describeWinTieLossTooltip('loss', 1)).toContain('1L')
-		expect(describeRootCauseCategoryTooltip('acoustic')).toContain('声学')
+		expect(describeRootCauseCategoryTooltip('acoustic')).toContain('Acoustic')
+		expect(describeRootCauseCategoryTooltip('acoustic', 'zh')).toContain('声学')
 		expect(describeRootCauseCategoryTooltip('other')).toContain('other')
 		expect(describeSeverityTooltip('high')).toContain('High')
-		expect(describeSeverityTooltip('medium')).toContain('Medium')
+		expect(describeSeverityTooltip('medium', 'zh')).toContain('Medium')
 		expect(describeSeverityTooltip('low')).toContain('Low')
 		for (const ev of ['partial', 'final', 'endpoint', 'error', 'other']) {
 			expect(describeStreamEventTypeTooltip(ev).length).toBeGreaterThan(4)
+			expect(describeStreamEventTypeTooltip(ev, 'zh').length).toBeGreaterThan(4)
 		}
-		expect(describeStreamWordStateTooltip('current', 'hi', 100, 200)).toContain('正在发声')
-		expect(describeStreamWordStateTooltip('spoken', 'hi', 100, 200)).toContain('完成发声')
-		expect(describeStreamWordStateTooltip('upcoming', 'hi', 100, 200)).toContain('尚未发声')
+		expect(describeStreamWordStateTooltip('current', 'hi', 100, 200)).toContain('Currently spoken')
+		expect(describeStreamWordStateTooltip('current', 'hi', 100, 200, 'zh')).toContain('正在发声')
+		expect(describeStreamWordStateTooltip('spoken', 'hi', 100, 200, 'zh')).toContain('完成发声')
+		expect(describeStreamWordStateTooltip('upcoming', 'hi', 100, 200, 'zh')).toContain('尚未发声')
 	})
 
 	test('aggregates Case Suites rows, stats, charts, filters, and navigation route', () => {
@@ -893,6 +984,10 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(runningSnap.statusLabel).toBe('RUNNING')
 		expect(runningSnap.activeProgressPct).toBe(25)
 		expect(runningSnap.lagHealth).toBe('healthy')
+
+		expect(buildSidebarTelemetrySnapshot(null, idleLive, 'zh').statusLabel).toBe('待配置')
+		expect(buildSidebarTelemetrySnapshot(overview, idleLive, 'zh').statusLabel).toBe('就绪')
+		expect(buildSidebarTelemetrySnapshot(overview, runningLive, 'zh').statusLabel).toBe('运行中')
 	})
 
 	test('badge-format standardizes status, mode, location, language, verdict, and tag labels', () => {
@@ -1035,6 +1130,64 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 			'Supported · Up to 500 terms',
 		)
 		expect(formatHotwordCapacityFull(baseCaps)).toBe('Supported · Context Prompt')
+
+		// Verify zh translations for badge-format & navigation ViewModels
+		expect(formatRunStatusLabel('completed', 'zh')).toBe('已完成')
+		expect(formatCallStatusLabel('timeout', 'zh')).toBe('超时')
+		expect(formatEvalModeLabel('streaming', 'zh')).toBe('Streaming')
+		expect(formatLocationLabel('local', 'zh')).toBe('本地')
+		expect(formatLanguageBadgeLabel('none', false, 'zh')).toBe('非语音')
+		expect(formatSourceKindLabel('dataset_sample', 'zh')).toBe('评测集用例')
+		expect(formatVerdictLabel('statistically_better', 'zh')).toBe('统计显著更优')
+		expect(formatSeverityLabel('high', 'zh')).toBe('高')
+		expect(formatEvalScopeLabel('group', 'zh')).toBe('评测组')
+		expect(formatStreamEventLabel('final', 'zh')).toBe('定稿')
+		expect(formatKeySourceLabel('env', 'zh')).toBe('环境变量')
+		expect(formatRootCauseCategoryLabel('codeswitch', 'zh')).toBe('中英混说')
+		expect(formatHotwordMechanismLabel('phrase_list', 'zh')).toBe('原生短语列表')
+		expect(
+			formatHotwordCapacityShort({ ...baseCaps, supportsContextualBiasing: false }, 'zh'),
+		).toBe('无词表')
+		expect(formatHotwordCapacityFull({ ...baseCaps, hotwordMaxTerms: 500 }, 'zh')).toBe(
+			'支持 · 最多 500 词',
+		)
+		expect(getWorkspaceLabel('leaderboard', 'zh')).toBe('排行榜')
+		expect(getWorkspaceGroupLabel('leaderboard', 'zh')).toBe('诊断分析')
+		expect(buildWorkspaceHeaderTrail({ nav: { view: 'runs' }, runsStage: 'plan' }, 'zh')).toEqual({
+			breadcrumbs: [{ label: '工作台' }, { label: '评测运行', href: '/runs' }],
+			title: '执行计划',
+		})
+		expect(
+			buildWorkspaceHeaderTrail(
+				{ nav: { view: 'replay', tab: 'replay', runId: 'r1', sampleId: '__first__' } },
+				'zh',
+			),
+		).toEqual({
+			breadcrumbs: [
+				{ label: '诊断分析' },
+				{ label: '回放与对比', href: '/replay' },
+				{ label: '运行详情', href: '/replay?runId=r1&tab=detail' },
+			],
+			title: '样本回放',
+		})
+		expect(describeReturnTargetLabel({ view: 'runs', stage: 'plan' }, undefined, 'zh')).toBe(
+			'执行计划',
+		)
+		expect(
+			describeReturnTargetLabel({ view: 'replay', tab: 'detail', runId: 'r1' }, undefined, 'zh'),
+		).toBe('运行详情')
+		expect(
+			resolveBackNavigation(
+				{
+					historyState: {
+						entryId: 2,
+						canGoBack: true,
+						returnTo: { url: '/suites', label: '评测集', view: 'suites' },
+					},
+				},
+				'zh',
+			)?.label,
+		).toBe('返回 评测集')
 	})
 
 	test('resolves Suite visual identities and formats concise suite labels', () => {

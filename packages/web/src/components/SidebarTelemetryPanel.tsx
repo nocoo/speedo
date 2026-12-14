@@ -3,6 +3,7 @@ import { Progress } from '@nocoo/basalt/components/progress'
 import { Skeleton } from '@nocoo/basalt/components/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { Activity, RefreshCw } from '@nocoo/basalt/icons'
+import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	describeLoopLagTooltip,
 	describeNormalizerTooltip,
@@ -75,11 +76,12 @@ export function SidebarTelemetryPanel({
 	onOpenRun: (runId: string) => void
 	onRescoreAll: () => void
 }) {
+	const { locale, t } = useI18n()
 	const isRunning = !loading && telemetry.status === 'running'
 
 	if (loading && !collapsed) {
 		return (
-			<section aria-label="Workbench telemetry loading" className="speedo-telemetry-shell">
+			<section aria-label={t('telemetry.loadingAria')} className="speedo-telemetry-shell">
 				<div className="relative z-[1] overflow-hidden rounded-[inherit] border border-basalt-border/80 bg-basalt-card shadow-basalt-card">
 					<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1.5">
 						<div className="flex items-center gap-1.5">
@@ -137,7 +139,7 @@ export function SidebarTelemetryPanel({
 						<TooltipTrigger asChild>
 							<button
 								type="button"
-								aria-label={`Workbench telemetry: ${telemetry.statusLabel}`}
+								aria-label={t('telemetry.collapsedAria', { status: telemetry.statusLabel })}
 								onClick={() => onNavigate(isRunning ? 'run-progress' : 'suites')}
 								className={`relative z-[1] inline-flex size-9 cursor-pointer items-center justify-center rounded-[inherit] border bg-basalt-card text-basalt-muted-foreground transition-colors hover:text-basalt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${
 									isRunning
@@ -161,12 +163,16 @@ export function SidebarTelemetryPanel({
 								{isRunning
 									? ` · ${telemetry.activeCompleted}/${telemetry.activeTotal}`
 									: telemetry.bestNormMerPct !== null
-										? ` · Best ${formatPctValue(telemetry.bestNormMerPct, 2)}`
+										? ` · ${t('telemetry.bestCompact', { pct: formatPctValue(telemetry.bestNormMerPct, 2) })}`
 										: ''}
 							</div>
 							<div className="text-basalt-muted-foreground tabular-nums">
-								{telemetry.totalSuites} suites · {telemetry.readyModels}/{telemetry.totalModels}{' '}
-								models · {telemetry.totalRuns} runs
+								{t('telemetry.collapsedSummary', {
+									suites: telemetry.totalSuites,
+									readyModels: telemetry.readyModels,
+									totalModels: telemetry.totalModels,
+									runs: telemetry.totalRuns,
+								})}
 							</div>
 						</TooltipContent>
 					</Tooltip>
@@ -179,7 +185,7 @@ export function SidebarTelemetryPanel({
 
 	return (
 		<section
-			aria-label="Workbench telemetry"
+			aria-label={t('telemetry.regionAria')}
 			data-status={telemetry.status}
 			className={`speedo-telemetry-shell ${isRunning ? 'is-running' : ''}`}
 		>
@@ -210,14 +216,19 @@ export function SidebarTelemetryPanel({
 								</button>
 							</TooltipTrigger>
 							<TooltipContent side="right" className="max-w-xs text-basalt-xs leading-snug">
-								{describeLoopLagTooltip(telemetry.lagHealth, telemetry.lagP99Ms)} — 点击打开实时进度
+								{t('telemetry.runningTooltipSuffix', {
+									tooltip: describeLoopLagTooltip(telemetry.lagHealth, telemetry.lagP99Ms, locale),
+								})}
 							</TooltipContent>
 						</Tooltip>
 					) : (
 						<span className="font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
 							{telemetry.bestNormMerPct !== null
-								? `BEST ${formatPctValue(telemetry.bestNormMerPct, 2)}`
-								: `${telemetry.readyModels}/${telemetry.totalModels} READY`}
+								? t('telemetry.bestBadge', { pct: formatPctValue(telemetry.bestNormMerPct, 2) })
+								: t('telemetry.readyBadge', {
+										ready: telemetry.readyModels,
+										total: telemetry.totalModels,
+									})}
 						</span>
 					)}
 				</div>
@@ -233,7 +244,7 @@ export function SidebarTelemetryPanel({
 								<span className="truncate text-basalt-xs font-medium text-basalt-foreground">
 									{telemetry.activeProviderId
 										? resolveCanonicalModelName(telemetry.activeProviderId)
-										: 'Active evaluation'}
+										: t('telemetry.activeEvaluation')}
 								</span>
 								<span className="shrink-0 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
 									{telemetry.activeProgressPct}%
@@ -244,18 +255,18 @@ export function SidebarTelemetryPanel({
 					) : (
 						<div className="space-y-1">
 							<div className="flex items-center justify-between gap-2 font-mono text-basalt-xs text-basalt-muted-foreground">
-								<span className="tracking-wider uppercase">Recent Runs</span>
+								<span className="tracking-wider uppercase">{t('telemetry.recentRuns')}</span>
 								<span className="tabular-nums">
 									{telemetry.avgScore5 !== null
-										? `AVG ${telemetry.avgScore5.toFixed(2)}/5`
+										? t('telemetry.avgScore', { score: telemetry.avgScore5.toFixed(2) })
 										: telemetry.completedRuns > 0
-											? `${telemetry.completedRuns} DONE`
-											: 'NO RUNS'}
+											? t('telemetry.doneCount', { count: telemetry.completedRuns })
+											: t('telemetry.noRuns')}
 								</span>
 							</div>
 							<div
 								role="img"
-								aria-label="Recent run quality spectrum"
+								aria-label={t('telemetry.spectrumAria')}
 								className="relative flex h-4 items-end gap-1 border-b border-basalt-border/50 pb-0.5"
 							>
 								{SPECTRUM_PLACEHOLDERS.slice(0, emptySlots).map((slotKey) => (
@@ -268,7 +279,7 @@ export function SidebarTelemetryPanel({
 										<TooltipTrigger asChild>
 											<button
 												type="button"
-												aria-label={`Open run ${bar.runId}`}
+												aria-label={t('telemetry.openRunAria', { runId: bar.runId })}
 												onClick={() => onOpenRun(bar.runId)}
 												className="group flex h-full flex-1 cursor-pointer items-end focus-visible:outline-none"
 											>
@@ -284,7 +295,9 @@ export function SidebarTelemetryPanel({
 											</div>
 											<div className="text-basalt-muted-foreground tabular-nums">
 												{bar.datasetId} · MER {formatPctValue(bar.normMerPct, 2)} ·{' '}
-												{bar.score5 !== null ? `${bar.score5.toFixed(2)}/5` : 'Unscored'}
+												{bar.score5 !== null
+													? `${bar.score5.toFixed(2)}/5`
+													: t('telemetry.unscored')}
 											</div>
 										</TooltipContent>
 									</Tooltip>
@@ -301,14 +314,14 @@ export function SidebarTelemetryPanel({
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
-							Suites
+							{t('telemetry.tile.suites')}
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
 								{telemetry.totalSuites}
 							</span>
 							<span className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
-								{telemetry.evaluatedSuites} tested
+								{t('telemetry.tile.tested', { count: telemetry.evaluatedSuites })}
 							</span>
 						</div>
 					</button>
@@ -319,7 +332,7 @@ export function SidebarTelemetryPanel({
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
-							Cases
+							{t('telemetry.tile.cases')}
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
@@ -337,14 +350,14 @@ export function SidebarTelemetryPanel({
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
-							Models
+							{t('telemetry.tile.models')}
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
 								{telemetry.readyModels}/{telemetry.totalModels}
 							</span>
 							<span className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
-								ready
+								{t('telemetry.tile.ready')}
 							</span>
 						</div>
 					</button>
@@ -355,14 +368,14 @@ export function SidebarTelemetryPanel({
 						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
-							Runs
+							{t('telemetry.tile.runs')}
 						</span>
 						<div className="flex items-baseline justify-between gap-1 tabular-nums">
 							<span className="text-basalt-md font-semibold text-basalt-foreground">
 								{telemetry.totalRuns}
 							</span>
 							<span className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
-								{telemetry.totalAiReports} AI
+								{t('telemetry.tile.aiCount', { count: telemetry.totalAiReports })}
 							</span>
 						</div>
 					</button>
@@ -376,7 +389,7 @@ export function SidebarTelemetryPanel({
 							</span>
 						</TooltipTrigger>
 						<TooltipContent side="right" className="max-w-xs text-basalt-xs leading-snug">
-							{describeNormalizerTooltip(normalizerVersion)}
+							{describeNormalizerTooltip(normalizerVersion, locale)}
 						</TooltipContent>
 					</Tooltip>
 					<Tooltip disableHoverableContent>
@@ -386,7 +399,7 @@ export function SidebarTelemetryPanel({
 								size="icon"
 								variant="ghost"
 								className="size-5 shrink-0 text-basalt-muted-foreground hover:text-basalt-foreground"
-								aria-label="Rescore All"
+								aria-label={t('telemetry.rescoreAllAria')}
 								disabled={rescoring}
 								onClick={onRescoreAll}
 							>
@@ -394,7 +407,7 @@ export function SidebarTelemetryPanel({
 							</Button>
 						</TooltipTrigger>
 						<TooltipContent side="right" className="text-basalt-xs">
-							Rescore all historical runs offline
+							{t('telemetry.rescoreAllTooltip')}
 						</TooltipContent>
 					</Tooltip>
 				</div>

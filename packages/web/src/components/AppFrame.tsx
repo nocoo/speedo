@@ -28,26 +28,29 @@ import {
 	Trophy,
 } from '@nocoo/basalt/icons'
 import { type ReactNode, useEffect, useRef } from 'react'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { MessageKey } from '../i18n/index.ts'
 import type { WorkspaceBreadcrumbItem, WorkspaceRoute } from '../viewmodels/navigation.state.ts'
 import type { SidebarTelemetrySnapshot } from '../viewmodels/sidebar-telemetry.state.ts'
+import { LocaleToggle } from './LocaleToggle.tsx'
 import { SidebarTelemetryPanel } from './SidebarTelemetryPanel.tsx'
 
 const NAV_ITEMS: Array<{
 	route: WorkspaceRoute
-	label: string
+	labelKey: MessageKey
 	group: 'evaluate' | 'analyze' | 'system'
 	icon: typeof Database
 }> = [
-	{ route: 'suites', label: 'Suites', group: 'evaluate', icon: Layers },
-	{ route: 'cases', label: 'Cases', group: 'evaluate', icon: Database },
-	{ route: 'models', label: 'Models', group: 'evaluate', icon: Cpu },
-	{ route: 'playground', label: 'Playground', group: 'evaluate', icon: FlaskConical },
-	{ route: 'runs', label: 'Eval Runs', group: 'evaluate', icon: Play },
-	{ route: 'leaderboard', label: 'Leaderboard', group: 'analyze', icon: Trophy },
-	{ route: 'replay', label: 'Replay & Compare', group: 'analyze', icon: Activity },
-	{ route: 'bad-cases', label: 'Bad Cases', group: 'analyze', icon: FileWarning },
-	{ route: 'ai-reports', label: 'AI Reports', group: 'analyze', icon: Sparkles },
-	{ route: 'settings', label: 'Settings', group: 'system', icon: Settings },
+	{ route: 'suites', labelKey: 'nav.suites', group: 'evaluate', icon: Layers },
+	{ route: 'cases', labelKey: 'nav.cases', group: 'evaluate', icon: Database },
+	{ route: 'models', labelKey: 'nav.models', group: 'evaluate', icon: Cpu },
+	{ route: 'playground', labelKey: 'nav.playground', group: 'evaluate', icon: FlaskConical },
+	{ route: 'runs', labelKey: 'nav.runs', group: 'evaluate', icon: Play },
+	{ route: 'leaderboard', labelKey: 'nav.leaderboard', group: 'analyze', icon: Trophy },
+	{ route: 'replay', labelKey: 'nav.replay', group: 'analyze', icon: Activity },
+	{ route: 'bad-cases', labelKey: 'nav.badCases', group: 'analyze', icon: FileWarning },
+	{ route: 'ai-reports', labelKey: 'nav.aiReports', group: 'analyze', icon: Sparkles },
+	{ route: 'settings', labelKey: 'nav.settings', group: 'system', icon: Settings },
 ]
 
 export interface AppScrollIntent {
@@ -89,6 +92,7 @@ export function AppFrame({
 	onRescoreAll: () => void
 	children: ReactNode
 }) {
+	const { t } = useI18n()
 	const islandWrapRef = useRef<HTMLDivElement>(null)
 
 	useEffect(() => {
@@ -155,25 +159,28 @@ export function AppFrame({
 	const renderNavGroup = (group: 'evaluate' | 'analyze' | 'system', label: string) => {
 		const items = NAV_ITEMS.filter((i) => i.group === group)
 		if (collapsed) {
-			return items.map((item) => (
-				<Tooltip key={item.route} delayDuration={0}>
-					<TooltipTrigger asChild>
-						<SidebarIconItem
-							active={
-								activeRoute === item.route ||
-								(activeRoute === 'run-progress' && item.route === 'runs')
-							}
-							aria-label={item.label}
-							onClick={() => onNavigate(item.route)}
-						>
-							<item.icon className="size-basalt-icon-lg shrink-0" />
-						</SidebarIconItem>
-					</TooltipTrigger>
-					<TooltipContent side="right" sideOffset={8}>
-						{item.label}
-					</TooltipContent>
-				</Tooltip>
-			))
+			return items.map((item) => {
+				const itemLabel = t(item.labelKey)
+				return (
+					<Tooltip key={item.route} delayDuration={0}>
+						<TooltipTrigger asChild>
+							<SidebarIconItem
+								active={
+									activeRoute === item.route ||
+									(activeRoute === 'run-progress' && item.route === 'runs')
+								}
+								aria-label={itemLabel}
+								onClick={() => onNavigate(item.route)}
+							>
+								<item.icon className="size-basalt-icon-lg shrink-0" />
+							</SidebarIconItem>
+						</TooltipTrigger>
+						<TooltipContent side="right" sideOffset={8}>
+							{itemLabel}
+						</TooltipContent>
+					</Tooltip>
+				)
+			})
 		}
 		return (
 			<SidebarGroup key={group} label={label} defaultOpen>
@@ -188,7 +195,7 @@ export function AppFrame({
 							onClick={() => onNavigate(item.route)}
 						>
 							<item.icon className="size-basalt-icon-lg shrink-0" />
-							<span className="flex-1 truncate text-left">{item.label}</span>
+							<span className="flex-1 truncate text-left">{t(item.labelKey)}</span>
 						</SidebarItem>
 					))}
 				</div>
@@ -199,7 +206,7 @@ export function AppFrame({
 	return (
 		<SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>
 			<AppShell layout="workspace" className="relative">
-				<AppSkipLink>Skip to main content</AppSkipLink>
+				<AppSkipLink>{t('common.skipToContent')}</AppSkipLink>
 				<Sidebar collapsed={collapsed}>
 					<SidebarHeader>
 						<SidebarBrand
@@ -214,15 +221,20 @@ export function AppFrame({
 									className="size-6 shrink-0 object-contain"
 								/>
 							}
-							name="Speedo"
+							name={t('common.appName')}
 							version="v0.1.0"
-							action={<SidebarToggle />}
+							action={
+								<SidebarToggle
+									expandLabel={t('nav.sidebar.expand')}
+									collapseLabel={t('nav.sidebar.collapse')}
+								/>
+							}
 						/>
 					</SidebarHeader>
 					<SidebarNav>
-						{renderNavGroup('evaluate', 'Workbench')}
-						{renderNavGroup('analyze', 'Diagnostics')}
-						{renderNavGroup('system', 'System')}
+						{renderNavGroup('evaluate', t('nav.group.workbench'))}
+						{renderNavGroup('analyze', t('nav.group.diagnostics'))}
+						{renderNavGroup('system', t('nav.group.system'))}
 					</SidebarNav>
 					<SidebarFooter className="px-2 pt-1 pb-2.5">
 						<SidebarTelemetryPanel
@@ -240,11 +252,26 @@ export function AppFrame({
 				<AppMain>
 					<AppHeader
 						breadcrumbs={[...breadcrumbs]}
+						breadcrumbsLabel={t('header.breadcrumbs')}
 						title={headerTitle}
 						actions={
 							<>
-								<ProjectLinks github="nocoo/speedo" hexly="speedo" name="Speedo" />
-								<ThemeToggle />
+								<ProjectLinks
+									github="nocoo/speedo"
+									hexly="speedo"
+									name={t('common.appName')}
+									githubLabel={t('header.links.github')}
+									hexlyLabel={t('header.links.hexly', { name: t('common.appName') })}
+									newTabLabel={t('header.links.newTab')}
+								/>
+								<LocaleToggle />
+								<ThemeToggle
+									labels={{
+										light: t('header.theme.light'),
+										dark: t('header.theme.dark'),
+										system: t('header.theme.system'),
+									}}
+								/>
 							</>
 						}
 					/>

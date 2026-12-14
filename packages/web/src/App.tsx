@@ -18,6 +18,7 @@ import { AppFrame, type AppScrollIntent } from './components/AppFrame.tsx'
 import { ModelCatalogProvider } from './components/ModelCatalogContext.tsx'
 import { WorkspaceRouteSkeleton } from './components/PageSkeletons.tsx'
 import type { WorkspacePageBackAction } from './components/WorkspacePageHeader.tsx'
+import { useI18n } from './i18n/I18nProvider.tsx'
 import {
 	fetchOverview,
 	setRunExcludedFromModelStats,
@@ -80,6 +81,9 @@ const SuitesView = lazy(() =>
 )
 
 export function App() {
+	const { locale, t } = useI18n()
+	const localeRef = useRef(locale)
+	localeRef.current = locale
 	const [nav, setNav] = useState<NavigationState>(() =>
 		parseNavigationLocation(window.location.pathname, window.location.search),
 	)
@@ -150,9 +154,13 @@ export function App() {
 			const returnTo = opts?.drillDown
 				? {
 						url: currentUrl,
-						label: describeReturnTargetLabel(navRef.current, {
-							modelDisplayName: activeModelNameRef.current,
-						}),
+						label: describeReturnTargetLabel(
+							navRef.current,
+							{
+								modelDisplayName: activeModelNameRef.current,
+							},
+							localeRef.current,
+						),
 						view: navRef.current.view,
 					}
 				: undefined
@@ -183,11 +191,14 @@ export function App() {
 			fallback?: { label: string; target: NavigationState },
 			labelOverride?: string,
 		): WorkspacePageBackAction | undefined => {
-			const resolved = resolveBackNavigation({
-				historyState,
-				fallback,
-				labelOverride,
-			})
+			const resolved = resolveBackNavigation(
+				{
+					historyState,
+					fallback,
+					labelOverride,
+				},
+				locale,
+			)
 			if (!resolved) return undefined
 			return {
 				label: resolved.label,
@@ -204,7 +215,7 @@ export function App() {
 				},
 			}
 		},
-		[historyState, navigate],
+		[historyState, locale, navigate],
 	)
 
 	const navigateRef = useRef(navigate)
@@ -342,7 +353,12 @@ export function App() {
 		setRescoring(true)
 		try {
 			const res = await triggerRescore({ all: true })
-			toast.success(`Rescored ${res.rescoredCount} runs in ${Math.round(res.elapsedMs)}ms`)
+			toast.success(
+				t('common.rescoredToast', {
+					count: res.rescoredCount,
+					ms: Math.round(res.elapsedMs),
+				}),
+			)
 			await loadOverview()
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -389,54 +405,61 @@ export function App() {
 
 	const headerTrail = useMemo(
 		() =>
-			buildWorkspaceHeaderTrail({
-				nav,
-				runsStage: nav.view === 'runs' && nav.stage === 'plan' ? 'plan' : 'configure',
-				modelDisplayName: activeModelName,
-				runDisplayLabel: activeRunDisplayLabel,
-			}),
-		[activeModelName, activeRunDisplayLabel, nav],
+			buildWorkspaceHeaderTrail(
+				{
+					nav,
+					runsStage: nav.view === 'runs' && nav.stage === 'plan' ? 'plan' : 'configure',
+					modelDisplayName: activeModelName,
+					runDisplayLabel: activeRunDisplayLabel,
+				},
+				locale,
+			),
+		[activeModelName, activeRunDisplayLabel, locale, nav],
 	)
 
 	const telemetry = useMemo(
-		() => buildSidebarTelemetrySnapshot(overview, liveState),
-		[overview, liveState],
+		() => buildSidebarTelemetrySnapshot(overview, liveState, locale),
+		[overview, liveState, locale],
 	)
 
-	const handleToggleExcludeRun = useCallback(async (runId: string, excluded: boolean) => {
-		setTogglingRunId(runId)
-		try {
-			const res = await setRunExcludedFromModelStats(runId, excluded)
-			setOverview((prev) => (prev ? { ...prev, excludedRunIds: res.excludedRunIds } : prev))
-			toast.success(
-				excluded ? 'Run excluded from model average stats' : 'Run restored to model average stats',
-			)
-		} catch (err) {
-			toast.danger(err instanceof Error ? err.message : String(err))
-		} finally {
-			setTogglingRunId(null)
-		}
-	}, [])
+	const handleToggleExcludeRun = useCallback(
+		async (runId: string, excluded: boolean) => {
+			setTogglingRunId(runId)
+			try {
+				const res = await setRunExcludedFromModelStats(runId, excluded)
+				setOverview((prev) => (prev ? { ...prev, excludedRunIds: res.excludedRunIds } : prev))
+				toast.success(excluded ? t('common.runExcludedToast') : t('common.runRestoredToast'))
+			} catch (err) {
+				toast.danger(err instanceof Error ? err.message : String(err))
+			} finally {
+				setTogglingRunId(null)
+			}
+		},
+		[t],
+	)
 
-	const handleIncludeAllRuns = useCallback(async (runIds: readonly string[]) => {
-		if (runIds.length === 0) return
-		setTogglingRunId('__all__')
-		try {
-			let latestExcluded: string[] | null = null
-			for (const runId of runIds) {
-				const res = await setRunExcludedFromModelStats(runId, false)
-				latestExcluded = res.excludedRunIds
+	const handleIncludeAllRuns = useCallback(
+		async (runIds: readonly string[]) => {
+			if (runIds.length === 0) return
+			setTogglingRunId('__all__')
+			try {
+				let latestExcluded: string[] | null = null
+				for (const runId of runIds) {
+					const res = await setRunExcludedFromModelStats(runId, false)
+					latestExcluded = res.excludedRunIds
+				}
+				if (latestExcluded) {
+					setOverview((prev) => (prev ? { ...prev, excludedRunIds: latestExcluded } : prev))
+				}
+				toast.success(t('common.runsIncludedToast', { count: runIds.length }))
+			} catch (err) {
+				toast.danger(err instanceof Error ? err.message : String(err))
+			} finally {
+				setTogglingRunId(null)
 			}
-			if (latestExcluded) {
-				setOverview((prev) => (prev ? { ...prev, excludedRunIds: latestExcluded } : prev))
-			}
-			toast.success(`Included ${runIds.length} runs in model average stats`)
-		} catch (err) {
-			toast.danger(err instanceof Error ? err.message : String(err))
-		} finally {
-			setTogglingRunId(null)
-		}
-	}, [])
+		},
+		[t],
+	)
 
 	const handleOpenRunDetail = useCallback(
 		(runId: string) => navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true }),
@@ -513,7 +536,7 @@ export function App() {
 				)
 			case 'models': {
 				const modelDetailBack = makeBackAction({
-					label: 'Back to Models',
+					label: t('route.backToModels'),
 					target: { view: 'models' },
 				})
 				return (
@@ -568,8 +591,8 @@ export function App() {
 				)
 			case 'runs': {
 				const planBack = makeBackAction(
-					{ label: 'Back to Edit', target: { view: 'runs' } },
-					'Back to Edit',
+					{ label: t('route.backToEdit'), target: { view: 'runs' } },
+					t('route.backToEdit'),
 				)
 				return (
 					<LiveRunsView
@@ -640,7 +663,7 @@ export function App() {
 			}
 			case 'run-progress': {
 				const progressBack = makeBackAction({
-					label: 'Back to Eval Runs',
+					label: t('route.backToEvalRuns'),
 					target: { view: 'runs' },
 				})
 				return (
@@ -692,10 +715,10 @@ export function App() {
 				const replayTab = resolveReplayTab(nav)
 				const replayBack = makeBackAction(
 					replayTab === 'detail'
-						? { label: 'Back to Eval Runs', target: { view: 'runs' } }
+						? { label: t('route.backToEvalRuns'), target: { view: 'runs' } }
 						: replayTab === 'replay' && nav.runId
 							? {
-									label: 'Back to Run Detail',
+									label: t('route.backToRunDetail'),
 									target: { view: 'replay', tab: 'detail', runId: nav.runId },
 								}
 							: undefined,

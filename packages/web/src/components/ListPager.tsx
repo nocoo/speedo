@@ -1,5 +1,6 @@
 import { Pagination } from '@nocoo/basalt/components/pagination'
-import { computePageBounds, formatPageRangeLabel } from '../viewmodels/pagination.state.ts'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import { computePageBounds } from '../viewmodels/pagination.state.ts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
 
 export function ListPager({
@@ -9,7 +10,7 @@ export function ListPager({
 	onPageChange,
 	pageSizeOptions,
 	onPageSizeChange,
-	ariaLabel = 'Pagination',
+	ariaLabel,
 	showWhenSinglePage = false,
 	className = '',
 }: {
@@ -23,6 +24,7 @@ export function ListPager({
 	showWhenSinglePage?: boolean
 	className?: string
 }) {
+	const { t } = useI18n()
 	const bounds = computePageBounds(page, totalItems, pageSize)
 	const minOption =
 		pageSizeOptions && pageSizeOptions.length > 0 ? Math.min(...pageSizeOptions) : pageSize
@@ -31,13 +33,20 @@ export function ListPager({
 	if (bounds.totalItems === 0) return null
 	if (bounds.totalPages <= 1 && !showWhenSinglePage && !canResize) return null
 
+	const rangeLabel =
+		bounds.totalItems === 0
+			? t('pager.rangeEmpty')
+			: t('pager.range', {
+					start: bounds.startItem,
+					end: bounds.endItem,
+					total: bounds.totalItems,
+				})
+
 	return (
 		<div className={`flex flex-wrap items-center justify-between gap-2 ${className}`}>
 			<div className="flex flex-wrap items-center gap-2 text-basalt-sm text-basalt-muted-foreground tabular-nums">
-				<span className="font-medium text-basalt-foreground">{formatPageRangeLabel(bounds)}</span>
-				<span>
-					· Page {bounds.safePage} / {bounds.totalPages}
-				</span>
+				<span className="font-medium text-basalt-foreground">{rangeLabel}</span>
+				<span>{t('pager.pageOf', { page: bounds.safePage, total: bounds.totalPages })}</span>
 				{canResize && pageSizeOptions && onPageSizeChange ? (
 					<Select
 						value={String(bounds.pageSize)}
@@ -48,13 +57,13 @@ export function ListPager({
 							}
 						}}
 					>
-						<SelectTrigger size="sm" aria-label="Rows per page" className="w-[108px]">
+						<SelectTrigger size="sm" aria-label={t('pager.rowsPerPageAria')} className="w-[108px]">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
 							{pageSizeOptions.map((opt) => (
 								<SelectItem key={opt} value={String(opt)}>
-									{opt} / page
+									{t('pager.perPage', { count: opt })}
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -69,7 +78,7 @@ export function ListPager({
 					onPageChange={onPageChange}
 					showPageNumbers
 					siblingCount={1}
-					aria-label={ariaLabel}
+					aria-label={ariaLabel ?? t('pager.ariaLabel')}
 				/>
 			) : null}
 		</div>

@@ -1,4 +1,5 @@
 import type { HotwordMechanism, ProviderCapabilities } from '@speedo/shared'
+import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
 export type BadgeToneValue = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -7,42 +8,60 @@ function formatCompactCount(n: number): string {
 	return n.toLocaleString('en-US')
 }
 
-export function formatHotwordMechanismLabel(mechanism: HotwordMechanism | undefined): string {
-	switch (mechanism) {
-		case 'phrase_list':
-			return 'Native Phrase List'
-		case 'custom_vocabulary':
-			return 'Custom Vocabulary'
-		case 'initial_prompt':
-			return 'Decoder Initial Prompt'
-		case 'prompt':
-			return 'Prompt Conditioning'
-		default:
-			return 'Not Supported'
-	}
+const HOTWORD_MECH_KEYS: Record<string, MessageKey> = {
+	phrase_list: 'badge.hotword.mech.phraseList',
+	custom_vocabulary: 'badge.hotword.mech.customVocabulary',
+	initial_prompt: 'badge.hotword.mech.initialPrompt',
+	prompt: 'badge.hotword.mech.prompt',
 }
 
-export function formatHotwordCapacityShort(capabilities: ProviderCapabilities): string {
-	if (!capabilities.supportsContextualBiasing) return 'No Vocab'
+export function formatHotwordMechanismLabel(
+	mechanism: HotwordMechanism | undefined,
+	locale: Locale = 'en',
+): string {
+	const key = mechanism ? HOTWORD_MECH_KEYS[mechanism] : undefined
+	return translate(locale, key ?? 'badge.hotword.mech.notSupported')
+}
+
+export function formatHotwordCapacityShort(
+	capabilities: ProviderCapabilities,
+	locale: Locale = 'en',
+): string {
+	if (!capabilities.supportsContextualBiasing) return translate(locale, 'badge.hotword.noVocab')
 	if (capabilities.hotwordMaxTerms && capabilities.hotwordMaxTerms > 0) {
-		return `Vocab · ${formatCompactCount(capabilities.hotwordMaxTerms)}`
+		return translate(locale, 'badge.hotword.vocabCount', {
+			count: formatCompactCount(capabilities.hotwordMaxTerms),
+		})
 	}
-	if (capabilities.hotwordMechanism === 'initial_prompt') return 'Vocab · 224 tok'
-	if (capabilities.hotwordMechanism === 'prompt') return 'Vocab · Prompt'
-	return 'Vocab'
+	if (capabilities.hotwordMechanism === 'initial_prompt') {
+		return translate(locale, 'badge.hotword.vocabTokens')
+	}
+	if (capabilities.hotwordMechanism === 'prompt') {
+		return translate(locale, 'badge.hotword.vocabPrompt')
+	}
+	return translate(locale, 'badge.hotword.vocabDefault')
 }
 
-export function formatHotwordCapacityFull(capabilities: ProviderCapabilities): string {
-	if (!capabilities.supportsContextualBiasing) return 'Not Supported'
+export function formatHotwordCapacityFull(
+	capabilities: ProviderCapabilities,
+	locale: Locale = 'en',
+): string {
+	if (!capabilities.supportsContextualBiasing) {
+		return translate(locale, 'badge.hotword.mech.notSupported')
+	}
 	const limit =
 		capabilities.hotwordLimitLabel ??
 		(capabilities.hotwordMaxTerms && capabilities.hotwordMaxTerms > 0
-			? `Up to ${capabilities.hotwordMaxTerms.toLocaleString('en-US')} terms`
-			: 'Context Prompt')
+			? translate(locale, 'badge.hotword.upToTerms', {
+					count: capabilities.hotwordMaxTerms.toLocaleString('en-US'),
+				})
+			: translate(locale, 'badge.hotword.contextPrompt'))
 	const mech = capabilities.hotwordMechanism
-		? formatHotwordMechanismLabel(capabilities.hotwordMechanism)
+		? formatHotwordMechanismLabel(capabilities.hotwordMechanism, locale)
 		: null
-	return mech ? `Supported · ${limit} (${mech})` : `Supported · ${limit}`
+	return mech
+		? translate(locale, 'badge.hotword.supportedWithMech', { limit, mech })
+		: translate(locale, 'badge.hotword.supported', { limit })
 }
 
 const ACRONYMS = new Set([
@@ -76,25 +95,28 @@ function formatTitleToken(raw: string): string {
 		.join(' ')
 }
 
-export function formatRunStatusLabel(status: string): string {
-	switch (status.toLowerCase()) {
-		case 'completed':
-			return 'Completed'
-		case 'running':
-			return 'Running'
-		case 'pending':
-			return 'Pending'
-		case 'starting':
-			return 'Starting'
-		case 'failed':
-			return 'Failed'
-		case 'harness_saturated':
-			return 'Harness Saturated'
-		case 'idle':
-			return 'Idle'
-		default:
-			return formatTitleToken(status)
-	}
+function translateMappedLabel(
+	raw: string,
+	map: Record<string, MessageKey>,
+	locale: Locale,
+	fallback: (value: string, loc: Locale) => string = (value) => formatTitleToken(value),
+): string {
+	const key = map[raw.toLowerCase()]
+	return key ? translate(locale, key) : fallback(raw, locale)
+}
+
+const RUN_STATUS_KEYS: Record<string, MessageKey> = {
+	completed: 'badge.runStatus.completed',
+	running: 'badge.runStatus.running',
+	pending: 'badge.runStatus.pending',
+	starting: 'badge.runStatus.starting',
+	failed: 'badge.runStatus.failed',
+	harness_saturated: 'badge.runStatus.harnessSaturated',
+	idle: 'badge.runStatus.idle',
+}
+
+export function formatRunStatusLabel(status: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(status, RUN_STATUS_KEYS, locale)
 }
 
 export function getRunStatusTone(status: string): BadgeToneValue {
@@ -113,19 +135,15 @@ export function getRunStatusTone(status: string): BadgeToneValue {
 	}
 }
 
-export function formatCallStatusLabel(status: string): string {
-	switch (status.toLowerCase()) {
-		case 'ok':
-			return 'OK'
-		case 'empty':
-			return 'Empty'
-		case 'timeout':
-			return 'Timeout'
-		case 'error':
-			return 'Error'
-		default:
-			return formatTitleToken(status)
-	}
+const CALL_STATUS_KEYS: Record<string, MessageKey> = {
+	ok: 'badge.callStatus.ok',
+	empty: 'badge.callStatus.empty',
+	timeout: 'badge.callStatus.timeout',
+	error: 'badge.callStatus.error',
+}
+
+export function formatCallStatusLabel(status: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(status, CALL_STATUS_KEYS, locale)
 }
 
 export function getCallStatusTone(status: string): BadgeToneValue {
@@ -142,150 +160,121 @@ export function getCallStatusTone(status: string): BadgeToneValue {
 	}
 }
 
-export function formatEvalModeLabel(mode: string): string {
-	switch (mode.toLowerCase()) {
-		case 'streaming':
-		case 'stream':
-			return 'Streaming'
-		case 'batch':
-			return 'Batch'
-		default:
-			return formatTitleToken(mode)
-	}
+const EVAL_MODE_KEYS: Record<string, MessageKey> = {
+	streaming: 'badge.evalMode.streaming',
+	stream: 'badge.evalMode.streaming',
+	batch: 'badge.evalMode.batch',
 }
 
-export function formatLocationLabel(location: string): string {
-	switch (location.toLowerCase()) {
-		case 'local':
-			return 'Local'
-		case 'cloud':
-			return 'Cloud'
-		default:
-			return formatTitleToken(location)
-	}
+export function formatEvalModeLabel(mode: string): string
+export function formatEvalModeLabel(mode: string, locale: Locale): string
+export function formatEvalModeLabel(mode: string, locale: Locale = 'en'): string {
+	// Guard against Array.prototype.map passing index as second argument.
+	const safeLocale: Locale = locale === 'zh' || locale === 'en' ? locale : 'en'
+	return translateMappedLabel(mode, EVAL_MODE_KEYS, safeLocale)
 }
 
-export function formatLanguageBadgeLabel(language: string, isNonSpeech?: boolean): string {
+const LOCATION_KEYS: Record<string, MessageKey> = {
+	local: 'badge.location.local',
+	cloud: 'badge.location.cloud',
+}
+
+export function formatLocationLabel(location: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(location, LOCATION_KEYS, locale)
+}
+
+export function formatLanguageBadgeLabel(
+	language: string,
+	isNonSpeech?: boolean,
+	locale: Locale = 'en',
+): string {
 	if (isNonSpeech || language.trim().toLowerCase() === 'none') {
-		return 'Non-Speech'
+		return translate(locale, 'badge.language.nonSpeech')
 	}
 	return language.trim().toUpperCase()
 }
 
-export function formatSourceKindLabel(sourceKind: string): string {
-	switch (sourceKind.toLowerCase()) {
-		case 'dataset_sample':
-			return 'Suite Case'
-		case 'upload_wav':
-			return 'WAV Upload'
-		case 'mic_recording':
-			return 'Mic Recording'
-		default:
-			return formatTitleToken(sourceKind)
-	}
+const SOURCE_KIND_KEYS: Record<string, MessageKey> = {
+	dataset_sample: 'badge.sourceKind.datasetSample',
+	upload_wav: 'badge.sourceKind.uploadWav',
+	mic_recording: 'badge.sourceKind.micRecording',
 }
 
-export function formatVerdictLabel(verdict: string): string {
-	switch (verdict.toLowerCase()) {
-		case 'pass':
-			return 'Pass'
-		case 'conditional':
-			return 'Conditional'
-		case 'fail':
-			return 'Fail'
-		case 'comparative':
-			return 'Comparative'
-		case 'statistically_better':
-			return 'Statistically Better'
-		case 'statistically_worse':
-			return 'Statistically Worse'
-		case 'not_significant':
-			return 'Not Significant'
-		case 'win':
-			return 'Win'
-		case 'tie':
-			return 'Tie'
-		case 'loss':
-			return 'Loss'
-		default:
-			return formatRunStatusLabel(verdict)
-	}
+export function formatSourceKindLabel(sourceKind: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(sourceKind, SOURCE_KIND_KEYS, locale)
 }
 
-export function formatSeverityLabel(severity: string): string {
-	switch (severity.toLowerCase()) {
-		case 'high':
-			return 'High'
-		case 'medium':
-			return 'Medium'
-		case 'low':
-			return 'Low'
-		default:
-			return formatTitleToken(severity)
-	}
+const VERDICT_KEYS: Record<string, MessageKey> = {
+	pass: 'badge.verdict.pass',
+	conditional: 'badge.verdict.conditional',
+	fail: 'badge.verdict.fail',
+	comparative: 'badge.verdict.comparative',
+	statistically_better: 'badge.verdict.statisticallyBetter',
+	statistically_worse: 'badge.verdict.statisticallyWorse',
+	not_significant: 'badge.verdict.notSignificant',
+	win: 'badge.verdict.win',
+	tie: 'badge.verdict.tie',
+	loss: 'badge.verdict.loss',
 }
 
-export function formatEvalScopeLabel(scope: string): string {
-	switch (scope.toLowerCase()) {
-		case 'run':
-			return 'Run'
-		case 'group':
-			return 'Group'
-		default:
-			return formatTitleToken(scope)
-	}
+export function formatVerdictLabel(verdict: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(verdict, VERDICT_KEYS, locale, formatRunStatusLabel)
 }
 
-export function formatStreamEventLabel(eventType: string): string {
-	switch (eventType.toLowerCase()) {
-		case 'partial':
-			return 'Partial'
-		case 'final':
-			return 'Final'
-		case 'endpoint':
-			return 'Endpoint'
-		case 'error':
-			return 'Error'
-		default:
-			return formatTitleToken(eventType)
-	}
+const SEVERITY_KEYS: Record<string, MessageKey> = {
+	high: 'badge.severity.high',
+	medium: 'badge.severity.medium',
+	low: 'badge.severity.low',
 }
 
-export function formatKeySourceLabel(source: string | undefined): string {
-	if (!source) return 'Not Set'
-	switch (source.toLowerCase()) {
-		case 'file':
-			return 'Larky File'
-		case 'magpie':
-			return 'Magpie'
-		case 'env':
-			return 'Env'
-		case 'settings':
-			return 'Settings'
-		case 'none':
-			return 'Not Set'
-		default:
-			return formatTitleToken(source)
-	}
+export function formatSeverityLabel(severity: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(severity, SEVERITY_KEYS, locale)
 }
 
-export function formatRootCauseCategoryLabel(category: string): string {
-	switch (category.toLowerCase()) {
-		case 'acoustic':
-			return 'Acoustic'
-		case 'codeswitch':
-			return 'Code-Switch'
-		case 'entity_hotword':
-			return 'Entity & Hotword'
-		case 'itn_punctuation':
-			return 'ITN & Punctuation'
-		case 'streaming_endpoint':
-			return 'Streaming Endpoint'
-		case 'guardrail':
-			return 'Guardrail'
-		default:
-			return formatTitleToken(category)
-	}
+const EVAL_SCOPE_KEYS: Record<string, MessageKey> = {
+	run: 'badge.evalScope.run',
+	group: 'badge.evalScope.group',
+}
+
+export function formatEvalScopeLabel(scope: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(scope, EVAL_SCOPE_KEYS, locale)
+}
+
+const STREAM_EVENT_KEYS: Record<string, MessageKey> = {
+	partial: 'badge.streamEvent.partial',
+	final: 'badge.streamEvent.final',
+	endpoint: 'badge.streamEvent.endpoint',
+	error: 'badge.streamEvent.error',
+}
+
+export function formatStreamEventLabel(eventType: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(eventType, STREAM_EVENT_KEYS, locale)
+}
+
+const KEY_SOURCE_KEYS: Record<string, MessageKey> = {
+	file: 'badge.keySource.file',
+	magpie: 'badge.keySource.magpie',
+	env: 'badge.keySource.env',
+	settings: 'badge.keySource.settings',
+	none: 'badge.keySource.notSet',
+}
+
+export function formatKeySourceLabel(source: string | undefined, locale: Locale = 'en'): string {
+	if (!source) return translate(locale, 'badge.keySource.notSet')
+	return translateMappedLabel(source, KEY_SOURCE_KEYS, locale)
+}
+
+const ROOT_CAUSE_KEYS: Record<string, MessageKey> = {
+	acoustic: 'badge.rootCause.acoustic',
+	codeswitch: 'badge.rootCause.codeswitch',
+	entity_hotword: 'badge.rootCause.entityHotword',
+	itn_punctuation: 'badge.rootCause.itnPunctuation',
+	streaming_endpoint: 'badge.rootCause.streamingEndpoint',
+	guardrail: 'badge.rootCause.guardrail',
+}
+
+export function formatRootCauseCategoryLabel(category: string, locale: Locale = 'en'): string {
+	return translateMappedLabel(category, ROOT_CAUSE_KEYS, locale)
 }
 
 export function formatModelTagLabel(tag: string): string {

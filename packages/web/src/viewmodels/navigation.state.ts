@@ -1,4 +1,5 @@
 import type { EvalMode } from '@speedo/shared'
+import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
 export type WorkspaceRoute =
 	| 'suites'
@@ -101,6 +102,34 @@ export const WORKSPACE_GROUPS: Record<WorkspaceRoute, WorkspaceGroupLabel> = {
 	settings: 'System',
 }
 
+const ROUTE_LABEL_KEYS: Record<WorkspaceRoute, MessageKey> = {
+	suites: 'nav.suites',
+	cases: 'nav.cases',
+	models: 'nav.models',
+	playground: 'nav.playground',
+	runs: 'nav.runs',
+	'run-progress': 'route.runProgress',
+	leaderboard: 'nav.leaderboard',
+	replay: 'nav.replay',
+	'bad-cases': 'nav.badCases',
+	'ai-reports': 'nav.aiReports',
+	settings: 'nav.settings',
+}
+
+const GROUP_LABEL_KEYS: Record<WorkspaceGroupLabel, MessageKey> = {
+	Workbench: 'nav.group.workbench',
+	Diagnostics: 'nav.group.diagnostics',
+	System: 'nav.group.system',
+}
+
+export function getWorkspaceLabel(route: WorkspaceRoute, locale: Locale = 'en'): string {
+	return translate(locale, ROUTE_LABEL_KEYS[route])
+}
+
+export function getWorkspaceGroupLabel(route: WorkspaceRoute, locale: Locale = 'en'): string {
+	return translate(locale, GROUP_LABEL_KEYS[WORKSPACE_GROUPS[route]])
+}
+
 export function resolveReplayTab(
 	nav: Pick<NavigationState, 'tab' | 'sampleId' | 'compareRunId' | 'runId'> & {
 		view?: WorkspaceRoute
@@ -118,19 +147,20 @@ export function resolveReplayTab(
 export function describeReturnTargetLabel(
 	nav: NavigationState,
 	context?: { modelDisplayName?: string | null },
+	locale: Locale = 'en',
 ): string {
 	if (nav.view === 'models' && nav.modelId) {
 		return context?.modelDisplayName?.trim() || nav.modelId
 	}
 	if (nav.view === 'runs' && nav.stage === 'plan') {
-		return 'Execution Plan'
+		return translate(locale, 'route.executionPlan')
 	}
 	if (nav.view === 'replay' && nav.runId) {
 		const replayTab = resolveReplayTab(nav)
-		if (replayTab === 'detail') return 'Run Detail'
-		if (replayTab === 'replay') return 'Case Replay'
+		if (replayTab === 'detail') return translate(locale, 'route.runDetail')
+		if (replayTab === 'replay') return translate(locale, 'route.caseReplay')
 	}
-	return WORKSPACE_LABELS[nav.view]
+	return getWorkspaceLabel(nav.view, locale)
 }
 
 export function parseHistoryState(raw: unknown): SpeedoHistoryState | null {
@@ -165,15 +195,19 @@ export function parseHistoryState(raw: unknown): SpeedoHistoryState | null {
 	}
 }
 
-export function resolveBackNavigation(input: {
-	historyState: SpeedoHistoryState | null
-	fallback?: { label: string; target: NavigationState }
-	labelOverride?: string
-}): ResolvedBackAction | null {
+export function resolveBackNavigation(
+	input: {
+		historyState: SpeedoHistoryState | null
+		fallback?: { label: string; target: NavigationState }
+		labelOverride?: string
+	},
+	locale: Locale = 'en',
+): ResolvedBackAction | null {
 	const { historyState, fallback, labelOverride } = input
 	if (historyState?.returnTo) {
 		return {
-			label: labelOverride ?? `Back to ${historyState.returnTo.label}`,
+			label:
+				labelOverride ?? translate(locale, 'route.backTo', { target: historyState.returnTo.label }),
 			useBrowserBack: historyState.canGoBack,
 			fallbackTarget: parseNavigationLocation(historyState.returnTo.url),
 		}
@@ -188,18 +222,24 @@ export function resolveBackNavigation(input: {
 	return null
 }
 
-export function buildWorkspaceHeaderTrail(input: {
-	nav: NavigationState
-	runsStage?: 'configure' | 'plan'
-	modelDisplayName?: string | null
-	runDisplayLabel?: string | null
-}): WorkspaceHeaderTrail {
+export function buildWorkspaceHeaderTrail(
+	input: {
+		nav: NavigationState
+		runsStage?: 'configure' | 'plan'
+		modelDisplayName?: string | null
+		runDisplayLabel?: string | null
+	},
+	locale: Locale = 'en',
+): WorkspaceHeaderTrail {
 	const { nav, runsStage, modelDisplayName, runDisplayLabel } = input
 	if (nav.view === 'models' && nav.modelId) {
 		return {
 			breadcrumbs: [
-				{ label: WORKSPACE_GROUPS.models },
-				{ label: WORKSPACE_LABELS.models, href: serializeNavigationUrl({ view: 'models' }) },
+				{ label: getWorkspaceGroupLabel('models', locale) },
+				{
+					label: getWorkspaceLabel('models', locale),
+					href: serializeNavigationUrl({ view: 'models' }),
+				},
 			],
 			title: modelDisplayName?.trim() || nav.modelId,
 		}
@@ -207,19 +247,25 @@ export function buildWorkspaceHeaderTrail(input: {
 	if (nav.view === 'runs' && (nav.stage === 'plan' || runsStage === 'plan')) {
 		return {
 			breadcrumbs: [
-				{ label: WORKSPACE_GROUPS.runs },
-				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationUrl({ view: 'runs' }) },
+				{ label: getWorkspaceGroupLabel('runs', locale) },
+				{
+					label: getWorkspaceLabel('runs', locale),
+					href: serializeNavigationUrl({ view: 'runs' }),
+				},
 			],
-			title: 'Execution Plan',
+			title: translate(locale, 'route.executionPlan'),
 		}
 	}
 	if (nav.view === 'run-progress') {
 		return {
 			breadcrumbs: [
-				{ label: WORKSPACE_GROUPS.runs },
-				{ label: WORKSPACE_LABELS.runs, href: serializeNavigationUrl({ view: 'runs' }) },
+				{ label: getWorkspaceGroupLabel('runs', locale) },
+				{
+					label: getWorkspaceLabel('runs', locale),
+					href: serializeNavigationUrl({ view: 'runs' }),
+				},
 			],
-			title: WORKSPACE_LABELS['run-progress'],
+			title: getWorkspaceLabel('run-progress', locale),
 		}
 	}
 	if (nav.view === 'replay') {
@@ -227,29 +273,38 @@ export function buildWorkspaceHeaderTrail(input: {
 		if (replayTab === 'detail' && nav.runId) {
 			return {
 				breadcrumbs: [
-					{ label: WORKSPACE_GROUPS.replay },
-					{ label: WORKSPACE_LABELS.replay, href: serializeNavigationUrl({ view: 'replay' }) },
+					{ label: getWorkspaceGroupLabel('replay', locale) },
+					{
+						label: getWorkspaceLabel('replay', locale),
+						href: serializeNavigationUrl({ view: 'replay' }),
+					},
 				],
-				title: runDisplayLabel?.trim() || 'Run Detail',
+				title: runDisplayLabel?.trim() || translate(locale, 'route.runDetail'),
 			}
 		}
 		if (replayTab === 'replay' && nav.runId) {
 			return {
 				breadcrumbs: [
-					{ label: WORKSPACE_GROUPS.replay },
-					{ label: WORKSPACE_LABELS.replay, href: serializeNavigationUrl({ view: 'replay' }) },
+					{ label: getWorkspaceGroupLabel('replay', locale) },
 					{
-						label: 'Run Detail',
+						label: getWorkspaceLabel('replay', locale),
+						href: serializeNavigationUrl({ view: 'replay' }),
+					},
+					{
+						label: translate(locale, 'route.runDetail'),
 						href: serializeNavigationUrl({ view: 'replay', tab: 'detail', runId: nav.runId }),
 					},
 				],
-				title: nav.sampleId && nav.sampleId !== '__first__' ? nav.sampleId : 'Case Replay',
+				title:
+					nav.sampleId && nav.sampleId !== '__first__'
+						? nav.sampleId
+						: translate(locale, 'route.caseReplay'),
 			}
 		}
 	}
 	return {
-		breadcrumbs: [{ label: WORKSPACE_GROUPS[nav.view] }],
-		title: WORKSPACE_LABELS[nav.view],
+		breadcrumbs: [{ label: getWorkspaceGroupLabel(nav.view, locale) }],
+		title: getWorkspaceLabel(nav.view, locale),
 	}
 }
 

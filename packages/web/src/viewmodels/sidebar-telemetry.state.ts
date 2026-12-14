@@ -1,4 +1,5 @@
 import type { OverviewResponse } from '@speedo/shared'
+import { type Locale, translate } from '../i18n/index.ts'
 import { type LiveExecutionState, classifyLoopLagHealth } from './live-runs.state.ts'
 import { computeRunQualityScore5 } from './models.state.ts'
 
@@ -17,7 +18,7 @@ export interface SidebarTelemetryBar {
 
 export interface SidebarTelemetrySnapshot {
 	status: 'running' | 'ready' | 'setup'
-	statusLabel: 'RUNNING' | 'READY' | 'SETUP'
+	statusLabel: string
 	lagHealth: LoopLagHealth
 	lagP99Ms: number | null
 	activeRunId: string | null
@@ -61,6 +62,7 @@ function classifyBarVisuals(
 export function buildSidebarTelemetrySnapshot(
 	overview: OverviewResponse | null,
 	liveState: LiveExecutionState,
+	locale: Locale = 'en',
 ): SidebarTelemetrySnapshot {
 	const datasets = overview?.datasets ?? []
 	const providers = overview?.providers ?? []
@@ -127,8 +129,14 @@ export function buildSidebarTelemetrySnapshot(
 		: readyModels > 0
 			? 'ready'
 			: 'setup'
-	const statusLabel: SidebarTelemetrySnapshot['statusLabel'] =
-		status === 'running' ? 'RUNNING' : status === 'ready' ? 'READY' : 'SETUP'
+	const statusLabel = translate(
+		locale,
+		status === 'running'
+			? 'telemetry.status.running'
+			: status === 'ready'
+				? 'telemetry.status.ready'
+				: 'telemetry.status.setup',
+	)
 
 	const activeCompleted = liveState.completed
 	const activeTotal = liveState.total

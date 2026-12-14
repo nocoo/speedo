@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/component
 import { ArrowRight, BookOpen } from '@nocoo/basalt/icons'
 import { type EvalRunRecord, type RunSummaryItem, resolvePrimarySliceMer } from '@speedo/shared'
 import type { ReactNode } from 'react'
+import { type I18nContextValue, useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	formatEvalModeLabel,
 	formatRunStatusLabel,
@@ -91,6 +92,7 @@ export function MerBadge({
 	variant?: BadgeVariant
 	tooltip?: ReactNode
 }) {
+	const { locale } = useI18n()
 	const resolvedPct =
 		pct !== undefined && pct !== null
 			? pct
@@ -98,7 +100,7 @@ export function MerBadge({
 				? rate * 100
 				: null
 
-	const tip = tooltip ?? describeMerTooltip(prefix, resolvedPct)
+	const tip = tooltip ?? describeMerTooltip(prefix, resolvedPct, locale)
 
 	if (resolvedPct === null || !Number.isFinite(resolvedPct)) {
 		return (
@@ -136,7 +138,8 @@ export function MetricPill({
 	variant?: BadgeVariant
 	tooltip?: ReactNode
 }) {
-	const tip = tooltip ?? (label ? describeMetricLabelTooltip(label) : undefined)
+	const { locale } = useI18n()
+	const tip = tooltip ?? (label ? describeMetricLabelTooltip(label, locale) : undefined)
 	return (
 		<InfoBadge
 			tooltip={tip}
@@ -180,6 +183,7 @@ export function VocabBadge({
 	run: Pick<EvalRunRecord, 'invokeConfig'>
 	showBaseline?: boolean
 }) {
+	const { locale, t } = useI18n()
 	const info = getRunVocabInfo(run)
 	if (!info.hasVocab) {
 		if (!showBaseline) return null
@@ -187,10 +191,10 @@ export function VocabBadge({
 			<InfoBadge
 				tone="neutral"
 				variant="outline"
-				tooltip={describeHotwordsTooltip(info)}
+				tooltip={describeHotwordsTooltip(info, locale)}
 				className="shrink-0 whitespace-nowrap"
 			>
-				Baseline
+				{t('badge.vocab.baseline')}
 			</InfoBadge>
 		)
 	}
@@ -198,7 +202,7 @@ export function VocabBadge({
 		<InfoBadge
 			tone="info"
 			variant="soft"
-			tooltip={describeHotwordsTooltip(info)}
+			tooltip={describeHotwordsTooltip(info, locale)}
 			className="shrink-0 whitespace-nowrap border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:border-violet-400/35 dark:bg-violet-500/20 dark:text-violet-300 tabular-nums"
 		>
 			<BookOpen className="size-3 shrink-0" />
@@ -218,6 +222,7 @@ function RunIdPill({
 	hasVocab?: boolean
 	showTooltip?: boolean
 }) {
+	const { t } = useI18n()
 	const { providers, runProviderById } = useModelCatalog()
 	const swatch = getRunSwatch(runId)
 	const resolvedProviderId = providerId ?? runProviderById.get(runId)
@@ -226,7 +231,11 @@ function RunIdPill({
 	const ring = (
 		<span
 			title={showTooltip ? undefined : runId}
-			aria-label={identity ? `Run ${runId} (${identity.canonicalName})` : `Run ${runId}`}
+			aria-label={
+				identity
+					? t('badge.run.ariaWithModel', { runId, model: identity.canonicalName })
+					: t('badge.run.aria', { runId })
+			}
 			data-run-swatch={swatch.id}
 			className="relative inline-flex size-6 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-card"
 			style={{
@@ -258,8 +267,8 @@ function RunIdPill({
 		<InfoTooltip
 			tooltip={
 				identity
-					? `Run：${runId} · ${identity.canonicalName}（圆环边框色标识同一次评测运行，图标标识所属模型）`
-					: `Run：${runId}（圆环边框色在全局统一标识同一次评测运行）`
+					? t('tooltip.runPill.withModel', { runId, model: identity.canonicalName })
+					: t('tooltip.runPill.base', { runId })
 			}
 		>
 			{ring}
@@ -281,21 +290,21 @@ function getRunScoreToneClass(score5: number | null | undefined): string {
 	return 'text-rose-600 dark:text-rose-400'
 }
 
-function formatRunSelectorSummary(summary: RunSummaryItem): string {
+function formatRunSelectorSummary(summary: RunSummaryItem, t: I18nContextValue['t']): string {
 	const parts: string[] = []
 	const slices = summary.run.selector.slices
 	if (slices && slices.length === 1) {
-		parts.push(slices[0] ?? '1 slice')
+		parts.push(slices[0] ?? t('badge.selector.oneSlice'))
 	} else if (slices && slices.length > 1) {
-		parts.push(`${slices.length} slices`)
+		parts.push(t('badge.selector.manySlices', { count: slices.length }))
 	} else {
-		parts.push('All slices')
+		parts.push(t('badge.selector.allSlices'))
 	}
 	if (summary.run.selector.requireWordAlignments) {
-		parts.push('MFA only')
+		parts.push(t('badge.selector.mfaOnly'))
 	}
 	if (summary.run.selector.maxSamples) {
-		parts.push(`Limit ${summary.run.selector.maxSamples}`)
+		parts.push(t('badge.selector.limit', { count: summary.run.selector.maxSamples }))
 	}
 	return parts.join(' · ')
 }
@@ -317,6 +326,7 @@ export function RunBadge({
 	onClick?: () => void
 	disableHoverCard?: boolean
 }) {
+	const { locale, t } = useI18n()
 	const { runsById, providers, excludedRunIds, onOpenRun } = useModelCatalog()
 	const summary = runsById.get(runId)
 	const resolvedStartedAt = startedAt ?? summary?.run.startedAt ?? ''
@@ -376,7 +386,7 @@ export function RunBadge({
 				? 'TTFT P50'
 				: overall?.rtfxThroughput != null
 					? 'RTFx'
-					: 'Speed'
+					: t('badge.run.speed')
 	const speedValue =
 		!isStreaming && overall?.rtfxThroughput != null
 			? `${overall.rtfxThroughput.toFixed(1)}x`
@@ -448,8 +458,8 @@ export function RunBadge({
 						<div className="min-w-0 space-y-0.5">
 							<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 								{formatRunTimestamp(summary.run.startedAt, runId)} ·{' '}
-								{formatEvalModeLabel(summary.run.mode)}
-								{hasHw ? ` · ${vocabInfo.shortLabel}` : ' · Baseline'}
+								{formatEvalModeLabel(summary.run.mode, locale)}
+								{hasHw ? ` · ${vocabInfo.shortLabel}` : ` · ${t('badge.vocab.baseline')}`}
 							</div>
 							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
 								{identity.canonicalName}
@@ -465,7 +475,7 @@ export function RunBadge({
 						dot
 						className="shrink-0"
 					>
-						{formatRunStatusLabel(summary.run.status)}
+						{formatRunStatusLabel(summary.run.status, locale)}
 					</InfoBadge>
 				</div>
 
@@ -474,18 +484,20 @@ export function RunBadge({
 						<SuiteLabel datasetId={summary.run.datasetId} size="sm" className="min-w-0" />
 						<div className="flex shrink-0 items-center gap-1.5">
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								{summary.run.selectedSampleCount} cases
+								{t('badge.run.casesCount', { count: summary.run.selectedSampleCount })}
 							</span>
 							<InfoBadge
 								tone={redlines.passed ? 'success' : 'danger'}
 								variant="soft"
 								tooltip={
 									redlines.passed
-										? '全部安全红线检查通过'
-										: `触发红线：${redlines.reasons.join('；')}`
+										? t('tooltip.redlineGuard.passShort')
+										: t('tooltip.redlineGuard.failShort', {
+												reasons: redlines.reasons.join(locale === 'zh' ? '；' : '; '),
+											})
 								}
 							>
-								{redlines.passed ? 'Pass' : 'Fail'}
+								{redlines.passed ? t('badge.verdict.pass') : t('badge.verdict.fail')}
 							</InfoBadge>
 						</div>
 					</div>
@@ -507,7 +519,9 @@ export function RunBadge({
 							>
 								{score5 !== null ? `${score5.toFixed(2)}/5` : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">Score</div>
+							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+								{t('badge.run.score')}
+							</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
@@ -545,7 +559,7 @@ export function RunBadge({
 						) : null}
 						{isExcluded ? (
 							<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-amber-600 dark:text-amber-400">
-								Excluded
+								{t('badge.run.excluded')}
 							</span>
 						) : null}
 					</div>
@@ -553,17 +567,17 @@ export function RunBadge({
 
 				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
 					<span className="truncate text-basalt-xs font-medium text-basalt-muted-foreground">
-						{formatRunSelectorSummary(summary)}
+						{formatRunSelectorSummary(summary, t)}
 					</span>
 					<Button
 						type="button"
 						variant="link"
 						size="sm"
 						onClick={() => onOpenRun(runId)}
-						aria-label="View Run Details"
+						aria-label={t('badge.run.viewDetailsAria')}
 						className="group !h-auto !min-h-0 shrink-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
 					>
-						<span>Details</span>
+						<span>{t('badge.run.details')}</span>
 						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
 					</Button>
 				</div>
@@ -577,6 +591,7 @@ export function RunSelectOption({
 }: {
 	run: Pick<EvalRunRecord, 'runId' | 'providerId' | 'mode' | 'startedAt' | 'invokeConfig'>
 }) {
+	const { locale } = useI18n()
 	const { providers } = useModelCatalog()
 	const identity = resolveModelIdentity(run.providerId, providers)
 	const timeLabel = formatRunTimestamp(run.startedAt, run.runId)
@@ -591,7 +606,7 @@ export function RunSelectOption({
 			/>
 			<span className="truncate font-semibold leading-snug">{identity.canonicalName}</span>
 			<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
-				{formatEvalModeLabel(run.mode)}
+				{formatEvalModeLabel(run.mode, locale)}
 			</span>
 			{vocabInfo.hasVocab ? (
 				<span className="shrink-0 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1 py-0 text-basalt-xs font-medium leading-tight text-violet-700 dark:text-violet-300 tabular-nums">

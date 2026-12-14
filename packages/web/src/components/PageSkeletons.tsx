@@ -1,7 +1,8 @@
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { Skeleton } from '@nocoo/basalt/components/skeleton'
 import { StatGrid } from '@nocoo/basalt/components/stat-card'
-import type { WorkspaceRoute } from '../viewmodels/navigation.state.ts'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import { type WorkspaceRoute, getWorkspaceLabel } from '../viewmodels/navigation.state.ts'
 
 const SLOT_IDS = [
 	's0',
@@ -210,9 +211,10 @@ export function LeaderboardChartCardSkeleton({
 }: {
 	variant: 'frontier' | 'anatomy'
 }) {
+	const { t } = useI18n()
 	const isFrontier = variant === 'frontier'
 	return (
-		<LayerCard className="w-full" aria-busy="true" aria-label="Loading chart">
+		<LayerCard className="w-full" aria-busy="true" aria-label={t('common.skeleton.loadingChart')}>
 			<LayerCard.Header divided>
 				<div className="flex flex-wrap items-center gap-2">
 					<Skeleton variant="line" width={isFrontier ? 148 : 228} height={18} />
@@ -278,10 +280,11 @@ export function LeaderboardChartCardSkeleton({
 }
 
 export function SliceChartSkeleton({ height = 280 }: { height?: number }) {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Loading slice chart"
+			aria-label={t('common.skeleton.loadingSliceChart')}
 			className="flex w-full flex-col justify-between rounded-basalt-md border border-basalt-border/50 bg-basalt-background/30 p-4"
 			style={{ height }}
 		>
@@ -301,10 +304,11 @@ export function SliceChartSkeleton({ height = 280 }: { height?: number }) {
 }
 
 export function CasesListSkeleton({ rows = 8 }: { rows?: number }) {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Loading suite cases"
+			aria-label={t('common.skeleton.loadingSuiteCases')}
 			className="block divide-y divide-basalt-border/60"
 		>
 			{slots(rows).map((id, idx) => (
@@ -326,10 +330,11 @@ export function CasesListSkeleton({ rows = 8 }: { rows?: number }) {
 }
 
 export function CrossModelHistorySkeleton({ rows = 3 }: { rows?: number }) {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Loading cross-model outcomes"
+			aria-label={t('common.skeleton.loadingCrossModel')}
 			className="block space-y-1.5"
 		>
 			{slots(rows).map((id) => (
@@ -353,8 +358,13 @@ export function CrossModelHistorySkeleton({ rows = 3 }: { rows?: number }) {
 }
 
 export function ExecutedCasesListSkeleton({ rows = 5 }: { rows?: number }) {
+	const { t } = useI18n()
 	return (
-		<output aria-busy="true" aria-label="Loading executed cases" className="block space-y-2.5">
+		<output
+			aria-busy="true"
+			aria-label={t('common.skeleton.loadingExecutedCases')}
+			className="block space-y-2.5"
+		>
 			{slots(rows).map((id) => (
 				<div
 					key={`exec-case-${id}`}
@@ -384,10 +394,11 @@ export function SliceBreakdownSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 export function CompareContentSkeleton() {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Loading run comparison"
+			aria-label={t('common.skeleton.loadingRunComparison')}
 			className="block space-y-basalt-layout"
 		>
 			<div className="flex flex-wrap items-center gap-2">
@@ -421,10 +432,11 @@ export function CompareContentSkeleton() {
 }
 
 export function ReplayCaseSkeleton() {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Loading replay case"
+			aria-label={t('common.skeleton.loadingReplayCase')}
 			className="block space-y-basalt-layout"
 		>
 			<LayerCard>
@@ -460,10 +472,11 @@ export function ReplayCaseSkeleton() {
 }
 
 export function AlignmentDiffSkeleton() {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Loading token alignment"
+			aria-label={t('common.skeleton.loadingTokenAlignment')}
 			className="block space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 		>
 			<div className="flex items-center justify-between gap-2">
@@ -486,10 +499,11 @@ export function AlignmentDiffSkeleton() {
 }
 
 export function BadCasesContentSkeleton() {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Loading bad cases analysis"
+			aria-label={t('common.skeleton.loadingBadCases')}
 			className="block space-y-basalt-layout-lg"
 		>
 			<StatCardsRowSkeleton count={4} />
@@ -583,10 +597,11 @@ export function BadCasesContentSkeleton() {
 }
 
 export function ExecutionPlanSkeleton() {
+	const { t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label="Preparing execution plan"
+			aria-label={t('common.skeleton.preparingPlan')}
 			className="block w-full space-y-basalt-layout-lg"
 		>
 			<PageHeaderSkeleton actionWidths={[116, 136]} />
@@ -617,8 +632,13 @@ export function ExecutionPlanSkeleton() {
 }
 
 export function PlaygroundHistorySkeleton({ rows = 4 }: { rows?: number }) {
+	const { t } = useI18n()
 	return (
-		<output aria-busy="true" aria-label="Loading playground history" className="block space-y-2">
+		<output
+			aria-busy="true"
+			aria-label={t('common.skeleton.loadingPlaygroundHistory')}
+			className="block space-y-2"
+		>
 			{slots(rows).map((id, idx) => (
 				<div
 					key={`pg-h-${id}`}
@@ -636,10 +656,13 @@ export function PlaygroundHistorySkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
+	const { locale, t } = useI18n()
 	return (
 		<output
 			aria-busy="true"
-			aria-label={`Loading ${route}`}
+			aria-label={t('common.skeleton.loadingRoute', {
+				route: getWorkspaceLabel(route, locale),
+			})}
 			className="block w-full space-y-basalt-layout-lg"
 		>
 			{route === 'leaderboard' ? (
