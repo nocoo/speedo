@@ -34,9 +34,19 @@ import {
 	resolveProviderAdapter,
 } from '../adapters/registry.ts'
 import {
+	parseEnvSuitePaths,
+	resolveBuiltinSuitesDir,
+	resolveRunTraceDir,
+	resolveSpeedoHome,
+} from '../config/paths.ts'
+import {
 	type LoadedDatasetBundle,
-	loadDatasetBundle,
-	loadDatasetCatalog,
+	type SuiteSourceInput,
+	browseLocalFolders,
+	buildActiveSuiteSources,
+	loadDatasetBundleFromDir,
+	loadDatasetCatalogFromSources,
+	resolveSuiteSourceRoot,
 	selectDatasetSamples,
 } from '../dataset/loader.ts'
 import { AppSettingsStore } from '../db/app-settings.ts'
@@ -58,6 +68,7 @@ import {
 	errorResponse,
 	isSafeSegment,
 	jsonResponse,
+	readOptionalJson,
 	serveWavWithRange,
 } from './http-helpers.ts'
 import { buildAiEvidenceForTarget, handleAiEvaluationsRoute } from './routes/ai-evaluations.ts'
@@ -66,10 +77,13 @@ import { handlePlaygroundRoute } from './routes/playground.ts'
 export interface SpeedoServerOptions {
 	port?: number
 	hostname?: string
-	dataDir: string
+	dataDir?: string
+	builtinSuitesDir?: string | null
+	extraSuitePaths?: string[]
 	staticDir?: string
 	mockProviders?: boolean
 	autoAnalyzeInMock?: boolean
+	pickFolderNative?: () => Promise<string | null>
 }
 
 export interface SpeedoServerHandle {
@@ -90,13 +104,32 @@ export interface SpeedoRouterHandle {
 	settingsStore: AppSettingsStore
 }
 
+async function pickFolderViaMacOs(): Promise<string | null> {
+	const proc = Bun.spawn(
+		[
+			'osascript',
+			'-e',
+			'try\nPOSIX path of (choose folder with prompt "Select Speedo Eval Suites Folder")\non error number -128\nreturn ""\nend try',
+		],
+		{ stdout: 'pipe', stderr: 'pipe' },
+	)
+	const stdout = await new Response(proc.stdout).text()
+	const code = await proc.exited
+	if (code !== 0) {
+		const stderr = await new Response(proc.stderr).text()
+		throw new Error(stderr.trim() || 'Native folder picker failed')
+	}
+	const trimmed = stdout.trim().replace(/\/+$/, '')
+	return trimmed || null
+}
+
 export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHandle {
-	const dataDir = resolve(options.dataDir)
-	const datasetsRoot = join(dataDir, 'datasets')
+	const dataDir = resolveSpeedoHome(process.env, options.dataDir)
+	const builtinSuitesDir = resolveBuiltinSuitesDir(process.env, options.builtinSuitesDir)
+	const extraSuitePaths = [...parseEnvSuitePaths(process.env), ...(options.extraSuitePaths ?? [])]
 	const runsRoot = join(dataDir, 'runs')
 	const playgroundRoot = join(dataDir, 'playground')
 	const evaluationsRoot = join(dataDir, 'evaluations')
-	mkdirSync(datasetsRoot, { recursive: true })
 	mkdirSync(runsRoot, { recursive: true })
 	mkdirSync(playgroundRoot, { recursive: true })
 	mkdirSync(evaluationsRoot, { recursive: true })
@@ -109,6 +142,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	interface CachedCatalogState {
 		stamp: string
 		catalog: DatasetCatalog
+		statuses: NonNullable<OverviewResponse['suiteSources']>
+		datasetDirs: Map<string, string>
+		activeRoots: string[]
 		descriptions: Record<string, string | undefined>
 	}
 
@@ -122,28 +158,61 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		facets: DatasetDetailResponse['facets']
 	}
 
-	let catalogCache: CachedCatalogState | null = null
-	const getCatalogState = (): CachedCatalogState => {
-		const catalogPath = join(datasetsRoot, 'catalog.json')
-		let stamp = 'missing'
-		try {
-			const st = statSync(catalogPath)
-			stamp = `${st.mtimeMs}:${st.size}`
-		} catch {
-			stamp = 'missing'
+	let reloadNonce = 0
+	const getActiveSuiteSources = (): SuiteSourceInput[] =>
+		buildActiveSuiteSources({
+			builtinSuitesDir,
+			configuredSources: settingsStore.get().suiteSources,
+			envSuitePaths: extraSuitePaths,
+		})
+
+	const computeSourcesStamp = (sources: readonly SuiteSourceInput[]): string => {
+		const parts = [`v${settingsStore.getVersion()}`, `r${reloadNonce}`]
+		for (const src of sources) {
+			if (!src.enabled) {
+				parts.push(`${src.id}:off`)
+				continue
+			}
+			const inspected = resolveSuiteSourceRoot(src.path)
+			if (!inspected.exists || !inspected.resolvedPath) {
+				parts.push(`${src.id}:missing`)
+				continue
+			}
+			const catPath = join(inspected.resolvedPath, 'catalog.json')
+			try {
+				const st = statSync(existsSync(catPath) ? catPath : inspected.resolvedPath)
+				parts.push(`${src.id}:${inspected.resolvedPath}:${st.mtimeMs}:${st.size}`)
+			} catch {
+				parts.push(`${src.id}:${inspected.resolvedPath}:err`)
+			}
 		}
-		if (catalogCache && stamp !== 'missing' && catalogCache.stamp === stamp) {
+		return parts.join('|')
+	}
+
+	let catalogCache: CachedCatalogState | null = null
+	const invalidateSuiteCaches = () => {
+		reloadNonce++
+		catalogCache = null
+		bundleCache.clear()
+		overviewCache = null
+	}
+
+	const getCatalogState = (): CachedCatalogState => {
+		const sources = getActiveSuiteSources()
+		const stamp = computeSourcesStamp(sources)
+		if (catalogCache && catalogCache.stamp === stamp) {
 			return catalogCache
 		}
-		const catalog = loadDatasetCatalog(datasetsRoot)
+		const multi = loadDatasetCatalogFromSources(sources)
 		const descriptions: Record<string, string | undefined> = {}
-		for (const entry of catalog.datasets) {
+		for (const entry of multi.catalog.datasets) {
 			if (entry.description) {
 				descriptions[entry.datasetId] = entry.description
 				continue
 			}
-			const cardPath = join(datasetsRoot, entry.relativeDir, 'dataset.json')
-			if (existsSync(cardPath)) {
+			const dsDir = multi.datasetDirs.get(entry.datasetId)
+			const cardPath = dsDir ? join(dsDir, 'dataset.json') : ''
+			if (cardPath && existsSync(cardPath)) {
 				try {
 					const card = JSON.parse(readFileSync(cardPath, 'utf8')) as { description?: string }
 					descriptions[entry.datasetId] = card.description
@@ -152,15 +221,24 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				}
 			}
 		}
-		catalogCache = { stamp, catalog, descriptions }
+		catalogCache = {
+			stamp,
+			catalog: multi.catalog,
+			statuses: multi.statuses,
+			datasetDirs: multi.datasetDirs,
+			activeRoots: multi.activeRoots,
+			descriptions,
+		}
 		return catalogCache
 	}
 
 	const bundleCache = new Map<string, CachedBundleEntry>()
 	const getBundleEntry = (datasetId: string): CachedBundleEntry => {
 		const catState = getCatalogState()
-		const matched = catState.catalog.datasets.find((d) => d.datasetId === datasetId)
-		const datasetDir = join(datasetsRoot, matched ? matched.relativeDir : datasetId)
+		const datasetDir = catState.datasetDirs.get(datasetId)
+		if (!datasetDir) {
+			throw new Error(`Dataset '${datasetId}' not found across configured suite sources`)
+		}
 		const cached = bundleCache.get(datasetId)
 		if (cached && cached.datasetDir === datasetDir) {
 			try {
@@ -179,7 +257,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				// Fall through to full reload when files changed or vanished
 			}
 		}
-		const fresh = loadDatasetBundle(datasetsRoot, datasetId)
+		const fresh = loadDatasetBundleFromDir(datasetDir, datasetId)
 		const cardStat = statSync(join(fresh.datasetDir, 'dataset.json'))
 		const manifestStat = statSync(
 			join(fresh.datasetDir, fresh.card.manifestFile || 'manifest.jsonl'),
@@ -271,12 +349,14 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 
 	const buildOverview = (): OverviewResponse => {
 		const settings = settingsStore.get()
+		const catState = getCatalogState()
 		const catalog = loadEnrichedCatalog()
 		const providers = listProviderDescriptors(settings, mockEnabled)
 		const runs = evalDb.listRuns()
 		const overallByRun = evalDb.listOverallSliceAggregates()
 		return {
 			datasets: catalog.datasets,
+			suiteSources: catState.statuses,
 			providers,
 			runs: runs.map((run) => ({
 				run,
@@ -332,7 +412,6 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		evalDb,
 		settingsStore,
 		aiQueue,
-		datasetsRoot,
 		runsRoot,
 		playgroundRoot,
 		evaluationsRoot,
@@ -418,7 +497,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					const startedAt = new Date().toISOString()
 					try {
 						const res = await executeEvaluationRun({
-							datasetsRoot,
+							datasetsRoot: getActiveSuiteSources(),
 							runsRoot,
 							evalDb,
 							adapter,
@@ -642,13 +721,123 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse(loadEnrichedCatalog(), 200, req)
 			}
 
+			if (req.method === 'GET' && pathname === '/api/suite-sources') {
+				const catState = getCatalogState()
+				return jsonResponse({
+					suiteSources: catState.statuses,
+					datasets: loadEnrichedCatalog().datasets,
+				})
+			}
+
+			if (req.method === 'POST' && pathname === '/api/suite-sources') {
+				const body = await readOptionalJson<{ path?: unknown; label?: unknown }>(req)
+				const rawPath = typeof body.path === 'string' ? body.path.trim() : ''
+				if (!rawPath) return errorResponse('Suite folder path is required', 400)
+				const inspected = resolveSuiteSourceRoot(rawPath)
+				if (!inspected.exists) {
+					return errorResponse(`Directory not found: ${rawPath}`, 400)
+				}
+				const source = settingsStore.addSuiteSource(
+					rawPath,
+					typeof body.label === 'string' ? body.label : undefined,
+				)
+				invalidateSuiteCaches()
+				const catState = getCatalogState()
+				return jsonResponse(
+					{
+						source,
+						suiteSources: catState.statuses,
+						datasets: loadEnrichedCatalog().datasets,
+					},
+					201,
+				)
+			}
+
+			if (req.method === 'POST' && pathname === '/api/suite-sources/reload') {
+				invalidateSuiteCaches()
+				const catState = getCatalogState()
+				return jsonResponse({
+					suiteSources: catState.statuses,
+					datasets: loadEnrichedCatalog().datasets,
+				})
+			}
+
+			if (req.method === 'POST' && pathname === '/api/suite-sources/browse') {
+				const body = await readOptionalJson<{ path?: unknown }>(req)
+				const target = typeof body.path === 'string' ? body.path : undefined
+				return jsonResponse(browseLocalFolders(target))
+			}
+
+			if (req.method === 'POST' && pathname === '/api/suite-sources/pick-native') {
+				const picker = options.pickFolderNative
+				if (!picker && process.platform !== 'darwin') {
+					return jsonResponse({
+						supported: false,
+						cancelled: true,
+						path: null,
+						resolvedSuiteRoot: null,
+						detectedSuites: 0,
+					})
+				}
+				const picked = await (picker ? picker() : pickFolderViaMacOs())
+				if (!picked) {
+					return jsonResponse({
+						supported: true,
+						cancelled: true,
+						path: null,
+						resolvedSuiteRoot: null,
+						detectedSuites: 0,
+					})
+				}
+				const inspected = resolveSuiteSourceRoot(picked)
+				return jsonResponse({
+					supported: true,
+					cancelled: false,
+					path: picked,
+					resolvedSuiteRoot: inspected.datasetDirs.length > 0 ? inspected.resolvedPath : null,
+					detectedSuites: inspected.datasetDirs.length,
+				})
+			}
+
+			const suiteSourceMatch = /^\/api\/suite-sources\/([^/]+)$/.exec(pathname)
+			if (suiteSourceMatch?.[1]) {
+				const sourceId = decodeURIComponent(suiteSourceMatch[1])
+				if (sourceId === 'builtin') {
+					return errorResponse('Built-in suite source cannot be modified or removed', 400)
+				}
+				if (req.method === 'PATCH') {
+					const body = await readOptionalJson<{ enabled?: unknown; label?: unknown }>(req)
+					const updated = settingsStore.updateSuiteSource(sourceId, {
+						...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
+						...(typeof body.label === 'string' ? { label: body.label } : {}),
+					})
+					if (!updated) return errorResponse('Suite source not found', 404)
+					invalidateSuiteCaches()
+					const catState = getCatalogState()
+					return jsonResponse({
+						source: updated,
+						suiteSources: catState.statuses,
+						datasets: loadEnrichedCatalog().datasets,
+					})
+				}
+				if (req.method === 'DELETE') {
+					const deleted = settingsStore.removeSuiteSource(sourceId)
+					if (!deleted) return errorResponse('Suite source not found', 404)
+					invalidateSuiteCaches()
+					const catState = getCatalogState()
+					return jsonResponse({
+						deleted: true,
+						suiteSources: catState.statuses,
+						datasets: loadEnrichedCatalog().datasets,
+					})
+				}
+			}
+
 			const datasetNoteMatch = /^\/api\/datasets\/([^/]+)\/note$/.exec(pathname)
 			if (req.method === 'PUT' && datasetNoteMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetNoteMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
-				const exists = loadDatasetCatalog(datasetsRoot).datasets.some(
-					(d) => d.datasetId === datasetId,
-				)
+				const exists = getCatalogState().datasetDirs.has(datasetId)
 				if (!exists) return errorResponse(`Dataset '${datasetId}' not found`, 404)
 				const body = (await req.json()) as { note?: unknown }
 				const saved = evalDb.upsertDatasetNote(datasetId, String(body.note ?? ''))
@@ -659,9 +848,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			if (datasetGlossaryMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetGlossaryMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
-				const exists = loadDatasetCatalog(datasetsRoot).datasets.some(
-					(d) => d.datasetId === datasetId,
-				)
+				const exists = getCatalogState().datasetDirs.has(datasetId)
 				if (!exists) return errorResponse(`Dataset '${datasetId}' not found`, 404)
 				if (req.method === 'GET') {
 					return jsonResponse({ glossary: evalDb.getDatasetGlossary(datasetId) })
@@ -705,14 +892,12 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			if (req.method === 'POST' && datasetGlossaryExtractMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetGlossaryExtractMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
-				const exists = loadDatasetCatalog(datasetsRoot).datasets.some(
-					(d) => d.datasetId === datasetId,
-				)
+				const exists = getCatalogState().datasetDirs.has(datasetId)
 				if (!exists) return errorResponse(`Dataset '${datasetId}' not found`, 404)
 				const settings = settingsStore.get()
 				const saved = await extractDatasetGlossary({
 					datasetId,
-					datasetsRoot,
+					datasetsRoot: getActiveSuiteSources(),
 					evalDb,
 					magpieBaseUrl: settings.magpie.baseUrl,
 					magpieApiKey: settings.magpie.apiKey,
@@ -818,7 +1003,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					const sample = entry.samplesById.get(sampleId)
 					if (!sample) return errorResponse('Sample not found', 404)
 					const audioPath = resolve(entry.bundle.datasetDir, sample.audio.relativePath)
-					const safePrefix = `${resolve(datasetsRoot)}${sep}`
+					const safePrefix = `${resolve(entry.bundle.datasetDir)}${sep}`
 					if (!audioPath.startsWith(safePrefix)) {
 						return errorResponse('Forbidden audio path', 403)
 					}
@@ -833,10 +1018,10 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					if (!found) return errorResponse('Playground session not found', 404)
 					const resolvedAudio = resolve(found.audioPath)
 					const safePlayground = `${playgroundRoot}${sep}`
-					const safeDatasets = `${resolve(datasetsRoot)}${sep}`
+					const allowedRoots = getCatalogState().activeRoots.map((r) => `${resolve(r)}${sep}`)
 					if (
 						!resolvedAudio.startsWith(safePlayground) &&
-						!resolvedAudio.startsWith(safeDatasets)
+						!allowedRoots.some((prefix) => resolvedAudio.startsWith(prefix))
 					) {
 						return errorResponse('Forbidden audio path', 403)
 					}
@@ -1018,8 +1203,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					return errorResponse('Specify runId or all=true', 400)
 				}
 				const t0 = performance.now()
+				const sources = getActiveSuiteSources()
 				for (const rid of targets) {
-					rescoreExistingRun({ datasetsRoot, evalDb, runId: rid })
+					rescoreExistingRun({ datasetsRoot: sources, runsRoot, evalDb, runId: rid })
 				}
 				const elapsedMs = Number((performance.now() - t0).toFixed(1))
 				broadcast({
@@ -1111,7 +1297,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				if (!isSafeSegment(sampleId)) return errorResponse('Invalid sampleId', 400)
 				const run = evalDb.getRun(runId)
 				if (!run) return errorResponse('Run not found', 404)
-				const traceRoot = resolve(run.traceDir)
+				const traceRoot = resolveRunTraceDir(run.traceDir, runsRoot, run.runId)
 				if (run.mode === 'batch') {
 					const p = resolve(traceRoot, `${sampleId}.batch.json`)
 					if (!p.startsWith(`${traceRoot}${sep}`)) return errorResponse('Forbidden', 403)
@@ -1236,6 +1422,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					)
 				}
 				settingsStore.update(patch)
+				if (patch.suiteSources !== undefined) invalidateSuiteCaches()
 				return jsonResponse({ settings: settingsStore.getRedacted() })
 			}
 

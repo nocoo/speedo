@@ -16,13 +16,12 @@
 
 ## 2. 多测试集分类分层管理与任意粒度运行契约
 
-### 2.1 多测试集注册表与共享音频池（`data/datasets/`）
+### 2.1 多源评测集注册表（内置 `suites/` + 可配置外置仓库）
 
-系统支持在 `data/datasets/` 下**同时管理多个独立版本化测试集**（如 `smoke-v1.0`、`baseline-100-v1.0`、`golden-200-v1.0`、`roso-meetings-v1.0`），通过顶层 `catalog.json` 统一发现，并通过 `_audio_pool/` 内容寻址硬链接（`os.link`）实现跨集零重复磁盘占用：
+系统采用统一标准化目录契约同时管理**内置公开集**（Speedo 仓内 `suites/`：`smoke-v1.0`、`baseline-100-v1.0`）与**可配置外置集**（如私有 Git 仓 `teams-eval-cases/suites/`，通过 Web UI 或 `speedo sources add <path>` 动态加载）：
 
-- **`data/datasets/catalog.json`**：维护本地全部已封版测试集的清单、样本规模、分层/切片/语种分布与 `manifestSha256`；
-- **`data/datasets/_audio_pool/<sha256[:2]>/<sha256>.wav`**：全局唯一的 `16kHz 16-bit Mono PCM WAV` 物理音频池；
-- **`data/datasets/<dataset_id>/`**：自包含测试集包，内含 `dataset.json`（版本卡）、`manifest.jsonl`（样本明细）、`slices.json`（8 维预构建倒排索引）与硬链接至共享池的 `audio/` 子目录。
+- **`<suite_root>/catalog.json` & `registry.json`**：维护该来源下全部已封版测试集的清单、样本规模、分层/切片/语种分布与 `manifestSha256`；
+- **`<suite_root>/<dataset_id>/`**：自包含测试集包，内含 `README.md`、`dataset.json`（版本卡）、`manifest.jsonl`（样本明细）、`slices.json`（8 维预构建倒排索引）与 `audio/<sha256[:2]>/<sha256>.wav`（`16kHz 16-bit Mono PCM WAV`）。
 
 ### 2.2 三级分层（Tiers）× 五大评测切片（Slices）分类体系
 
@@ -157,7 +156,7 @@ uv run scripts/seed_dataset.py --preset baseline-100
 uv run scripts/seed_dataset.py --preset golden-200
 
 # 3. 单独对任意本地测试集执行 RIFF PCM 头、SHA-256 指纹与词边界单调性校验
-uv run scripts/seed_dataset.py --verify-only ./data/datasets/baseline-100-v1.0
+uv run scripts/seed_dataset.py --verify-only ./suites/baseline-100-v1.0
 ```
 
 ### 3.2 `~/workspace/references/` 本地推理与自定义录音对齐环境
@@ -211,7 +210,7 @@ uv run scripts/seed_dataset.py --verify-only ./data/datasets/baseline-100-v1.0
 ### Milestone 1：内核闭环、标杆 Adapter 与 CLI 跑通
 
 1. **Monorepo 与质量地基**：初始化 Bun Workspace（`@speedo/shared`、`@speedo/core`、`@speedo/web` 占位）、`tsconfig.json` Strict Mode、`biome.json`、`osv-scanner.toml`、`.githooks/` 与 `.github/workflows/{pipeline,quality-slots}.yml`。
-2. **存储与纯 TS 计分内核**：实现 `bun:sqlite` 双库初始化（`data/app.sqlite` `0600` + `data/eval.sqlite` WAL 全量列 Schema）、标准 RIFF WAV 解析器、纯 TS 双态正则化器、中英混合 MER 编辑距离对齐器、流式 `TTFT / WFC / Stable Latency / NE` 分析器与 2,000 次说话人聚类 Bootstrap 检验器（配齐 `L1` 黄金单测，覆盖率达标 `90/85`）。
+2. **存储与纯 TS 计分内核**：实现 `bun:sqlite` 双库初始化（`~/.speedo/app.sqlite` `0600` + `~/.speedo/eval.sqlite` WAL 全量列 Schema）、标准 RIFF WAV 解析器、纯 TS 双态正则化器、中英混合 MER 编辑距离对齐器、流式 `TTFT / WFC / Stable Latency / NE` 分析器与 2,000 次说话人聚类 Bootstrap 检验器（配齐 `L1` 黄金单测，覆盖率达标 `90/85`）。
 3. **双轨执行引擎（Harness）**：实现带并发池的 `BatchRunner`、带单调绝对时钟 Pacer + 1.0s 尾静音 + `2ms LoopLagProbe` 的 `StreamingRunner` 及不可变 Trace 读写器与 `Zero-Cost Rescore` 引擎。
 4. **首批 Adapter 与冒烟建库**：实现 `deterministic-mock`、经 Larky Gateway 代理的 Azure MAI 双擎（`MAI-Transcribe-2.5` Batch + `MAI-Transcribe-2-Streaming` WS）与本地 Whisper HTTP Adapter；在 `~/workspace/references/` 配好本地 Whisper 服务，用 `speedo dataset` 生成 20 条 `tier0_smoke` 数据集跑通完整评测与 CLI 榜单输出。
 

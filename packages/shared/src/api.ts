@@ -1,5 +1,5 @@
 import type { AiEvaluationRecord, AiEvaluationScope, AiTriggerSource } from './ai.ts'
-import type { DatasetCatalogEntry } from './dataset.ts'
+import type { DatasetCatalogEntry, SuiteSourceStatus } from './dataset.ts'
 import type { ProviderDescriptor } from './provider.ts'
 import type {
 	ActiveRunSnapshot,
@@ -14,6 +14,7 @@ import type {
 
 export interface OverviewResponse {
 	datasets: DatasetCatalogEntry[]
+	suiteSources?: SuiteSourceStatus[]
 	providers: ProviderDescriptor[]
 	runs: RunSummaryItem[]
 	groups: EvalGroupRecord[]

@@ -6,22 +6,22 @@ Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Provide
 ## Commands & Pitfalls
 
 - Dev: `bun run dev` starts daemon (`127.0.0.1:37069`) + Vite UI (`127.0.0.1:7069` -> `https://speedo.dev.hexly.ai`); MAI Transcribe routes exclusively through Larky Gateway (`LARKY_MAI_BASE_URL` / `LARKY_API_KEY`, falling back to `~/.config/larky/keys/speedo.env` outside tests).
-- CLI: `bun run speedo -- <datasets|sync-roso|run|rescore --all>` (`sync-roso` imports Larky MAI gateway config from `~/.roso/app.sqlite` into `data/app.sqlite`).
-- Seeding: `uv run scripts/seed_dataset.py --preset <baseline-100|all-extended>`; seed env names live in `.env.example`.
+- CLI: `bun run speedo -- <sources|datasets|sync-roso|run|align|rescore --all>` (`sync-roso` imports Larky MAI gateway config from `~/.roso/app.sqlite` into `~/.speedo/app.sqlite`; `sources add <path>` mounts external suite repos).
+- Seeding: `uv run scripts/seed_dataset.py --preset <baseline-100|all-extended> --datasets-root <dir>`; seed env names live in `.env.example`.
 - Tests: `bun run test:e2e` runs Chromium on `127.0.0.1:27069` against prebuilt `packages/web/dist` (`bun run build` first; `SPEEDO_MOCK_PROVIDERS=1`).
 - Hooks: `bun run hooks:install` points `core.hooksPath` to `.githooks/` (`pre-push` runs L4 on port `27169`).
 
 ## Invariants
 
-- Decouple capture from scoring: runners emit monotonic `performance.now()` traces under `data/runs/<id>/traces/`; `ScoringEngine` rescores in pure TS.
+- Decouple capture from scoring: runners emit monotonic `performance.now()` traces under `~/.speedo/runs/<id>/traces/`; `ScoringEngine` rescores in pure TS.
 - Declare `ProviderCapabilities` honestly: local Whisper (`mlx-whisper`/`faster-whisper`/`whisper.cpp`) sets `supportsStreaming: false`; never fake streaming.
 - Anchor streaming latencies (`TTFT`/`WFC`/`Stable`/`Endpoint`) to forced-alignment ground truth; parse WAV via RIFF chunks, never fixed 44B offsets.
-- Keep SQLite DBs (`data/app.sqlite` `0600`, `data/eval.sqlite` WAL), datasets, traces, and `.env` Git-ignored; never commit audio, traces, or GUIDs.
-- Preserve multi-dataset coexistence (`data/datasets/catalog.json`, hard-linked `_audio_pool/`) and arbitrary-granularity `DatasetRunSelector` execution.
-- Route local ASR runtimes through Kiwy (`http://127.0.0.1:37070/v1`) and keep the offline forced aligner under `~/workspace/references/forced-aligner`; offline seeding uses `uv`, while evaluation stays pure TS.
+- Separate built-in public suites from runtime state and private suites: `suites/` (`smoke-v1.0`, `baseline-100-v1.0`) is checked into Speedo; private suites live in external Git checkouts (e.g. `~/workspace/work/teams/teams-eval-cases`) mounted via `sources` / UI; runtime state (`~/.speedo/app.sqlite` `0600`, `~/.speedo/eval.sqlite` WAL, `runs/`, `evaluations/`, `playground/`) and `.env` stay outside Git.
+- Preserve multi-source suite coexistence (built-in `suites/` + configured external `suiteSources` in `app.sqlite` / `SPEEDO_SUITE_PATHS`) and arbitrary-granularity `DatasetRunSelector` execution.
+- Route local ASR and forced-alignment runtimes through Kiwy (`http://127.0.0.1:37070/v1`); offline seeding/backup uses `uv`, while evaluation and alignment client stay pure TS.
 - Enforce MVVM in `packages/web` (`@nocoo/basalt`): read-only Cases Explorer, zero-DOM `*.state.ts` ViewModels, and Views without raw controls or `fetch`.
 - Keep all user-visible UI strings in `packages/web/src/i18n/messages/` (co-located `en` + `zh` per domain); when adding, renaming, or removing UI features, update both locales and pass `i18n.state.test.ts` (key parity, `{param}` match, and unused-key check).
-- Isolate tests from `./data/` and dev ports (`7069`/`37069`): unit/L3 use `mkdtempSync` + port `0`; L4 uses `127.0.0.1:27069` (`SPEEDO_MOCK_PROVIDERS=1`).
+- Isolate tests from `~/.speedo/`, built-in `suites/`, and dev ports (`7069`/`37069`): unit/L3 use `mkdtempSync` + explicit `builtinSuitesDir` + port `0`; L4 uses `127.0.0.1:27069` (`SPEEDO_MOCK_PROVIDERS=1`).
 
 ## Quality Exceptions
 
@@ -32,13 +32,13 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 
 ## Skills
 
-- `speedo-datasets` ([SKILL.md](.agents/skills/speedo-datasets/SKILL.md)): backup, restore, and verify Git-ignored datasets and eval state on Google Drive.
-- `speedo-asr-runtimes` ([SKILL.md](.agents/skills/speedo-asr-runtimes/SKILL.md)): manage local ASR runtimes via Kiwy (`http://127.0.0.1:37070/v1`) and onboard new local ASR models.
+- `speedo-datasets` ([SKILL.md](.agents/skills/speedo-datasets/SKILL.md)): manage built-in `suites/`, external suite repos (`teams-eval-cases`), `~/.speedo/` runtime state, and Google Drive secondary backups.
+- `speedo-asr-runtimes` ([SKILL.md](.agents/skills/speedo-asr-runtimes/SKILL.md)): manage local ASR & forced-alignment runtimes via Kiwy (`http://127.0.0.1:37070/v1`) and onboard new local models.
 
 ## Resources & Isolation
 
 | Lane | Endpoint / State | Boundary |
 | --- | --- | --- |
-| Dev | `https://speedo.dev.hexly.ai` (`:7069`), daemon `:37069`, `./data/` | Daily evaluation DBs, datasets, and traces (Git-ignored) |
-| Local ASR / Refs | Kiwy (`127.0.0.1:37070/v1`, `kiwy.dev.hexly.ai`), `~/workspace/references/forced-aligner` | Unified local ASR gateway and offline aligner |
-| Tests | Unit/L3: port `0` + `mkdtempSync`; L4: `127.0.0.1:27069` | Synthetic WAV fixtures & deterministic mock adapter only |
+| Dev | `https://speedo.dev.hexly.ai` (`:7069`), daemon `:37069`, `~/.speedo/` | Runtime DBs & traces (`~/.speedo/`), built-in `suites/`, external mounted repos |
+| Local ASR / Align | Kiwy (`127.0.0.1:37070/v1`, `kiwy.dev.hexly.ai`) | Unified local ASR & `Qwen3-ForcedAligner-0.6B` gateway |
+| Tests | Unit/L3: port `0` + `mkdtempSync` + explicit `builtinSuitesDir`; L4: `127.0.0.1:27069` | Synthetic WAV fixtures & deterministic mock adapter only |

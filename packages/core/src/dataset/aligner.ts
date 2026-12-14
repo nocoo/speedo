@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type {
 	AlignmentMeta,
 	DatasetCard,
@@ -15,7 +15,12 @@ import {
 import { DEFAULT_KIWY_BASE_URL } from '../db/app-settings.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
 import { normalizeSpoken, tokenizeMerUnits } from '../scoring/normalizer.ts'
-import { loadDatasetBundle, loadDatasetCatalog, sha256Hex } from './loader.ts'
+import {
+	type SuiteSourceInput,
+	loadDatasetBundle,
+	loadDatasetCatalog,
+	sha256Hex,
+} from './loader.ts'
 
 export const DEFAULT_ALIGNER_MODEL = 'alignment/default'
 export const QWEN3_FA_MAX_CHUNK_MS = 120_000
@@ -457,7 +462,7 @@ function appendAlignerInfo(existing: string, tag: string): string {
 }
 
 export async function alignDatasetSamples(options: {
-	datasetsRoot: string
+	datasetsRoot: string | readonly string[] | readonly SuiteSourceInput[]
 	datasetId: string
 	evalDb?: EvalDatabase
 	baseUrl?: string
@@ -479,8 +484,8 @@ export async function alignDatasetSamples(options: {
 		chunked: boolean
 	}) => void
 }): Promise<DatasetAlignmentSummary> {
-	const root = resolve(options.datasetsRoot)
-	const bundle = loadDatasetBundle(root, options.datasetId)
+	const bundle = loadDatasetBundle(options.datasetsRoot, options.datasetId)
+	const owningRoot = dirname(bundle.datasetDir)
 	const samples = bundle.samples.map((s) => ({
 		...s,
 		audio: { ...s.audio },
@@ -614,12 +619,18 @@ export async function alignDatasetSamples(options: {
 				totalClamped += res.diagnostics.clampedCount
 				if (res.diagnostics.monotonicRepaired) anyRepaired = true
 
+				const chunkMinMs = Math.max(0, Math.round(chunk.startMs))
+				const chunkMaxMs = Math.min(parsed.durationMs, Math.round(chunk.endMs))
 				for (const w of res.words) {
-					const startMs = Math.min(parsed.durationMs, Math.round(w.startMs + chunk.startMs))
-					const endMs = Math.min(
-						parsed.durationMs,
-						Math.max(startMs, Math.round(w.endMs + chunk.startMs)),
-					)
+					const prevEndMs = mergedWords[mergedWords.length - 1]?.endMs ?? 0
+					const rawStart = Math.round(w.startMs + chunk.startMs)
+					const rawEnd = Math.round(w.endMs + chunk.startMs)
+					const boundedStart = Math.min(chunkMaxMs, Math.max(chunkMinMs, rawStart))
+					const startMs = Math.min(chunkMaxMs, Math.max(prevEndMs, boundedStart))
+					const endMs = Math.min(chunkMaxMs, Math.max(startMs, rawEnd))
+					if (startMs !== rawStart || endMs !== rawEnd) {
+						anyRepaired = true
+					}
 					mergedWords.push({ unit: w.unit, startMs, endMs })
 				}
 			}
@@ -722,9 +733,9 @@ export async function alignDatasetSamples(options: {
 			`${JSON.stringify(slicesPayload, null, 2)}\n`,
 		)
 
-		const catalogPath = join(root, 'catalog.json')
+		const catalogPath = join(owningRoot, 'catalog.json')
 		if (existsSync(catalogPath)) {
-			const catalog = loadDatasetCatalog(root)
+			const catalog = loadDatasetCatalog(owningRoot)
 			const updatedCatalog: DatasetCatalog = {
 				...catalog,
 				updatedAt: nowIso,

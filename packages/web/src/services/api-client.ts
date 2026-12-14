@@ -5,6 +5,7 @@ import type {
 	AuditTag,
 	CaseCrossRunOutcome,
 	CompareRunsResponse,
+	DatasetCatalogEntry,
 	DatasetDetailResponse,
 	DatasetGlossaryRecord,
 	DatasetRunSelector,
@@ -12,7 +13,9 @@ import type {
 	EvalInvokeConfig,
 	EvalMode,
 	EvaluatedSampleDetail,
+	FolderBrowseResponse,
 	ManifestSample,
+	NativeFolderPickResponse,
 	OverviewResponse,
 	PlaygroundSessionRecord,
 	PlaygroundTargetSpec,
@@ -24,6 +27,8 @@ import type {
 	SampleTracePayload,
 	SelectorPreviewResponse,
 	SliceAggregateRecord,
+	SuiteSourceConfig,
+	SuiteSourceStatus,
 } from '@speedo/shared'
 
 let inflightOverview: Promise<OverviewResponse> | null = null
@@ -405,6 +410,61 @@ export async function probeProvider(providerId: string): Promise<ProviderProbeRe
 	return requestJson(`/api/providers/${encodeURIComponent(providerId)}/probe`, {
 		method: 'POST',
 	})
+}
+
+export interface SuiteSourcesMutationResponse {
+	source?: SuiteSourceConfig
+	deleted?: boolean
+	suiteSources: SuiteSourceStatus[]
+	datasets: DatasetCatalogEntry[]
+}
+
+export async function fetchSuiteSources(): Promise<SuiteSourcesMutationResponse> {
+	return requestJson('/api/suite-sources')
+}
+
+export async function addSuiteSourceApi(
+	path: string,
+	label?: string,
+): Promise<SuiteSourcesMutationResponse> {
+	return requestJson('/api/suite-sources', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ path, ...(label?.trim() ? { label: label.trim() } : {}) }),
+	})
+}
+
+export async function updateSuiteSourceApi(
+	id: string,
+	patch: { enabled?: boolean; label?: string },
+): Promise<SuiteSourcesMutationResponse> {
+	return requestJson(`/api/suite-sources/${encodeURIComponent(id)}`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(patch),
+	})
+}
+
+export async function deleteSuiteSourceApi(id: string): Promise<SuiteSourcesMutationResponse> {
+	return requestJson(`/api/suite-sources/${encodeURIComponent(id)}`, {
+		method: 'DELETE',
+	})
+}
+
+export async function reloadSuiteSourcesApi(): Promise<SuiteSourcesMutationResponse> {
+	return requestJson('/api/suite-sources/reload', { method: 'POST' })
+}
+
+export async function browseFoldersApi(path?: string): Promise<FolderBrowseResponse> {
+	return requestJson('/api/suite-sources/browse', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(path?.trim() ? { path: path.trim() } : {}),
+	})
+}
+
+export async function pickNativeFolderApi(): Promise<NativeFolderPickResponse> {
+	return requestJson('/api/suite-sources/pick-native', { method: 'POST' })
 }
 
 export function subscribeRunEvents(onEvent: (ev: RunStreamSseEvent) => void): () => void {

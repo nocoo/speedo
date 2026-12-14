@@ -5,14 +5,17 @@ You can inspect all data and control every capability of this local Speedo ASR e
 
 - **Entrypoint**: \`bun run speedo -- <command> [args] [options]\`
 - **Machine-readable output**: Pass \`--json\` to any read/write command for clean JSON on stdout.
-- **Data isolation**: Override \`SPEEDO_DATA_DIR=/path/to/dir\` (default: \`./data\`). Set \`SPEEDO_MOCK_PROVIDERS=1\` for deterministic offline testing.
+- **State & Suites**: Runtime state defaults to \`~/.speedo\` (override \`SPEEDO_DATA_DIR\` or \`SPEEDO_HOME\`). Built-in suites (\`smoke-v1.0\`, \`baseline-100-v1.0\`) load from repo \`suites/\` (override \`SPEEDO_BUILTIN_SUITES_DIR\`); external suite folders load from \`app.sqlite\` (\`sources add <path>\`) or \`SPEEDO_SUITE_PATHS\`. Set \`SPEEDO_MOCK_PROVIDERS=1\` for deterministic offline testing.
 - **Web UI**: \`https://speedo.dev.hexly.ai\` (local dev daemon on \`:37069\`).
 
 ---
 
-## 1. Discovery & System Status
+## 1. Discovery, Suite Sources & System Status
 \`\`\`bash
 bun run speedo -- status --json                  # Suites, providers, runs, groups, AI evals, normalizer version
+bun run speedo -- sources --json                 # Built-in + configured external suite folders & health status
+bun run speedo -- sources add /path/to/suites --label "Teams Eval Cases" --json
+bun run speedo -- sources remove <sourceId> --json
 bun run speedo -- datasets --json                # All Suites (sample counts, slices, langs, MFA, notes, run counts)
 bun run speedo -- models --json                  # All ASR models (capabilities, pricing/hr, configured status)
 bun run speedo -- models --mode streaming --json # Filter models by track (batch | streaming)

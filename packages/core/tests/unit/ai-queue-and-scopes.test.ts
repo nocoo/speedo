@@ -93,7 +93,11 @@ function seedWorkspace(): { dir: string; datasetId: string } {
 describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 	test('AiEvalQueue caches by evidenceHash, deduplicates in-flight targets, respects force, and emits SSE events', async () => {
 		const { dir } = seedWorkspace()
-		const router = createSpeedoRouter({ dataDir: dir, mockProviders: true })
+		const router = createSpeedoRouter({
+			dataDir: dir,
+			builtinSuitesDir: join(dir, 'datasets'),
+			mockProviders: true,
+		})
 		const events: RunStreamSseEvent[] = []
 		let judgeInvocations = 0
 
@@ -183,6 +187,7 @@ describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 		const { dir, datasetId } = seedWorkspace()
 		const router = createSpeedoRouter({
 			dataDir: dir,
+			builtinSuitesDir: join(dir, 'datasets'),
 			mockProviders: true,
 			autoAnalyzeInMock: true,
 		})

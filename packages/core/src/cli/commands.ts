@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type {
@@ -19,12 +20,20 @@ import {
 	probeProviderConnection,
 	resolveProviderAdapter,
 } from '../adapters/registry.ts'
+import { parseEnvSuitePaths, resolveBuiltinSuitesDir, resolveSpeedoHome } from '../config/paths.ts'
 import {
 	DEFAULT_ALIGNER_MODEL,
 	type DatasetAlignmentSummary,
 	alignDatasetSamples,
 } from '../dataset/aligner.ts'
-import { loadDatasetBundle, loadDatasetCatalog, selectDatasetSamples } from '../dataset/loader.ts'
+import {
+	type SuiteSourceInput,
+	buildActiveSuiteSources,
+	loadDatasetBundle,
+	loadDatasetCatalogFromSources,
+	resolveSuiteSourceRoot,
+	selectDatasetSamples,
+} from '../dataset/loader.ts'
 import { AppSettingsStore, resolveLarkyMaiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
@@ -39,6 +48,8 @@ import { buildSpeedoCliSkillPrompt } from './skill-prompt.ts'
 
 export interface CliRuntimeDeps {
 	dataDir?: string
+	builtinSuitesDir?: string | null
+	extraSuitePaths?: string[]
 	env?: Record<string, string | undefined>
 	fetchImpl?: typeof globalThis.fetch
 	larkyConfigPath?: string
@@ -69,21 +80,45 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		return
 	}
 
-	const dataDir = resolve(deps?.dataDir ?? env.SPEEDO_DATA_DIR?.trim() ?? './data')
-	const datasetsRoot = join(dataDir, 'datasets')
+	const dataDir = resolveSpeedoHome(env, deps?.dataDir)
+	mkdirSync(dataDir, { recursive: true })
+	const builtinSuitesDir = resolveBuiltinSuitesDir(env, deps?.builtinSuitesDir)
+	const envSuitePaths = [...parseEnvSuitePaths(env), ...(deps?.extraSuitePaths ?? [])]
 	const runsRoot = join(dataDir, 'runs')
 	const appDbPath = join(dataDir, 'app.sqlite')
 	const evalDbPath = join(dataDir, 'eval.sqlite')
 	const mockEnabled = env.SPEEDO_MOCK_PROVIDERS === '1'
 
+	const loadSuiteSources = (): SuiteSourceInput[] => {
+		const store = new AppSettingsStore(appDbPath, env, undefined, deps?.larkyConfigPath)
+		try {
+			return buildActiveSuiteSources({
+				builtinSuitesDir,
+				configuredSources: store.get().suiteSources,
+				envSuitePaths,
+			})
+		} finally {
+			store.close()
+		}
+	}
+
 	switch (subcommand) {
+		case 'sources':
+			return handleSources(restArgs, {
+				appDbPath,
+				builtinSuitesDir,
+				envSuitePaths,
+				env,
+				larkyConfigPath: deps?.larkyConfigPath,
+				write,
+			})
 		case 'datasets':
-			return handleDatasets(restArgs, { datasetsRoot, evalDbPath, write })
+			return handleDatasets(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
 		case 'suite-note':
 			return handleSuiteNote(restArgs, { evalDbPath, write })
 		case 'suite-glossary':
 			return handleSuiteGlossary(restArgs, {
-				datasetsRoot,
+				suiteSources: loadSuiteSources(),
 				appDbPath,
 				evalDbPath,
 				env,
@@ -92,7 +127,7 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				write,
 			})
 		case 'cases':
-			return handleCases(restArgs, { datasetsRoot, evalDbPath, write })
+			return handleCases(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
 		case 'models':
 			return handleModels(restArgs, {
 				appDbPath,
@@ -130,7 +165,7 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		case 'status':
 			return handleStatus(restArgs, {
 				dataDir,
-				datasetsRoot,
+				suiteSources: loadSuiteSources(),
 				appDbPath,
 				evalDbPath,
 				env,
@@ -140,7 +175,7 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			})
 		case 'run':
 			return handleRun(restArgs, {
-				datasetsRoot,
+				suiteSources: loadSuiteSources(),
 				runsRoot,
 				appDbPath,
 				evalDbPath,
@@ -155,10 +190,16 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		case 'show':
 			return handleShow(restArgs, { evalDbPath, write })
 		case 'rescore':
-			return handleRescore(restArgs, { datasetsRoot, evalDbPath, write })
+			return handleRescore(restArgs, {
+				suiteSources: loadSuiteSources(),
+				runsRoot,
+				evalDbPath,
+				write,
+			})
 		case 'align':
 			return handleAlign(restArgs, {
-				datasetsRoot,
+				suiteSources: loadSuiteSources(),
+				runsRoot,
 				evalDbPath,
 				env,
 				mockEnabled,
@@ -167,7 +208,7 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			})
 		case 'judge-semantic':
 			return handleJudgeSemantic(restArgs, {
-				datasetsRoot,
+				suiteSources: loadSuiteSources(),
 				appDbPath,
 				evalDbPath,
 				env,
@@ -178,9 +219,9 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		case 'exclude':
 			return handleExclude(restArgs, { evalDbPath, write })
 		case 'compare':
-			return handleCompare(restArgs, { datasetsRoot, evalDbPath, write })
+			return handleCompare(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
 		case 'bad-cases':
-			return handleBadCases(restArgs, { datasetsRoot, evalDbPath, write })
+			return handleBadCases(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
 		case 'audit':
 			return handleAudit(restArgs, { evalDbPath, write })
 		case 'groups':
@@ -188,22 +229,99 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		case 'ai':
 			return handleAi(restArgs, { evalDbPath, write })
 		case 'serve':
-			return handleServe(restArgs, { dataDir, write })
+			return handleServe(restArgs, {
+				dataDir,
+				builtinSuitesDir,
+				extraSuitePaths: envSuitePaths,
+				write,
+			})
 		default:
 			throw new Error(`Unknown command '${subcommand}'. Run with --help or --skill for usage.`)
 	}
 }
 
+function handleSources(
+	args: string[],
+	ctx: {
+		appDbPath: string
+		builtinSuitesDir: string | null
+		envSuitePaths: string[]
+		env: Record<string, string | undefined>
+		larkyConfigPath?: string
+		write: (s: string) => void
+	},
+): void {
+	const { values, positionals } = parseArgs({
+		args,
+		allowPositionals: true,
+		options: {
+			label: { type: 'string' },
+			json: { type: 'boolean', default: false },
+		},
+		strict: true,
+	})
+	const action = positionals[0] ?? 'list'
+	const target = positionals[1]
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
+	try {
+		if (action === 'add') {
+			if (!target) throw new Error('Usage: speedo sources add <path> [--label <name>]')
+			const inspected = resolveSuiteSourceRoot(target)
+			if (!inspected.exists) throw new Error(`Directory not found: ${target}`)
+			store.addSuiteSource(target, values.label)
+		} else if (action === 'remove' || action === 'rm') {
+			if (!target) throw new Error('Usage: speedo sources remove <id-or-path>')
+			const ok = store.removeSuiteSource(target)
+			if (!ok) throw new Error(`Suite source '${target}' not found`)
+		} else if (action === 'enable' || action === 'disable') {
+			if (!target) throw new Error(`Usage: speedo sources ${action} <id>`)
+			const updated = store.updateSuiteSource(target, { enabled: action === 'enable' })
+			if (!updated) throw new Error(`Suite source '${target}' not found`)
+		} else if (action !== 'list') {
+			throw new Error(
+				`Unknown sources subcommand '${action}'. Use list, add, remove, enable, or disable.`,
+			)
+		}
+
+		const sources = buildActiveSuiteSources({
+			builtinSuitesDir: ctx.builtinSuitesDir,
+			configuredSources: store.get().suiteSources,
+			envSuitePaths: ctx.envSuitePaths,
+		})
+		const multi = loadDatasetCatalogFromSources(sources)
+		if (values.json) {
+			ctx.write(JSON.stringify({ suiteSources: multi.statuses }, null, 2))
+			return
+		}
+		ctx.write(`Suite Sources (${multi.statuses.length}):\n`)
+		for (const s of multi.statuses) {
+			const state = !s.enabled ? 'disabled' : s.exists ? `${s.suiteCount} suites` : 'missing'
+			ctx.write(`- [${s.kind}] ${s.id} | ${s.label} (${state})`)
+			ctx.write(`  path    : ${s.path}`)
+			if (s.resolvedPath && s.resolvedPath !== s.path) {
+				ctx.write(`  resolved: ${s.resolvedPath}`)
+			}
+			if (s.datasetIds.length > 0) {
+				ctx.write(`  suites  : ${s.datasetIds.join(', ')}`)
+			}
+			if (s.error) ctx.write(`  error   : ${s.error}`)
+		}
+	} finally {
+		store.close()
+	}
+}
+
 function handleDatasets(
 	args: string[],
-	ctx: { datasetsRoot: string; evalDbPath: string; write: (s: string) => void },
+	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
 ): void {
 	const { values } = parseArgs({
 		args,
 		options: { json: { type: 'boolean', default: false } },
 		strict: true,
 	})
-	const catalog = loadDatasetCatalog(ctx.datasetsRoot)
+	const multi = loadDatasetCatalogFromSources(ctx.suiteSources)
+	const catalog = multi.catalog
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
 		const notes = evalDb.listDatasetNotes()
@@ -220,14 +338,25 @@ function handleDatasets(
 			runCount: runCounts.get(d.datasetId) ?? 0,
 		}))
 		if (values.json) {
-			ctx.write(JSON.stringify({ datasetsRoot: ctx.datasetsRoot, datasets: enriched }, null, 2))
+			ctx.write(
+				JSON.stringify(
+					{
+						suiteSources: multi.statuses,
+						datasetsRoot: multi.activeRoots[0] ?? '',
+						datasets: enriched,
+					},
+					null,
+					2,
+				),
+			)
 			return
 		}
-		ctx.write(`Datasets Root: ${ctx.datasetsRoot} (${enriched.length} registered)\n`)
+		ctx.write(`Suite Sources: ${multi.statuses.length} (${enriched.length} registered suites)\n`)
 		for (const d of enriched) {
 			const mins = (d.totalDurationMs / 60_000).toFixed(1)
+			const srcTag = d.sourceKind ? ` | ${d.sourceKind}:${d.sourceLabel ?? d.sourceId}` : ''
 			ctx.write(
-				`- ${d.datasetId} (${d.sampleCount} samples | speech=${d.speechSampleCount}, nonSpeech=${d.nonSpeechCount}, mfaAligned=${d.mfaWordAlignedSamples} | ${mins} min | runs=${d.runCount})`,
+				`- ${d.datasetId} (${d.sampleCount} samples | speech=${d.speechSampleCount}, nonSpeech=${d.nonSpeechCount}, mfaAligned=${d.mfaWordAlignedSamples} | ${mins} min | runs=${d.runCount}${srcTag})`,
 			)
 			ctx.write(`  tiers : ${JSON.stringify(d.tiers)}`)
 			ctx.write(`  slices: ${JSON.stringify(d.slices)}`)
@@ -282,7 +411,7 @@ function handleSuiteNote(
 async function handleSuiteGlossary(
 	args: string[],
 	ctx: {
-		datasetsRoot: string
+		suiteSources: SuiteSourceInput[]
 		appDbPath: string
 		evalDbPath: string
 		env: Record<string, string | undefined>
@@ -317,7 +446,7 @@ async function handleSuiteGlossary(
 			const settings = new AppSettingsStore(ctx.appDbPath, ctx.env).get()
 			await extractDatasetGlossary({
 				datasetId,
-				datasetsRoot: ctx.datasetsRoot,
+				datasetsRoot: ctx.suiteSources,
 				evalDb,
 				magpieBaseUrl: settings.magpie.baseUrl,
 				magpieApiKey: settings.magpie.apiKey,
@@ -357,7 +486,7 @@ async function handleSuiteGlossary(
 
 function handleCases(
 	args: string[],
-	ctx: { datasetsRoot: string; evalDbPath: string; write: (s: string) => void },
+	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
 ): void {
 	const { values, positionals } = parseArgs({
 		args,
@@ -375,7 +504,7 @@ function handleCases(
 	})
 	const datasetId = positionals[0]
 	if (!datasetId) throw new Error('Usage: speedo cases <datasetId> [--sample <id>] [--slice <csv>]')
-	const bundle = loadDatasetBundle(ctx.datasetsRoot, datasetId)
+	const bundle = loadDatasetBundle(ctx.suiteSources, datasetId)
 
 	if (values.sample) {
 		const sample = bundle.samples.find((s) => s.sampleId === values.sample)
@@ -669,7 +798,7 @@ function handleStatus(
 	args: string[],
 	ctx: {
 		dataDir: string
-		datasetsRoot: string
+		suiteSources: SuiteSourceInput[]
 		appDbPath: string
 		evalDbPath: string
 		env: Record<string, string | undefined>
@@ -683,7 +812,8 @@ function handleStatus(
 		options: { json: { type: 'boolean', default: false } },
 		strict: true,
 	})
-	const catalog = loadDatasetCatalog(ctx.datasetsRoot)
+	const multi = loadDatasetCatalogFromSources(ctx.suiteSources)
+	const catalog = multi.catalog
 	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
@@ -729,7 +859,7 @@ function handleStatus(
 async function handleRun(
 	args: string[],
 	ctx: {
-		datasetsRoot: string
+		suiteSources: SuiteSourceInput[]
 		runsRoot: string
 		appDbPath: string
 		evalDbPath: string
@@ -786,7 +916,7 @@ async function handleRun(
 	}
 
 	if (values['dry-run']) {
-		const bundle = loadDatasetBundle(ctx.datasetsRoot, selector.datasetId)
+		const bundle = loadDatasetBundle(ctx.suiteSources, selector.datasetId)
 		const selected = selectDatasetSamples(bundle, selector)
 		ctx.write(
 			JSON.stringify(
@@ -887,7 +1017,7 @@ async function handleRun(
 		}
 
 		const result = await executeEvaluationRun({
-			datasetsRoot: ctx.datasetsRoot,
+			datasetsRoot: ctx.suiteSources,
 			runsRoot: ctx.runsRoot,
 			evalDb,
 			adapter,
@@ -1050,7 +1180,12 @@ function handleShow(args: string[], ctx: { evalDbPath: string; write: (s: string
 
 function handleRescore(
 	args: string[],
-	ctx: { datasetsRoot: string; evalDbPath: string; write: (s: string) => void },
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		runsRoot: string
+		evalDbPath: string
+		write: (s: string) => void
+	},
 ): void {
 	const { values } = parseArgs({
 		args,
@@ -1078,7 +1213,12 @@ function handleRescore(
 			fmtMer: number | null
 		}> = []
 		for (const rid of targets) {
-			const out = rescoreExistingRun({ datasetsRoot: ctx.datasetsRoot, evalDb, runId: rid })
+			const out = rescoreExistingRun({
+				datasetsRoot: ctx.suiteSources,
+				runsRoot: ctx.runsRoot,
+				evalDb,
+				runId: rid,
+			})
 			const allAgg = out.sliceAggregates.find((a) => a.sliceKey === 'ALL')
 			results.push({
 				runId: rid,
@@ -1107,7 +1247,8 @@ function handleRescore(
 async function handleAlign(
 	args: string[],
 	ctx: {
-		datasetsRoot: string
+		suiteSources: SuiteSourceInput[]
+		runsRoot: string
 		evalDbPath: string
 		env: Record<string, string | undefined>
 		mockEnabled: boolean
@@ -1135,7 +1276,7 @@ async function handleAlign(
 	})
 
 	const rawTarget = values.dataset ?? positionals[0]
-	const catalog = loadDatasetCatalog(ctx.datasetsRoot)
+	const catalog = loadDatasetCatalogFromSources(ctx.suiteSources).catalog
 	const targetDatasetIds =
 		values.all || rawTarget === 'all'
 			? catalog.datasets.map((d) => d.datasetId)
@@ -1161,7 +1302,7 @@ async function handleAlign(
 	try {
 		for (const datasetId of targetDatasetIds) {
 			const summary = await alignDatasetSamples({
-				datasetsRoot: ctx.datasetsRoot,
+				datasetsRoot: ctx.suiteSources,
 				datasetId,
 				evalDb: values['dry-run'] ? undefined : evalDb,
 				baseUrl,
@@ -1201,7 +1342,12 @@ async function handleAlign(
 			)
 			const runs = evalDb.listRuns().filter((r) => alignedDatasets.has(r.datasetId))
 			for (const run of runs) {
-				rescoreExistingRun({ datasetsRoot: ctx.datasetsRoot, evalDb, runId: run.runId })
+				rescoreExistingRun({
+					datasetsRoot: ctx.suiteSources,
+					runsRoot: ctx.runsRoot,
+					evalDb,
+					runId: run.runId,
+				})
 				rescoredRunIds.push(run.runId)
 			}
 			if (!values.json && rescoredRunIds.length > 0) {
@@ -1239,7 +1385,7 @@ async function handleAlign(
 async function handleJudgeSemantic(
 	args: string[],
 	ctx: {
-		datasetsRoot: string
+		suiteSources: SuiteSourceInput[]
 		appDbPath: string
 		evalDbPath: string
 		env: Record<string, string | undefined>
@@ -1307,7 +1453,7 @@ async function handleJudgeSemantic(
 		for (const run of targetRuns) {
 			let bundle = bundleCache.get(run.datasetId)
 			if (!bundle) {
-				bundle = loadDatasetBundle(ctx.datasetsRoot, run.datasetId)
+				bundle = loadDatasetBundle(ctx.suiteSources, run.datasetId)
 				bundleCache.set(run.datasetId, bundle)
 			}
 			const { samples } = selectDatasetSamples(bundle, run.selector)
@@ -1399,7 +1545,7 @@ function handleExclude(
 
 function handleCompare(
 	args: string[],
-	ctx: { datasetsRoot: string; evalDbPath: string; write: (s: string) => void },
+	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
 ): void {
 	const { values, positionals } = parseArgs({
 		args,
@@ -1421,7 +1567,7 @@ function handleCompare(
 			const candidateRun = evalDb.getRun(candId)
 			if (!baselineRun) throw new Error(`Baseline run '${baseId}' not found`)
 			if (!candidateRun) throw new Error(`Candidate run '${candId}' not found`)
-			const bundle = loadDatasetBundle(ctx.datasetsRoot, baselineRun.datasetId)
+			const bundle = loadDatasetBundle(ctx.suiteSources, baselineRun.datasetId)
 			const res = buildCompareRunsResponse({
 				baseline: baselineRun,
 				candidate: candidateRun,
@@ -1531,7 +1677,7 @@ function handleCompare(
 
 function handleBadCases(
 	args: string[],
-	ctx: { datasetsRoot: string; evalDbPath: string; write: (s: string) => void },
+	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
 ): void {
 	const { values, positionals } = parseArgs({
 		args,
@@ -1548,7 +1694,7 @@ function handleBadCases(
 	try {
 		const run = evalDb.getRun(runId)
 		if (!run) throw new Error(`Run '${runId}' not found`)
-		const bundle = loadDatasetBundle(ctx.datasetsRoot, run.datasetId)
+		const bundle = loadDatasetBundle(ctx.suiteSources, run.datasetId)
 		const report = analyzeBadCases(runId, bundle.samples, evalDb.getSampleScores(runId))
 		const limit = Math.max(1, Number.parseInt(values.limit ?? '15', 10) || 15)
 		if (values.json) {
@@ -1734,7 +1880,12 @@ function handleAi(args: string[], ctx: { evalDbPath: string; write: (s: string) 
 
 async function handleServe(
 	args: string[],
-	ctx: { dataDir: string; write: (s: string) => void },
+	ctx: {
+		dataDir: string
+		builtinSuitesDir: string | null
+		extraSuitePaths: string[]
+		write: (s: string) => void
+	},
 ): Promise<void> {
 	const { values } = parseArgs({
 		args,
@@ -1751,6 +1902,8 @@ async function handleServe(
 		port,
 		hostname,
 		dataDir: ctx.dataDir,
+		builtinSuitesDir: ctx.builtinSuitesDir,
+		extraSuitePaths: ctx.extraSuitePaths,
 		...(values['static-dir'] ? { staticDir: resolve(values['static-dir']) } : {}),
 	})
 	ctx.write(`Speedo daemon listening on ${handle.url} (dataDir=${ctx.dataDir})`)
@@ -1808,6 +1961,7 @@ Agent Quickstart:
 
 Commands (append --json on read/write commands for machine-readable JSON):
   status                          System overview (suites, providers, runs, groups, AI evals)
+  sources [list|add|remove]       Manage external suite folders (builtin suites/ always loaded)
   datasets                        List registered Suites, slices, languages, notes, and run counts
   suite-note <datasetId>          Read or update a Suite note (--set <text> | --clear)
   suite-glossary <datasetId>      Manage Suite fixed vocabulary (--extract | --set <csv> | --clear)

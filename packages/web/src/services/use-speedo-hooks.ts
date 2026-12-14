@@ -13,7 +13,9 @@ import type {
 	EvalInvokeConfig,
 	EvalMode,
 	EvaluatedSampleDetail,
+	FolderBrowseResponse,
 	ManifestSample,
+	NativeFolderPickResponse,
 	PlaygroundSessionRecord,
 	PlaygroundTargetSpec,
 	ProviderProbeResult,
@@ -22,12 +24,17 @@ import type {
 	SampleTracePayload,
 	SelectorPreviewResponse,
 	SliceAggregateRecord,
+	SuiteSourceStatus,
 } from '@speedo/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
 	type SettingsUpdatePatch,
+	type SuiteSourcesMutationResponse,
+	addSuiteSourceApi,
+	browseFoldersApi,
 	compareRuns,
 	deleteDatasetGlossary,
+	deleteSuiteSourceApi,
 	extractDatasetGlossaryApi,
 	fetchBadCases,
 	fetchCaseCrossRunHistory,
@@ -39,11 +46,14 @@ import {
 	fetchRunSamples,
 	fetchSampleTrace,
 	fetchSettings,
+	fetchSuiteSources,
 	groupExistingRuns,
 	launchEvalGroup,
 	launchSingleRun,
+	pickNativeFolderApi,
 	previewDatasetSelector,
 	probeProvider,
+	reloadSuiteSourcesApi,
 	runPlaygroundAudio,
 	runPlaygroundCase,
 	saveDatasetGlossary,
@@ -53,6 +63,7 @@ import {
 	triggerAiEvaluation,
 	triggerSemanticJudge,
 	updateSettings,
+	updateSuiteSourceApi,
 } from './api-client.ts'
 
 export type { SettingsUpdatePatch }
@@ -713,5 +724,104 @@ export function useDatasetGlossaryMutation(): {
 		saveGlossary: saveDatasetGlossary,
 		clearGlossary: deleteDatasetGlossary,
 		extractGlossary: extractDatasetGlossaryApi,
+	}
+}
+
+export function useSuiteSourcesController(
+	initialSources?: readonly SuiteSourceStatus[],
+	onChanged?: () => void,
+	onError?: (err: Error) => void,
+): {
+	sources: SuiteSourceStatus[]
+	loading: boolean
+	refresh: () => Promise<SuiteSourcesMutationResponse | null>
+	addSource: (path: string, label?: string) => Promise<SuiteSourcesMutationResponse>
+	toggleSource: (id: string, enabled: boolean) => Promise<SuiteSourcesMutationResponse>
+	removeSource: (id: string) => Promise<SuiteSourcesMutationResponse>
+	reloadSources: () => Promise<SuiteSourcesMutationResponse>
+	browseFolders: (path?: string) => Promise<FolderBrowseResponse>
+	pickNativeFolder: () => Promise<NativeFolderPickResponse>
+} {
+	const [sources, setSources] = useState<SuiteSourceStatus[]>(
+		initialSources ? [...initialSources] : [],
+	)
+	const [loading, setLoading] = useState(!initialSources)
+	const onChangedRef = useLatestRef(onChanged)
+	const onErrorRef = useLatestRef(onError)
+
+	useEffect(() => {
+		if (initialSources) {
+			setSources([...initialSources])
+			setLoading(false)
+		}
+	}, [initialSources])
+
+	const refresh = useCallback(async () => {
+		setLoading(true)
+		try {
+			const res = await fetchSuiteSources()
+			setSources(res.suiteSources)
+			return res
+		} catch (err) {
+			onErrorRef.current?.(err instanceof Error ? err : new Error(String(err)))
+			return null
+		} finally {
+			setLoading(false)
+		}
+	}, [onErrorRef])
+
+	useEffect(() => {
+		if (!initialSources) {
+			void refresh()
+		}
+	}, [initialSources, refresh])
+
+	const addSource = useCallback(
+		async (path: string, label?: string) => {
+			const res = await addSuiteSourceApi(path, label)
+			setSources(res.suiteSources)
+			onChangedRef.current?.()
+			return res
+		},
+		[onChangedRef],
+	)
+
+	const toggleSource = useCallback(
+		async (id: string, enabled: boolean) => {
+			const res = await updateSuiteSourceApi(id, { enabled })
+			setSources(res.suiteSources)
+			onChangedRef.current?.()
+			return res
+		},
+		[onChangedRef],
+	)
+
+	const removeSource = useCallback(
+		async (id: string) => {
+			const res = await deleteSuiteSourceApi(id)
+			setSources(res.suiteSources)
+			onChangedRef.current?.()
+			return res
+		},
+		[onChangedRef],
+	)
+
+	const reloadSources = useCallback(async () => {
+		const res = await reloadSuiteSourcesApi()
+		setSources(res.suiteSources)
+		onChangedRef.current?.()
+		return res
+	}, [onChangedRef])
+
+	return {
+		sources,
+		loading,
+		refresh,
+		addSource,
+		toggleSource,
+		removeSource,
+		reloadSources,
+		browseFolders: browseFoldersApi,
+		pickNativeFolder: pickNativeFolderApi,
 	}
 }

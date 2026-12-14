@@ -4,13 +4,14 @@ dist/
 coverage/
 *.tsbuildinfo
 
-# Local runtime state, SQLite databases, datasets & immutable traces (NEVER commit)
+# Local runtime state, SQLite databases & stray audio (runtime state lives in ~/.speedo/)
 data/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
 *.db
 *.wav
+!suites/**/*.wav
 *.flac
 *.mp3
 *.m4a

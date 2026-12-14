@@ -331,6 +331,60 @@ describe('Qwen3-ForcedAligner Integration (Client, Chunker, Scoring Engine & CLI
 		}
 	})
 
+	test('alignDatasetSamples clamps out-of-range timestamps monotonically across chunk boundaries', async () => {
+		const ws = createTempDatasetWorkspace()
+		try {
+			// Replace mfa-absent sample with a 2-unit synthetic audio and return overflowing timestamps
+			const overflowFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+				const form = init?.body as FormData
+				const units = JSON.parse(String(form.get('units') ?? '[]')) as string[]
+				return new Response(
+					JSON.stringify({
+						task: 'align',
+						model: 'qwen3-forced-aligner-0.6b',
+						duration: 2.4,
+						resolutionMs: 80,
+						speechOnsetMs: 0,
+						speechOffsetMs: 9999,
+						words: units.map((unit, idx) => ({
+							unit,
+							// Intentionally overshoot duration and invert ordering on last unit
+							startMs: idx === units.length - 1 ? 100 : 2800,
+							endMs: idx === units.length - 1 ? 200 : 3500,
+						})),
+						diagnostics: {
+							unitCount: units.length,
+							zeroDurationCount: 0,
+							clampedCount: 0,
+							monotonicRepaired: false,
+							healthScore: 1,
+						},
+					}),
+					{ status: 200 },
+				)
+			}) as unknown as typeof globalThis.fetch
+
+			const res = await alignDatasetSamples({
+				datasetsRoot: ws.datasetsRoot,
+				datasetId: 'align-smoke',
+				fetchImpl: overflowFetch,
+			})
+			expect(res.aligned).toBe(2)
+			const loaded = loadDatasetBundle(ws.datasetsRoot, 'align-smoke')
+			for (const s of loaded.samples) {
+				let prevEnd = 0
+				for (const w of s.wordAlignments) {
+					expect(w.startMs).toBeGreaterThanOrEqual(prevEnd)
+					expect(w.endMs).toBeGreaterThanOrEqual(w.startMs)
+					expect(w.endMs).toBeLessThanOrEqual(s.audio.durationMs)
+					prevEnd = w.endMs
+				}
+			}
+		} finally {
+			ws.cleanup()
+		}
+	})
+
 	test('requestKiwyAlignment sends X-Kiwy-Caller and units FormData and validates errors', async () => {
 		const wav = makeSyntheticToneWithSilenceWav(1600, 700, 800)
 		let capturedCaller = ''
@@ -767,6 +821,7 @@ describe('Qwen3-ForcedAligner Integration (Client, Chunker, Scoring Engine & CLI
 			const outLines: string[] = []
 			await runSpeedoCli(['align', '--all', '--rescore', '--json'], {
 				dataDir: ws.root,
+				builtinSuitesDir: ws.datasetsRoot,
 				env: { SPEEDO_MOCK_PROVIDERS: '1' },
 				write: (s) => outLines.push(s),
 			})
@@ -813,6 +868,7 @@ describe('Qwen3-ForcedAligner Integration (Client, Chunker, Scoring Engine & CLI
 			const dryOut: string[] = []
 			await runSpeedoCli(['align', '--dataset', 'align-smoke', '--dry-run'], {
 				dataDir: ws.root,
+				builtinSuitesDir: ws.datasetsRoot,
 				env: { SPEEDO_MOCK_PROVIDERS: '1' },
 				write: (s) => dryOut.push(s),
 			})

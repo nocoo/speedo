@@ -57,11 +57,11 @@ flowchart LR
         Builder["Dataset Builder CLI (转码 / roso 录音导入 / 对齐建库)"]
     end
 
-    subgraph Data["仓内本地数据区 (data/, Git Ignored)"]
-        AppDB["data/app.sqlite (0600, Provider 配置与凭据)"]
-        EvalDB["data/eval.sqlite (WAL, 样本索引/Run/计分/切片聚合)"]
-        Datasets["data/datasets/<id>/ (dataset.json + manifest.jsonl + WAV)"]
-        Traces["data/runs/<run_id>/traces/ (.batch.json & .stream.jsonl)"]
+    subgraph Data["运行态存储 (~/.speedo/) 与多源评测集 (suites/ + 外置仓库)"]
+        AppDB["~/.speedo/app.sqlite (0600, Provider 配置、凭据与外置目录)"]
+        EvalDB["~/.speedo/eval.sqlite (WAL, 样本索引/Run/计分/切片聚合)"]
+        Datasets["suites/ (内置集) + 外置仓库 suites/<id>/ (dataset.json + manifest.jsonl + WAV)"]
+        Traces["~/.speedo/runs/<run_id>/traces/ (.batch.json & .stream.jsonl)"]
     end
 
     subgraph Web["Web 诊断工作台 (packages/web, React 19 + @nocoo/basalt MVVM)"]
@@ -85,7 +85,7 @@ flowchart LR
 
 ```text
 speedo/
-├── .gitignore                      # 严格忽略 data/、.env*（除 .env.example）、*.sqlite*、*.wav
+├── .gitignore                      # 忽略 data/、.env*（除 .env.example）、*.sqlite*、仓外 *.wav（放行 suites/**/*.wav）
 ├── .env.example                    # 环境变量种子模板（绝不含真实密钥或租户 ID）
 ├── AGENTS.md                       # AI 协作项目契约（英文，system1 v2 Profile A）
 ├── Retrospective.md                # 事故复盘记录
@@ -99,22 +99,20 @@ speedo/
 │   └── 03-dataset-pipeline-quality-and-roadmap.md
 ├── scripts/
 │   └── seed_dataset.py             # PEP 723 (uv) 开源流式抽样、MFA 词边界合并与多集索引构建器
-├── data/                           # 仓内本地运行数据目录（Git 彻底忽略）
-│   ├── app.sqlite                  # 本机设置与端点凭据库（文件权限强制 0600）
-│   ├── eval.sqlite                 # 评测主数据库（WAL 模式）
-│   ├── datasets/
-│   │   ├── catalog.json            # 多测试集总注册表（记录本地全部可用测试集及其分层/切片摘要）
-│   │   ├── _audio_pool/            # 内容寻址共享 WAV 池（跨数据集硬链接复用，零重复磁盘占用）
-│   │   ├── smoke-v1.0/             # 独立极速冒烟测试集（16 条，20s 跑完连通性与静音红线）
-│   │   └── baseline-100-v1.0/      # 100 条五切片等比基线集（可扩展并存 golden-200 / roso 专项集）
-│   │       ├── dataset.json        # 数据集版本卡、分类统计与全局 SHA-256
-│   │       ├── slices.json         # 8 维分类分层倒排索引（支撑 O(1) 任意粒度筛选运行）
-│   │       ├── manifest.jsonl      # 样本双态真值、标签与物理强制对齐词边界
-│   │       └── audio/              # 16kHz 16-bit Mono PCM WAV（按 sha256[:2]/ 分桶硬链接）
-│   └── runs/
-│       └── run_20261208_abc123/
-│           ├── env_snapshot.json   # 宿主机硬件、推理参数指纹与 LoopLag 自检报告
-│           └── traces/             # <sample_id>.batch.json 或 <sample_id>.stream.jsonl
+├── suites/                         # 内置开源评测集（随仓提交，始终自动加载）
+│   ├── README.md                   # 内置集清单与标准化目录规范
+│   ├── catalog.json                # DatasetCatalog v1.0.0
+│   ├── registry.json               # 集合级元数据摘要
+│   ├── smoke-v1.0/                 # 16 条极速冒烟与静音红线集
+│   └── baseline-100-v1.0/          # 100 条五切片等比基线集
+│       ├── README.md               # 单集说明、切片与语种统计
+│       ├── dataset.json            # 数据集版本卡、分类统计与全局 SHA-256
+│       ├── slices.json             # 8 维分类分层倒排索引（支撑 O(1) 任意粒度筛选运行）
+│       ├── manifest.jsonl          # 样本双态真值、标签与词级强制对齐边界
+│       └── audio/                  # 自包含 16kHz 16-bit Mono PCM WAV（按 sha256[:2]/ 分桶）
+# 运行态目录位于 ~/.speedo/（SPEEDO_DATA_DIR / SPEEDO_HOME 可覆写）：
+#   ~/.speedo/{app.sqlite (0600), eval.sqlite (WAL), runs/<run_id>/traces/, evaluations/, playground/}
+# 私有外置集位于独立 Git 仓库（如 ~/workspace/work/teams/teams-eval-cases/suites/），在 UI/CLI 动态挂载。
 └── packages/
     ├── shared/                     # @speedo/shared：前后端共享 TS 类型契约、Zod Schema、常量
     │   └── src/
@@ -142,27 +140,27 @@ speedo/
 
 | 环境通道 | 域名 / 监听端点 | 存储路径 | 隔离边界 |
 | :--- | :--- | :--- | :--- |
-| **日常开发 (Dev)** | Web UI：`https://speedo.dev.hexly.ai` → `127.0.0.1:7068`<br>Daemon API：`127.0.0.1:37068` | 仓内 `./data/app.sqlite`、`./data/eval.sqlite`、`./data/datasets/`、`./data/runs/` | 开发者日常评测资产与历史榜单；自动化测试严禁读写该目录或占用日常端口 |
+| **日常开发 (Dev)** | Web UI：`https://speedo.dev.hexly.ai` → `127.0.0.1:7069`<br>Daemon API：`127.0.0.1:37069` | `~/.speedo/{app.sqlite,eval.sqlite,runs/}` + 内置 `suites/` + 外置挂载仓库 | 开发者日常评测资产与历史榜单；自动化测试严禁读写 `~/.speedo` 或占用日常端口 |
 | **单测与集成 (`L1/L3`)** | 动态回环端口 `127.0.0.1:0` | 每次运行独立 `mkdtempSync` 临时目录 + 内存/临时 SQLite | 使用内置确定性 `MockAdapter` 与合成 WAV 夹具，运行完毕自动清理 |
 | **浏览器冒烟 (`L4 E2E`)** | 预构建静态与隔离服务：`127.0.0.1:27068`（预留 E2E `17068`） | 独立临时目录 + `_test_marker` 校验（`SPEEDO_MOCK_PROVIDERS=1`） | 消费 `B1` 构建产物启动，零真实外部云 API 调用 |
 
 ---
 
-## 3. 仓内本地存储契约与全量 SQLite Schema
+## 3. 本地存储契约与全量 SQLite Schema
 
-所有本地状态集中在仓内 `data/` 目录（由 `.gitignore` 整体排除，不提交 Git），同时允许在设置中挂载仓外只读大体积音频数据集路径。
+运行态状态集中在 `~/.speedo/`（不进入 Speedo Git 仓库），内置公开集随仓存放于 `suites/`，私有集存放于独立 Git 仓并在 UI/CLI 动态挂载。
 
 ### 3.1 双 SQLite 物理职责划分
 
-1. **`data/app.sqlite`（应用配置与凭据库，创建时强制 `chmod 0600`）**：
-   - 存储 Provider 连接配置（如 Larky MAI 网关 `baseUrl`、`apiKey`、`streamingDeployment`、本地 Whisper 服务 `baseUrl`、其他云端 API Key、额外挂载的数据集扫描目录）。
+1. **`~/.speedo/app.sqlite`（应用配置与凭据库，创建时强制 `chmod 0600`）**：
+   - 存储 Provider 连接配置（Larky MAI 网关 `baseUrl`/`apiKey`、本地 Kiwy 端点、其他云端 API Key）以及外置评测集目录列表 `suiteSources`。
    - 配置优先级：**`app.sqlite 用户保存配置 > 环境变量 (LARKY_MAI_BASE_URL / LARKY_API_KEY) > ~/.config/larky/keys/speedo.env（测试外自动回退）`**。
    - Web API `GET /api/settings` 严格执行脱敏，仅返回 `hasApiKey: boolean` 与掩码摘要，绝不向浏览器回传明文密钥。
-2. **`data/eval.sqlite`（评测主数据库）**：
+2. **`~/.speedo/eval.sqlite`（评测主数据库）**：
    - 初始化默认开启 `PRAGMA journal_mode = WAL;`、`PRAGMA synchronous = NORMAL;`、`PRAGMA foreign_keys = ON;`，确保后台高并发跑分写入与前端多维切片透视查询互不阻塞。
    - 相比原始草稿，以下 Schema **已一次性补齐第 6 节定义的全部基础与专项指标列**（含 `b_wer`、`u_wer`、`punct_f1`、`itn_fspr`、`wbe_mae_ms`、`wts_f1_*`、`tail3_exact_match`、`rtfx_engine`、`wfc_p95_ms` 等），确保 Milestone 1–3 演进期间无需破坏性改表。
 
-### 3.2 `data/eval.sqlite` 完整建表契约
+### 3.2 `~/.speedo/eval.sqlite` 完整建表契约
 
 ```sql
 -- 1. 数据集版本注册表（不可变资产快照）
@@ -175,7 +173,7 @@ CREATE TABLE datasets (
   speech_sample_count INTEGER NOT NULL, -- is_non_speech = 0 的有效语音样本数
   non_speech_count INTEGER NOT NULL,    -- is_non_speech = 1 的静音/底噪红线夹具数
   total_duration_ms INTEGER NOT NULL,
-  manifest_path TEXT NOT NULL,          -- 支持相对 data/datasets/ 或外部绝对路径
+  manifest_path TEXT NOT NULL,          -- 指向内置 suites/ 或外置仓库的 manifest.jsonl 绝对路径
   created_at TEXT NOT NULL
 );
 
@@ -228,7 +226,7 @@ CREATE TABLE eval_runs (
   normalizer_version TEXT NOT NULL,     -- 当前计分使用的纯 TS 正则化引擎版本号
   env_snapshot_json TEXT NOT NULL,      -- JSON: OS, CPU/RAM, Bun 版本, clientLoopLagP99Ms, lateChunkPct
   batch_wall_ms REAL,                   -- Batch 模式批次全局起止墙钟跨度（用于计算吞吐 RTFx）
-  trace_dir TEXT NOT NULL,              -- 指向 data/runs/<run_id>/traces 不可变轨迹目录
+  trace_dir TEXT NOT NULL,              -- 指向 ~/.speedo/runs/<run_id>/traces 不可变轨迹目录
   started_at TEXT NOT NULL,
   completed_at TEXT,
   scored_at TEXT
@@ -409,15 +407,15 @@ CREATE INDEX idx_sample_scores_err ON sample_scores(run_id, norm_error_rate DESC
    - 支持一键为样本打标 `dirty_ground_truth`、`norm_missing_rule` 或 `confirmed_model_bug`。
 4. **`Runs & Rescore Manager`（评测任务调度与零成本重算中心）**
    - 勾选已注册 Provider、数据集与 `tier`、配置并发度或 `chunkMs` 发起评测；通过 SSE 实时展示样本进度条与 **`clientLoopLagMs` 压测端健康度指示灯**。
-   - 提供 **One-Click Rescore** 按钮：升级纯 TS 正则化词典或发布修订版数据集后，基于本地 `data/runs/*/traces/` 在数秒内重刷全历史 Run 指标并更新 `scored_at`。
-5. **`Providers & Settings`（混合模型与本地数据目录管理）**
-   - 可视化配置 Larky MAI 网关（`baseUrl`、`apiKey` 脱敏前缀、`streamingDeployment`）、本地 Whisper HTTP 端点（指向 `~/workspace/references/` 启动的本地服务端口）及外挂数据集目录，存入 `data/app.sqlite`（`0600`），并提供一键 **Test Connection / Warm-up Probe**。
+   - 提供 **One-Click Rescore** 按钮：升级纯 TS 正则化词典或发布修订版数据集后，基于本地 `~/.speedo/runs/*/traces/` 在数秒内重刷全历史 Run 指标并更新 `scored_at`。
+5. **`Providers & Settings`（混合模型与多源数据集目录管理）**
+   - 可视化配置 Larky MAI 网关（`baseUrl`、`apiKey` 脱敏前缀、`streamingDeployment`）、本地 Kiwy 端点及外置数据集目录（支持内置目录浏览与 macOS 原生文件夹选择），存入 `~/.speedo/app.sqlite`（`0600`），并提供一键 **Test Connection / Warm-up Probe**。
 
 ---
 
 ## 5. 验证标准
 
-- **存储与隔离验证**：确认 `.gitignore` 完全覆盖 `data/`、`.env*`（除 `.env.example`）与 `*.sqlite*`；`git status` 在跑完完整评测与生成 Trace 后保持 100% 干净；`data/app.sqlite` 文件权限恒为 `0600`。
+- **存储与隔离验证**：确认仓内无 `./data/` 目录，运行态均位于 `~/.speedo/`，`~/.speedo/app.sqlite` 文件权限恒为 `0600`，`git status` 在跑完完整评测与生成 Trace 后保持 100% 干净。
 - **Schema 完整性验证**：在 `bun:sqlite` WAL 模式下执行建表、插入、级联删除与并发读写集成测试，确认 `sample_scores` 与 `run_slice_aggregates` 全部基础及专项列可无损完成 `Zero-Cost Rescore` 幂等覆盖并保留 `audit_tag`。
 - **Basalt 设计与 MVVM 合规验证**：通过 `system1-design-basalt` D0–D6 标准核查双主题表面层级、零裸 HTML 表单控件、`>= 11px` 字号下限，且 `packages/web/src/viewmodels/*.state.ts` 在无 DOM 环境下达到 `90/85` 单元测试覆盖率。
 

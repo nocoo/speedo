@@ -7,6 +7,7 @@ import type {
 	StreamTraceRecord,
 } from '@speedo/shared'
 import { listProviderDescriptors } from '../../adapters/registry.ts'
+import { resolveRunTraceDir } from '../../config/paths.ts'
 import { selectDatasetSamples } from '../../dataset/loader.ts'
 import {
 	type MagpieEvidenceInput,
@@ -47,7 +48,10 @@ export function buildAiEvidenceForTarget(
 						if (!sample) return null
 						let streamSummary: StreamTraceSummary | undefined
 						if (run.mode === 'streaming') {
-							const tracePath = join(run.traceDir, `${sample.sampleId}.stream.jsonl`)
+							const tracePath = join(
+								resolveRunTraceDir(run.traceDir, ctx.runsRoot, run.runId),
+								`${sample.sampleId}.stream.jsonl`,
+							)
 							if (existsSync(tracePath)) {
 								try {
 									const records = readFileSync(tracePath, 'utf8')

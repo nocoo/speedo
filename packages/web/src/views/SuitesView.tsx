@@ -15,6 +15,13 @@ import {
 } from '@nocoo/basalt/components/chart'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from '@nocoo/basalt/components/dialog'
 import { Field } from '@nocoo/basalt/components/field'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
@@ -22,8 +29,16 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { Textarea } from '@nocoo/basalt/components/textarea'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { ArrowLeftRight, BookOpen, Database, Play, Save, Sparkles } from '@nocoo/basalt/icons'
-import type { DatasetCatalogEntry, RunSummaryItem } from '@speedo/shared'
+import {
+	ArrowLeftRight,
+	BookOpen,
+	Database,
+	FolderOpen,
+	Play,
+	Save,
+	Sparkles,
+} from '@nocoo/basalt/icons'
+import type { DatasetCatalogEntry, RunSummaryItem, SuiteSourceStatus } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
 	Bar,
@@ -49,6 +64,7 @@ import { ModelChip } from '../components/ModelChip.tsx'
 import { SliceChartSkeleton } from '../components/PageSkeletons.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
+import { SuiteSourcesPanel } from '../components/SuiteSourcesPanel.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
@@ -272,6 +288,7 @@ function DiscriminationChartTooltip({ active, payload }: CustomTooltipRenderArgs
 
 export function SuitesView({
 	datasets,
+	suiteSources,
 	runs,
 	initialDatasetId,
 	initialTab,
@@ -283,6 +300,7 @@ export function SuitesView({
 	onNoteSaved,
 }: {
 	datasets: readonly DatasetCatalogEntry[]
+	suiteSources?: readonly SuiteSourceStatus[]
 	runs: readonly RunSummaryItem[]
 	initialDatasetId?: string
 	initialTab?: string
@@ -316,6 +334,7 @@ export function SuitesView({
 	const [glossarySummaryDraft, setGlossarySummaryDraft] = useState('')
 	const [savingGlossary, setSavingGlossary] = useState(false)
 	const [extractingGlossary, setExtractingGlossary] = useState(false)
+	const [sourcesDialogOpen, setSourcesDialogOpen] = useState(false)
 
 	useEffect(() => {
 		if (initialDatasetId && suiteRows.some((r) => r.datasetId === initialDatasetId)) {
@@ -509,6 +528,17 @@ export function SuitesView({
 							</div>
 							<div className="flex flex-wrap items-center gap-1.5">
 								<Code className="text-basalt-xs">{row.datasetId}</Code>
+								{row.sourceKind ? (
+									<InfoBadge
+										tone={row.sourceKind === 'builtin' ? 'info' : 'neutral'}
+										variant="outline"
+										tooltip={row.sourcePath ?? row.sourceLabel}
+									>
+										{row.sourceKind === 'builtin'
+											? t('suites.source.builtin')
+											: row.sourceLabel || t('suites.source.external')}
+									</InfoBadge>
+								) : null}
 								<span className="text-basalt-xs text-basalt-muted-foreground">
 									{t('suites.table.sliceLangMeta', {
 										slices: row.sliceCount,
@@ -939,24 +969,44 @@ export function SuitesView({
 				title={t('suites.title')}
 				description={t('suites.description')}
 				actions={
-					selectedSuite ? (
-						<div className="flex flex-wrap items-center gap-2">
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => onBrowseCases(selectedSuite.datasetId)}
-							>
-								<Database className="mr-1.5 size-3.5" />
-								{t('suites.action.browseCases')}
-							</Button>
-							<Button type="button" onClick={() => onLaunchRun(selectedSuite.datasetId)}>
-								<Play className="mr-1.5 size-3.5" />
-								{t('suites.action.runEval')}
-							</Button>
-						</div>
-					) : null
+					<div className="flex flex-wrap items-center gap-2">
+						<Button type="button" variant="outline" onClick={() => setSourcesDialogOpen(true)}>
+							<FolderOpen className="mr-1.5 size-3.5" />
+							{t('suites.action.manageSources')}
+						</Button>
+						{selectedSuite ? (
+							<>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => onBrowseCases(selectedSuite.datasetId)}
+								>
+									<Database className="mr-1.5 size-3.5" />
+									{t('suites.action.browseCases')}
+								</Button>
+								<Button type="button" onClick={() => onLaunchRun(selectedSuite.datasetId)}>
+									<Play className="mr-1.5 size-3.5" />
+									{t('suites.action.runEval')}
+								</Button>
+							</>
+						) : null}
+					</div>
 				}
 			/>
+
+			<Dialog open={sourcesDialogOpen} onOpenChange={setSourcesDialogOpen}>
+				<DialogContent size="xl">
+					<DialogHeader>
+						<DialogTitle>{t('suites.sources.title')}</DialogTitle>
+						<DialogDescription>{t('suites.sources.description')}</DialogDescription>
+					</DialogHeader>
+					<SuiteSourcesPanel
+						embedded
+						initialSources={suiteSources}
+						onSourcesChanged={onNoteSaved}
+					/>
+				</DialogContent>
+			</Dialog>
 
 			<StatGrid columns={4}>
 				<StatCard

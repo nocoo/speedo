@@ -1,5 +1,5 @@
 import type { DatasetGlossaryRecord, ManifestSample } from '@speedo/shared'
-import { loadDatasetBundle } from '../dataset/loader.ts'
+import { type SuiteSourceInput, loadDatasetBundle } from '../dataset/loader.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
 import { type FetchLike, extractChatCompletionContent } from './semantic-judge.ts'
 
@@ -292,7 +292,7 @@ export function parseGlossaryExtractionResponse(rawText: string): {
 
 export async function extractDatasetGlossary(params: {
 	datasetId: string
-	datasetsRoot: string
+	datasetsRoot: string | readonly string[] | readonly SuiteSourceInput[]
 	evalDb: EvalDatabase
 	magpieBaseUrl: string
 	magpieApiKey: string

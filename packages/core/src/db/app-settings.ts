@@ -1,13 +1,15 @@
 import { Database } from 'bun:sqlite'
+import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type {
 	AiAutomationSettings,
 	LarkyKeySource,
 	LocalEngineSettings,
 	RedactedAppSettings,
 	SpeedoAppSettings,
+	SuiteSourceConfig,
 } from '@speedo/shared'
 import {
 	isAllowedLarkyGatewayUrl,
@@ -15,6 +17,7 @@ import {
 	normalizeLarkyGatewayUrl,
 	readLarkyConfigFromEnvFile,
 } from '../adapters/larky-auth.ts'
+import { expandHomePath } from '../config/paths.ts'
 
 function clampAiConcurrency(value: number | undefined, fallback = 1): number {
 	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
@@ -32,6 +35,40 @@ function mergeAiAutomation(
 			typeof patch?.autoAnalyzeGroup === 'boolean' ? patch.autoAnalyzeGroup : base.autoAnalyzeGroup,
 		maxConcurrency: clampAiConcurrency(patch?.maxConcurrency, base.maxConcurrency),
 	}
+}
+
+function normalizeSuiteSources(raw?: readonly Partial<SuiteSourceConfig>[]): SuiteSourceConfig[] {
+	if (!Array.isArray(raw)) return []
+	const seenPaths = new Set<string>()
+	const seenIds = new Set<string>()
+	const out: SuiteSourceConfig[] = []
+	for (const item of raw) {
+		const rawPath = typeof item?.path === 'string' ? item.path.trim() : ''
+		if (!rawPath) continue
+		const resolved = resolve(expandHomePath(rawPath))
+		if (seenPaths.has(resolved)) continue
+		seenPaths.add(resolved)
+		let id = typeof item?.id === 'string' && item.id.trim() ? item.id.trim() : ''
+		if (!id || seenIds.has(id)) {
+			id = `src_${randomBytes(4).toString('hex')}`
+		}
+		seenIds.add(id)
+		const label =
+			typeof item?.label === 'string' && item.label.trim()
+				? item.label.trim()
+				: basename(resolved) || resolved
+		out.push({
+			id,
+			path: resolved,
+			label,
+			enabled: typeof item?.enabled === 'boolean' ? item.enabled : true,
+			addedAt:
+				typeof item?.addedAt === 'string' && item.addedAt.trim()
+					? item.addedAt.trim()
+					: new Date().toISOString(),
+		})
+	}
+	return out
 }
 
 export type GeminiKeySource = 'settings' | 'env' | 'magpie' | 'none'
@@ -289,6 +326,7 @@ export function defaultSpeedoSettings(
 				1,
 			),
 		},
+		suiteSources: [],
 	}
 }
 
@@ -334,6 +372,7 @@ export function redactSpeedoSettings(
 			hasApiKey: Boolean(settings.magpie.apiKey.trim()),
 		},
 		aiAutomation: { ...settings.aiAutomation },
+		suiteSources: settings.suiteSources.map((s) => ({ ...s })),
 	}
 }
 
@@ -386,6 +425,7 @@ export class AppSettingsStore {
 				localEngines: mergeLocalEngines(defaults.localEngines, saved.localEngines),
 				magpie: { ...defaults.magpie, ...saved.magpie },
 				aiAutomation: mergeAiAutomation(defaults.aiAutomation, saved.aiAutomation),
+				suiteSources: normalizeSuiteSources(saved.suiteSources),
 			}
 		} else {
 			this.current = defaults
@@ -418,6 +458,7 @@ export class AppSettingsStore {
 		localEngines?: Record<string, Partial<LocalEngineSettings>>
 		magpie?: Partial<SpeedoAppSettings['magpie']>
 		aiAutomation?: Partial<AiAutomationSettings>
+		suiteSources?: SuiteSourceConfig[]
 	}): SpeedoAppSettings {
 		const rawBaseUrl = patch.azureMai?.baseUrl
 		const nextBaseUrl =
@@ -483,10 +524,70 @@ export class AppSettingsStore {
 				apiKey: nextMagpieKey || this.current.magpie.apiKey,
 			},
 			aiAutomation: mergeAiAutomation(this.current.aiAutomation, patch.aiAutomation),
+			suiteSources:
+				patch.suiteSources !== undefined
+					? normalizeSuiteSources(patch.suiteSources)
+					: this.current.suiteSources.map((s) => ({ ...s })),
 		}
 		this.version++
 		this.persist()
 		return this.get()
+	}
+
+	addSuiteSource(rawPath: string, label?: string): SuiteSourceConfig {
+		const trimmed = rawPath.trim()
+		if (!trimmed) throw new Error('Suite source path is required')
+		const resolved = resolve(expandHomePath(trimmed))
+		const existing = this.current.suiteSources.find((s) => s.path === resolved)
+		if (existing) {
+			if (!existing.enabled || (label?.trim() && label.trim() !== existing.label)) {
+				this.updateSuiteSource(existing.id, {
+					enabled: true,
+					...(label?.trim() ? { label: label.trim() } : {}),
+				})
+				const refreshed = this.current.suiteSources.find((s) => s.id === existing.id)
+				if (refreshed) return { ...refreshed }
+			}
+			return { ...existing }
+		}
+		const entry: SuiteSourceConfig = {
+			id: `src_${randomBytes(4).toString('hex')}`,
+			path: resolved,
+			label: label?.trim() || basename(resolved) || resolved,
+			enabled: true,
+			addedAt: new Date().toISOString(),
+		}
+		this.update({ suiteSources: [...this.current.suiteSources, entry] })
+		return { ...entry }
+	}
+
+	updateSuiteSource(
+		id: string,
+		patch: { enabled?: boolean; label?: string },
+	): SuiteSourceConfig | null {
+		const idx = this.current.suiteSources.findIndex((s) => s.id === id)
+		if (idx < 0) return null
+		const next = this.current.suiteSources.map((s, i) =>
+			i === idx
+				? {
+						...s,
+						enabled: typeof patch.enabled === 'boolean' ? patch.enabled : s.enabled,
+						label: patch.label?.trim() ? patch.label.trim() : s.label,
+					}
+				: s,
+		)
+		this.update({ suiteSources: next })
+		const updated = this.current.suiteSources.find((s) => s.id === id)
+		return updated ? { ...updated } : null
+	}
+
+	removeSuiteSource(idOrPath: string): boolean {
+		const trimmed = idOrPath.trim()
+		const resolved = trimmed ? resolve(expandHomePath(trimmed)) : ''
+		const next = this.current.suiteSources.filter((s) => s.id !== trimmed && s.path !== resolved)
+		if (next.length === this.current.suiteSources.length) return false
+		this.update({ suiteSources: next })
+		return true
 	}
 
 	syncAzureMaiFromRoso(rosoDbPath = join(homedir(), '.roso', 'app.sqlite')): boolean {

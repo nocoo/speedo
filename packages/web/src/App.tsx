@@ -492,6 +492,7 @@ export function App() {
 				return (
 					<SuitesView
 						datasets={overview.datasets}
+						suiteSources={overview.suiteSources}
 						runs={activeRuns}
 						initialDatasetId={nav.datasetId}
 						initialTab={nav.tab}
@@ -795,6 +796,7 @@ export function App() {
 				return (
 					<SettingsView
 						providers={overview.providers}
+						suiteSources={overview.suiteSources}
 						normalizerVersion={overview.normalizerVersion}
 						rescoring={rescoring}
 						onRescoreAll={handleRescoreAll}

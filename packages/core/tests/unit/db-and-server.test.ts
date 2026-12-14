@@ -256,6 +256,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 		const { dir, staticDir, datasetId } = seedIsolatedWorkspace()
 		const router = createSpeedoRouter({
 			dataDir: dir,
+			builtinSuitesDir: join(dir, 'datasets'),
 			staticDir,
 			mockProviders: true,
 		})
@@ -408,6 +409,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 		const { dir, staticDir, datasetId } = seedIsolatedWorkspace()
 		const router = createSpeedoRouter({
 			dataDir: dir,
+			builtinSuitesDir: join(dir, 'datasets'),
 			staticDir,
 			mockProviders: true,
 		})
@@ -656,6 +658,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 		const { dir, staticDir, datasetId, wav } = seedIsolatedWorkspace()
 		const router = createSpeedoRouter({
 			dataDir: dir,
+			builtinSuitesDir: join(dir, 'datasets'),
 			staticDir,
 			mockProviders: true,
 		})
@@ -739,6 +742,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 
 			const errRouter = createSpeedoRouter({
 				dataDir: dir,
+				builtinSuitesDir: join(dir, 'datasets'),
 				staticDir,
 				mockProviders: false,
 			})

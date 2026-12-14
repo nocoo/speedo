@@ -141,6 +141,7 @@ async function main(): Promise<void> {
 		const childEnv = {
 			...process.env,
 			SPEEDO_DATA_DIR: dataDir,
+			SPEEDO_BUILTIN_SUITES_DIR: join(dataDir, 'datasets'),
 			SPEEDO_MOCK_PROVIDERS: '1',
 		}
 

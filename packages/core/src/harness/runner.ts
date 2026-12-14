@@ -15,7 +15,13 @@ import type {
 	StreamTraceRecord,
 } from '@speedo/shared'
 import { parseRiffPcm16MonoWav } from '../audio/wav.ts'
-import { loadDatasetBundle, selectDatasetSamples, sha256Hex } from '../dataset/loader.ts'
+import { resolveRunTraceDir } from '../config/paths.ts'
+import {
+	type SuiteSourceInput,
+	loadDatasetBundle,
+	selectDatasetSamples,
+	sha256Hex,
+} from '../dataset/loader.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
 import {
 	type ScoredRunOutput,
@@ -52,7 +58,7 @@ export interface SampleProgressEvent {
 }
 
 export interface RunEvaluationOptions {
-	datasetsRoot: string
+	datasetsRoot: string | readonly string[] | readonly SuiteSourceInput[]
 	runsRoot: string
 	evalDb: EvalDatabase
 	adapter: AsrModelAdapter
@@ -353,7 +359,8 @@ export async function executeEvaluationRun(
 }
 
 export function rescoreExistingRun(options: {
-	datasetsRoot: string
+	datasetsRoot: string | readonly string[] | readonly SuiteSourceInput[]
+	runsRoot?: string
 	evalDb: EvalDatabase
 	runId: string
 }): ScoredRunOutput {
@@ -388,10 +395,13 @@ export function rescoreExistingRun(options: {
 			}
 
 	const semanticJudgments = options.evalDb.getSemanticJudgmentMap(SEMANTIC_JUDGE_PROMPT_VERSION)
+	const effectiveTraceDir = options.runsRoot
+		? resolveRunTraceDir(run.traceDir, options.runsRoot, run.runId)
+		: run.traceDir
 	const scored = scoreRunFromTraces({
 		runId: run.runId,
 		mode: run.mode,
-		traceDir: run.traceDir,
+		traceDir: effectiveTraceDir,
 		samples,
 		capabilities,
 		batchWallMs: run.batchWallMs,

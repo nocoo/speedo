@@ -8,7 +8,7 @@ import { SensitiveInput } from '@nocoo/basalt/components/sensitive-input'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Cpu, RefreshCw, Save, Sparkles } from '@nocoo/basalt/icons'
-import type { ProviderDescriptor, ProviderProbeResult } from '@speedo/shared'
+import type { ProviderDescriptor, ProviderProbeResult, SuiteSourceStatus } from '@speedo/shared'
 import { useEffect, useState } from 'react'
 import { CountPill, InfoBadge } from '../components/MetricBadges.tsx'
 import {
@@ -18,6 +18,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { SuiteSourcesPanel } from '../components/SuiteSourcesPanel.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useSettingsController } from '../services/use-speedo-hooks.ts'
@@ -29,6 +30,7 @@ import {
 
 export function SettingsView({
 	providers,
+	suiteSources,
 	normalizerVersion,
 	rescoring,
 	onRescoreAll,
@@ -36,6 +38,7 @@ export function SettingsView({
 	onOpenModels,
 }: {
 	providers: readonly ProviderDescriptor[]
+	suiteSources?: readonly SuiteSourceStatus[]
 	normalizerVersion: string
 	rescoring: boolean
 	onRescoreAll: () => void
@@ -190,6 +193,8 @@ export function SettingsView({
 				</LayerCard.Body>
 			</LayerCard>
 
+			<SuiteSourcesPanel initialSources={suiteSources} onSourcesChanged={onSettingsChanged} />
+
 			<LayerCard>
 				<LayerCard.Header divided>
 					<LayerCard.Title className="flex items-center gap-2">
@@ -251,7 +256,7 @@ export function SettingsView({
 				<LayerCard.Header divided>
 					<LayerCard.Title className="flex items-center gap-2">
 						<span>{t('settings.magpie.title')}</span>
-						<Code className="text-basalt-sm">data/app.sqlite</Code>
+						<Code className="text-basalt-sm">~/.speedo/app.sqlite</Code>
 					</LayerCard.Title>
 					{magpieProbe ? (
 						<InfoBadge
@@ -355,10 +360,13 @@ export function SettingsView({
 				<LayerCard.Body>
 					<DescriptionList columns={2}>
 						<DescriptionList.Item term={t('settings.storage.credentialsStore')}>
-							<Code className="text-basalt-xs">data/app.sqlite (0600)</Code>
+							<Code className="text-basalt-xs">~/.speedo/app.sqlite (0600)</Code>
 						</DescriptionList.Item>
 						<DescriptionList.Item term={t('settings.storage.evalStore')}>
-							<Code className="text-basalt-xs">data/eval.sqlite (WAL)</Code>
+							<Code className="text-basalt-xs">~/.speedo/eval.sqlite (WAL)</Code>
+						</DescriptionList.Item>
+						<DescriptionList.Item term={t('settings.storage.builtinSuites')}>
+							<Code className="text-basalt-xs">suites/ (smoke-v1.0, baseline-100-v1.0)</Code>
 						</DescriptionList.Item>
 						<DescriptionList.Item term={t('settings.storage.larkyFallback')}>
 							{t('settings.storage.reuses')}{' '}

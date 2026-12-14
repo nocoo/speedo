@@ -11,14 +11,16 @@
 """
 Speedo Eval Datasets Backup, Integrity Lock & Fast Restore CLI.
 
-Mirrors local Git-ignored `data/datasets/` into Google Drive (`<My Drive>/speedo/datasets/`)
-using deterministic per-dataset `.tar.zst` bundles, human-readable manifests, SHA-256
-verification, and POSIX hard-link deduplication in `_audio_pool/`.
+Mirrors Speedo's built-in (`suites/`) and configured external suite roots
+(from `~/.speedo/app.sqlite`, `SPEEDO_SUITE_PATHS`, or `--suites-root`) into
+Google Drive (`<My Drive>/speedo/datasets/`) as deterministic `.tar.zst`
+bundles plus human-readable JSON manifests (`dataset.json`, `manifest.jsonl`,
+`slices.json`, `catalog.json`, `registry.json`, `checksums.json`).
 
 Usage:
   uv run scripts/datasets_sync.py status
-  uv run scripts/datasets_sync.py backup
-  uv run scripts/datasets_sync.py restore
+  uv run scripts/datasets_sync.py backup [--archive-existing]
+  uv run scripts/datasets_sync.py restore --target-root <dir>
   uv run scripts/datasets_sync.py verify
 """
 
@@ -30,6 +32,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import tarfile
 import tempfile
@@ -44,6 +47,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from seeder.common import log, update_datasets_catalog, verify_dataset_directory
 
 SCHEMA_VERSION = "1.0.0"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def resolve_default_speedo_home() -> Path:
+    for env_key in ("SPEEDO_DATA_DIR", "SPEEDO_HOME"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            return Path(val).expanduser().resolve()
+    return (Path.home() / ".speedo").resolve()
 
 
 def sha256_file(path: Path) -> str:
@@ -106,7 +118,7 @@ def resolve_gdrive_datasets_dir(cli_root: Path | None, required: bool = True) ->
     if required:
         raise RuntimeError(
             "No Google Drive mount found under ~/Library/CloudStorage/GoogleDrive-*; "
-            "pass --gdrive-root, set SPEEDO_GDRIVE_ROOT, or use `uv run scripts/seed_dataset.py`."
+            "pass --gdrive-root or set SPEEDO_GDRIVE_ROOT."
         )
     return None
 
@@ -130,6 +142,125 @@ def load_json_if_exists(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def list_suite_subdirs(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    out: list[Path] = []
+    for child in sorted(directory.iterdir()):
+        if not child.is_dir() or child.name.startswith((".", "_")):
+            continue
+        if (child / "dataset.json").is_file():
+            out.append(child)
+    return out
+
+
+def resolve_suite_root(raw_path: Path) -> tuple[str, Path | None, list[Path]]:
+    root = raw_path.expanduser().resolve()
+    if not root.is_dir():
+        return ("missing", None, [])
+    nested = root / "suites"
+    if nested.is_dir():
+        nested_suites = list_suite_subdirs(nested)
+        if nested_suites or (nested / "catalog.json").is_file():
+            return ("collection", nested, nested_suites)
+    direct_suites = list_suite_subdirs(root)
+    if direct_suites or (root / "catalog.json").is_file():
+        return ("collection", root, direct_suites)
+    if (root / "dataset.json").is_file():
+        return ("single", root, [root])
+    return ("empty", root, [])
+
+
+def read_configured_suite_sources(data_root: Path) -> list[tuple[str, Path]]:
+    app_db = data_root / "app.sqlite"
+    if not app_db.is_file():
+        return []
+    conn = sqlite3.connect(f"file:{app_db}?mode=ro", uri=True)
+    try:
+        row = conn.execute(
+            "SELECT value_json FROM app_settings WHERE key = 'primary'"
+        ).fetchone()
+        if not row:
+            return []
+        parsed = json.loads(row[0])
+        sources = parsed.get("suiteSources") or []
+        out: list[tuple[str, Path]] = []
+        for src in sources:
+            if not isinstance(src, dict) or not src.get("enabled", True):
+                continue
+            raw_path = str(src.get("path") or "").strip()
+            if not raw_path:
+                continue
+            label = str(src.get("label") or Path(raw_path).name or raw_path)
+            out.append((label, Path(raw_path).expanduser().resolve()))
+        return out
+    finally:
+        conn.close()
+
+
+def discover_local_datasets(
+    explicit_roots: list[Path] | None,
+    data_root: Path,
+) -> tuple[list[dict[str, Any]], dict[str, tuple[Path, dict[str, Any], str]]]:
+    candidate_roots: list[tuple[str, str, Path]] = []
+    seen_paths: set[Path] = set()
+
+    def push_root(kind: str, label: str, path: Path) -> None:
+        resolved = path.expanduser().resolve()
+        if resolved in seen_paths:
+            return
+        seen_paths.add(resolved)
+        candidate_roots.append((kind, label, resolved))
+
+    if explicit_roots:
+        for idx, p in enumerate(explicit_roots):
+            push_root("explicit", p.name or f"root-{idx}", p)
+    else:
+        builtin_env = os.environ.get("SPEEDO_BUILTIN_SUITES_DIR")
+        if builtin_env is not None:
+            if builtin_env.strip():
+                push_root("builtin", "Built-in Suites", Path(builtin_env.strip()))
+        else:
+            default_builtin = REPO_ROOT / "suites"
+            if default_builtin.is_dir():
+                push_root("builtin", "Built-in Suites", default_builtin)
+
+        for label, ext_path in read_configured_suite_sources(data_root):
+            push_root("external", label, ext_path)
+
+        env_paths = os.environ.get("SPEEDO_SUITE_PATHS", "").strip()
+        if env_paths:
+            for item in env_paths.split(os.pathsep):
+                if item.strip():
+                    p = Path(item.strip())
+                    push_root("external", p.name or item.strip(), p)
+
+    source_summaries: list[dict[str, Any]] = []
+    discovered: dict[str, tuple[Path, dict[str, Any], str]] = {}
+
+    for kind, label, root_path in candidate_roots:
+        mode, resolved_path, suite_dirs = resolve_suite_root(root_path)
+        found_ids: list[str] = []
+        for ds_dir in suite_dirs:
+            card = json.loads((ds_dir / "dataset.json").read_text(encoding="utf-8"))
+            did = card["datasetId"]
+            discovered[did] = (ds_dir, card, kind)
+            found_ids.append(did)
+        source_summaries.append(
+            {
+                "kind": kind,
+                "label": label,
+                "path": str(root_path),
+                "resolvedPath": str(resolved_path) if resolved_path else None,
+                "mode": mode,
+                "suiteCount": len(found_ids),
+                "datasetIds": sorted(found_ids),
+            }
+        )
+
+    return source_summaries, discovered
 
 
 def collect_dataset_audio_shas(manifest_path: Path) -> list[str]:
@@ -160,7 +291,10 @@ def pack_deterministic_bundle(dataset_dir: Path, target_bundle: Path) -> tuple[s
         with tmp_path.open("wb") as raw_out:
             with cctx.stream_writer(raw_out, closefd=False) as zstream:
                 with tarfile.open(fileobj=zstream, mode="w|") as tf:
-                    for meta_name in ("dataset.json", "manifest.jsonl", "slices.json"):
+                    meta_names = ["dataset.json", "manifest.jsonl", "slices.json"]
+                    if (dataset_dir / "README.md").is_file():
+                        meta_names.append("README.md")
+                    for meta_name in meta_names:
                         src = dataset_dir / meta_name
                         if not src.is_file():
                             raise FileNotFoundError(f"Missing required metadata file: {src}")
@@ -204,38 +338,62 @@ def build_drive_readme(records_by_id: dict[str, dict[str, Any]]) -> str:
     lines = [
         "# Speedo Evaluation Datasets Mirror",
         "",
-        "> Automated cold/portable mirror of Speedo local ASR evaluation suites (`16kHz PCM16 Mono WAV` + `manifest.jsonl` + 8-axis `slices.json`).",
+        "> Secondary backup mirror of all Speedo ASR evaluation suites (built-in `suites/` + external repos such as `teams-eval-cases`).",
         "",
         "## Quick Restore",
         "",
         "```sh",
-        "bun run datasets:restore",
+        "bun run datasets:restore -- --target-root /path/to/restore/suites",
         "bun run datasets:verify",
         "bun run speedo -- datasets",
         "```",
         "",
         "## Registered Bundles",
         "",
-        "| Dataset ID | Samples | Speech / Non-Speech | Aligned | Duration | Bundle Size | Manifest SHA-256 |",
-        "| --- | ---: | :---: | ---: | ---: | ---: | --- |",
+        "| Dataset ID | Source | Samples | Speech / Non-Speech | Aligned | Duration | Bundle Size | Manifest SHA-256 |",
+        "| --- | :---: | ---: | :---: | ---: | ---: | ---: | --- |",
     ]
     for did in sorted(records_by_id):
         rec = records_by_id[did]
         dur_min = rec["totalDurationMs"] / 60_000.0
         size_mib = rec["bundleBytes"] / (1024 * 1024)
+        src_kind = rec.get("sourceKind", "external")
         lines.append(
-            f"| `{did}` | {rec['sampleCount']} | {rec['speechSampleCount']} / {rec['nonSpeechCount']} "
+            f"| `{did}` | `{src_kind}` | {rec['sampleCount']} | {rec['speechSampleCount']} / {rec['nonSpeechCount']} "
             f"| {rec['mfaWordAlignedSamples']} | {dur_min:.1f} min | {size_mib:.2f} MiB | `{rec['manifestSha256'][:12]}` |"
         )
     lines.append("")
     return "\n".join(lines)
 
 
-def build_lock_record(card: dict[str, Any], bundle_sha: str, bundle_bytes: int) -> dict[str, Any]:
+def build_catalog_entry(card: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "datasetId": card["datasetId"],
+        "name": card["name"],
+        **({"description": card["description"]} if card.get("description") else {}),
+        "version": card["version"],
+        "relativeDir": card["datasetId"],
+        "manifestSha256": card["manifestSha256"],
+        "sampleCount": card["sampleCount"],
+        "speechSampleCount": card["speechSampleCount"],
+        "nonSpeechCount": card["nonSpeechCount"],
+        "mfaWordAlignedSamples": card["mfaWordAlignedSamples"],
+        "totalDurationMs": card["totalDurationMs"],
+        "tiers": card.get("tierBreakdown", {}),
+        "slices": card.get("sliceBreakdown", {}),
+        "languages": card.get("languageBreakdown", {}),
+        "createdAt": card["createdAt"],
+    }
+
+
+def build_lock_record(
+    card: dict[str, Any], bundle_sha: str, bundle_bytes: int, source_kind: str
+) -> dict[str, Any]:
     return {
         "datasetId": card["datasetId"],
         "name": card["name"],
         "version": card["version"],
+        "sourceKind": source_kind,
         "sampleCount": card["sampleCount"],
         "speechSampleCount": card["speechSampleCount"],
         "nonSpeechCount": card["nonSpeechCount"],
@@ -249,11 +407,29 @@ def build_lock_record(card: dict[str, Any], bundle_sha: str, bundle_bytes: int) 
     }
 
 
+def archive_existing_remote_metadata(gdrive_dir: Path, tag: str) -> Path | None:
+    if not (gdrive_dir / "checksums.json").is_file():
+        return None
+    snap_dir = gdrive_dir.parent / "snapshots" / tag / "datasets"
+    if snap_dir.exists():
+        return snap_dir
+    snap_dir.mkdir(parents=True, exist_ok=True)
+    for fname in ("checksums.json", "catalog.json", "registry.json", "README.md"):
+        src = gdrive_dir / fname
+        if src.is_file():
+            shutil.copy2(src, snap_dir / fname)
+    manifests_src = gdrive_dir / "manifests"
+    if manifests_src.is_dir():
+        shutil.copytree(manifests_src, snap_dir / "manifests", dirs_exist_ok=True)
+    return snap_dir
+
+
 def cmd_backup(args: argparse.Namespace) -> None:
-    datasets_root = args.datasets_root.resolve()
-    local_catalog = load_json_if_exists(datasets_root / "catalog.json")
-    if not local_catalog or not local_catalog.get("datasets"):
-        raise FileNotFoundError(f"No local datasets found in {datasets_root / 'catalog.json'}")
+    sources, discovered = discover_local_datasets(args.suites_root, args.data_root.resolve())
+    if not discovered:
+        raise FileNotFoundError(
+            f"No local suites discovered across built-in suites/ and configured sources (dataRoot={args.data_root})."
+        )
 
     gdrive_dir = resolve_gdrive_datasets_dir(args.gdrive_root, required=True)
     assert gdrive_dir is not None
@@ -261,6 +437,11 @@ def cmd_backup(args: argparse.Namespace) -> None:
     manifests_dir = gdrive_dir / "manifests"
     bundles_dir.mkdir(parents=True, exist_ok=True)
     manifests_dir.mkdir(parents=True, exist_ok=True)
+
+    archived_to: Path | None = None
+    if args.archive_existing:
+        stamp = args.archive_tag or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        archived_to = archive_existing_remote_metadata(gdrive_dir, stamp)
 
     filter_ids = parse_csv_set(args.datasets)
     remote_checksums = load_json_if_exists(gdrive_dir / "checksums.json") or {
@@ -270,24 +451,26 @@ def cmd_backup(args: argparse.Namespace) -> None:
     }
     remote_map: dict[str, dict[str, Any]] = dict(remote_checksums.get("datasets", {}))
 
-    selected_entries = [
-        d for d in local_catalog["datasets"]
-        if filter_ids is None or d["datasetId"] in filter_ids
-    ]
-    if not selected_entries:
+    target_ids = sorted(
+        did for did in discovered if filter_ids is None or did in filter_ids
+    )
+    if not target_ids:
         raise ValueError(f"No matching local datasets for filter={sorted(filter_ids or [])}")
-
     if filter_ids is not None:
-        missing = filter_ids - {d["datasetId"] for d in selected_entries}
+        missing = filter_ids - set(target_ids)
         if missing:
             raise ValueError(f"Requested dataset(s) missing locally: {sorted(missing)}")
 
     summary: list[dict[str, Any]] = []
-    for entry in selected_entries:
-        did = entry["datasetId"]
-        ds_dir = datasets_root / entry["relativeDir"]
+    catalog_entries_by_id: dict[str, dict[str, Any]] = {}
+    if (gdrive_dir / "catalog.json").is_file():
+        old_cat = json.loads((gdrive_dir / "catalog.json").read_text(encoding="utf-8"))
+        for d in old_cat.get("datasets", []):
+            catalog_entries_by_id[d["datasetId"]] = d
+
+    for did in target_ids:
+        ds_dir, card, source_kind = discovered[did]
         verify_dataset_directory(ds_dir)
-        card = json.loads((ds_dir / "dataset.json").read_text(encoding="utf-8"))
         manifest_sha = card["manifestSha256"]
 
         bundle_path = bundles_dir / f"{did}.tar.zst"
@@ -304,20 +487,26 @@ def cmd_backup(args: argparse.Namespace) -> None:
             bundle_bytes = existing["bundleBytes"]
             action = "up-to-date"
         else:
-            log(f"[backup] Packing {did} -> {bundle_path.name}...")
+            log(f"[backup] Packing {did} ({source_kind}) -> {bundle_path.name}...")
             bundle_sha, bundle_bytes = pack_deterministic_bundle(ds_dir, bundle_path)
             ds_manifest_dir = manifests_dir / did
             for meta_name in ("dataset.json", "manifest.jsonl", "slices.json"):
                 atomic_write_bytes(
                     ds_manifest_dir / meta_name, (ds_dir / meta_name).read_bytes()
                 )
+            if (ds_dir / "README.md").is_file():
+                atomic_write_bytes(
+                    ds_manifest_dir / "README.md", (ds_dir / "README.md").read_bytes()
+                )
             action = "packed"
 
-        record = build_lock_record(card, bundle_sha, bundle_bytes)
+        record = build_lock_record(card, bundle_sha, bundle_bytes, source_kind)
         remote_map[did] = record
+        catalog_entries_by_id[did] = build_catalog_entry(card)
         summary.append(
             {
                 "datasetId": did,
+                "sourceKind": source_kind,
                 "action": action,
                 "samples": card["sampleCount"],
                 "bundleMiB": round(bundle_bytes / (1024 * 1024), 2),
@@ -331,10 +520,11 @@ def cmd_backup(args: argparse.Namespace) -> None:
     if args.prune:
         if filter_ids is not None:
             raise ValueError("--prune cannot be combined with --datasets filter.")
-        local_ids = {d["datasetId"] for d in local_catalog["datasets"]}
+        local_ids = set(discovered.keys())
         stale_ids = sorted(set(remote_map.keys()) - local_ids)
         for stale_id in stale_ids:
             remote_map.pop(stale_id, None)
+            catalog_entries_by_id.pop(stale_id, None)
             stale_bundle = bundles_dir / f"{stale_id}.tar.zst"
             if stale_bundle.exists():
                 stale_bundle.unlink()
@@ -350,23 +540,24 @@ def cmd_backup(args: argparse.Namespace) -> None:
         {"schemaVersion": SCHEMA_VERSION, "updatedAt": now_iso, "datasets": sorted_remote},
     )
 
-    remote_catalog = dict(local_catalog)
-    if (gdrive_dir / "catalog.json").is_file():
-        old_cat = json.loads((gdrive_dir / "catalog.json").read_text(encoding="utf-8"))
-        merged = {
-            d["datasetId"]: d
-            for d in old_cat.get("datasets", [])
-            if d["datasetId"] in sorted_remote
-        }
-        for d in local_catalog.get("datasets", []):
-            if filter_ids is None or d["datasetId"] in filter_ids:
-                merged[d["datasetId"]] = d
-        remote_catalog = {
-            "schemaVersion": local_catalog.get("schemaVersion", SCHEMA_VERSION),
-            "updatedAt": now_iso,
-            "datasets": [merged[k] for k in sorted(merged)],
-        }
+    remote_catalog = {
+        "schemaVersion": SCHEMA_VERSION,
+        "updatedAt": now_iso,
+        "datasets": [catalog_entries_by_id[k] for k in sorted(catalog_entries_by_id) if k in sorted_remote],
+    }
     atomic_write_json(gdrive_dir / "catalog.json", remote_catalog)
+    atomic_write_json(
+        gdrive_dir / "registry.json",
+        {
+            "schemaVersion": SCHEMA_VERSION,
+            "updatedAt": now_iso,
+            "suiteCount": len(sorted_remote),
+            "totalSamples": sum(r["sampleCount"] for r in sorted_remote.values()),
+            "totalDurationMs": sum(r["totalDurationMs"] for r in sorted_remote.values()),
+            "totalBundleBytes": sum(r["bundleBytes"] for r in sorted_remote.values()),
+            "datasets": sorted_remote,
+        },
+    )
     atomic_write_bytes(gdrive_dir / "README.md", build_drive_readme(sorted_remote).encode("utf-8"))
 
     lock_written = False
@@ -382,7 +573,9 @@ def cmd_backup(args: argparse.Namespace) -> None:
     log(
         json.dumps(
             {
+                "sources": sources,
                 "gdriveTarget": redact_drive_label(gdrive_dir),
+                "archivedPreviousTo": redact_drive_label(archived_to) if archived_to else None,
                 "lockFile": str(args.lock_file) if lock_written else None,
                 "pruned": pruned_ids,
                 "datasets": summary,
@@ -403,9 +596,9 @@ def validate_tar_member_path(name: str) -> Path:
 
 
 def cmd_restore(args: argparse.Namespace) -> None:
-    datasets_root = args.datasets_root.resolve()
-    datasets_root.mkdir(parents=True, exist_ok=True)
-    pool_root = datasets_root / "_audio_pool"
+    target_root = args.target_root.expanduser().resolve()
+    target_root.mkdir(parents=True, exist_ok=True)
+    pool_root = target_root / "_audio_pool"
     pool_root.mkdir(parents=True, exist_ok=True)
 
     gdrive_dir = resolve_gdrive_datasets_dir(args.gdrive_root, required=True)
@@ -451,14 +644,14 @@ def cmd_restore(args: argparse.Namespace) -> None:
                 f"Lock mismatch for {did}: lock={lock_entry.get('bundleSha256')} vs remote={rem.get('bundleSha256')}"
             )
 
-        ds_dir = datasets_root / did
+        ds_dir = target_root / did
         if not args.force and (ds_dir / "dataset.json").is_file():
             try:
                 verified = verify_dataset_directory(ds_dir)
                 if verified["manifestSha256"] == expected_manifest_sha:
                     card = json.loads((ds_dir / "dataset.json").read_text(encoding="utf-8"))
                     taxonomy = json.loads((ds_dir / "slices.json").read_text(encoding="utf-8"))
-                    update_datasets_catalog(datasets_root, ds_dir, card, taxonomy)
+                    update_datasets_catalog(target_root, ds_dir, card, taxonomy)
                     results.append(
                         {
                             "datasetId": did,
@@ -508,6 +701,8 @@ def cmd_restore(args: argparse.Namespace) -> None:
             if req_meta not in meta_blobs:
                 raise ValueError(f"Bundle for {did} missing meta/{req_meta}")
             atomic_write_bytes(ds_dir / req_meta, meta_blobs[req_meta])
+        if "README.md" in meta_blobs:
+            atomic_write_bytes(ds_dir / "README.md", meta_blobs["README.md"])
 
         for line in meta_blobs["manifest.jsonl"].decode("utf-8").splitlines():
             if not line.strip():
@@ -531,7 +726,7 @@ def cmd_restore(args: argparse.Namespace) -> None:
             )
         card = json.loads((ds_dir / "dataset.json").read_text(encoding="utf-8"))
         taxonomy = json.loads((ds_dir / "slices.json").read_text(encoding="utf-8"))
-        update_datasets_catalog(datasets_root, ds_dir, card, taxonomy)
+        update_datasets_catalog(target_root, ds_dir, card, taxonomy)
 
         results.append(
             {
@@ -545,7 +740,7 @@ def cmd_restore(args: argparse.Namespace) -> None:
     log(
         json.dumps(
             {
-                "datasetsRoot": str(datasets_root),
+                "targetRoot": str(target_root),
                 "gdriveSource": redact_drive_label(gdrive_dir),
                 "results": results,
             },
@@ -556,10 +751,11 @@ def cmd_restore(args: argparse.Namespace) -> None:
 
 
 def cmd_verify(args: argparse.Namespace) -> None:
-    datasets_root = args.datasets_root.resolve()
-    local_catalog = load_json_if_exists(datasets_root / "catalog.json")
-    if not local_catalog or not local_catalog.get("datasets"):
-        raise FileNotFoundError(f"No local datasets registered in {datasets_root / 'catalog.json'}")
+    sources, discovered = discover_local_datasets(args.suites_root, args.data_root.resolve())
+    if not discovered:
+        raise FileNotFoundError(
+            f"No local suites discovered across built-in suites/ and configured sources (dataRoot={args.data_root})."
+        )
 
     lock_data = None if args.no_lock else load_json_if_exists(args.lock_file.resolve())
     lock_map: dict[str, dict[str, Any]] = (lock_data or {}).get("datasets", {})
@@ -567,12 +763,13 @@ def cmd_verify(args: argparse.Namespace) -> None:
 
     verified_list: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for entry in local_catalog["datasets"]:
-        did = entry["datasetId"]
+    for did in sorted(discovered):
         if filter_ids is not None and did not in filter_ids:
             continue
+        ds_dir, _, source_kind = discovered[did]
         seen.add(did)
-        res = verify_dataset_directory(datasets_root / entry["relativeDir"])
+        res = verify_dataset_directory(ds_dir)
+        res["sourceKind"] = source_kind
         if did in lock_map:
             if res["manifestSha256"] != lock_map[did]["manifestSha256"]:
                 raise ValueError(
@@ -590,13 +787,12 @@ def cmd_verify(args: argparse.Namespace) -> None:
         if missing:
             raise FileNotFoundError(f"Locked dataset(s) missing locally: {sorted(missing)}")
 
-    log(json.dumps({"verified": verified_list}, indent=2, ensure_ascii=False))
+    log(json.dumps({"sources": sources, "verified": verified_list}, indent=2, ensure_ascii=False))
 
 
 def cmd_status(args: argparse.Namespace) -> None:
-    datasets_root = args.datasets_root.resolve()
-    local_cat = load_json_if_exists(datasets_root / "catalog.json") or {"datasets": []}
-    local_map = {d["datasetId"]: d for d in local_cat.get("datasets", [])}
+    sources, discovered = discover_local_datasets(args.suites_root, args.data_root.resolve())
+    local_map = {did: card for did, (_, card, _) in discovered.items()}
 
     lock_data = load_json_if_exists(args.lock_file.resolve()) or {"datasets": {}}
     lock_map = lock_data.get("datasets", {})
@@ -619,6 +815,7 @@ def cmd_status(args: argparse.Namespace) -> None:
         rows.append(
             {
                 "datasetId": did,
+                "sourceKind": discovered[did][2] if did in discovered else (lock_map.get(did) or {}).get("sourceKind"),
                 "local": "ok" if l_sha == ref_sha else ("drift" if l_sha else "missing"),
                 "lock": "ok" if k_sha == ref_sha else ("drift" if k_sha else "missing"),
                 "gdrive": "ok" if (r_sha == ref_sha and bundle_exists) else ("drift" if r_sha else "missing"),
@@ -629,7 +826,7 @@ def cmd_status(args: argparse.Namespace) -> None:
     log(
         json.dumps(
             {
-                "datasetsRoot": str(datasets_root),
+                "sources": sources,
                 "gdriveTarget": redact_drive_label(gdrive_dir) if gdrive_dir else "unavailable",
                 "datasets": rows,
             },
@@ -642,10 +839,18 @@ def cmd_status(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Speedo dataset backup, restore & verify CLI.")
     sub = parser.add_subparsers(dest="command", required=True)
+    default_home = resolve_default_speedo_home()
 
     for cmd_name in ("status", "backup", "restore", "verify"):
         p = sub.add_parser(cmd_name)
-        p.add_argument("--datasets-root", type=Path, default=Path("./data/datasets"))
+        p.add_argument("--data-root", type=Path, default=default_home)
+        p.add_argument(
+            "--suites-root",
+            type=Path,
+            action="append",
+            default=None,
+            help="Explicit suite root(s) to scan (repeatable; defaults to builtin suites/ + ~/.speedo/app.sqlite suiteSources).",
+        )
         p.add_argument("--lock-file", type=Path, default=Path("./scripts/datasets.lock.json"))
         p.add_argument("--datasets", type=str, default=None, help="Optional comma-separated datasetId filter.")
         if cmd_name != "verify":
@@ -654,11 +859,23 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--no-lock", action="store_true", help="Do not update scripts/datasets.lock.json.")
             p.add_argument("--force", action="store_true", help="Re-pack bundles even if SHAs match.")
             p.add_argument(
+                "--archive-existing",
+                action="store_true",
+                help="Archive existing remote JSON manifests/checksums into <My Drive>/speedo/snapshots/<tag>/datasets before updating.",
+            )
+            p.add_argument("--archive-tag", type=str, default=None, help="Optional snapshot folder tag.")
+            p.add_argument(
                 "--prune",
                 action="store_true",
-                help="Remove remote bundles, manifests, and lock entries absent from local catalog.json.",
+                help="Remove remote bundles, manifests, and lock entries absent from active local suite sources.",
             )
         if cmd_name == "restore":
+            p.add_argument(
+                "--target-root",
+                type=Path,
+                default=default_home / "restored-suites",
+                help="Target directory where restored suites are unpacked.",
+            )
             p.add_argument("--skip-lock-check", action="store_true", help="Allow restoring without lockfile check.")
             p.add_argument("--force", action="store_true", help="Overwrite existing valid local dataset.")
         if cmd_name == "verify":

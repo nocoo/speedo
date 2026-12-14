@@ -155,6 +155,7 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			port: 0,
 			hostname: '127.0.0.1',
 			dataDir: dir,
+			builtinSuitesDir: join(dir, 'datasets'),
 			mockProviders: true,
 		})
 

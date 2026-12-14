@@ -9,7 +9,7 @@
 
 `speedo` is a local-first, backend-neutral speech-recognition evaluation and bad-case diagnostic platform built with **Bun, `bun:sqlite` (WAL), React 19, and `@nocoo/basalt`**:
 
-- **Multi-Dataset Taxonomy & Arbitrary-Granularity Runs**: `data/datasets/catalog.json` manages multiple independent datasets over a hard-linked `_audio_pool/`, backed by an 8-axis `slices.json` index for running full suites, tiers, slices, languages, phenomena tags, or individual `sampleIds` under dual-track (`BatchRunner` / `StreamingRunner`) isolation.
+- **Built-in + External Multi-Source Suites & Arbitrary-Granularity Runs**: Ships open-source `smoke-v1.0` and `baseline-100-v1.0` in `suites/` and dynamically mounts any external suite repository (e.g. private `teams-eval-cases`) from the Web UI or CLI, backed by an 8-axis `slices.json` index for running full suites, tiers, slices, languages, phenomena tags, or individual `sampleIds`.
 - **Immutable Raw Trace & Zero-Cost Rescore**: Runners never compute business scores; they persist microsecond monotonic `Trace` logs (`.batch.json` / `.stream.jsonl`). A pure-TypeScript dual-track (`Normalized` acoustic / `Formatted` written) `ScoringEngine` scores traces offline, enabling full-history **Zero-Cost Rescore** in seconds after normalizer or ground-truth updates.
 - **External Acoustic Anchoring & Anti-Gaming Streaming Metrics**: Anchors all streaming latencies to offline forced-alignment word boundaries (`wordAlignments`), jointly measuring `TTFT`, `WFC`, **`Stable Latency` (prefix-locked finalization delay)**, and dual-track Normalized Erasure (`NE`) flicker attribution.
 - **Statistical Rigor & Listening Loop**: Computes 2,000-iteration speaker-clustered Paired Bootstrap 95% confidence intervals and pairs red/green token diffs with instant `±1.5s` Web Audio slice playback plus a millisecond stream timeline scrubber.
@@ -19,7 +19,7 @@
 ## Features
 
 - **Operational Capabilities (Milestones 1–2)**:
-  - **Hierarchical Cases Explorer (Read-Only)**: Browse datasets, tiers, slices, subslices, and languages backed by `data/datasets/catalog.json`, with `HTTP 206 Range` playback and clickable MFA word-boundary chips (dataset mutations stay on disk via CLI/skills).
+  - **Hierarchical Cases Explorer (Read-Only)**: Browse built-in `suites/` and mounted external suites across tiers, slices, subslices, and languages with `HTTP 206 Range` playback and clickable word-boundary chips; manage external folders live from **Suites → Suite Folders** or CLI.
   - **Model Hub & Multi-Target Playground**: Compare models live against dataset cases, uploaded WAVs, or browser microphone audio (pure-TS 16kHz mono PCM16 downsampling) with every session saved for replay.
   - **Live & Runs Orchestrator**: Launch single runs or sequential multi-run `EvalGroups` over arbitrary `DatasetRunSelectors`, streaming per-sample diffs, `LoopLagProbe` health, and millisecond pure-TS `Zero-Cost Rescore`.
   - **Replay & Compare · Bad Case Studio**: Pareto efficiency scatter charts, 2,000-resample speaker-clustered Paired Bootstrap 95% CIs, clickable `±1.5s` `HTTP 206` token audio slices, millisecond `.stream.jsonl` timeline scrubbing, and 4-bucket Bad Case clustering with persistent audit tags.
@@ -34,10 +34,10 @@
 bun install --frozen-lockfile
 bun run hooks:install
 
-# 2. Build 100-sample baseline-100-v1.0 & 16-sample smoke-v1.0 locally (skip if already seeded)
-uv run scripts/seed_dataset.py --preset baseline-100
+# 2. Mount an external suite repository (optional; smoke-v1.0 & baseline-100-v1.0 are bundled in suites/)
+bun run speedo -- sources add /path/to/teams-eval-cases --label "Teams Eval Cases"
 
-# 3. Sync Larky MAI / Magpie settings from roso (or rely on ~/.config/larky/keys/speedo.env) and launch the local Web Dashboard (https://speedo.dev.hexly.ai)
+# 3. Sync Larky MAI / Magpie settings into ~/.speedo/app.sqlite and launch the local Web Dashboard (https://speedo.dev.hexly.ai)
 bun run speedo -- sync-roso
 bun run dev
 
@@ -48,8 +48,8 @@ bun run speedo -- rescore --all
 
 ## Development
 
-- All local SQLite databases (`data/app.sqlite` at `0600`, `data/eval.sqlite` in WAL), WAV datasets, execution traces, and `.env` live inside repo-local `data/` and `.env`, strictly excluded by `.gitignore`.
-- External open-source inference servers, forced aligners, and model weights are installed outside the repository under `~/workspace/references/`.
+- No repo-local `./data/` directory: public built-in suites live under `suites/`, private suites live in mounted external Git repositories, and runtime state (`~/.speedo/app.sqlite` at `0600`, `~/.speedo/eval.sqlite` in WAL, traces) stays outside Git.
+- Local ASR and forced-alignment runtimes are hosted externally behind the Kiwy loopback gateway (`http://127.0.0.1:37070/v1`).
 - Once Milestone 2 starts the web workbench, access it via the local Caddy HTTPS domain `https://speedo.dev.hexly.ai` (`127.0.0.1:7069`, daemon `127.0.0.1:37069`).
 
 ## Tests

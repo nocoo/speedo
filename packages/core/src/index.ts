@@ -1,4 +1,5 @@
 export * from './audio/wav.ts'
+export * from './config/paths.ts'
 export * from './dataset/aligner.ts'
 export * from './dataset/loader.ts'
 export * from './db/app-settings.ts'

@@ -487,6 +487,7 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 
 		const router = createSpeedoRouter({
 			dataDir: dir,
+			builtinSuitesDir: join(dir, 'datasets'),
 			staticDir,
 			mockProviders: true,
 		})
@@ -600,6 +601,7 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			const lines: string[] = []
 			await runSpeedoCli(args, {
 				dataDir: dir,
+				builtinSuitesDir: join(dir, 'datasets'),
 				env: { SPEEDO_MOCK_PROVIDERS: '1', GEMINI_API_KEY: 'unit-key' },
 				write: (s) => lines.push(s),
 			})

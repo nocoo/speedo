@@ -1,3 +1,5 @@
+import type { SuiteSourceConfig } from './dataset.ts'
+
 export type DeploymentLocation = 'cloud' | 'local'
 export type EvalMode = 'batch' | 'streaming'
 export type StreamingVadMode = 'server_vad' | 'client_rms'
@@ -149,6 +151,7 @@ export interface SpeedoAppSettings {
 		apiKey: string
 	}
 	aiAutomation: AiAutomationSettings
+	suiteSources: SuiteSourceConfig[]
 }
 
 export interface RedactedAppSettings {
@@ -187,6 +190,7 @@ export interface RedactedAppSettings {
 		hasApiKey: boolean
 	}
 	aiAutomation: AiAutomationSettings
+	suiteSources: SuiteSourceConfig[]
 }
 
 export interface ProviderPricingInfo {

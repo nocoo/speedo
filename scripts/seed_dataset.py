@@ -231,7 +231,7 @@ def main() -> None:
         ],
         default="baseline-100",
     )
-    parser.add_argument("--datasets-root", type=Path, default=Path("./data/datasets"))
+    parser.add_argument("--datasets-root", type=Path, default=Path("./suites"))
     parser.add_argument("--dataset-id", type=str, default=None)
     parser.add_argument("--verify-only", type=Path, default=None)
     args = parser.parse_args()

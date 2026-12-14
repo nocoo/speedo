@@ -9,7 +9,7 @@
 # ///
 """
 Import ALL real-recording evaluation suites from the legacy Eval Management System
-into canonical Speedo datasets under `data/datasets/` (16kHz 16-bit mono PCM WAV).
+into canonical Speedo suites (16kHz 16-bit mono PCM WAV).
 
 Reads exported dataset metadata JSON + downloads raw 24kHz PCM16 audio via MSAL
 bearer token in `LEGACY_EVAL_BEARER_TOKEN` with resumable local disk caching.
@@ -393,7 +393,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Import real-recording legacy eval cases into Speedo")
     parser.add_argument("--source-json", type=Path, required=True)
     parser.add_argument("--pcm-cache", type=Path, required=True)
-    parser.add_argument("--datasets-root", type=Path, default=Path("data/datasets"))
+    parser.add_argument("--datasets-root", type=Path, default=Path.home() / ".speedo" / "suites")
     parser.add_argument("--api-base", type=str, default=DEFAULT_API_BASE)
     parser.add_argument("--workers", type=int, default=10)
     args = parser.parse_args()

@@ -438,6 +438,7 @@ async function main(): Promise<void> {
 		port,
 		hostname: '127.0.0.1',
 		dataDir: tempDataDir,
+		builtinSuitesDir: datasetsRoot,
 		staticDir,
 		mockProviders: true,
 	})

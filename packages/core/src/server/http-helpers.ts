@@ -9,7 +9,6 @@ export interface SpeedoRouteContext {
 	evalDb: EvalDatabase
 	settingsStore: AppSettingsStore
 	aiQueue: AiEvalQueue
-	datasetsRoot: string
 	runsRoot: string
 	playgroundRoot: string
 	evaluationsRoot: string
@@ -93,6 +92,16 @@ export function jsonResponse(data: unknown, status = 200, req?: Request): Respon
 
 export function errorResponse(message: string, status = 400): Response {
 	return jsonResponse({ error: message }, status)
+}
+
+export async function readOptionalJson<T extends Record<string, unknown>>(
+	req: Request,
+): Promise<T> {
+	try {
+		return (await req.json()) as T
+	} catch {
+		return {} as T
+	}
 }
 
 export function serveWavWithRange(req: Request, audioPath: string): Response {

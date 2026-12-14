@@ -90,6 +90,53 @@ export interface DatasetGlossaryRecord {
 	updatedAt: string
 }
 
+export type SuiteSourceKind = 'builtin' | 'external'
+
+export interface SuiteSourceConfig {
+	id: string
+	path: string
+	label?: string
+	enabled: boolean
+	addedAt: string
+}
+
+export interface SuiteSourceStatus {
+	id: string
+	kind: SuiteSourceKind
+	path: string
+	resolvedPath: string | null
+	label: string
+	enabled: boolean
+	exists: boolean
+	datasetIds: string[]
+	suiteCount: number
+	error?: string
+}
+
+export interface FolderBrowseEntry {
+	name: string
+	path: string
+	suiteCount: number
+	isSuiteRoot: boolean
+}
+
+export interface FolderBrowseResponse {
+	currentPath: string
+	parentPath: string | null
+	detectedSuites: number
+	resolvedSuiteRoot: string | null
+	entries: FolderBrowseEntry[]
+}
+
+export interface NativeFolderPickResponse {
+	supported: boolean
+	cancelled: boolean
+	path: string | null
+	resolvedSuiteRoot: string | null
+	detectedSuites: number
+	error?: string
+}
+
 export interface DatasetCatalogEntry {
 	datasetId: string
 	name: string
@@ -109,6 +156,10 @@ export interface DatasetCatalogEntry {
 	note?: string
 	noteUpdatedAt?: string | null
 	glossary?: DatasetGlossaryRecord | null
+	sourceKind?: SuiteSourceKind
+	sourceId?: string
+	sourceLabel?: string
+	sourcePath?: string
 }
 
 export interface DatasetCatalog {

@@ -8,21 +8,20 @@
 """
 Speedo Eval Runtime State Backup & Restore CLI.
 
-Mirrors Git-ignored local evaluation state under `data/` into Google Drive
-(`<My Drive>/speedo/state/`) as a single verified `.tar.zst` archive:
-  - `data/eval.sqlite` (consistent snapshot via SQLite Online Backup API)
-  - `data/runs/` (immutable traces & env snapshots for Zero-Cost Rescore)
-  - `data/evaluations/` (AI evaluation report JSONs)
-  - `data/playground/` (playground audio diagnostics)
+Mirrors local evaluation state under `~/.speedo/` (`SPEEDO_DATA_DIR` / `SPEEDO_HOME`)
+into Google Drive (`<My Drive>/speedo/state/`) as a verified `.tar.zst` archive:
+  - `eval.sqlite` (consistent snapshot via SQLite Online Backup API)
+  - `runs/` (immutable traces & env snapshots for Zero-Cost Rescore)
+  - `evaluations/` (AI evaluation report JSONs)
+  - `playground/` (playground audio diagnostics)
 
 Explicitly excludes:
-  - `data/datasets/` (managed separately by `scripts/datasets_sync.py`)
-  - `data/app.sqlite` (0600 local provider/gateway settings; rebuild via `sync-roso` or `~/.config/larky/keys/speedo.env`)
+  - `app.sqlite` (0600 local provider/gateway secrets; rebuild via `sync-roso` or `~/.config/larky/keys/speedo.env`)
   - `.env` / `.env.*` (local secrets)
 
 Usage:
   uv run scripts/state_sync.py status
-  uv run scripts/state_sync.py backup
+  uv run scripts/state_sync.py backup [--archive-existing]
   uv run scripts/state_sync.py restore [--force]
 """
 
@@ -35,7 +34,6 @@ import json
 import os
 import shutil
 import sqlite3
-import sys
 import tarfile
 import tempfile
 from datetime import datetime, timezone
@@ -47,6 +45,14 @@ import zstandard as zstd
 SCHEMA_VERSION = "1.0.0"
 STATE_DIRS = ("runs", "evaluations", "playground")
 ALLOWED_ROOTS = ("eval.sqlite", *STATE_DIRS)
+
+
+def resolve_default_speedo_home() -> Path:
+    for env_key in ("SPEEDO_DATA_DIR", "SPEEDO_HOME"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            return Path(val).expanduser().resolve()
+    return (Path.home() / ".speedo").resolve()
 
 
 def log(msg: str) -> None:
@@ -201,7 +207,7 @@ def build_state_readme(manifest: dict[str, Any]) -> str:
         [
             "# Speedo Eval Runtime State Backup",
             "",
-            "> Snapshot of Git-ignored evaluation history (`eval.sqlite`, `runs/`, `evaluations/`, `playground/`). Excludes `app.sqlite` and `.env`.",
+            "> Snapshot of local Speedo evaluation history under `~/.speedo/` (`eval.sqlite`, `runs/`, `evaluations/`, `playground/`). Excludes `app.sqlite` and `.env`.",
             "",
             "## Quick Restore",
             "",
@@ -222,8 +228,21 @@ def build_state_readme(manifest: dict[str, Any]) -> str:
     )
 
 
+def archive_existing_state(gdrive_dir: Path, tag: str) -> Path | None:
+    bundle = gdrive_dir / "latest.tar.zst"
+    if not bundle.is_file():
+        return None
+    snap_dir = gdrive_dir.parent / "snapshots" / tag / "state"
+    snap_dir.mkdir(parents=True, exist_ok=True)
+    for fname in ("latest.tar.zst", "manifest.json", "README.md"):
+        src = gdrive_dir / fname
+        if src.is_file() and not (snap_dir / fname).exists():
+            shutil.copy2(src, snap_dir / fname)
+    return snap_dir
+
+
 def cmd_status(args: argparse.Namespace) -> None:
-    data_root = args.data_root.resolve()
+    data_root = args.data_root.expanduser().resolve()
     gdrive_dir = resolve_gdrive_state_dir(args.gdrive_root, required=False)
     remote_manifest = (
         load_json_if_exists(gdrive_dir / "manifest.json") if gdrive_dir is not None else None
@@ -250,14 +269,24 @@ def cmd_status(args: argparse.Namespace) -> None:
 
 
 def cmd_backup(args: argparse.Namespace) -> None:
-    data_root = args.data_root.resolve()
+    data_root = args.data_root.expanduser().resolve()
     gdrive_dir = resolve_gdrive_state_dir(args.gdrive_root, required=True)
     assert gdrive_dir is not None
     gdrive_dir.mkdir(parents=True, exist_ok=True)
 
+    archived_to: Path | None = None
+    if args.archive_existing:
+        stamp = args.archive_tag or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        archived_to = archive_existing_state(gdrive_dir, stamp)
+
     eval_db = data_root / "eval.sqlite"
     stats = collect_local_stats(data_root)
-    if not stats["hasEvalSqlite"] and stats["runsFiles"] == 0 and stats["evaluationsFiles"] == 0 and stats["playgroundFiles"] == 0:
+    if (
+        not stats["hasEvalSqlite"]
+        and stats["runsFiles"] == 0
+        and stats["evaluationsFiles"] == 0
+        and stats["playgroundFiles"] == 0
+    ):
         raise FileNotFoundError(f"No local evaluation state found under {data_root}")
 
     target_bundle = gdrive_dir / "latest.tar.zst"
@@ -309,7 +338,9 @@ def cmd_backup(args: argparse.Namespace) -> None:
     log(
         json.dumps(
             {
+                "dataRoot": str(data_root),
                 "gdriveTarget": redact_drive_label(gdrive_dir),
+                "archivedPreviousTo": redact_drive_label(archived_to) if archived_to else None,
                 "bundleMiB": round(bundle_bytes / (1024 * 1024), 2),
                 "bundleSha256": bundle_sha,
                 "stats": stats,
@@ -332,7 +363,7 @@ def validate_state_tar_path(name: str) -> Path:
 
 
 def cmd_restore(args: argparse.Namespace) -> None:
-    data_root = args.data_root.resolve()
+    data_root = args.data_root.expanduser().resolve()
     data_root.mkdir(parents=True, exist_ok=True)
 
     gdrive_dir = resolve_gdrive_state_dir(args.gdrive_root, required=True)
@@ -414,12 +445,20 @@ def cmd_restore(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Speedo eval runtime state backup & restore CLI.")
     sub = parser.add_subparsers(dest="command", required=True)
+    default_home = resolve_default_speedo_home()
     for cmd_name in ("status", "backup", "restore"):
         p = sub.add_parser(cmd_name)
-        p.add_argument("--data-root", type=Path, default=Path("./data"))
+        p.add_argument("--data-root", type=Path, default=default_home)
         p.add_argument("--gdrive-root", type=Path, default=None)
+        if cmd_name == "backup":
+            p.add_argument(
+                "--archive-existing",
+                action="store_true",
+                help="Archive existing remote state snapshot into <My Drive>/speedo/snapshots/<tag>/state before overwriting.",
+            )
+            p.add_argument("--archive-tag", type=str, default=None, help="Optional snapshot folder tag.")
         if cmd_name == "restore":
-            p.add_argument("--force", action="store_true", help="Overwrite existing local state under data/.")
+            p.add_argument("--force", action="store_true", help="Overwrite existing local state under ~/.speedo/.")
     return parser
 
 

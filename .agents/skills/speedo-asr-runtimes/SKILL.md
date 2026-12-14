@@ -10,7 +10,7 @@ Speedo keeps heavy inference servers, isolated Python virtual environments (`uv`
 ## Boundary & Architecture
 
 - **Outside Speedo (Kiwy — `http://127.0.0.1:37070/v1`, UI `https://kiwy.dev.hexly.ai`)**: Unified weight store (`~/.kiwy/weights/`), isolated per-backend `uv` workers (`~/.kiwy/runtimes/`), OpenAI-compatible data plane (`/v1/models`, `/v1/audio/transcriptions`), and usage/memory governance. Never reference host weight paths or `.venv/` inside Speedo.
-- **Inside Speedo (`packages/core`, `packages/shared`, `packages/web`)**: Pure-TypeScript adapter (`OpenAiWhisperHttpAdapter`, sending `X-Kiwy-Caller: speedo`), provider registry, persistent `data/app.sqlite` integration settings (`localWhisper` + generic `localEngines`), and MVVM catalog/inspector UI.
+- **Inside Speedo (`packages/core`, `packages/shared`, `packages/web`)**: Pure-TypeScript adapter (`OpenAiWhisperHttpAdapter`, sending `X-Kiwy-Caller: speedo`), provider registry, persistent `~/.speedo/app.sqlite` integration settings (`localWhisper` + generic `localEngines`), and MVVM catalog/inspector UI.
 
 ## Unified Kiwy Endpoint & Model Registry
 

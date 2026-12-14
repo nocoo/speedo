@@ -132,7 +132,7 @@ export interface AsrModelAdapter {
 
 全部 Azure MAI 流量统一经 **Larky Gateway** 转发（由 Larky 网关侧使用 Managed Identity 换取 Entra ID 令牌，本地客户端无需直接持有 Azure 登录态）：
 
-- **统一认证与路由契约**：通过 `LARKY_MAI_BASE_URL`（如 `https://larky.example.com/mai`）与 `LARKY_API_KEY`（`lky_...`）配置，顺序为 **`data/app.sqlite` > 环境变量 > `~/.config/larky/keys/speedo.env`（仅测试外自动读取）**。所有请求均校验网关 URL 合法性（允许 `https://` 或回环 `http://127.0.0.1` / `localhost`，拒绝云元数据 IP 与 URL 内嵌凭据），携带 Header **`api-key: <LARKY_API_KEY>`** 并设置 `redirect: "manual"`。
+- **统一认证与路由契约**：通过 `LARKY_MAI_BASE_URL`（如 `https://larky.example.com/mai`）与 `LARKY_API_KEY`（`lky_...`）配置，顺序为 **`~/.speedo/app.sqlite` > 环境变量 > `~/.config/larky/keys/speedo.env`（仅测试外自动读取）**。所有请求均校验网关 URL 合法性（允许 `https://` 或回环 `http://127.0.0.1` / `localhost`，拒绝云元数据 IP 与 URL 内嵌凭据），携带 Header **`api-key: <LARKY_API_KEY>`** 并设置 `redirect: "manual"`。
 - **Batch 适配器（`azure-mai-2.5` / `azure-mai-2`）**：
   - 能力声明：`supportsBatch: true`, `supportsStreaming: false`, `supportsPartials: false`, `supportsWordTimestamps: false`, `supportsContextualBiasing: true`, `outputsFormattedText: true`。
   - 调用协议：`POST ${LARKY_MAI_BASE_URL}/speechtotext/transcriptions:transcribe?api-version=2025-10-15`（`multipart/form-data` 上传 `audio` WAV 与 `definition` JSON，Header `api-key: <LARKY_API_KEY>`，`redirect: "manual"`）。

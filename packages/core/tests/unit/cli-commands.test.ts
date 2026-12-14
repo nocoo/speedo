@@ -151,6 +151,7 @@ async function execCli(
 	const lines: string[] = []
 	await runSpeedoCli(args, {
 		dataDir,
+		builtinSuitesDir: join(dataDir, 'datasets'),
 		env: { SPEEDO_MOCK_PROVIDERS: '1', GEMINI_API_KEY: 'unit-key' },
 		fetchImpl,
 		write: (l) => lines.push(l),
