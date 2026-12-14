@@ -1,4 +1,5 @@
 import { HeaderAction } from '@nocoo/basalt/components/app-header'
+import { Languages } from '@nocoo/basalt/icons'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 
 export function LocaleToggle() {
@@ -13,12 +14,7 @@ export function LocaleToggle() {
 			data-locale={locale}
 			onClick={toggleLocale}
 		>
-			<span
-				aria-hidden="true"
-				className="inline-flex min-w-[18px] items-center justify-center font-mono text-[11px] font-semibold tracking-tight"
-			>
-				{locale === 'zh' ? '中' : 'EN'}
-			</span>
+			<Languages aria-hidden="true" strokeWidth={1.5} />
 		</HeaderAction>
 	)
 }
