@@ -123,6 +123,7 @@ export function SuiteLabel({
 	size = 'sm',
 	showId = false,
 	showCount = false,
+	wrap = false,
 	className = '',
 }: {
 	datasetId: string
@@ -130,6 +131,7 @@ export function SuiteLabel({
 	size?: 'sm' | 'md'
 	showId?: boolean
 	showCount?: boolean
+	wrap?: boolean
 	className?: string
 }) {
 	const { locale } = useI18n()
@@ -141,10 +143,12 @@ export function SuiteLabel({
 
 	return (
 		<span
-			className={`inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none ${className}`}
+			className={`inline-flex min-w-0 items-center gap-1.5 ${wrap ? 'whitespace-normal text-left leading-snug' : 'whitespace-nowrap leading-none'} ${className}`}
 		>
 			<SuiteLogo datasetId={datasetId} dataset={resolvedDataset} size={logoSize} />
-			<span className="truncate font-semibold leading-snug">{identity.shortName}</span>
+			<span className={`${wrap ? '' : 'truncate '}font-semibold leading-snug`}>
+				{identity.shortName}
+			</span>
 			{showId ? (
 				<>
 					{' '}
@@ -171,6 +175,7 @@ export function SuiteChip({
 	size = 'sm',
 	showId = false,
 	interactive = true,
+	wrap = false,
 	onClick,
 	className = '',
 }: {
@@ -179,6 +184,7 @@ export function SuiteChip({
 	size?: 'sm' | 'md'
 	showId?: boolean
 	interactive?: boolean
+	wrap?: boolean
 	onClick?: () => void
 	className?: string
 }) {
@@ -240,6 +246,7 @@ export function SuiteChip({
 							dataset={resolvedDataset}
 							size={size}
 							showId={showId}
+							wrap={wrap}
 						/>
 					</button>
 				) : (
@@ -251,6 +258,7 @@ export function SuiteChip({
 							dataset={resolvedDataset}
 							size={size}
 							showId={showId}
+							wrap={wrap}
 						/>
 					</span>
 				)}

@@ -232,20 +232,21 @@ export function TtsRunsView({
 		{
 			id: 'model',
 			header: t('tts.col.modelVoice'),
+			wrap: true,
 			accessor: (item) => (
-				<div className="flex min-w-[205px] max-w-[225px] items-start gap-1.5">
+				<div className="space-y-0.5">
 					<RunBadge
 						runId={item.run.runId}
 						providerId={item.run.providerId}
 						startedAt={item.run.startedAt}
-						showTime={false}
+						showTime
 						onClick={() => onOpenRunDetail(item.run.runId)}
 					/>
-					<div className="min-w-0 flex-1">
-						<ModelChip providerId={item.run.providerId} size="sm" />
-						<div className="truncate pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
-							{item.run.voiceId} · {formatEvalModeLabel(item.run.mode, locale)}
-						</div>
+					<div>
+						<ModelChip providerId={item.run.providerId} size="sm" wrap />
+					</div>
+					<div className="pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
+						{item.run.voiceId} · {formatEvalModeLabel(item.run.mode, locale)}
 					</div>
 				</div>
 			),
@@ -254,9 +255,10 @@ export function TtsRunsView({
 		{
 			id: 'dataset',
 			header: t('tts.col.suite'),
+			wrap: true,
 			accessor: (item) => (
-				<div className="max-w-[155px] space-y-0.5">
-					<SuiteChip datasetId={item.run.datasetId} size="sm" />
+				<div className="space-y-0.5">
+					<SuiteChip datasetId={item.run.datasetId} size="sm" wrap />
 					<div className="pl-6 text-[11px] text-basalt-muted-foreground tabular-nums">
 						{item.run.selectedSampleCount} × {item.run.repeatCount}
 					</div>
@@ -314,17 +316,18 @@ export function TtsRunsView({
 			id: 'actions',
 			header: '',
 			sortable: false,
+			wrap: true,
 			textAlign: 'end',
 			accessor: (item) => {
 				const busy = busyRunId === item.run.runId
 				const excluded = excludedSet.has(item.run.runId)
 				return (
-					<div className="flex w-[156px] flex-wrap items-center justify-end gap-1">
+					<div className="flex min-w-[168px] flex-wrap items-center justify-end gap-1">
 						<Button
 							type="button"
 							variant="outline"
 							size="sm"
-							className="h-7 px-2 text-xs"
+							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							onClick={() => onOpenRunDetail(item.run.runId)}
 						>
 							{t('tts.runs.openBtn')}
@@ -333,7 +336,7 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="h-7 px-2 text-xs"
+							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleRescoreSingle(item.run.runId)}
 						>
@@ -343,7 +346,7 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="h-7 px-2 text-xs"
+							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleAudioJudge(item.run.runId)}
 						>
@@ -354,7 +357,7 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="h-7 px-2 text-xs"
+							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleToggleExclude(item.run.runId, !excluded)}
 						>

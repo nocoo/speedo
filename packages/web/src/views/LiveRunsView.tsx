@@ -500,10 +500,11 @@ export function LiveRunsView({
 		{
 			id: 'model',
 			header: t('runs.builder.colModelSuite'),
+			wrap: true,
 			accessor: (r) => (
 				<div className="space-y-1">
-					<div className="flex items-center gap-1.5">
-						<ModelChip providerId={r.run.providerId} size="md" className="max-w-[165px]" />
+					<div className="flex flex-wrap items-center gap-1.5">
+						<ModelChip providerId={r.run.providerId} size="md" wrap />
 						<InfoBadge
 							tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
 							variant="soft"
@@ -513,8 +514,8 @@ export function LiveRunsView({
 						</InfoBadge>
 						<VocabBadge run={r.run} />
 					</div>
-					<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-						<SuiteChip datasetId={r.run.datasetId} size="sm" className="max-w-[165px]" />
+					<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+						<SuiteChip datasetId={r.run.datasetId} size="sm" wrap />
 						<span className="shrink-0 tabular-nums">
 							· {t('models.detail.runsTable.casesCount', { count: r.run.selectedSampleCount })}
 						</span>
@@ -526,6 +527,7 @@ export function LiveRunsView({
 			id: 'mer',
 			header: t('runs.builder.colUnifiedMer'),
 			textAlign: 'end',
+			wrap: true,
 			accessor: (r) => {
 				const primaryMer = resolvePrimarySliceMer(r.overall)
 				const semMer = r.overall?.extMetrics?.semMer
@@ -549,12 +551,15 @@ export function LiveRunsView({
 			id: 'actions',
 			header: t('models.catalog.table.colActions'),
 			sortable: false,
+			wrap: true,
+			textAlign: 'end',
 			accessor: (r) => (
-				<div className="flex items-center gap-1 whitespace-nowrap">
+				<div className="flex flex-wrap items-center justify-end gap-1">
 					<Button
 						type="button"
 						size="sm"
 						variant="outline"
+						className="shrink-0 whitespace-nowrap"
 						onClick={() => onOpenReplay(r.run.runId)}
 					>
 						{t('models.detail.runsTable.details')}
@@ -563,6 +568,7 @@ export function LiveRunsView({
 						type="button"
 						size="sm"
 						variant="ghost"
+						className="shrink-0 whitespace-nowrap"
 						onClick={() => onOpenAiEval('run', r.run.runId)}
 					>
 						{t('runs.builder.aiJudge')}
@@ -637,8 +643,8 @@ export function LiveRunsView({
 				description={t('runs.builder.description')}
 			/>
 
-			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-4">
+			<div className="grid grid-cols-1 items-start gap-basalt-layout 2xl:grid-cols-12">
+				<LayerCard className="2xl:col-span-4">
 					<LayerCard.Header divided>
 						<LayerCard.Title>{t('runs.builder.newRun')}</LayerCard.Title>
 					</LayerCard.Header>
@@ -1008,7 +1014,7 @@ export function LiveRunsView({
 					</LayerCard.Body>
 				</LayerCard>
 
-				<div className="space-y-basalt-layout xl:col-span-8">
+				<div className="space-y-basalt-layout 2xl:col-span-8">
 					{showLiveCard ? (
 						<LayerCard>
 							<LayerCard.Header divided>

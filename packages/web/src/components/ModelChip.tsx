@@ -60,11 +60,13 @@ export function ModelLabel({
 	providerId,
 	size = 'md',
 	showVendor = false,
+	wrap = false,
 	className = '',
 }: {
 	providerId: string
 	size?: 'sm' | 'md'
 	showVendor?: boolean
+	wrap?: boolean
 	className?: string
 }) {
 	const { providers, ttsProvidersById } = useModelCatalog()
@@ -77,13 +79,15 @@ export function ModelLabel({
 
 	return (
 		<span
-			className={`inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none ${className}`}
+			className={`inline-flex min-w-0 items-center gap-1.5 ${wrap ? 'whitespace-normal text-left leading-snug' : 'whitespace-nowrap leading-none'} ${className}`}
 		>
 			<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={logoSize} />
 			{showVendor ? (
 				<span className="text-basalt-xs text-basalt-muted-foreground">{identity.vendorName}</span>
 			) : null}
-			<span className="truncate font-semibold leading-snug">{identity.canonicalName}</span>
+			<span className={`${wrap ? '' : 'truncate '}font-semibold leading-snug`}>
+				{identity.canonicalName}
+			</span>
 		</span>
 	)
 }
@@ -92,11 +96,13 @@ export function ModelChip({
 	providerId,
 	size = 'md',
 	showVendor = false,
+	wrap = false,
 	className = '',
 }: {
 	providerId: string
 	size?: 'sm' | 'md'
 	showVendor?: boolean
+	wrap?: boolean
 	className?: string
 }) {
 	const { locale, t } = useI18n()
@@ -179,7 +185,7 @@ export function ModelChip({
 					onClick={() => (isTts ? onOpenTtsModel(providerId) : onOpenModel(providerId))}
 					className={`inline-flex min-w-0 ${widthConstraint} items-center gap-1.5 rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${className}`}
 				>
-					<ModelLabel providerId={providerId} size={size} showVendor={showVendor} />
+					<ModelLabel providerId={providerId} size={size} showVendor={showVendor} wrap={wrap} />
 				</button>
 			</HoverCardTrigger>
 			<HoverCardContent

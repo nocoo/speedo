@@ -144,30 +144,33 @@ export function TtsLeaderboardView({
 		{
 			id: 'model',
 			header: t('tts.col.modelVoice'),
+			wrap: true,
 			accessor: (row) => (
-				<div className="flex min-w-[175px] max-w-[198px] items-start gap-1.5">
-					<RunBadge
-						runId={row.runId}
-						providerId={row.providerId}
-						startedAt={row.startedAt}
-						showTime={false}
-						onClick={() => onOpenRunDetail(row.runId)}
-					/>
-					<div className="min-w-0 flex-1 space-y-0.5">
-						<ModelChip providerId={row.providerId} size="sm" />
-						<div className="flex items-center gap-1.5 pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
-							<InfoBadge
-								tone={row.location === 'local' ? 'success' : 'info'}
-								variant="soft"
-								className="shrink-0 px-1.5 py-0 text-[10px]"
-							>
-								{formatLocationLabel(row.location, locale)}
-							</InfoBadge>
-							<span className="truncate">{row.voiceId}</span>
-						</div>
-						<div className="truncate pl-1">
-							<SuiteLabel datasetId={row.datasetId} size="sm" />
-						</div>
+				<div className="space-y-0.5">
+					<div className="flex flex-wrap items-center gap-1.5">
+						<RunBadge
+							runId={row.runId}
+							providerId={row.providerId}
+							startedAt={row.startedAt}
+							showTime
+							onClick={() => onOpenRunDetail(row.runId)}
+						/>
+						<InfoBadge
+							tone={row.location === 'local' ? 'success' : 'info'}
+							variant="soft"
+							className="shrink-0 px-1.5 py-0 text-[10px]"
+						>
+							{formatLocationLabel(row.location, locale)}
+						</InfoBadge>
+					</div>
+					<div>
+						<ModelChip providerId={row.providerId} size="sm" wrap />
+					</div>
+					<div className="pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
+						{row.voiceId}
+					</div>
+					<div className="pl-1 text-[11px] text-basalt-muted-foreground">
+						<SuiteLabel datasetId={row.datasetId} size="sm" wrap />
 					</div>
 				</div>
 			),

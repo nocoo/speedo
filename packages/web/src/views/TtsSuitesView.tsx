@@ -183,7 +183,13 @@ export function TtsSuitesView({
 				/>
 			) : null}
 
-			<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2 xl:grid-cols-3">
+			<div
+				className={
+					datasets.length <= 2
+						? 'grid grid-cols-1 gap-basalt-layout md:grid-cols-2'
+						: 'grid grid-cols-1 gap-basalt-layout md:grid-cols-2 xl:grid-cols-3'
+				}
+			>
 				{datasets.map((ds) => {
 					const active = ds.datasetId === selectedId
 					return (
@@ -204,10 +210,12 @@ export function TtsSuitesView({
 							}`}
 						>
 							<div className="space-y-1.5">
-								<div className="flex items-center justify-between gap-2">
+								<div className="flex items-start justify-between gap-2">
 									<div className="flex min-w-0 items-center gap-2">
 										<SuiteLogo datasetId={ds.datasetId} size={22} />
-										<span className="truncate font-semibold text-basalt-foreground">{ds.name}</span>
+										<span className="font-semibold leading-snug text-basalt-foreground">
+											{ds.name}
+										</span>
 									</div>
 									<CountPill count={`${ds.sampleCount} ${t('tts.suites.casesUnit')}`} />
 								</div>

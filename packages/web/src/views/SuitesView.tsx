@@ -474,6 +474,7 @@ export function SuitesView({
 		{
 			id: 'suite',
 			header: t('suites.table.suite'),
+			wrap: true,
 			sortValue: (row) => row.name,
 			accessor: (row) => {
 				const isSelected = selectedSuite?.datasetId === row.datasetId
@@ -496,9 +497,9 @@ export function SuitesView({
 										setSelectedDatasetId(row.datasetId)
 										syncSuiteUrl(row.datasetId, historyMode)
 									}}
-									className={`h-auto max-w-[260px] px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
+									className={`h-auto whitespace-normal px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
 								>
-									<span className="truncate">{row.name}</span>
+									<span className="leading-snug">{row.name}</span>
 								</Button>
 								{isSelected ? (
 									<InfoBadge tone="info" variant="soft">

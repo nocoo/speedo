@@ -1447,6 +1447,7 @@ export function LeaderboardView({
 			{
 				id: 'run',
 				header: t('leaderboard.table.col.runModel'),
+				wrap: true,
 				accessor: (row) => (
 					<div className="space-y-1">
 						<RunBadge
@@ -1457,7 +1458,7 @@ export function LeaderboardView({
 							onClick={() => onOpenRunDetail(row.runId)}
 						/>
 						<div className="flex flex-wrap items-center gap-1">
-							<ModelChip providerId={row.providerId} size="sm" className="max-w-[145px]" />
+							<ModelChip providerId={row.providerId} size="sm" wrap />
 							{row.hasVocab ? (
 								<VocabBadge
 									run={
@@ -1488,9 +1489,10 @@ export function LeaderboardView({
 			{
 				id: 'dataset',
 				header: t('leaderboard.triangle.suite'),
+				wrap: true,
 				accessor: (row) => (
-					<div className="flex items-center gap-1">
-						<SuiteChip datasetId={row.datasetId} size="sm" className="max-w-[140px]" />
+					<div className="flex flex-wrap items-center gap-1">
+						<SuiteChip datasetId={row.datasetId} size="sm" wrap />
 						<CountPill count={row.sampleCount} tooltip={t('leaderboard.table.casesCountTooltip')} />
 					</div>
 				),
@@ -1503,6 +1505,7 @@ export function LeaderboardView({
 						? t('leaderboard.table.col.fmtRuleMer')
 						: t('leaderboard.table.col.unifiedRuleSem'),
 				textAlign: 'end',
+				wrap: true,
 				accessor: (row) => (
 					<div className="flex flex-col items-end gap-1">
 						<div className="flex items-center gap-1">
@@ -1670,17 +1673,26 @@ export function LeaderboardView({
 				id: 'inspect',
 				header: t('leaderboard.table.col.actions'),
 				sortable: false,
+				wrap: true,
+				textAlign: 'end',
 				accessor: (row) => (
-					<div className="flex items-center gap-1 whitespace-nowrap">
+					<div className="flex flex-wrap items-center justify-end gap-1">
 						<Button
 							type="button"
 							size="sm"
 							variant="outline"
+							className="shrink-0 whitespace-nowrap"
 							onClick={() => onOpenRunDetail(row.runId)}
 						>
 							{t('leaderboard.table.detailsBtn')}
 						</Button>
-						<Button type="button" size="sm" variant="ghost" onClick={() => onOpenReplay(row.runId)}>
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							className="shrink-0 whitespace-nowrap"
+							onClick={() => onOpenReplay(row.runId)}
+						>
 							{t('leaderboard.table.replayBtn')}
 						</Button>
 					</div>
