@@ -599,6 +599,31 @@ describe('Kiwy Diarization/Neural Clients, Dual Audio-LLM & Pairwise Debiased Co
 		)
 		expect(boot.significant).toBe(true)
 		expect(boot.delta).toBeLessThan(0)
+
+		const malformedFetch: typeof globalThis.fetch = (async () =>
+			new Response(
+				JSON.stringify({
+					candidates: [
+						{
+							content: {
+								parts: [{ text: '{"winner":"a","rationale":"Audio A \\u畅\\uf clearer"}' }],
+							},
+						},
+					],
+				}),
+				{ status: 200 },
+			)) as unknown as typeof globalThis.fetch
+		const sanitized = await judgePairwiseAudioLlm({
+			sample: SAMPLE_SHORT,
+			wavA: wav,
+			wavB: wav,
+			geminiApiKey: 'gem_k',
+			bidirectional: false,
+			mockEnabled: false,
+			fetchImpl: malformedFetch,
+		})
+		expect(sanitized.winner).toBe('a')
+		expect(sanitized.rationale).toContain('clearer')
 	})
 
 	test('runs Audio-LLM judge, Pairwise compare, and CLI tts probe/judge-audio/compare cleanly in mkdtempSync', async () => {

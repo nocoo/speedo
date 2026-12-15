@@ -42,7 +42,16 @@ function clamp15(val: unknown, fallback = 3): number {
 	return Math.max(1, Math.min(5, Number(num.toFixed(2))))
 }
 
-function parseStrictJsonObject(raw: string): Record<string, unknown> {
+function stripRawControlChars(input: string): string {
+	let out = ''
+	for (let i = 0; i < input.length; i++) {
+		const code = input.charCodeAt(i)
+		out += code < 0x20 && code !== 0x0a && code !== 0x0d && code !== 0x09 ? ' ' : input[i]
+	}
+	return out
+}
+
+export function parseStrictJsonObject(raw: string): Record<string, unknown> {
 	const trimmed = raw.trim()
 	const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed)
 	const candidate = fenced?.[1]?.trim() || trimmed
@@ -52,7 +61,16 @@ function parseStrictJsonObject(raw: string): Record<string, unknown> {
 		firstBrace >= 0 && lastBrace > firstBrace
 			? candidate.slice(firstBrace, lastBrace + 1)
 			: candidate
-	return JSON.parse(slice) as Record<string, unknown>
+	try {
+		return JSON.parse(slice) as Record<string, unknown>
+	} catch {
+		// Sanitize malformed LLM backslash escapes (e.g. `\u畅` with <4 hex digits) before retrying.
+		const repaired = stripRawControlChars(slice).replace(
+			/\\(?!(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))/g,
+			'\\\\',
+		)
+		return JSON.parse(repaired) as Record<string, unknown>
+	}
 }
 
 const KIWY_JEV_QUERIES = [

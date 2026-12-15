@@ -14,6 +14,7 @@ import { resolveTtsRunArtifactDir } from '../../config/paths.ts'
 import type { SuiteSourceInput } from '../../dataset/loader.ts'
 import type { EvalDatabase } from '../../db/eval-db.ts'
 import { loadTtsDatasetBundle } from '../dataset/loader.ts'
+import { parseStrictJsonObject } from './audio-llm-judge.ts'
 
 export type { TtsPairedMetricCI, TtsPairwiseAbResult, TtsRunCompareResponse }
 
@@ -175,11 +176,7 @@ async function callPairwiseGeminiPass(options: {
 		.map((p) => p.text ?? '')
 		.join('\n')
 		.trim()
-	const firstBrace = rawText.indexOf('{')
-	const lastBrace = rawText.lastIndexOf('}')
-	const parsed = JSON.parse(
-		firstBrace >= 0 && lastBrace > firstBrace ? rawText.slice(firstBrace, lastBrace + 1) : rawText,
-	) as Record<string, unknown>
+	const parsed = parseStrictJsonObject(rawText)
 
 	return {
 		winner: normalizeAbWinner(parsed.winner),
