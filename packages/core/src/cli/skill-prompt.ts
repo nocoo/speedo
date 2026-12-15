@@ -115,7 +115,18 @@ bun run speedo -- settings --set aiAutomation.autoAnalyzeRun=true --set aiAutoma
 bun run speedo -- sync-roso
 \`\`\`
 
-## 6. Recommended Agent Workflows
+## 6. TTS Evaluation (\`speedo tts\`)
+\`\`\`bash
+bun run speedo -- tts datasets --json
+bun run speedo -- tts models --json
+bun run speedo -- tts voices --provider kiwy-fish-s2-pro --json
+bun run speedo -- tts run --provider kiwy-fish-s2-pro --voice liufei --dataset tts-smoke-v1.0 --mode sync --json
+bun run speedo -- tts runs --dataset tts-smoke-v1.0 --json
+bun run speedo -- tts show <ttsRunId> --samples --json
+bun run speedo -- tts rescore <ttsRunId> --json
+\`\`\`
+
+## 7. Recommended Agent Workflows
 1. **Benchmark a new model against existing runs**:
    \`datasets --json\` -> \`runs --dataset <id> --json\` -> \`run --provider <p> --dataset <id> --json\` -> \`compare --dataset <id> --json\`.
 2. **Root-cause why Model A loses to Model B**:

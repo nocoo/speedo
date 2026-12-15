@@ -1,0 +1,51 @@
+{
+	"schemaVersion": "1.0.0",
+	"updatedAt": "2026-12-15T00:00:00.000Z",
+	"datasets": [
+		{
+			"datasetId": "tts-smoke-v1.0",
+			"name": "TTS Tier-0 Fast Smoke Suite",
+			"description": "12 short <=30s / <=160-token utterances covering clean zh/en, zh-en code-switching, TN/entities, punctuation cadence, and repeat consistency.",
+			"version": "1.0.0",
+			"relativeDir": "tts-smoke-v1.0",
+			"manifestSha256": "13d4d238c9bd5428497454cf6df8378604bf6578b165810f2000e6fffd45bc74",
+			"sampleCount": 12,
+			"slices": {
+				"clean_zh": 2,
+				"clean_en": 2,
+				"zhen_codeswitch": 2,
+				"tn_numbers_entities": 3,
+				"punctuation_cadence": 2,
+				"repeat_consistency": 1
+			},
+			"languages": {
+				"zh": 3,
+				"en": 4,
+				"zh-en": 5
+			},
+			"createdAt": "2026-12-15T00:00:00.000Z"
+		},
+		{
+			"datasetId": "tts-podcast-hisfm-v1.0",
+			"name": "his.fm Podcast Longform & Dialogue Suite",
+			"description": "16 podcast evaluation cases adapted from his.fm voice-preview script: longform multi-paragraph, zh-en segments, TN/entities, expressive edge cases, repeat jitter, and 2-speaker Host+Oracle dialogues.",
+			"version": "1.0.0",
+			"relativeDir": "tts-podcast-hisfm-v1.0",
+			"manifestSha256": "e01f1e46881873d531c7858fb5a64c82976cb0674985cb02a7ca47be858d5b61",
+			"sampleCount": 16,
+			"slices": {
+				"longform_podcast": 2,
+				"podcast_segment": 4,
+				"tn_and_codeswitch": 4,
+				"expressive_edge": 4,
+				"two_speaker_dialogue": 2
+			},
+			"languages": {
+				"zh-en": 9,
+				"en": 3,
+				"zh": 4
+			},
+			"createdAt": "2026-12-15T00:00:00.000Z"
+		}
+	]
+}

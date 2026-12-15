@@ -65,3 +65,46 @@ export function resolveRunTraceDir(
 	const fallback = join(resolve(runsRoot), runId, 'traces')
 	return existsSync(fallback) ? fallback : resolvedStored
 }
+
+export function resolveBuiltinTtsSuitesDir(
+	env: Record<string, string | undefined> = process.env,
+	explicitDir?: string | null,
+	homeDir = homedir(),
+): string | null {
+	if (explicitDir === null) return null
+	if (explicitDir !== undefined) {
+		const trimmed = explicitDir.trim()
+		return trimmed ? resolve(expandHomePath(trimmed, homeDir)) : null
+	}
+	if (env.SPEEDO_BUILTIN_TTS_SUITES_DIR !== undefined) {
+		const trimmed = env.SPEEDO_BUILTIN_TTS_SUITES_DIR.trim()
+		return trimmed ? resolve(expandHomePath(trimmed, homeDir)) : null
+	}
+	const repoRoot = resolve(import.meta.dir, '../../../..')
+	const candidate = join(repoRoot, 'tts-suites')
+	return existsSync(candidate) ? candidate : null
+}
+
+export function parseEnvTtsSuitePaths(
+	env: Record<string, string | undefined> = process.env,
+	homeDir = homedir(),
+): string[] {
+	const raw = env.SPEEDO_TTS_SUITE_PATHS?.trim()
+	if (!raw) return []
+	return raw
+		.split(delimiter)
+		.map((entry) => entry.trim())
+		.filter(Boolean)
+		.map((entry) => resolve(expandHomePath(entry, homeDir)))
+}
+
+export function resolveTtsRunArtifactDir(
+	storedArtifactDir: string,
+	ttsRunsRoot: string,
+	runId: string,
+): string {
+	const resolvedStored = resolve(storedArtifactDir)
+	if (existsSync(resolvedStored)) return resolvedStored
+	const fallback = join(resolve(ttsRunsRoot), runId)
+	return existsSync(fallback) ? fallback : resolvedStored
+}

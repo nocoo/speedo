@@ -1,0 +1,23 @@
+{
+	"datasetId": "tts-smoke-v1.0",
+	"name": "TTS Tier-0 Fast Smoke Suite",
+	"version": "1.0.0",
+	"description": "12 short <=30s / <=160-token utterances covering clean zh/en, zh-en code-switching, TN/entities, punctuation cadence, and repeat consistency.",
+	"manifestFile": "manifest.jsonl",
+	"manifestSha256": "13d4d238c9bd5428497454cf6df8378604bf6578b165810f2000e6fffd45bc74",
+	"sampleCount": 12,
+	"sliceBreakdown": {
+		"clean_zh": 2,
+		"clean_en": 2,
+		"zhen_codeswitch": 2,
+		"tn_numbers_entities": 3,
+		"punctuation_cadence": 2,
+		"repeat_consistency": 1
+	},
+	"languageBreakdown": {
+		"zh": 3,
+		"en": 4,
+		"zh-en": 5
+	},
+	"createdAt": "2026-12-15T00:00:00.000Z"
+}

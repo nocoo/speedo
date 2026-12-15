@@ -20,7 +20,13 @@ import {
 	probeProviderConnection,
 	resolveProviderAdapter,
 } from '../adapters/registry.ts'
-import { parseEnvSuitePaths, resolveBuiltinSuitesDir, resolveSpeedoHome } from '../config/paths.ts'
+import {
+	parseEnvSuitePaths,
+	parseEnvTtsSuitePaths,
+	resolveBuiltinSuitesDir,
+	resolveBuiltinTtsSuitesDir,
+	resolveSpeedoHome,
+} from '../config/paths.ts'
 import {
 	DEFAULT_ALIGNER_MODEL,
 	type DatasetAlignmentSummary,
@@ -44,12 +50,16 @@ import { buildCompareRunsResponse } from '../scoring/compare.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
 import { createSpeedoServer } from '../server/app.ts'
+import { buildActiveTtsSuiteSources } from '../tts/dataset/loader.ts'
 import { buildSpeedoCliSkillPrompt } from './skill-prompt.ts'
+import { handleTtsCommand } from './tts-commands.ts'
 
 export interface CliRuntimeDeps {
 	dataDir?: string
 	builtinSuitesDir?: string | null
 	extraSuitePaths?: string[]
+	builtinTtsSuitesDir?: string | null
+	extraTtsSuitePaths?: string[]
 	env?: Record<string, string | undefined>
 	fetchImpl?: typeof globalThis.fetch
 	larkyConfigPath?: string
@@ -84,7 +94,10 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 	mkdirSync(dataDir, { recursive: true })
 	const builtinSuitesDir = resolveBuiltinSuitesDir(env, deps?.builtinSuitesDir)
 	const envSuitePaths = [...parseEnvSuitePaths(env), ...(deps?.extraSuitePaths ?? [])]
+	const builtinTtsSuitesDir = resolveBuiltinTtsSuitesDir(env, deps?.builtinTtsSuitesDir)
+	const envTtsSuitePaths = [...parseEnvTtsSuitePaths(env), ...(deps?.extraTtsSuitePaths ?? [])]
 	const runsRoot = join(dataDir, 'runs')
+	const ttsRunsRoot = join(dataDir, 'tts-runs')
 	const appDbPath = join(dataDir, 'app.sqlite')
 	const evalDbPath = join(dataDir, 'eval.sqlite')
 	const mockEnabled = env.SPEEDO_MOCK_PROVIDERS === '1'
@@ -96,6 +109,19 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				builtinSuitesDir,
 				configuredSources: store.get().suiteSources,
 				envSuitePaths,
+			})
+		} finally {
+			store.close()
+		}
+	}
+
+	const loadTtsSuiteSources = (): SuiteSourceInput[] => {
+		const store = new AppSettingsStore(appDbPath, env, undefined, deps?.larkyConfigPath)
+		try {
+			return buildActiveTtsSuiteSources({
+				builtinTtsSuitesDir,
+				configuredSources: store.get().suiteSources,
+				envTtsSuitePaths,
 			})
 		} finally {
 			store.close()
@@ -228,6 +254,18 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			return handleGroups(restArgs, { evalDbPath, write })
 		case 'ai':
 			return handleAi(restArgs, { evalDbPath, write })
+		case 'tts':
+			return handleTtsCommand(restArgs, {
+				ttsSuiteSources: loadTtsSuiteSources(),
+				ttsRunsRoot,
+				appDbPath,
+				evalDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				larkyConfigPath: deps?.larkyConfigPath,
+				write,
+			})
 		case 'serve':
 			return handleServe(restArgs, {
 				dataDir,
@@ -1983,6 +2021,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   audit <runId> <sampleId>        Tag sample (--tag dirty_ground_truth|norm_missing_rule|confirmed_model_bug)
   groups [create]                 List eval groups or create one (--name <n> --runs <id1,id2>)
   ai <list | show <evalId>>       List or inspect saved AI diagnostic evaluations
+  tts <subcommand>                TTS eval suites, models, voices, run, runs, show, rescore
   serve [--port 37069]            Start local HTTP/SSE/Range Audio API server
 `
 }
