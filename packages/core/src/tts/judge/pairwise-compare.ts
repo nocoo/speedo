@@ -1,54 +1,21 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { TtsAbVoteRecord, TtsManifestSample, TtsRunRecord } from '@speedo/shared'
+import type {
+	TtsAbVoteRecord,
+	TtsManifestSample,
+	TtsPairedMetricCI,
+	TtsPairwiseAbResult,
+	TtsRunCompareResponse,
+	TtsRunRecord,
+} from '@speedo/shared'
 import { fetchWithRetry } from '../../adapters/http-retry.ts'
 import { resolveTtsRunArtifactDir } from '../../config/paths.ts'
 import type { SuiteSourceInput } from '../../dataset/loader.ts'
 import type { EvalDatabase } from '../../db/eval-db.ts'
 import { loadTtsDatasetBundle } from '../dataset/loader.ts'
 
-export interface TtsPairedMetricCI {
-	metric: string
-	pairedCount: number
-	meanA: number | null
-	meanB: number | null
-	delta: number | null
-	ci95Low: number | null
-	ci95High: number | null
-	pValue: number | null
-	significant: boolean
-}
-
-export interface TtsPairwiseAbResult {
-	sampleId: string
-	winner: TtsAbVoteRecord['winner']
-	positionFlipped: boolean
-	forwardWinner: TtsAbVoteRecord['winner']
-	reverseWinner: TtsAbVoteRecord['winner'] | null
-	rationale: string
-}
-
-export interface TtsRunCompareResponse {
-	baselineRun: TtsRunRecord
-	candidateRun: TtsRunRecord
-	pairedSampleCount: number
-	metrics: Record<string, TtsPairedMetricCI>
-	abSummary: {
-		totalVotes: number
-		humanVotes: number
-		aiPairwiseVotes: number
-		winsA: number
-		winsB: number
-		ties: number
-		bothBad: number
-		winRateB: number | null
-		winRateBCi95Low: number | null
-		winRateBCi95High: number | null
-	}
-	pairwiseSamples?: TtsPairwiseAbResult[]
-	warnings: string[]
-}
+export type { TtsPairedMetricCI, TtsPairwiseAbResult, TtsRunCompareResponse }
 
 function createSeededRng(seedStr: string): (limit: number) => number {
 	let h = 2166136261

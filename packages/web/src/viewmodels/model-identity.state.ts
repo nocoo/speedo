@@ -22,12 +22,19 @@ const CANONICAL_FALLBACK_NAMES: Record<string, string> = {
 	'qwen3-asr': 'Qwen3-ASR 1.7B',
 	'cohere-transcribe-2': 'Cohere Transcribe 2',
 	'cohere-transcribe-2-nano': 'Cohere Transcribe 2 Nano',
+	'kiwy-fish-s2-pro': 'Fish Audio S2 Pro (Kiwy)',
+	'kiwy-fish-drama-3': 'Fish Drama 3 (Kiwy)',
+	'larky-mai-voice': 'MAI-Voice-2.1 (Larky)',
+	'gemini-tts': 'Gemini 2.5 Flash TTS',
+	'gemini-tts-pro': 'Gemini 2.5 Pro TTS',
+	'spero-tts': 'Spero TTS v1',
+	'mock-tts': 'Speedo Mock TTS',
 	mock: 'Speedo Mock ASR',
 }
 
 export function resolveCanonicalModelName(
 	providerId: string,
-	provider?: ProviderDescriptor,
+	provider?: { displayName?: string },
 ): string {
 	if (provider?.displayName) return provider.displayName
 	return CANONICAL_FALLBACK_NAMES[providerId] ?? providerId
@@ -120,11 +127,19 @@ export function inferVendorFromProviderId(providerId: string): {
 			location: 'cloud',
 		}
 	}
-	if (id === 'mock') {
+	if (id.includes('fish') || id.startsWith('kiwy')) {
+		return {
+			vendorId: 'fish',
+			vendorName: 'Fish Audio (Kiwy)',
+			family: 'Fish Speech (MLX)',
+			location: 'local',
+		}
+	}
+	if (id === 'mock' || id === 'mock-tts') {
 		return {
 			vendorId: 'speedo',
 			vendorName: 'Speedo Harness',
-			family: 'Deterministic Mock',
+			family: id === 'mock-tts' ? 'Deterministic Mock TTS' : 'Deterministic Mock',
 			location: 'local',
 		}
 	}

@@ -470,3 +470,53 @@ export type TtsRunStreamSseEvent =
 			judgedCount: number
 			overall: TtsRunSliceAggregateRecord | null
 	  }
+
+export interface TtsSelectorPreviewResponse {
+	matchedCount: number
+	selectedSamplesSha256: string
+	sliceCounts: Record<string, number>
+	languageCounts: Record<string, number>
+	sampleIds: string[]
+}
+
+export interface TtsPairedMetricCI {
+	metric: string
+	pairedCount: number
+	meanA: number | null
+	meanB: number | null
+	delta: number | null
+	ci95Low: number | null
+	ci95High: number | null
+	pValue: number | null
+	significant: boolean
+}
+
+export interface TtsPairwiseAbResult {
+	sampleId: string
+	winner: TtsAbVoteRecord['winner']
+	positionFlipped: boolean
+	forwardWinner: TtsAbVoteRecord['winner']
+	reverseWinner: TtsAbVoteRecord['winner'] | null
+	rationale: string
+}
+
+export interface TtsRunCompareResponse {
+	baselineRun: TtsRunRecord
+	candidateRun: TtsRunRecord
+	pairedSampleCount: number
+	metrics: Record<string, TtsPairedMetricCI>
+	abSummary: {
+		totalVotes: number
+		humanVotes: number
+		aiPairwiseVotes: number
+		winsA: number
+		winsB: number
+		ties: number
+		bothBad: number
+		winRateB: number | null
+		winRateBCi95Low: number | null
+		winRateBCi95High: number | null
+	}
+	pairwiseSamples?: TtsPairwiseAbResult[]
+	warnings: string[]
+}

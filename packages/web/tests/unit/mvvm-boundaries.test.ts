@@ -23,8 +23,8 @@ describe('Web MVVM Architecture Boundaries', () => {
 		for (const file of targets) {
 			const content = readFileSync(file, 'utf8')
 			const rel = file.slice(WEB_SRC.length + 1)
-			if (/from\s+['"][^'"]*services\/api-client(?:\.ts)?['"]/.test(content)) {
-				violations.push(`${rel}: direct import of services/api-client`)
+			if (/from\s+['"][^'"]*services\/(?:api-client|tts-api-client)(?:\.ts)?['"]/.test(content)) {
+				violations.push(`${rel}: direct import of services/*api-client`)
 			}
 			if (/\bfetch\s*\(/.test(content)) {
 				violations.push(`${rel}: raw fetch() call`)
@@ -45,8 +45,8 @@ describe('Web MVVM Architecture Boundaries', () => {
 			if (/from\s+['"]react(?:-dom)?['"]/.test(content)) {
 				violations.push(`${rel}: imports React`)
 			}
-			if (/from\s+['"][^'"]*services\/api-client/.test(content)) {
-				violations.push(`${rel}: imports api-client`)
+			if (/from\s+['"][^'"]*services\/(?:api-client|tts-api-client)/.test(content)) {
+				violations.push(`${rel}: imports *api-client`)
 			}
 			if (/\b(?:document\.|fetch\s*\()/.test(content)) {
 				violations.push(`${rel}: references DOM document or fetch()`)

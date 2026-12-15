@@ -1,6 +1,8 @@
 import type { EvalMode } from '@speedo/shared'
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
+export type WorkspaceDomain = 'stt' | 'tts'
+
 export type WorkspaceRoute =
 	| 'suites'
 	| 'cases'
@@ -12,9 +14,16 @@ export type WorkspaceRoute =
 	| 'replay'
 	| 'bad-cases'
 	| 'ai-reports'
+	| 'tts-suites'
+	| 'tts-models'
+	| 'tts-playground'
+	| 'tts-runs'
+	| 'tts-leaderboard'
+	| 'tts-replay'
 	| 'settings'
 
 export type ReplayTab = 'compare' | 'detail' | 'replay'
+export type TtsReplayTab = 'detail' | 'replay' | 'ab'
 
 export interface NavigationState {
 	view: WorkspaceRoute
@@ -28,6 +37,7 @@ export interface NavigationState {
 	tab?: string
 	stage?: 'plan'
 	track?: EvalMode
+	repeat?: number
 }
 
 export interface ReturnTarget {
@@ -59,8 +69,29 @@ const VALID_VIEWS = new Set<WorkspaceRoute>([
 	'replay',
 	'bad-cases',
 	'ai-reports',
+	'tts-suites',
+	'tts-models',
+	'tts-playground',
+	'tts-runs',
+	'tts-leaderboard',
+	'tts-replay',
 	'settings',
 ])
+
+const VALID_TTS_SEGMENTS = new Set<string>([
+	'suites',
+	'models',
+	'playground',
+	'runs',
+	'leaderboard',
+	'replay',
+])
+
+export function getRouteDomain(route: WorkspaceRoute): WorkspaceDomain | 'shared' {
+	if (route === 'settings') return 'shared'
+	if (route.startsWith('tts-')) return 'tts'
+	return 'stt'
+}
 
 export type WorkspaceGroupLabel = 'Workbench' | 'Diagnostics' | 'System'
 
@@ -85,6 +116,12 @@ export const WORKSPACE_LABELS: Record<WorkspaceRoute, string> = {
 	replay: 'Replay & Compare',
 	'bad-cases': 'Bad Cases',
 	'ai-reports': 'AI Reports',
+	'tts-suites': 'Suites',
+	'tts-models': 'Models & Voices',
+	'tts-playground': 'Playground',
+	'tts-runs': 'Eval Runs',
+	'tts-leaderboard': 'Leaderboard',
+	'tts-replay': 'Replay & Blind A/B',
 	settings: 'Settings',
 }
 
@@ -99,6 +136,12 @@ export const WORKSPACE_GROUPS: Record<WorkspaceRoute, WorkspaceGroupLabel> = {
 	replay: 'Diagnostics',
 	'bad-cases': 'Diagnostics',
 	'ai-reports': 'Diagnostics',
+	'tts-suites': 'Workbench',
+	'tts-models': 'Workbench',
+	'tts-playground': 'Workbench',
+	'tts-runs': 'Workbench',
+	'tts-leaderboard': 'Diagnostics',
+	'tts-replay': 'Diagnostics',
 	settings: 'System',
 }
 
@@ -113,6 +156,12 @@ const ROUTE_LABEL_KEYS: Record<WorkspaceRoute, MessageKey> = {
 	replay: 'nav.replay',
 	'bad-cases': 'nav.badCases',
 	'ai-reports': 'nav.aiReports',
+	'tts-suites': 'nav.tts.suites',
+	'tts-models': 'nav.tts.models',
+	'tts-playground': 'nav.tts.playground',
+	'tts-runs': 'nav.tts.runs',
+	'tts-leaderboard': 'nav.tts.leaderboard',
+	'tts-replay': 'nav.tts.replay',
 	settings: 'nav.settings',
 }
 
@@ -144,6 +193,17 @@ export function resolveReplayTab(
 	return 'compare'
 }
 
+export function resolveTtsReplayTab(
+	nav: Pick<NavigationState, 'tab' | 'sampleId' | 'compareRunId' | 'runId'>,
+): TtsReplayTab {
+	if (nav.tab === 'detail' || nav.tab === 'replay' || nav.tab === 'ab') {
+		return nav.tab
+	}
+	if (nav.sampleId) return 'replay'
+	if (nav.compareRunId) return 'ab'
+	return 'detail'
+}
+
 export function describeReturnTargetLabel(
 	nav: NavigationState,
 	context?: { modelDisplayName?: string | null },
@@ -159,6 +219,12 @@ export function describeReturnTargetLabel(
 		const replayTab = resolveReplayTab(nav)
 		if (replayTab === 'detail') return translate(locale, 'route.runDetail')
 		if (replayTab === 'replay') return translate(locale, 'route.caseReplay')
+	}
+	if (nav.view === 'tts-replay') {
+		const ttsTab = resolveTtsReplayTab(nav)
+		if (ttsTab === 'detail' && nav.runId) return translate(locale, 'route.runDetail')
+		if (ttsTab === 'replay' && nav.runId) return translate(locale, 'route.caseReplay')
+		if (ttsTab === 'ab') return translate(locale, 'route.ttsBlindAb')
 	}
 	return getWorkspaceLabel(nav.view, locale)
 }
@@ -302,6 +368,56 @@ export function buildWorkspaceHeaderTrail(
 			}
 		}
 	}
+	if (nav.view === 'tts-replay') {
+		const ttsTab = resolveTtsReplayTab(nav)
+		if (ttsTab === 'detail' && nav.runId) {
+			return {
+				breadcrumbs: [
+					{ label: getWorkspaceGroupLabel('tts-replay', locale) },
+					{
+						label: getWorkspaceLabel('tts-replay', locale),
+						href: serializeNavigationUrl({ view: 'tts-replay' }),
+					},
+				],
+				title: runDisplayLabel?.trim() || translate(locale, 'route.runDetail'),
+			}
+		}
+		if (ttsTab === 'replay' && nav.runId) {
+			return {
+				breadcrumbs: [
+					{ label: getWorkspaceGroupLabel('tts-replay', locale) },
+					{
+						label: getWorkspaceLabel('tts-replay', locale),
+						href: serializeNavigationUrl({ view: 'tts-replay' }),
+					},
+					{
+						label: translate(locale, 'route.runDetail'),
+						href: serializeNavigationUrl({
+							view: 'tts-replay',
+							tab: 'detail',
+							runId: nav.runId,
+						}),
+					},
+				],
+				title:
+					nav.sampleId && nav.sampleId !== '__first__'
+						? nav.sampleId
+						: translate(locale, 'route.caseReplay'),
+			}
+		}
+		if (ttsTab === 'ab') {
+			return {
+				breadcrumbs: [
+					{ label: getWorkspaceGroupLabel('tts-replay', locale) },
+					{
+						label: getWorkspaceLabel('tts-replay', locale),
+						href: serializeNavigationUrl({ view: 'tts-replay' }),
+					},
+				],
+				title: translate(locale, 'route.ttsBlindAb'),
+			}
+		}
+	}
 	return {
 		breadcrumbs: [{ label: getWorkspaceGroupLabel(nav.view, locale) }],
 		title: getWorkspaceLabel(nav.view, locale),
@@ -336,9 +452,16 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 	let detailSegment: string | undefined
 	if (segments[0] === 'settings') {
 		view = 'settings'
+	} else if (segments[0] === 'tts') {
+		const seg = segments[1]
+		if (seg && VALID_TTS_SEGMENTS.has(seg)) {
+			view = `tts-${seg}` as WorkspaceRoute
+		} else {
+			view = 'tts-leaderboard'
+		}
 	} else if (segments[0] === 'stt') {
 		const cand = segments[1] as WorkspaceRoute | undefined
-		if (cand && cand !== 'settings' && VALID_VIEWS.has(cand)) {
+		if (cand && cand !== 'settings' && !cand.startsWith('tts-') && VALID_VIEWS.has(cand)) {
 			view = cand
 			detailSegment = safeDecodeSegment(segments[2])
 		}
@@ -360,6 +483,9 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 	const rawTrack = params.get('track')
 	const track: EvalMode | undefined =
 		rawTrack === 'batch' || rawTrack === 'streaming' ? rawTrack : undefined
+	const rawRepeat = params.get('repeat')
+	const parsedRepeat = rawRepeat !== null ? Number.parseInt(rawRepeat, 10) : Number.NaN
+	const repeat = Number.isInteger(parsedRepeat) && parsedRepeat >= 0 ? parsedRepeat : undefined
 
 	return {
 		view,
@@ -373,11 +499,17 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 		...(tab ? { tab } : {}),
 		...(stage ? { stage } : {}),
 		...(track ? { track } : {}),
+		...(repeat !== undefined ? { repeat } : {}),
 	}
 }
 
 export function serializeNavigationUrl(nav: NavigationState): string {
-	let pathname = nav.view === 'settings' ? '/settings' : `/stt/${nav.view}`
+	let pathname =
+		nav.view === 'settings'
+			? '/settings'
+			: nav.view.startsWith('tts-')
+				? `/tts/${nav.view.slice(4)}`
+				: `/stt/${nav.view}`
 	const params = new URLSearchParams()
 
 	if (nav.view === 'models' && nav.modelId) {
@@ -400,6 +532,7 @@ export function serializeNavigationUrl(nav: NavigationState): string {
 	if (nav.tab) params.set('tab', nav.tab)
 	if (nav.stage === 'plan') params.set('stage', 'plan')
 	if (nav.track) params.set('track', nav.track)
+	if (nav.repeat !== undefined && nav.repeat >= 0) params.set('repeat', String(nav.repeat))
 
 	const query = params.toString()
 	return query ? `${pathname}?${query}` : pathname

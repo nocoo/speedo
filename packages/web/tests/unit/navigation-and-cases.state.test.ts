@@ -255,6 +255,12 @@ describe('Navigation & Cases ViewModels', () => {
 			replay: 'Diagnostics',
 			'bad-cases': 'Diagnostics',
 			'ai-reports': 'Diagnostics',
+			'tts-suites': 'Workbench',
+			'tts-models': 'Workbench',
+			'tts-playground': 'Workbench',
+			'tts-runs': 'Workbench',
+			'tts-leaderboard': 'Diagnostics',
+			'tts-replay': 'Diagnostics',
 			settings: 'System',
 		})
 
