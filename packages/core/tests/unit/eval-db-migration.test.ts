@@ -898,7 +898,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 			db.tts.insertPlaygroundSession({
 				sessionId: 'pg_tts_1',
 				title: 'Podcast intro',
-				promptText: 'Welcome to his.fm',
+				promptText: 'Welcome to the daily podcast',
 				language: 'en',
 				instruct: 'warm',
 				outputs: [],

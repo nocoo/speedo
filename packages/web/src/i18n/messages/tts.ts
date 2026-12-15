@@ -45,7 +45,7 @@ export const ttsEn = {
 	'tts.suites.sendToPlayground': 'Test',
 	'tts.suites.instructLabel': 'Instruct',
 	'tts.models.subtitle':
-		'Local Kiwy MLX voices and cloud TTS providers with live probe checks and his.fm-style voice discovery.',
+		'Local Kiwy MLX voices and cloud TTS providers with live probe checks and faceted voice discovery.',
 	'tts.models.stat.providers': 'TTS Providers',
 	'tts.models.stat.configured': 'Configured',
 	'tts.models.stat.localCloud': 'Local / Cloud',
@@ -219,7 +219,7 @@ export const ttsZh: Record<keyof typeof ttsEn, string> = {
 	'tts.suites.collapseScript': '收起',
 	'tts.suites.sendToPlayground': '试听',
 	'tts.suites.instructLabel': '风格指令',
-	'tts.models.subtitle': '本地 Kiwy MLX 与云端 TTS 模型连通性探测及 his.fm 风格音色画廊。',
+	'tts.models.subtitle': '本地 Kiwy MLX 与云端 TTS 模型连通性探测及多维音色画廊。',
 	'tts.models.stat.providers': 'TTS 模型数',
 	'tts.models.stat.configured': '已就绪',
 	'tts.models.stat.localCloud': '本地 / 云端',

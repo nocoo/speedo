@@ -66,7 +66,7 @@ function makeRawPcm16Bytes(durationMs = 400, sampleRate = 24000): Uint8Array {
 
 const SAMPLE_SHORT: TtsManifestSample = {
 	sampleId: 's_short',
-	text: '你好，欢迎收听 his.fm 每日手冲。',
+	text: '你好，欢迎收听今日科技播客。',
 	language: 'zh-en',
 	slice: 'zhen_codeswitch',
 	expectedSpeakers: 1,

@@ -1,0 +1,22 @@
+{
+	"datasetId": "tts-podcast-longform-v1.0",
+	"name": "Podcast Longform & Dialogue Suite",
+	"version": "1.0.0",
+	"description": "16 podcast evaluation cases covering longform multi-paragraph narration, zh-en segments, TN/entities, expressive edge cases, repeat jitter, and 2-speaker Host+Oracle dialogues.",
+	"manifestFile": "manifest.jsonl",
+	"manifestSha256": "065fd931dc2207e4c7248d9cd384d96056c768ed18fc9a07b669d49fdee6bf0b",
+	"sampleCount": 16,
+	"sliceBreakdown": {
+		"longform_podcast": 2,
+		"podcast_segment": 4,
+		"tn_and_codeswitch": 4,
+		"expressive_edge": 4,
+		"two_speaker_dialogue": 2
+	},
+	"languageBreakdown": {
+		"zh-en": 9,
+		"en": 3,
+		"zh": 4
+	},
+	"createdAt": "2026-12-15T00:00:00.000Z"
+}

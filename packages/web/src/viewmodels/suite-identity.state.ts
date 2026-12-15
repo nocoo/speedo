@@ -118,7 +118,7 @@ const SEMANTIC_SUITE_RULES: ReadonlyArray<{
 		accentHex: '#EF4444',
 	},
 	{
-		pattern: /podcast|hisfm/,
+		pattern: /podcast/,
 		categoryKey: 'suites.identity.category.podcast',
 		glyph: 'radio',
 		accentHex: '#0EA5E9',

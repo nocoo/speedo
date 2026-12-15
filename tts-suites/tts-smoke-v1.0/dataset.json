@@ -4,7 +4,7 @@
 	"version": "1.0.0",
 	"description": "12 short <=30s / <=160-token utterances covering clean zh/en, zh-en code-switching, TN/entities, punctuation cadence, and repeat consistency.",
 	"manifestFile": "manifest.jsonl",
-	"manifestSha256": "13d4d238c9bd5428497454cf6df8378604bf6578b165810f2000e6fffd45bc74",
+	"manifestSha256": "362f57da3ad2ca6986d075257c4b43aba2f2f9d3bf9acf2e7f97e8c985994cb3",
 	"sampleCount": 12,
 	"sliceBreakdown": {
 		"clean_zh": 2,

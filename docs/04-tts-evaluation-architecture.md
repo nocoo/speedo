@@ -1,6 +1,6 @@
 # 04 · TTS Evaluation Architecture, Podcast Acoustic Diagnostics & Dual-Domain Symmetry
 
-> This document specifies the complete architecture for adding **Text-to-Speech (TTS) Model Evaluation** to `speedo`, physically isolated from STT evaluation while establishing symmetric `/api/stt/*` and `/api/tts/*` APIs and `/stt/*` and `/tts/*` frontend routes. It synthesizes industry TTS benchmarks (`Seed-TTS-Eval`, `ZTTS2-Eval`, `EmergentTTS-Eval`, `VERSA`, `UTMOSv2`, `DNSMOS`, `TTS-Arena`), local Kiwy loopback runtimes (`127.0.0.1:37070`), and real-world podcast production diagnostics distilled from `his.fm`.
+> This document specifies the complete architecture for adding **Text-to-Speech (TTS) Model Evaluation** to `speedo`, physically isolated from STT evaluation while establishing symmetric `/api/stt/*` and `/api/tts/*` APIs and `/stt/*` and `/tts/*` frontend routes. It synthesizes industry TTS benchmarks (`Seed-TTS-Eval`, `ZTTS2-Eval`, `EmergentTTS-Eval`, `VERSA`, `UTMOSv2`, `DNSMOS`, `TTS-Arena`), local Kiwy loopback runtimes (`127.0.0.1:37070`), and real-world podcast production diagnostics.
 
 ---
 
@@ -28,7 +28,7 @@ All core architectural choices are finalized as follows:
 
 4. **Initial Provider Matrix & Judge Routing**:
    - **Local Kiwy (`http://127.0.0.1:37070`)**: `kiwy-fish-drama-3` (`tts/default`, ~44 GiB exclusive) and `kiwy-fish-s2-pro` (`tts/fast`, ~7.5 GiB), using Kiwy `/api/voices` cloned reference voices.
-   - **Cloud (Reusing Existing Credentials)**: `spero-tts` (Spero API key), `gemini-tts` (`gemini-2.5-flash-preview-tts` / `gemini-2.5-pro-preview-tts`, 30 `his.fm` preset voices), and `larky-mai-voice` (`MAI-Voice-2.1` via Larky Gateway; never Flash).
+   - **Cloud (Reusing Existing Credentials)**: `spero-tts` (Spero API key), `gemini-tts` (`gemini-2.5-flash-preview-tts` / `gemini-2.5-pro-preview-tts`, 30 Gemini preset voices), and `larky-mai-voice` (`MAI-Voice-2.1` via Larky Gateway; never Flash).
    - **Audio-LLM Dual Routing**: clips `<= 30s` default to local Kiwy `qwen-audio-3.1-jev-4bit` (`POST /v1/audio/decisions`); longform clips `> 30s` automatically route to cloud `Gemini Audio` (with an optional override to force Gemini Audio across all clips for unified scale).
 
 5. **Explicit Non-Goals (Avoid Academic Over-Engineering)**:
@@ -80,7 +80,7 @@ speedo/
     ├── tts-smoke-v1.0/             # 12 fast bilingual, TN, entity, punctuation cases (<=30s each)
     │   ├── dataset.json
     │   └── manifest.jsonl
-    └── tts-podcast-hisfm-v1.0/     # Derived from his.fm voice-preview-sample.md + expressive & 2-speaker cases
+    └── tts-podcast-longform-v1.0/  # Longform multi-paragraph, zh-en segments, expressive & 2-speaker cases
         ├── dataset.json
         └── manifest.jsonl
 
@@ -102,7 +102,7 @@ speedo/
 
 ## 3. Podcast Acoustic Diagnostics (Pure-TS DSP + Neural Complement)
 
-Every generated WAV clip passes through a deterministic pure-TypeScript acoustic analyzer (`packages/core/src/tts/dsp/acoustic-analyzer.ts`, `< 15 ms` per clip, zero external binary runtime requirement) targeting the four primary failure modes observed in `his.fm` podcast production:
+Every generated WAV clip passes through a deterministic pure-TypeScript acoustic analyzer (`packages/core/src/tts/dsp/acoustic-analyzer.ts`, `< 15 ms` per clip, zero external binary runtime requirement) targeting the four primary failure modes observed in podcast production:
 
 ### 3.1 Background Noise Floor (`noisy_floor`)
 - **Problem**: Cloned voices and autoregressive vocoders leak room hiss, electrical hum, or static noise during inter-word pauses and underneath speech. Digital zero-padding (`0x0000`) at clip edges masks naive global noise-floor calculations.
@@ -155,7 +155,7 @@ Every generated WAV clip passes through a deterministic pure-TypeScript acoustic
   - Hard Flag (`excessive_edge_silence`): `leadingSilenceMs > 500 ms` or `trailingSilenceMs > 1000 ms` (`> 2000 ms` tagged `eos_hang`).
 
 ### 3.5 Cross-Generation & Intra-Clip Loudness Consistency (`loudness_inconsistent`, `clipping`)
-- **Problem**: Different generations from the same model/voice swing wildly in perceived loudness (e.g., `-14 LUFS` vs `-23 LUFS`), and long paragraphs drift internally. Benchmark target follows Apple Podcasts / `his.fm` mastering standard: **`-16 LUFS ± 1 LU`, True Peak `<= -1.0 dBTP`**.
+- **Problem**: Different generations from the same model/voice swing wildly in perceived loudness (e.g., `-14 LUFS` vs `-23 LUFS`), and long paragraphs drift internally. Benchmark target follows the Apple Podcasts mastering standard: **`-16 LUFS ± 1 LU`, True Peak `<= -1.0 dBTP`**.
 - **Pure-TS ITU-R BS.1770-4 Loudness Meter**:
   - Two cascaded biquad IIR filters (Stage 1 pre-filter high-shelf + Stage 2 RLB high-pass, bilinear-transformed cleanly for any native sample rate: `16k / 22.05k / 24k / 44.1k / 48k`), 400 ms overlapping blocks (75% overlap), `-70 LKFS` absolute gate and `-10 LU` relative gate -> `lufsIntegrated`.
   - 4× polyphase-interpolated true peak -> `truePeakDbtp`.
@@ -260,17 +260,17 @@ export interface TtsSynthesisResult {
 ### 5.2 Initial Adapters
 - **`kiwy-fish-drama-3` / `kiwy-fish-s2-pro`**: Calls `http://127.0.0.1:37070` with `X-Kiwy-Caller: speedo`. Auto-routes `<= 160` estimated tokens to `POST /v1/audio/speech` and longer podcast scripts to `POST /api/jobs/tts` + SSE `/api/jobs/:id/events` + `/api/jobs/:id/artifacts/master.wav`. Syncs managed voices from `GET /api/voices`. Defaults `concurrency = 1` for exclusive `fish-drama-3`.
 - **`spero-tts`**: Reuses `settings.spero.apiKey`; declares exact sync/streaming/voice capabilities per Spero TTS API contract.
-- **`gemini-tts`**: Reuses Gemini API key; supports `gemini-2.5-flash-preview-tts` & `gemini-2.5-pro-preview-tts` with the 30 `his.fm` voice catalog (`Kore`, `Puck`, `Aoede`, etc.) and multi-speaker dialogue config.
-- **`larky-mai-voice`**: Reuses Larky Gateway (`LARKY_MAI_BASE_URL` / `LARKY_API_KEY`); targets `MAI-Voice-2.1` (matching `his.fm` rule: never Flash) and its 5 Chinese high-fidelity voices.
+- **`gemini-tts`**: Reuses Gemini API key; supports `gemini-2.5-flash-preview-tts` & `gemini-2.5-pro-preview-tts` with the 30 Gemini preset voice catalog (`Kore`, `Puck`, `Aoede`, etc.) and multi-speaker dialogue config.
+- **`larky-mai-voice`**: Reuses Larky Gateway (`LARKY_MAI_BASE_URL` / `LARKY_API_KEY`); targets `MAI-Voice-2.1` (never Flash) and its 5 Chinese high-fidelity voices.
 - **`mock-tts`**: Deterministic synthetic WAV generator capable of injecting controlled noise floor, leading/trailing silence, mid-sentence silence gaps, pitch/MFCC shift at arbitrary timestamps, and exact target LUFS offsets for L1/L3/L4 testing without network access.
 
 ### 5.3 Built-In Suites (`tts-suites/`) (Gap G5 Integrated)
-1. **`tts-smoke-v1.0` (12 cases, all `<= 30 s`)**: Bilingual short utterances, currency/date/percentage/version TN (`$2.5`, `70%`, `v2.1.4`, `2026-12-15`), brand & tech entities (`his.fm`, `hi@his.fm`, `GPT-5`, `Qwen3`, `H100`, `fine-tuning`), Chinese polyphones, and clean punctuation cadence.
-2. **`tts-podcast-hisfm-v1.0` (16 cases)**:
-   - Full 4-paragraph bilingual tech podcast script directly adapted from `his.fm/apps/web/src/shared/data/voice-preview-sample.md` (~90 s longform stress test for mid-sentence voice/room shift, abnormal pauses, and intra-clip loudness drift).
+1. **`tts-smoke-v1.0` (12 cases, all `<= 30 s`)**: Bilingual short utterances, currency/date/percentage/version TN (`$2.5`, `70%`, `v2.1.4`, `2026-12-15`), brand & tech entities (`hello@example.com`, `api.example.com`, `GPT-5`, `Qwen3`, `H100`, `fine-tuning`), Chinese polyphones, and clean punctuation cadence.
+2. **`tts-podcast-longform-v1.0` (16 cases)**:
+   - Full 4-paragraph bilingual tech podcast script (~90 s longform stress test for mid-sentence voice/room shift, abnormal pauses, and intra-clip loudness drift).
    - Paragraph-split zh-en code-switching cases.
    - **Expressive & Edge-Case Slice (`EmergentTTS-Eval` inspired)**: URLs/emails/code identifiers, skeptical/rhetorical questions, emotional tone shifts, paralinguistic cues (sigh/laugh/hesitation).
-   - **Two-Speaker Podcast Dialogue Slice (`his.fm` Host + Oracle format)**: tests multi-speaker turn-taking, pause handoff, and speaker separation (verified via Kiwy diarization).
+   - **Two-Speaker Podcast Dialogue Slice (Host + Oracle format)**: tests multi-speaker turn-taking, pause handoff, and speaker separation (verified via Kiwy diarization).
    - **Repeatability Subset**: 3 core sentences tagged for `repeatCount = 3` loudness & timbre jitter testing.
 
 ---
@@ -458,10 +458,10 @@ CREATE INDEX idx_tts_ab_dataset ON tts_ab_votes(dataset_id, source);
 
 ## 7. Frontend TTS Workbench (6 Focused Views, `@nocoo/basalt` MVVM)
 
-Enforces Speedo's strict MVVM rules (zero-DOM `*.state.ts` ViewModels at `>= 90/85` coverage, no raw HTML controls or `fetch` inside `.tsx`, strict `en` + `zh` i18n parity in `i18n.state.test.ts`), while directly adopting proven `his.fm` UX patterns (`AudioPlayer.tsx` module-level single-instance playback mutual exclusion, `preload="none"`, speed/keyboard seeking; `VoicePreview.tsx` collapsible reference transcript, provider/gender/trait filter pills with counts, and default-hidden Technical Info switch):
+Enforces Speedo's strict MVVM rules (zero-DOM `*.state.ts` ViewModels at `>= 90/85` coverage, no raw HTML controls or `fetch` inside `.tsx`, strict `en` + `zh` i18n parity in `i18n.state.test.ts`), while incorporating proven podcast playback and voice-browsing UX patterns (module-level single-instance playback mutual exclusion, `preload="none"`, speed/keyboard seeking, collapsible reference transcript, provider/gender/trait filter pills with counts, and default-hidden Technical Info switch):
 
 1. **`/tts/suites` (Suites & Cases)**: Manage built-in `tts-suites/` and external mounted TTS suite repos; slice filter by language, podcast longform/short, expressive/TN, and two-speaker dialogue; inline collapsible script preview.
-2. **`/tts/models` (Models & Voices)**: Unified Kiwy local + Cloud provider and voice matrix with `his.fm`-style provider/gender/trait chips, Technical Info toggle hiding raw `voiceId`/SHA by default, one-click connection probe, and Kiwy voice sync.
+2. **`/tts/models` (Models & Voices)**: Unified Kiwy local + Cloud provider and voice matrix with faceted provider/gender/trait chips, Technical Info toggle hiding raw `voiceId`/SHA by default, one-click connection probe, and Kiwy voice sync.
 3. **`/tts/playground` (TTS Playground)**: Live prompt synthesis across multiple `(provider, voice)` targets simultaneously; each output card embeds the singleton audio player plus immediate `TTFA`, `LUFS`, `SNR`, `Lead/Trail ms`, and defect alert chips, with history persistence and one-click send to Blind A/B.
 4. **`/tts/runs` (TTS Eval Runs)**: Granular `TtsRunSelector`, `repeatCount (1–5)` stability mode, frozen STT policy & Audio-LLM toggles, and dedicated `/api/tts/runs/events` SSE live feed displaying per-clip `LUFS`, `SNR`, and defect alerts in real time.
 5. **`/tts/leaderboard` (TTS Leaderboard)**: Pareto frontier chart (`TTFA P50` or `RTF` vs `Auto Score` / `Human MOS` / `Elo`) and dense sortable table displaying **STT MER · DNSMOS/UTMOS · SIM-o · Audio-LLM 5-Axis · Human 0–5 (n) · Elo (95% CI) · Loudness (`LUFS ± σ`) · 4 Podcast Defect Rates**.
@@ -476,7 +476,7 @@ Enforces Speedo's strict MVVM rules (zero-DOM `*.state.ts` ViewModels at `>= 90/
 
 | Phase | Scope & Atomic Commit Boundaries | Verification Gates |
 | :--- | :--- | :--- |
-| **Phase 1 (M1)**<br>*Symmetric Routes + DSP Kernel + Kiwy Local* | 1. **Commit 1 (`refactor`)**: Migrate all STT HTTP routes to `/api/stt/*`, Web routes to `/stt/*`, update `api-client.ts`, all unit/integration/E2E tests, delete legacy root STT routes.<br>2. **Commit 2 (`feat`)**: Add Schema v6 `tts_*` tables, pure-TS acoustic DSP (`BS.1770-4` LUFS, noise floor/SNR, edge silence, pause VAD, 13-dim MFCC + YIN F0 drift), cross-check unit tests against `ffmpeg ebur128`.<br>3. **Commit 3 (`feat`)**: Add `TtsRunner`, `KiwyTtsAdapter` (sync + longform async + `/api/voices`), language-routed frozen STT (`qwen3-asr-1.7b` / `whisper-large-v3-turbo`), `MockTtsAdapter`, built-in `tts-smoke-v1.0` + `tts-podcast-hisfm-v1.0`, and `speedo tts` CLI (`run`, `rescore`, `datasets`). | `bun run check`, `bun run test:unit` (90/85), `bun run test:integration`, `bun run build && bun run test:e2e`, plus live local Kiwy smoke run |
+| **Phase 1 (M1)**<br>*Symmetric Routes + DSP Kernel + Kiwy Local* | 1. **Commit 1 (`refactor`)**: Migrate all STT HTTP routes to `/api/stt/*`, Web routes to `/stt/*`, update `api-client.ts`, all unit/integration/E2E tests, delete legacy root STT routes.<br>2. **Commit 2 (`feat`)**: Add Schema v6 `tts_*` tables, pure-TS acoustic DSP (`BS.1770-4` LUFS, noise floor/SNR, edge silence, pause VAD, 13-dim MFCC + YIN F0 drift), cross-check unit tests against `ffmpeg ebur128`.<br>3. **Commit 3 (`feat`)**: Add `TtsRunner`, `KiwyTtsAdapter` (sync + longform async + `/api/voices`), language-routed frozen STT (`qwen3-asr-1.7b` / `whisper-large-v3-turbo`), `MockTtsAdapter`, built-in `tts-smoke-v1.0` + `tts-podcast-longform-v1.0`, and `speedo tts` CLI (`run`, `rescore`, `datasets`). | `bun run check`, `bun run test:unit` (90/85), `bun run test:integration`, `bun run build && bun run test:e2e`, plus live local Kiwy smoke run |
 | **Phase 2 (M2)**<br>*Cloud TTS + Neural Quality/SIM + Audio-LLM + `/api/tts/*`* | 1. Add `SperoTtsAdapter`, `GeminiTtsAdapter`, `LarkyMaiVoiceAdapter`.<br>2. Integrate Kiwy `nemotron-3-diarization-8bit` purity check + Kiwy lightweight `DNSMOS (P.835)` / `UTMOSv2` / `SIM-ref` speaker similarity endpoints.<br>3. Implement Dual Audio-LLM 5-axis pointwise judge (`qwen-audio-3.1-jev-4bit <= 30s` / `Gemini Audio > 30s`) + debiased Pairwise Audio-LLM comparison + Paired Bootstrap 95% CI.<br>4. Implement complete `/api/tts/*` REST + SSE routes and Rescore-safe `tts_human_ratings` / `tts_ab_votes` APIs. | `L1 Unit` + `L3 Integration` on port `0` + `mkdtempSync` with `MockTtsAdapter` defect injection tests; live cloud probe verification |
-| **Phase 3 (M3)**<br>*Independent 6-View TTS Workbench* | 1. Add `STT \| TTS` switcher in `AppFrame` + symmetric `/stt/*` & `/tts/*` navigation ViewModel.<br>2. Implement pure-TS TTS ViewModels (`tts-leaderboard.state.ts`, `tts-replay.state.ts`, `tts-playground.state.ts`, `tts-runs.state.ts`, `tts-models.state.ts`, `tts-ab-elo.state.ts`) at `>= 90/85` coverage.<br>3. Build 6 Basalt Views, `his.fm`-inspired singleton audio player, waveform defect markers with `±1.5s` jump, 0–5 hotkey studio with 5.0 anchor, `-16 LUFS` GainNode Blind A/B, and full `en`/`zh` i18n parity. | `bun run check`, `i18n.state.test.ts`, `L1 Unit` (90/85), `bun run build && bun run test:e2e` (Chromium STT + TTS smoke journeys) |
-| **Phase 4 (M4)**<br>*Streaming Text-In & First Podcast Benchmark* | 1. Add optional Text-in-Streaming LLM chunk-feed `TTFA` harness for streaming-capable cloud TTS adapters.<br>2. Run full `tts-podcast-hisfm-v1.0` (`repeat=3` stability + longform 90 s script) across Kiwy `fish-drama-3`, `fish-s2-pro`, `spero-tts`, `gemini-tts`, and `larky-mai-voice`, publishing the inaugural local-vs-cloud podcast leaderboard. | Reproducible live benchmark report + `Zero-Cost Rescore` invariance verification |
+| **Phase 3 (M3)**<br>*Independent 6-View TTS Workbench* | 1. Add `STT \| TTS` switcher in `AppFrame` + symmetric `/stt/*` & `/tts/*` navigation ViewModel.<br>2. Implement pure-TS TTS ViewModels (`tts-leaderboard.state.ts`, `tts-replay.state.ts`, `tts-playground.state.ts`, `tts-runs.state.ts`, `tts-models.state.ts`, `tts-ab-elo.state.ts`) at `>= 90/85` coverage.<br>3. Build 6 Basalt Views, singleton audio player, waveform defect markers with `±1.5s` jump, 0–5 hotkey studio with 5.0 anchor, `-16 LUFS` GainNode Blind A/B, and full `en`/`zh` i18n parity. | `bun run check`, `i18n.state.test.ts`, `L1 Unit` (90/85), `bun run build && bun run test:e2e` (Chromium STT + TTS smoke journeys) |
+| **Phase 4 (M4)**<br>*Streaming Text-In & First Podcast Benchmark* | 1. Add optional Text-in-Streaming LLM chunk-feed `TTFA` harness for streaming-capable cloud TTS adapters.<br>2. Run full `tts-podcast-longform-v1.0` (`repeat=3` stability + longform 90 s script) across Kiwy `fish-drama-3`, `fish-s2-pro`, `spero-tts`, `gemini-tts`, and `larky-mai-voice`, publishing the inaugural local-vs-cloud podcast leaderboard. | Reproducible live benchmark report + `Zero-Cost Rescore` invariance verification |

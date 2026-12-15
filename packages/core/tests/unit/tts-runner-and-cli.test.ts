@@ -145,23 +145,26 @@ describe('paths & built-in TTS suites + multi-source loader', () => {
 		)
 	})
 
-	test('loads built-in tts-smoke-v1.0 (12) and tts-podcast-hisfm-v1.0 (16) and external roots', () => {
+	test('loads built-in tts-smoke-v1.0 (12) and tts-podcast-longform-v1.0 (16) and external roots', () => {
 		const smoke = loadTtsDatasetBundle(REPO_TTS_SUITES_DIR, 'tts-smoke-v1.0')
 		expect(smoke.samples).toHaveLength(12)
 		expect(smoke.card.sampleCount).toBe(12)
 
-		const hisfm = loadTtsDatasetBundle(REPO_TTS_SUITES_DIR, 'tts-podcast-hisfm-v1.0')
-		expect(hisfm.samples).toHaveLength(16)
-		expect(hisfm.samples.filter((s) => s.expectedSpeakers === 2)).toHaveLength(2)
+		const podcast = loadTtsDatasetBundle(REPO_TTS_SUITES_DIR, 'tts-podcast-longform-v1.0')
+		expect(podcast.samples).toHaveLength(16)
+		expect(podcast.samples.filter((s) => s.expectedSpeakers === 2)).toHaveLength(2)
 
-		const sliceRes = selectTtsDatasetSamples(hisfm, {
-			datasetId: 'tts-podcast-hisfm-v1.0',
+		const sliceRes = selectTtsDatasetSamples(podcast, {
+			datasetId: 'tts-podcast-longform-v1.0',
 			slices: ['podcast_segment'],
 			languages: ['zh-en'],
 			maxSamples: 2,
 		})
-		expect(sliceRes.samples.map((s) => s.sampleId)).toEqual(['hisfm_seg_p1_01', 'hisfm_seg_p2_02'])
-		expect(() => selectTtsDatasetSamples(hisfm, { datasetId: 'wrong-id' })).toThrow(
+		expect(sliceRes.samples.map((s) => s.sampleId)).toEqual([
+			'podcast_seg_p1_01',
+			'podcast_seg_p2_02',
+		])
+		expect(() => selectTtsDatasetSamples(podcast, { datasetId: 'wrong-id' })).toThrow(
 			/does not match/,
 		)
 
@@ -211,7 +214,7 @@ describe('paths & built-in TTS suites + multi-source loader', () => {
 		const multi = loadTtsDatasetCatalogFromSources(sources)
 		expect(multi.catalog.datasets.map((d) => d.datasetId).sort()).toEqual([
 			'ext-tts-v1',
-			'tts-podcast-hisfm-v1.0',
+			'tts-podcast-longform-v1.0',
 			'tts-smoke-v1.0',
 		])
 		expect(multi.statuses.some((s) => !s.enabled)).toBe(true)
@@ -807,7 +810,7 @@ describe('speedo tts CLI integration (isolated mkdtempSync)', () => {
 		}
 		expect(dsJson.datasets.map((d) => d.datasetId)).toEqual([
 			'tts-smoke-v1.0',
-			'tts-podcast-hisfm-v1.0',
+			'tts-podcast-longform-v1.0',
 		])
 		expect(await runCli(['tts', 'datasets'])).toContain('tts-smoke-v1.0')
 
@@ -834,7 +837,7 @@ describe('speedo tts CLI integration (isolated mkdtempSync)', () => {
 				'--provider',
 				'mock-tts',
 				'--dataset',
-				'tts-podcast-hisfm-v1.0',
+				'tts-podcast-longform-v1.0',
 				'--speakers',
 				'2',
 				'--dry-run',

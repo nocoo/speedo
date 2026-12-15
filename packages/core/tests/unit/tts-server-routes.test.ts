@@ -67,7 +67,7 @@ describe('/api/tts/* Router Contract (In-Process Request/Response)', () => {
 			expect(ov.status).toBe(200)
 			expect(ov.data.datasets.map((d) => d.datasetId)).toEqual([
 				'tts-smoke-v1.0',
-				'tts-podcast-hisfm-v1.0',
+				'tts-podcast-longform-v1.0',
 			])
 			expect(ov.data.anchors[0]?.filename).toBe('host_anchor.wav')
 			expect(
@@ -91,7 +91,7 @@ describe('/api/tts/* Router Contract (In-Process Request/Response)', () => {
 				'/api/tts/datasets/preview-selector',
 				{
 					method: 'POST',
-					body: JSON.stringify({ datasetId: 'tts-podcast-hisfm-v1.0', expectedSpeakers: [2] }),
+					body: JSON.stringify({ datasetId: 'tts-podcast-longform-v1.0', expectedSpeakers: [2] }),
 				},
 			)
 			expect(preview.data.matchedCount).toBe(2)
@@ -183,7 +183,7 @@ describe('/api/tts/* Router Contract (In-Process Request/Response)', () => {
 			}>(router, '/api/tts/playground/run', {
 				method: 'POST',
 				body: JSON.stringify({
-					promptText: '欢迎收听 his.fm 播客测音。',
+					promptText: '欢迎收听今日播客测音。',
 					language: 'zh-en',
 					instruct: 'Warm',
 					targets: [

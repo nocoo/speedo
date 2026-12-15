@@ -8,7 +8,7 @@
 			"description": "12 short <=30s / <=160-token utterances covering clean zh/en, zh-en code-switching, TN/entities, punctuation cadence, and repeat consistency.",
 			"version": "1.0.0",
 			"relativeDir": "tts-smoke-v1.0",
-			"manifestSha256": "13d4d238c9bd5428497454cf6df8378604bf6578b165810f2000e6fffd45bc74",
+			"manifestSha256": "362f57da3ad2ca6986d075257c4b43aba2f2f9d3bf9acf2e7f97e8c985994cb3",
 			"sampleCount": 12,
 			"slices": {
 				"clean_zh": 2,
@@ -26,12 +26,12 @@
 			"createdAt": "2026-12-15T00:00:00.000Z"
 		},
 		{
-			"datasetId": "tts-podcast-hisfm-v1.0",
-			"name": "his.fm Podcast Longform & Dialogue Suite",
-			"description": "16 podcast evaluation cases adapted from his.fm voice-preview script: longform multi-paragraph, zh-en segments, TN/entities, expressive edge cases, repeat jitter, and 2-speaker Host+Oracle dialogues.",
+			"datasetId": "tts-podcast-longform-v1.0",
+			"name": "Podcast Longform & Dialogue Suite",
+			"description": "16 podcast evaluation cases covering longform multi-paragraph narration, zh-en segments, TN/entities, expressive edge cases, repeat jitter, and 2-speaker Host+Oracle dialogues.",
 			"version": "1.0.0",
-			"relativeDir": "tts-podcast-hisfm-v1.0",
-			"manifestSha256": "e01f1e46881873d531c7858fb5a64c82976cb0674985cb02a7ca47be858d5b61",
+			"relativeDir": "tts-podcast-longform-v1.0",
+			"manifestSha256": "065fd931dc2207e4c7248d9cd384d96056c768ed18fc9a07b669d49fdee6bf0b",
 			"sampleCount": 16,
 			"slices": {
 				"longform_podcast": 2,

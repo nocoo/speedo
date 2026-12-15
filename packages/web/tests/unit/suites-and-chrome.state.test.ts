@@ -1222,8 +1222,8 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(resolveSuiteIdentity('field-keynotes-repro-v1.0').glyph).toBe('mic')
 		expect(resolveSuiteIdentity('en-realworld-120-v1.0').glyph).toBe('radio')
 		expect(resolveSuiteIdentity('zh-realworld-120-v1.0').accentHex).toBe('#EF4444')
-		const podcastSuite = resolveSuiteIdentity('tts-podcast-hisfm-v1.0', {
-			name: 'his.fm Podcast Longform & Dialogue Suite',
+		const podcastSuite = resolveSuiteIdentity('tts-podcast-longform-v1.0', {
+			name: 'Podcast Longform & Dialogue Suite',
 			languages: { zh: 4, en: 3, 'zh-en': 9 },
 		})
 		expect(podcastSuite.glyph).toBe('radio')

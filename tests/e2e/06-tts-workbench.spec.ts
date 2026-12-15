@@ -30,7 +30,7 @@ test.describe('TTS Workbench Domain, 6 Views, Audio Range, Rating Studio & Blind
 		await page.locator('aside').getByRole('button', { name: 'Suites', exact: true }).click()
 		await expect(page).toHaveURL(/\/tts\/suites/)
 		await expect(page.getByText('tts-smoke-v1.0').first()).toBeVisible()
-		await expect(page.getByText('tts-podcast-hisfm-v1.0').first()).toBeVisible()
+		await expect(page.getByText('tts-podcast-longform-v1.0').first()).toBeVisible()
 		await page.getByRole('button', { name: 'Preview', exact: true }).first().click()
 		await expect(page.getByRole('button', { name: 'Collapse', exact: true }).first()).toBeVisible()
 

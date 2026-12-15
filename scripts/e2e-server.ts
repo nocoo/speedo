@@ -439,7 +439,7 @@ async function main(): Promise<void> {
 	// Seed isolated TTS workbench runs, human rating, Blind A/B votes & 5.0 podcast anchor
 	const ttsAnchorsRoot = join(tempDataDir, 'tts', 'anchors')
 	mkdirSync(ttsAnchorsRoot, { recursive: true })
-	writeFileSync(join(ttsAnchorsRoot, 'hisfm-anchor-zh.wav'), createSyntheticWav(1200))
+	writeFileSync(join(ttsAnchorsRoot, 'podcast-anchor-zh.wav'), createSyntheticWav(1200))
 
 	const builtinTtsSuitesDir = resolve('tts-suites')
 	const ttsRunsRoot = join(tempDataDir, 'tts', 'runs')

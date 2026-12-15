@@ -405,11 +405,11 @@ describe('TTS Leaderboard & Pareto ViewModel', () => {
 			{
 				run: {
 					runId: 'run_fish',
-					datasetId: 'tts-podcast-hisfm-v1.0',
+					datasetId: 'tts-podcast-longform-v1.0',
 					providerId: 'kiwy-fish-s2-pro',
 					voiceId: 'liufei',
 					mode: 'sync',
-					selector: { datasetId: 'tts-podcast-hisfm-v1.0' },
+					selector: { datasetId: 'tts-podcast-longform-v1.0' },
 					selectedSampleCount: 16,
 					selectedSamplesSha256: 'abc',
 					repeatCount: 1,
@@ -428,11 +428,11 @@ describe('TTS Leaderboard & Pareto ViewModel', () => {
 			{
 				run: {
 					runId: 'run_gemini',
-					datasetId: 'tts-podcast-hisfm-v1.0',
+					datasetId: 'tts-podcast-longform-v1.0',
 					providerId: 'gemini-tts',
 					voiceId: 'Kore',
 					mode: 'sync',
-					selector: { datasetId: 'tts-podcast-hisfm-v1.0' },
+					selector: { datasetId: 'tts-podcast-longform-v1.0' },
 					selectedSampleCount: 16,
 					selectedSamplesSha256: 'abc',
 					repeatCount: 1,
@@ -546,7 +546,7 @@ describe('TTS Leaderboard & Pareto ViewModel', () => {
 		const pareto = buildTtsParetoPoints(rows, 'ttfa', 'auto')
 		expect(pareto).toHaveLength(2)
 		expect(pareto.find((p) => p.runId === 'run_fish')?.paretoOptimal).toBe(true)
-		expect(pareto.find((p) => p.runId === 'run_fish')?.datasetId).toBe('tts-podcast-hisfm-v1.0')
+		expect(pareto.find((p) => p.runId === 'run_fish')?.datasetId).toBe('tts-podcast-longform-v1.0')
 		expect(pareto.find((p) => p.runId === 'run_fish')?.snrP10Db).toBe(34)
 		expect(pareto.find((p) => p.runId === 'run_gemini')?.paretoOptimal).toBe(false)
 		expect(buildTtsParetoPoints(rows, 'rtf', 'human').length).toBe(2)
