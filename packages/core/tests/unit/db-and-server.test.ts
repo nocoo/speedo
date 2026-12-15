@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
@@ -262,6 +262,54 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 			expect(store.get().azureMai.apiKey).toBe('lky_wal_secret')
 		} finally {
 			chmodSync(roDir, 0o700)
+		}
+
+		// Force the -shm-less readonly-directory fallback path on both macOS and Linux.
+		rmSync(`${walRosoPath}-shm`, { force: true })
+		chmodSync(roDir, 0o500)
+		try {
+			expect(store.syncAzureMaiFromRoso(walRosoPath)).toBe(true)
+			expect(store.get().azureMai.apiKey).toBe('lky_wal_secret')
+		} finally {
+			chmodSync(roDir, 0o700)
+		}
+
+		// Uncheckpointed WAL in a 0o500 dir with 0o400 files and no -shm must still sync latest frames.
+		const unckptSrcDir = join(dir, 'wal-unckpt-src')
+		const unckptRoDir = join(dir, 'wal-unckpt-ro')
+		mkdirSync(unckptSrcDir, { recursive: true })
+		mkdirSync(unckptRoDir, { recursive: true })
+		const unckptSrcPath = join(unckptSrcDir, 'app.sqlite')
+		const unckptDb = new Database(unckptSrcPath)
+		unckptDb.run('PRAGMA journal_mode = WAL')
+		unckptDb.run('CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT)')
+		unckptDb.query('INSERT INTO app_settings (key, value_json) VALUES (?, ?)').run(
+			'primary',
+			JSON.stringify({
+				stt: { maiBaseUrl: 'https://larky.example.com/mai', maiApiKey: 'lky_stale_secret' },
+			}),
+		)
+		unckptDb.run('PRAGMA wal_checkpoint(TRUNCATE)')
+		unckptDb.query('INSERT OR REPLACE INTO app_settings (key, value_json) VALUES (?, ?)').run(
+			'primary',
+			JSON.stringify({
+				stt: { maiBaseUrl: 'https://larky.example.com/mai', maiApiKey: 'lky_unckpt_secret' },
+			}),
+		)
+		const unckptRoPath = join(unckptRoDir, 'app.sqlite')
+		copyFileSync(unckptSrcPath, unckptRoPath)
+		copyFileSync(`${unckptSrcPath}-wal`, `${unckptRoPath}-wal`)
+		unckptDb.close()
+		chmodSync(unckptRoPath, 0o400)
+		chmodSync(`${unckptRoPath}-wal`, 0o400)
+		chmodSync(unckptRoDir, 0o500)
+		try {
+			expect(store.syncAzureMaiFromRoso(unckptRoPath)).toBe(true)
+			expect(store.get().azureMai.apiKey).toBe('lky_unckpt_secret')
+		} finally {
+			chmodSync(unckptRoDir, 0o700)
+			chmodSync(unckptRoPath, 0o600)
+			chmodSync(`${unckptRoPath}-wal`, 0o600)
 		}
 
 		store.close()

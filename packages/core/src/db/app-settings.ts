@@ -1,7 +1,15 @@
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import {
+	chmodSync,
+	copyFileSync,
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+} from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import type {
 	AiAutomationSettings,
@@ -376,15 +384,37 @@ export function redactSpeedoSettings(
 	}
 }
 
-function queryRosoPrimarySettingsJson(target: string): string | null {
-	const rosoDb = new Database(target, { readonly: true })
+function queryRosoPrimarySettingsJson(target: string, readonly = true): string | null {
+	const rosoDb = readonly ? new Database(target, { readonly: true }) : new Database(target)
 	try {
 		const row = rosoDb
 			.query<{ value_json: string }, [string]>('SELECT value_json FROM app_settings WHERE key = ?')
 			.get('primary')
 		return row?.value_json ?? null
 	} finally {
+		rosoDb.clearQueryCache()
 		rosoDb.close()
+	}
+}
+
+function queryRosoFromTempSnapshot(rosoDbPath: string): string | null {
+	const snapDir = mkdtempSync(join(tmpdir(), 'speedo-roso-snap-'))
+	try {
+		const snapDbPath = join(snapDir, basename(rosoDbPath) || 'app.sqlite')
+		copyFileSync(rosoDbPath, snapDbPath)
+		chmodSync(snapDbPath, 0o600)
+		for (const suffix of ['-wal', '-journal']) {
+			const sidecar = `${rosoDbPath}${suffix}`
+			if (existsSync(sidecar)) {
+				const snapSidecar = `${snapDbPath}${suffix}`
+				copyFileSync(sidecar, snapSidecar)
+				chmodSync(snapSidecar, 0o600)
+			}
+		}
+		// Replay WAL/journal in a private writable directory so read-only dirs still yield fresh state.
+		return queryRosoPrimarySettingsJson(snapDbPath, false)
+	} finally {
+		rmSync(snapDir, { recursive: true, force: true })
 	}
 }
 
@@ -609,7 +639,7 @@ export class AppSettingsStore {
 			rawJson = queryRosoPrimarySettingsJson(rosoDbPath)
 		} catch {
 			try {
-				rawJson = queryRosoPrimarySettingsJson(`file:${encodeURI(rosoDbPath)}?mode=ro&immutable=1`)
+				rawJson = queryRosoFromTempSnapshot(rosoDbPath)
 			} catch {
 				return false
 			}
