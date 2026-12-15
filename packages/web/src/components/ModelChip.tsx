@@ -32,6 +32,11 @@ function getVendorAccentStyle(vendorId: string): string {
 			return 'linear-gradient(90deg, #6D4AFF 0%, #937BFF 100%)'
 		case 'cohere':
 			return 'linear-gradient(90deg, #39594D 0%, #D18EE2 55%, #FF7759 100%)'
+		case 'fish':
+		case 'kiwy':
+			return 'linear-gradient(90deg, #0284C7 0%, #38BDF8 100%)'
+		case 'spero':
+			return '#343632'
 		default:
 			return 'var(--basalt-primary)'
 	}
@@ -62,8 +67,12 @@ export function ModelLabel({
 	showVendor?: boolean
 	className?: string
 }) {
-	const { providers } = useModelCatalog()
-	const identity = resolveModelIdentity(providerId, providers)
+	const { providers, ttsProvidersById } = useModelCatalog()
+	const ttsProvider = ttsProvidersById.get(providerId)
+	const identity = resolveModelIdentity(
+		providerId,
+		ttsProvider ? ([ttsProvider] as unknown as typeof providers) : providers,
+	)
 	const logoSize = size === 'sm' ? 15 : 18
 
 	return (
@@ -91,38 +100,74 @@ export function ModelChip({
 	className?: string
 }) {
 	const { locale, t } = useI18n()
-	const { entriesById, providers, onOpenModel } = useModelCatalog()
+	const {
+		entriesById,
+		providers,
+		ttsProvidersById,
+		ttsProviderStatsById,
+		onOpenModel,
+		onOpenTtsModel,
+	} = useModelCatalog()
 	const entry = entriesById.get(providerId)
-	const provider = entry?.provider
-	const identity = resolveModelIdentity(providerId, providers)
+	const sttProvider = entry?.provider
+	const ttsProvider = !sttProvider ? ttsProvidersById.get(providerId) : undefined
+	const ttsStats = ttsProvider ? ttsProviderStatsById.get(providerId) : undefined
+	const isTts = Boolean(ttsProvider)
+	const identity = resolveModelIdentity(
+		providerId,
+		ttsProvider ? ([ttsProvider] as unknown as typeof providers) : providers,
+	)
+	const configuredFlag = sttProvider?.configured ?? ttsProvider?.configured ?? false
+	const hasStatusBadge = Boolean(sttProvider || ttsProvider)
+	const descriptionText = sttProvider?.description ?? ttsProvider?.description ?? ''
 
 	const avgScore5 = entry?.avgScore5 ?? null
-	const avgMerPct = entry?.avgNormMerPct ?? null
-	const speedValue =
-		entry?.medianRtfx != null
+	const avgMerPct = isTts ? (ttsStats?.bestMerPct ?? null) : (entry?.avgNormMerPct ?? null)
+	const speedValue = isTts
+		? ttsStats?.avgSnrDb !== null && ttsStats?.avgSnrDb !== undefined
+			? `${ttsStats.avgSnrDb.toFixed(1)}dB`
+			: '—'
+		: entry?.medianRtfx != null
 			? `${entry.medianRtfx.toFixed(1)}x`
 			: entry?.bestTtftP50Ms != null
 				? `${entry.bestTtftP50Ms}ms`
 				: '—'
-	const speedLabel =
-		entry?.medianRtfx != null
+	const speedLabel = isTts
+		? 'SNR P10'
+		: entry?.medianRtfx != null
 			? t('models.chip.medianRtfx')
 			: entry?.bestTtftP50Ms != null
 				? t('models.chip.bestTtft')
 				: t('models.chip.speed')
-	const runsValue = entry
-		? entry.excludedRunCount > 0
-			? `${entry.includedRunCount}/${entry.runCount}`
-			: `${entry.runCount}`
-		: '—'
-	const capabilityLabels = provider
+	const runsValue = isTts
+		? ttsStats
+			? ttsStats.runCount > ttsStats.includedRunCount
+				? `${ttsStats.includedRunCount}/${ttsStats.runCount}`
+				: `${ttsStats.runCount}`
+			: '0'
+		: entry
+			? entry.excludedRunCount > 0
+				? `${entry.includedRunCount}/${entry.runCount}`
+				: `${entry.runCount}`
+			: '—'
+	const capabilityLabels = sttProvider
 		? [
-				provider.capabilities.supportsBatch ? 'Batch' : null,
-				provider.capabilities.supportsStreaming ? 'Streaming' : null,
-				formatHotwordCapacityShort(provider.capabilities, locale),
-				provider.capabilities.supportsPartials ? t('models.catalog.card.partials') : null,
+				sttProvider.capabilities.supportsBatch ? 'Batch' : null,
+				sttProvider.capabilities.supportsStreaming ? 'Streaming' : null,
+				formatHotwordCapacityShort(sttProvider.capabilities, locale),
+				sttProvider.capabilities.supportsPartials ? t('models.catalog.card.partials') : null,
 			].filter((x): x is string => x !== null)
-		: []
+		: ttsProvider
+			? [
+					ttsProvider.capabilities.supportsSync ? 'Sync' : null,
+					ttsProvider.capabilities.supportsAsyncLongform ? 'Longform' : null,
+					ttsProvider.capabilities.supportsMultiSpeaker ? '2P' : null,
+					ttsProvider.capabilities.supportsVoiceCloning ? 'Clone' : null,
+					...ttsProvider.capabilities.nativeSampleRates.map(
+						(sr) => `${(sr / 1000).toFixed(1).replace(/\.0$/, '')}kHz`,
+					),
+				].filter((x): x is string => x !== null)
+			: []
 
 	const widthConstraint = className.includes('max-w-') ? '' : 'max-w-full'
 
@@ -131,7 +176,7 @@ export function ModelChip({
 			<HoverCardTrigger asChild>
 				<button
 					type="button"
-					onClick={() => onOpenModel(providerId)}
+					onClick={() => (isTts ? onOpenTtsModel(providerId) : onOpenModel(providerId))}
 					className={`inline-flex min-w-0 ${widthConstraint} items-center gap-1.5 rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${className}`}
 				>
 					<ModelLabel providerId={providerId} size={size} showVendor={showVendor} />
@@ -168,37 +213,50 @@ export function ModelChip({
 							</div>
 						</div>
 					</div>
-					{provider ? (
+					{hasStatusBadge ? (
 						<InfoBadge
-							tone={provider.configured ? 'success' : 'warning'}
+							tone={configuredFlag ? 'success' : 'warning'}
 							variant="soft"
 							dot
 							className="shrink-0"
 						>
-							{provider.configured
-								? t('models.catalog.status.ready')
-								: t('models.catalog.status.setup')}
+							{configuredFlag ? t('models.catalog.status.ready') : t('models.catalog.status.setup')}
 						</InfoBadge>
 					) : null}
 				</div>
 
 				<div className="space-y-3 px-4 py-3">
-					{provider?.description ? (
+					{descriptionText ? (
 						<p className="line-clamp-2 text-[12px] leading-relaxed text-basalt-muted-foreground">
-							{provider.description}
+							{descriptionText}
 						</p>
 					) : null}
 
 					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
 						<div className="px-2.5 py-2 text-center">
-							<div
-								className={`text-basalt-sm font-semibold tabular-nums ${getScoreToneClass(avgScore5)}`}
-							>
-								{avgScore5 !== null ? `${avgScore5.toFixed(2)}/5` : '—'}
-							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
-								{t('models.chip.score')}
-							</div>
+							{isTts ? (
+								<>
+									<div className="text-basalt-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+										{ttsStats?.bestAutoScore !== null && ttsStats?.bestAutoScore !== undefined
+											? ttsStats.bestAutoScore.toFixed(1)
+											: '—'}
+									</div>
+									<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+										{t('tts.col.autoScore')}
+									</div>
+								</>
+							) : (
+								<>
+									<div
+										className={`text-basalt-sm font-semibold tabular-nums ${getScoreToneClass(avgScore5)}`}
+									>
+										{avgScore5 !== null ? `${avgScore5.toFixed(2)}/5` : '—'}
+									</div>
+									<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+										{t('models.chip.score')}
+									</div>
+								</>
+							)}
 						</div>
 						<div className="px-2.5 py-2 text-center">
 							<div
@@ -207,7 +265,7 @@ export function ModelChip({
 								{avgMerPct !== null ? `${avgMerPct.toFixed(2)}%` : '—'}
 							</div>
 							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
-								{t('models.chip.avgMer')}
+								{isTts ? 'STT MER' : t('models.chip.avgMer')}
 							</div>
 						</div>
 						<div className="px-2.5 py-2 text-center">
@@ -218,7 +276,7 @@ export function ModelChip({
 						</div>
 					</div>
 
-					{provider ? (
+					{hasStatusBadge ? (
 						<div className="flex flex-wrap items-center justify-between gap-1.5">
 							<div className="flex flex-wrap items-center gap-1">
 								{capabilityLabels.map((cap) => (
@@ -231,7 +289,13 @@ export function ModelChip({
 								))}
 							</div>
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								{t('models.chip.langsCount', { count: provider.supportedLanguages.length })}
+								{ttsProvider
+									? `${ttsProvider.voices.length} ${t('tts.models.stat.voices')}`
+									: sttProvider
+										? t('models.chip.langsCount', {
+												count: sttProvider.supportedLanguages.length,
+											})
+										: ''}
 							</span>
 						</div>
 					) : null}
@@ -239,18 +303,23 @@ export function ModelChip({
 
 				<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
 					<span className="text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
-						{provider
+						{ttsProvider
 							? t('models.chip.runsFooter', {
-									price: provider.pricing.unitLabel,
+									price: ttsProvider.pricing.unitLabel,
 									runs: runsValue,
 								})
-							: t('models.chip.historicalModel')}
+							: sttProvider
+								? t('models.chip.runsFooter', {
+										price: sttProvider.pricing.unitLabel,
+										runs: runsValue,
+									})
+								: t('models.chip.historicalModel')}
 					</span>
 					<Button
 						type="button"
 						variant="link"
 						size="sm"
-						onClick={() => onOpenModel(providerId)}
+						onClick={() => (isTts ? onOpenTtsModel(providerId) : onOpenModel(providerId))}
 						aria-label={t('models.chip.viewModelDetails')}
 						className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
 					>

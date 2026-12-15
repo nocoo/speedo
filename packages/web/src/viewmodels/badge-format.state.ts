@@ -69,6 +69,7 @@ const ACRONYMS = new Set([
 	'LLM',
 	'MLX',
 	'ASR',
+	'TTS',
 	'ITN',
 	'MFA',
 	'HTTP',
@@ -79,6 +80,12 @@ const ACRONYMS = new Set([
 	'MER',
 	'CER',
 	'HW',
+	'TN',
+	'LUFS',
+	'SNR',
+	'MOS',
+	'RTF',
+	'TTFA',
 ])
 
 function formatTitleToken(raw: string): string {
@@ -164,6 +171,8 @@ const EVAL_MODE_KEYS: Record<string, MessageKey> = {
 	streaming: 'badge.evalMode.streaming',
 	stream: 'badge.evalMode.streaming',
 	batch: 'badge.evalMode.batch',
+	sync: 'badge.evalMode.sync',
+	async_longform: 'badge.evalMode.asyncLongform',
 }
 
 export function formatEvalModeLabel(mode: string): string
@@ -279,4 +288,12 @@ export function formatRootCauseCategoryLabel(category: string, locale: Locale = 
 
 export function formatModelTagLabel(tag: string): string {
 	return formatTitleToken(tag)
+}
+
+export function formatTtsSliceLabel(slice: string): string {
+	return formatTitleToken(slice)
+}
+
+export function formatTtsDefectLabel(flag: string): string {
+	return formatTitleToken(flag)
 }

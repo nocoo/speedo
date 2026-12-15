@@ -29,6 +29,8 @@ import {
 	formatSeverityLabel,
 	formatSourceKindLabel,
 	formatStreamEventLabel,
+	formatTtsDefectLabel,
+	formatTtsSliceLabel,
 	formatVerdictLabel,
 	getCallStatusTone,
 	getRunStatusTone,
@@ -1220,6 +1222,20 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(resolveSuiteIdentity('field-keynotes-repro-v1.0').glyph).toBe('mic')
 		expect(resolveSuiteIdentity('en-realworld-120-v1.0').glyph).toBe('radio')
 		expect(resolveSuiteIdentity('zh-realworld-120-v1.0').accentHex).toBe('#EF4444')
+		const podcastSuite = resolveSuiteIdentity('tts-podcast-hisfm-v1.0', {
+			name: 'his.fm Podcast Longform & Dialogue Suite',
+			languages: { zh: 4, en: 3, 'zh-en': 9 },
+		})
+		expect(podcastSuite.glyph).toBe('radio')
+		expect(podcastSuite.category).toBe('Podcast')
+		expect(formatShortSuiteName('tts-smoke-v1.0')).toBe('TTS Smoke')
+		expect(formatShortRunId('tts_20261215024551_00ea06')).toBe('#00ea06')
+		expect(formatRunTimestamp('', 'tts_20261215024551_00ea06')).not.toBe('—')
+		expect(getRunSwatch('tts_20261215024551_00ea06').id).toBeTruthy()
+		expect(formatEvalModeLabel('sync', 'en')).toBe('Sync')
+		expect(formatEvalModeLabel('async_longform', 'zh')).toBe('长音频')
+		expect(formatTtsSliceLabel('tn_and_codeswitch')).toBe('TN And Codeswitch')
+		expect(formatTtsDefectLabel('timbre_shift')).toBe('Timbre Shift')
 
 		const customMultiLang = resolveSuiteIdentity('custom-polyglot', {
 			name: 'Custom Polyglot',

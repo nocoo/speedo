@@ -813,7 +813,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 					</LayerCard>
 					<LeaderboardChartCardSkeleton variant="frontier" />
 				</>
-			) : route === 'suites' ? (
+			) : route === 'suites' || route === 'tts-suites' ? (
 				<>
 					<PageHeaderSkeleton actionWidths={[124, 108]} />
 					<StatCardsRowSkeleton count={4} />
@@ -893,7 +893,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 						</LayerCard>
 					</div>
 				</>
-			) : route === 'models' ? (
+			) : route === 'models' || route === 'tts-models' ? (
 				<>
 					<PageHeaderSkeleton actionWidths={[124]} />
 					<StatCardsRowSkeleton count={4} />
@@ -964,7 +964,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 						))}
 					</div>
 				</>
-			) : route === 'playground' ? (
+			) : route === 'playground' || route === 'tts-playground' ? (
 				<>
 					<PageHeaderSkeleton />
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
@@ -1013,7 +1013,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 						</div>
 					</div>
 				</>
-			) : route === 'runs' ? (
+			) : route === 'runs' || route === 'tts-runs' ? (
 				<>
 					<PageHeaderSkeleton />
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
@@ -1054,7 +1054,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 						</LayerCard.Body>
 					</LayerCard>
 				</>
-			) : route === 'replay' ? (
+			) : route === 'replay' || route === 'tts-replay' ? (
 				<>
 					<PageHeaderSkeleton actionWidths={[116, 176, 98]} />
 					<div className="flex items-center gap-2">

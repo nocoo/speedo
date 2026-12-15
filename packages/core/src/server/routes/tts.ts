@@ -160,10 +160,34 @@ export function createTtsRouteHandler(options: TtsRouteHandlerOptions): TtsRoute
 		if (req.method === 'GET' && pathname === '/api/tts/overview') {
 			const settings = options.settingsStore.get()
 			const multi = loadTtsDatasetCatalogFromSources(getSources())
+			const baseProviders = listTtsProviderDescriptors(
+				settings,
+				options.mockEnabled,
+				registryOpts(),
+			)
+			const providers = options.mockEnabled
+				? baseProviders
+				: await Promise.all(
+						baseProviders.map(async (p) => {
+							if (p.adapterKind !== 'kiwy-tts' || p.voices.length > 0) return p
+							try {
+								const voices = await listTtsVoicesForProvider(
+									p.providerId,
+									settings,
+									false,
+									registryOpts(),
+									AbortSignal.timeout(1500),
+								)
+								return voices.length > 0 ? { ...p, voices } : p
+							} catch {
+								return p
+							}
+						}),
+					)
 			const overview: TtsOverviewResponse = {
 				datasets: multi.catalog.datasets,
 				suiteSources: multi.statuses,
-				providers: listTtsProviderDescriptors(settings, options.mockEnabled, registryOpts()),
+				providers,
 				runs: buildRunSummaries(),
 				playgroundSessions: options.evalDb.tts.listPlaygroundSessions(30),
 				excludedRunIds: options.evalDb.tts.listExcludedRunIds(),

@@ -533,6 +533,10 @@ export function App() {
 		[activeModelName, activeRunDisplayLabel, locale, nav],
 	)
 
+	useEffect(() => {
+		document.title = `${headerTrail.title} · ${activeDomain.toUpperCase()} — Speedo`
+	}, [activeDomain, headerTrail.title])
+
 	const telemetry = useMemo(
 		() =>
 			activeDomain === 'tts'
@@ -1058,6 +1062,10 @@ export function App() {
 							excludedRunIds={overview?.excludedRunIds ?? []}
 							aiEvaluations={overview?.aiEvaluations ?? []}
 							aiStreamDrafts={aiStreamDrafts}
+							ttsProviders={ttsOverview?.providers ?? []}
+							ttsRuns={ttsOverview?.runs ?? []}
+							ttsDatasets={ttsOverview?.datasets ?? []}
+							ttsExcludedRunIds={ttsOverview?.excludedRunIds ?? []}
 							onOpenModel={(modelId) => navigate({ view: 'models', modelId }, { drillDown: true })}
 							onOpenRun={(runId) =>
 								navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
@@ -1067,6 +1075,13 @@ export function App() {
 							}
 							onBrowseSuiteCases={(datasetId) =>
 								navigate({ view: 'cases', datasetId }, { drillDown: true })
+							}
+							onOpenTtsModel={() => navigate({ view: 'tts-models' }, { drillDown: true })}
+							onOpenTtsRun={(runId) =>
+								navigate({ view: 'tts-replay', tab: 'detail', runId }, { drillDown: true })
+							}
+							onOpenTtsSuite={(datasetId) =>
+								navigate({ view: 'tts-suites', datasetId }, { drillDown: true })
 							}
 							onAiEvaluationSaved={() => {
 								void loadOverview()

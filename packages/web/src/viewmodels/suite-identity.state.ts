@@ -26,7 +26,7 @@ export interface SuiteIdentity {
 	borderColor: string
 }
 
-const SUITE_ACRONYMS = new Set(['ACS', 'EN', 'ZH', 'E2E', 'MFA', 'ITN', 'ASR'])
+const SUITE_ACRONYMS = new Set(['ACS', 'EN', 'ZH', 'E2E', 'MFA', 'ITN', 'ASR', 'TTS'])
 
 const CUSTOM_ACCENT_PALETTE = [
 	'#3B82F6',
@@ -117,6 +117,12 @@ const SEMANTIC_SUITE_RULES: ReadonlyArray<{
 		glyph: 'radio',
 		accentHex: '#EF4444',
 	},
+	{
+		pattern: /podcast|hisfm/,
+		categoryKey: 'suites.identity.category.podcast',
+		glyph: 'radio',
+		accentHex: '#0EA5E9',
+	},
 ]
 
 function hashDatasetId(datasetId: string): number {
@@ -153,7 +159,7 @@ export function formatShortSuiteName(datasetId: string, name?: string | null): s
 
 export function resolveSuiteIdentity(
 	datasetId: string,
-	dataset?: Pick<DatasetCatalogEntry, 'name' | 'languages' | 'nonSpeechCount'> | null,
+	dataset?: (Pick<DatasetCatalogEntry, 'name' | 'languages'> & { nonSpeechCount?: number }) | null,
 	locale: Locale = 'en',
 ): SuiteIdentity {
 	const lower = datasetId.toLowerCase()
@@ -173,7 +179,7 @@ export function resolveSuiteIdentity(
 		accentHex = CUSTOM_ACCENT_PALETTE[idx] ?? '#3B82F6'
 		if (dataset && Object.keys(dataset.languages).length >= 3) {
 			glyph = 'globe'
-		} else if (dataset && dataset.nonSpeechCount > 0) {
+		} else if (dataset && (dataset.nonSpeechCount ?? 0) > 0) {
 			glyph = 'shield'
 		} else {
 			glyph = 'layers'

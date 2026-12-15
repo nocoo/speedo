@@ -546,6 +546,8 @@ describe('TTS Leaderboard & Pareto ViewModel', () => {
 		const pareto = buildTtsParetoPoints(rows, 'ttfa', 'auto')
 		expect(pareto).toHaveLength(2)
 		expect(pareto.find((p) => p.runId === 'run_fish')?.paretoOptimal).toBe(true)
+		expect(pareto.find((p) => p.runId === 'run_fish')?.datasetId).toBe('tts-podcast-hisfm-v1.0')
+		expect(pareto.find((p) => p.runId === 'run_fish')?.snrP10Db).toBe(34)
 		expect(pareto.find((p) => p.runId === 'run_gemini')?.paretoOptimal).toBe(false)
 		expect(buildTtsParetoPoints(rows, 'rtf', 'human').length).toBe(2)
 		expect(buildTtsParetoPoints(rows, 'ttfa', 'elo').map((p) => p.runId)).toEqual(['run_fish'])
@@ -832,6 +834,8 @@ describe('TTS Models, Replay Studio & Live Runs ViewModels', () => {
 		expect(deck).toHaveLength(2)
 		const item = deck[0]
 		if (item) {
+			expect(item.leftDurationMs).toBeGreaterThan(0)
+			expect(item.rightDurationMs).toBeGreaterThan(0)
 			expect(resolveBlindVoteWinner('tie', item.swapped)).toBe('tie')
 			expect(resolveBlindVoteWinner('both_bad', item.swapped)).toBe('both_bad')
 			expect(resolveBlindVoteWinner('left', false)).toBe('a')

@@ -4,6 +4,7 @@ import type { TtsAnomalySpan } from '@speedo/shared'
 import { useMemo } from 'react'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useTtsWaveformPeaks } from '../services/use-tts-hooks.ts'
+import { formatTtsDefectLabel } from '../viewmodels/badge-format.state.ts'
 import { type TtsWaveformMarker, projectAnomalySpans } from '../viewmodels/tts-replay.state.ts'
 
 const BAR_COUNT = 96
@@ -61,8 +62,8 @@ export function TtsWaveformCanvas({
 					<button
 						key={m.id}
 						type="button"
-						title={m.detail ?? m.kind}
-						aria-label={`${m.kind} ${Math.round(m.startMs)}ms`}
+						title={m.detail ?? formatTtsDefectLabel(m.kind)}
+						aria-label={`${formatTtsDefectLabel(m.kind)} ${Math.round(m.startMs)}ms`}
 						style={{ left: `${m.leftPct}%`, width: `${m.widthPct}%` }}
 						onClick={() => onSeekSpan(m.seekStartSec, m.seekEndSec)}
 						className={`absolute inset-y-0 z-10 cursor-pointer border-x transition-opacity hover:opacity-90 ${markerBgClass(m.tone)}`}
@@ -121,7 +122,7 @@ export function TtsWaveformCanvas({
 							onClick={() => onSeekSpan(m.seekStartSec, m.seekEndSec)}
 						>
 							<Badge tone={m.tone} variant="soft" className="px-1 py-0 text-[10px]">
-								{m.kind}
+								{formatTtsDefectLabel(m.kind)}
 							</Badge>
 							<span className="font-basalt-mono tabular-nums">
 								{(m.startMs / 1000).toFixed(1)}s

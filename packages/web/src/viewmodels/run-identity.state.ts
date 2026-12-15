@@ -94,7 +94,7 @@ export const RUN_SWATCHES = [
 ] as const satisfies readonly RunSwatch[]
 
 export function hashRunSwatchIndex(runId: string): number {
-	const suffix = runId.match(/^run_\d{14}_([a-zA-Z0-9]+)$/)?.[1] ?? runId
+	const suffix = runId.match(/^(?:run|tts)_\d{14}_([a-zA-Z0-9]+)$/)?.[1] ?? runId
 	const key = `${suffix}::${runId}`
 	let h = 0x517cc1b7
 	for (let i = 0; i < key.length; i += 1) {
@@ -115,7 +115,7 @@ export function getRunSwatch(runId: string): RunSwatch {
 }
 
 export function formatShortRunId(runId: string): string {
-	const structured = runId.match(/^run_\d{14}_([a-zA-Z0-9]+)$/)
+	const structured = runId.match(/^(?:run|tts)_\d{14}_([a-zA-Z0-9]+)$/)
 	if (structured?.[1]) {
 		return `#${structured[1]}`
 	}
@@ -138,7 +138,7 @@ export function formatRunTimestamp(isoOrId: string, fallbackRunId?: string): str
 		}
 	}
 	if (!date && fallbackRunId) {
-		const match = fallbackRunId.match(/^run_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_/)
+		const match = fallbackRunId.match(/^(?:run|tts)_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_/)
 		if (match) {
 			const [, y, m, d, hh, mm, ss] = match
 			const utcDate = new Date(

@@ -31,6 +31,7 @@ export interface TtsLeaderboardRow {
 	providerId: string
 	displayName: string
 	vendorId: string
+	vendorName: string
 	location: DeploymentLocation
 	voiceId: string
 	mode: string
@@ -60,12 +61,18 @@ export interface TtsLeaderboardRow {
 
 export interface TtsParetoPoint {
 	runId: string
+	datasetId: string
 	label: string
 	vendorId: string
+	vendorName: string
 	providerId: string
 	voiceId: string
 	x: number
 	y: number
+	sttNormMerPct: number | null
+	lufsMean: number | null
+	snrP10Db: number | null
+	startedAt: string
 	paretoOptimal: boolean
 }
 
@@ -185,6 +192,7 @@ export function buildTtsLeaderboardRows(
 			providerId: item.run.providerId,
 			displayName: identity.canonicalName,
 			vendorId: identity.vendorId,
+			vendorName: identity.vendorName,
 			location: identity.location,
 			voiceId: item.run.voiceId,
 			mode: item.run.mode,
@@ -259,12 +267,18 @@ export function buildTtsParetoPoints(
 		if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue
 		pts.push({
 			runId: row.runId,
+			datasetId: row.datasetId,
 			label: `${row.displayName} (${row.voiceId})`,
 			vendorId: row.vendorId,
+			vendorName: row.vendorName,
 			providerId: row.providerId,
 			voiceId: row.voiceId,
 			x,
 			y,
+			sttNormMerPct: row.sttNormMerPct,
+			lufsMean: row.lufsMean,
+			snrP10Db: row.snrP10Db,
+			startedAt: row.startedAt,
 			paretoOptimal: false,
 		})
 	}

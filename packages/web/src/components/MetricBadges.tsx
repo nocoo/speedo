@@ -30,6 +30,7 @@ import {
 	getRunSwatch,
 	getRunVocabInfo,
 } from '../viewmodels/run-identity.state.ts'
+import { computeTtsAutoScore } from '../viewmodels/tts-leaderboard.state.ts'
 import { useModelCatalog } from './ModelCatalogContext.tsx'
 import { SuiteLabel } from './SuiteChip.tsx'
 import { VendorLogo } from './VendorLogo.tsx'
@@ -223,10 +224,17 @@ function RunIdPill({
 	showTooltip?: boolean
 }) {
 	const { t } = useI18n()
-	const { providers, runProviderById } = useModelCatalog()
+	const { providers, ttsProvidersById, runProviderById, ttsRunsById } = useModelCatalog()
 	const swatch = getRunSwatch(runId)
-	const resolvedProviderId = providerId ?? runProviderById.get(runId)
-	const identity = resolvedProviderId ? resolveModelIdentity(resolvedProviderId, providers) : null
+	const resolvedProviderId =
+		providerId ?? runProviderById.get(runId) ?? ttsRunsById.get(runId)?.run.providerId
+	const ttsProvider = resolvedProviderId ? ttsProvidersById.get(resolvedProviderId) : undefined
+	const identity = resolvedProviderId
+		? resolveModelIdentity(
+				resolvedProviderId,
+				ttsProvider ? ([ttsProvider] as unknown as typeof providers) : providers,
+			)
+		: null
 
 	const ring = (
 		<span
@@ -327,12 +335,182 @@ export function RunBadge({
 	disableHoverCard?: boolean
 }) {
 	const { locale, t } = useI18n()
-	const { runsById, providers, excludedRunIds, onOpenRun } = useModelCatalog()
+	const {
+		runsById,
+		providers,
+		excludedRunIds,
+		onOpenRun,
+		ttsRunsById,
+		ttsProvidersById,
+		ttsExcludedRunIds,
+		onOpenTtsRun,
+	} = useModelCatalog()
 	const summary = runsById.get(runId)
-	const resolvedStartedAt = startedAt ?? summary?.run.startedAt ?? ''
-	const resolvedProviderId = providerId ?? summary?.run.providerId
+	const ttsSummary = !summary ? ttsRunsById.get(runId) : undefined
+	const resolvedStartedAt = startedAt ?? summary?.run.startedAt ?? ttsSummary?.run.startedAt ?? ''
+	const resolvedProviderId = providerId ?? summary?.run.providerId ?? ttsSummary?.run.providerId
 	const parsedTime = formatRunTimestamp(resolvedStartedAt, runId)
 	const displayText = parsedTime !== '—' ? parsedTime : showTime ? runId : null
+
+	if (!summary && ttsSummary) {
+		const swatch = getRunSwatch(runId)
+		const ttsProvider = ttsProvidersById.get(ttsSummary.run.providerId)
+		const identity = resolveModelIdentity(
+			ttsSummary.run.providerId,
+			ttsProvider ? ([ttsProvider] as unknown as typeof providers) : providers,
+		)
+		const o = ttsSummary.overall
+		const autoScore = computeTtsAutoScore(o)
+		const merPct = o?.sttNormMer !== null && o?.sttNormMer !== undefined ? o.sttNormMer * 100 : null
+		const isExcluded = ttsExcludedRunIds.has(runId)
+
+		return (
+			<HoverCard openDelay={180} closeDelay={120}>
+				<HoverCardTrigger asChild>
+					{interactive ? (
+						<button
+							type="button"
+							onClick={() => (onClick ? onClick() : onOpenTtsRun(runId))}
+							className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
+						>
+							<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
+							{displayText ? (
+								<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
+									{displayText}
+								</span>
+							) : null}
+						</button>
+					) : (
+						<span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap">
+							<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
+							{displayText ? (
+								<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
+									{displayText}
+								</span>
+							) : null}
+						</span>
+					)}
+				</HoverCardTrigger>
+				<HoverCardContent
+					side="top"
+					align="start"
+					onClick={(e) => e.stopPropagation()}
+					className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+				>
+					<div className="h-[2px] w-full" style={{ background: swatch.cssColor }} />
+
+					<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
+						<div className="flex min-w-0 items-start gap-2.5">
+							<div
+								className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-background/85 shadow-xs"
+								style={{
+									borderColor: swatch.cssColor,
+									boxShadow: `0 0 0 2px color-mix(in oklch, ${swatch.cssColor} 18%, transparent)`,
+								}}
+							>
+								<VendorLogo
+									vendorId={identity.vendorId}
+									vendorName={identity.vendorName}
+									size={22}
+								/>
+							</div>
+							<div className="min-w-0 space-y-0.5">
+								<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
+									{formatRunTimestamp(ttsSummary.run.startedAt, runId)} ·{' '}
+									{formatEvalModeLabel(ttsSummary.run.mode, locale)} · {ttsSummary.run.voiceId}
+								</div>
+								<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
+									{identity.canonicalName}
+								</div>
+								<div className="truncate font-mono text-basalt-xs text-basalt-muted-foreground">
+									{runId}
+								</div>
+							</div>
+						</div>
+						<InfoBadge
+							tone={getRunStatusTone(ttsSummary.run.status)}
+							variant="soft"
+							dot
+							className="shrink-0"
+						>
+							{formatRunStatusLabel(ttsSummary.run.status, locale)}
+						</InfoBadge>
+					</div>
+
+					<div className="space-y-3 px-4 py-3">
+						<div className="flex items-center justify-between gap-2">
+							<SuiteLabel datasetId={ttsSummary.run.datasetId} size="sm" className="min-w-0" />
+							<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
+								{ttsSummary.run.selectedSampleCount} × {ttsSummary.run.repeatCount}
+							</span>
+						</div>
+
+						<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
+							<div className="px-2.5 py-2 text-center">
+								<div className="text-basalt-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+									{autoScore !== null ? autoScore.toFixed(1) : '—'}
+								</div>
+								<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+									{t('tts.col.autoScore')}
+								</div>
+							</div>
+							<div className="px-2.5 py-2 text-center">
+								<div
+									className={`text-basalt-sm font-semibold tabular-nums ${getRunMerToneClass(merPct)}`}
+								>
+									{merPct !== null ? `${merPct.toFixed(2)}%` : '—'}
+								</div>
+								<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">STT MER</div>
+							</div>
+							<div className="px-2.5 py-2 text-center">
+								<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
+									{o?.snrP10Db !== null && o?.snrP10Db !== undefined
+										? `${o.snrP10Db.toFixed(1)}dB`
+										: '—'}
+								</div>
+								<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">SNR P10</div>
+							</div>
+						</div>
+
+						<div className="flex flex-wrap items-center gap-1">
+							{o?.lufsMean !== null && o?.lufsMean !== undefined ? (
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+									{o.lufsMean.toFixed(1)} LUFS
+								</span>
+							) : null}
+							{o?.audioJudgeMean !== null && o?.audioJudgeMean !== undefined ? (
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+									Audio-LLM {o.audioJudgeMean.toFixed(2)}/5
+								</span>
+							) : null}
+							{isExcluded ? (
+								<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-amber-600 dark:text-amber-400">
+									{t('badge.run.excluded')}
+								</span>
+							) : null}
+						</div>
+					</div>
+
+					<div className="flex items-center justify-between border-t border-basalt-border/60 bg-basalt-muted/30 px-4 py-2">
+						<span className="truncate text-basalt-xs font-medium text-basalt-muted-foreground">
+							{ttsSummary.run.sttJudgePolicy} · {ttsSummary.run.audioJudgePolicy}
+						</span>
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							onClick={() => onOpenTtsRun(runId)}
+							aria-label={t('badge.run.viewDetailsAria')}
+							className="group !h-auto !min-h-0 shrink-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+						>
+							<span>{t('badge.run.details')}</span>
+							<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+						</Button>
+					</div>
+				</HoverCardContent>
+			</HoverCard>
+		)
+	}
 
 	if (!summary || disableHoverCard) {
 		const triggerContent = (

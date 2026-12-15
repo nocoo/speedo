@@ -56,6 +56,8 @@ export interface TtsBlindAbItem {
 	rightRunId: string
 	leftLufs: number | null
 	rightLufs: number | null
+	leftDurationMs: number | null
+	rightDurationMs: number | null
 	swapped: boolean
 }
 
@@ -237,6 +239,8 @@ export function buildBlindAbDeck(
 			rightRunId: swapped ? detailA.run.runId : detailB.run.runId,
 			leftLufs: swapped ? scoreB.lufsIntegrated : scoreA.lufsIntegrated,
 			rightLufs: swapped ? scoreA.lufsIntegrated : scoreB.lufsIntegrated,
+			leftDurationMs: swapped ? scoreB.audioDurationMs : scoreA.audioDurationMs,
+			rightDurationMs: swapped ? scoreA.audioDurationMs : scoreB.audioDurationMs,
 			swapped,
 		})
 	}

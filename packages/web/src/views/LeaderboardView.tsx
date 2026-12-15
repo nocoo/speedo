@@ -38,6 +38,7 @@ import {
 	YAxis,
 	ZAxis,
 } from 'recharts'
+import { FrontierScatterNode } from '../components/FrontierScatterNode.tsx'
 import {
 	ModelStandingsCard,
 	OperatingRegimeMatrixTable,
@@ -217,9 +218,6 @@ function renderVendorFrontierNode(onSelectRun: (runId: string) => void) {
 		}
 		const color = payload.color || chart.primary
 		const baseR = Math.max(15, Math.min(21, Math.round(Math.sqrt((size ?? 260) / Math.PI) * 1.45)))
-		const iconSize = Math.round(baseR * 1.18)
-		const iconOffset = iconSize / 2
-		const iconScale = iconSize / 24
 
 		const isClamped = payload.clampedX || payload.clampedY
 		const clampTag = payload.clampedY
@@ -229,76 +227,20 @@ function renderVendorFrontierNode(onSelectRun: (runId: string) => void) {
 				: null
 
 		return (
-			<g
-				data-frontier-node={payload.runId}
-				data-frontier-clamped={isClamped ? 'true' : undefined}
-				className="cursor-pointer"
-			>
-				<circle cx={cx} cy={cy} r={baseR + 5} fill={color} fillOpacity={0.14} />
-				{isClamped || !payload.redlinePassed ? (
-					<circle
-						cx={cx}
-						cy={cy}
-						r={baseR + 3.5}
-						fill="none"
-						stroke={chart.crimson}
-						strokeWidth={1.75}
-						strokeDasharray="3 2"
-					/>
-				) : payload.optimal ? (
-					<circle
-						cx={cx}
-						cy={cy}
-						r={baseR + 3.5}
-						fill="none"
-						stroke={chart.jade}
-						strokeWidth={1.75}
-						strokeDasharray="4 2"
-					/>
-				) : null}
-				<circle
-					cx={cx}
-					cy={cy}
-					r={baseR}
-					fill="hsl(var(--basalt-card))"
-					stroke={color}
-					strokeWidth={2.5}
-				/>
-				<g transform={`translate(${cx - iconOffset}, ${cy - iconOffset}) scale(${iconScale})`}>
-					<VendorLogoGlyph
-						vendorId={payload.vendorId}
-						vendorName={payload.vendorName}
-						uid={`frontier-${payload.runId}`}
-					/>
-				</g>
-				{payload.hasVocab ? (
-					<circle
-						cx={cx + baseR * 0.74}
-						cy={cy - baseR * 0.74}
-						r={4.5}
-						fill={chart.purple}
-						stroke="hsl(var(--basalt-card))"
-						strokeWidth={1.75}
-					/>
-				) : null}
-				{clampTag ? (
-					<g transform={`translate(${cx}, ${cy + baseR + 13})`}>
-						<rect
-							x={-22}
-							y={-8}
-							width={44}
-							height={15}
-							rx={7.5}
-							fill="hsl(var(--basalt-card))"
-							stroke={chart.crimson}
-							strokeWidth={1}
-						/>
-						<text textAnchor="middle" y={3} fontSize={9.5} fontWeight={600} fill={chart.crimson}>
-							{clampTag}
-						</text>
-					</g>
-				) : null}
-			</g>
+			<FrontierScatterNode
+				cx={cx}
+				cy={cy}
+				runId={payload.runId}
+				vendorId={payload.vendorId}
+				vendorName={payload.vendorName}
+				color={color}
+				radius={baseR}
+				optimal={payload.optimal}
+				alert={isClamped || !payload.redlinePassed}
+				hasVocab={payload.hasVocab}
+				clampTag={clampTag}
+				uidPrefix="frontier"
+			/>
 		)
 	}
 }
