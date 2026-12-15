@@ -20,7 +20,9 @@ import type {
 	TtsRunSummaryItem,
 } from '@speedo/shared'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { CountPill } from '../components/MetricBadges.tsx'
+import { CountPill, InfoBadge, RunBadge } from '../components/MetricBadges.tsx'
+import { ModelLabel } from '../components/ModelChip.tsx'
+import { ReplayCaseSkeleton } from '../components/PageSkeletons.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
@@ -45,6 +47,11 @@ import {
 	useTtsRunCompare,
 	useTtsRunDetail,
 } from '../services/use-tts-hooks.ts'
+import {
+	formatLanguageBadgeLabel,
+	formatTtsDefectLabel,
+	formatTtsSliceLabel,
+} from '../viewmodels/badge-format.state.ts'
 import { type TtsEloStanding, computeBradleyTerryElo } from '../viewmodels/tts-ab-elo.state.ts'
 import {
 	type TtsSampleSortBy,
@@ -98,7 +105,7 @@ export function TtsReplayStudioView({
 	const defectTagPrefix = useId()
 	const loudnessSwitchId = useId()
 	const revealSwitchId = useId()
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const completedRuns = useMemo(() => runs.filter((r) => r.run.status === 'completed'), [runs])
 
 	const [tab, setTab] = useState<'detail' | 'replay' | 'ab'>(initialTab)
@@ -344,7 +351,27 @@ export function TtsReplayStudioView({
 		{
 			id: 'label',
 			header: t('tts.col.modelVoice'),
-			accessor: (s) => <span className="font-medium text-basalt-foreground">{s.label}</span>,
+			accessor: (s) => {
+				const runSummary = completedRuns.find((r) => r.run.runId === s.runId)
+				return runSummary ? (
+					<div className="flex items-center gap-2">
+						<RunBadge
+							runId={s.runId}
+							providerId={runSummary.run.providerId}
+							showTime={false}
+							interactive={false}
+						/>
+						<div className="min-w-0">
+							<ModelLabel providerId={runSummary.run.providerId} size="sm" />
+							<div className="truncate font-basalt-mono text-[11px] text-basalt-muted-foreground">
+								{runSummary.run.voiceId}
+							</div>
+						</div>
+					</div>
+				) : (
+					<span className="font-medium text-basalt-foreground">{s.label}</span>
+				)
+			},
 			sortValue: (s) => s.label,
 		},
 		{
@@ -425,7 +452,12 @@ export function TtsReplayStudioView({
 							<SelectContent>
 								{completedRuns.map((r) => (
 									<SelectItem key={r.run.runId} value={r.run.runId}>
-										{r.run.providerId} ({r.run.voiceId}) · {r.run.datasetId}
+										<span className="inline-flex items-center gap-1.5">
+											<ModelLabel providerId={r.run.providerId} size="sm" />
+											<span className="text-basalt-muted-foreground">
+												({r.run.voiceId}) · {r.run.datasetId}
+											</span>
+										</span>
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -440,7 +472,7 @@ export function TtsReplayStudioView({
 							}}
 						>
 							<SelectTrigger className="w-60" aria-label={t('tts.replay.compareRunLabel')}>
-								<SelectValue />
+								<SelectValue placeholder={t('tts.replay.noCompareRun')} />
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="__none__">{t('tts.replay.noCompareRun')}</SelectItem>
@@ -448,7 +480,10 @@ export function TtsReplayStudioView({
 									.filter((r) => r.run.runId !== runId)
 									.map((r) => (
 										<SelectItem key={r.run.runId} value={r.run.runId}>
-											{r.run.providerId} ({r.run.voiceId})
+											<span className="inline-flex items-center gap-1.5">
+												<ModelLabel providerId={r.run.providerId} size="sm" />
+												<span className="text-basalt-muted-foreground">({r.run.voiceId})</span>
+											</span>
 										</SelectItem>
 									))}
 							</SelectContent>
@@ -458,7 +493,9 @@ export function TtsReplayStudioView({
 
 				{/* TAB 1: RUN DETAIL & PAIRED BOOTSTRAP COMPARISON */}
 				<TabsContent value="detail" className="mt-4 space-y-basalt-layout">
-					{loading || !detail ? (
+					{loading ? (
+						<ReplayCaseSkeleton />
+					) : !detail ? (
 						<Empty title={t('tts.replay.emptyRunDetail')} size="sm" />
 					) : (
 						<>
@@ -567,18 +604,18 @@ export function TtsReplayStudioView({
 													<span className="font-basalt-mono font-semibold text-basalt-foreground">
 														{row.sample.sampleId}
 													</span>
-													<Badge tone="neutral" variant="soft">
-														{row.sample.slice}
-													</Badge>
+													<InfoBadge tone="neutral" variant="soft">
+														{formatTtsSliceLabel(row.sample.slice)}
+													</InfoBadge>
 													{row.humanRating ? (
-														<Badge tone="info" variant="soft" className="tabular-nums">
+														<InfoBadge tone="info" variant="soft" className="tabular-nums">
 															MOS {row.humanRating.score05.toFixed(1)}
-														</Badge>
+														</InfoBadge>
 													) : null}
 													{row.score.defectFlags.map((flag) => (
-														<Badge key={flag} tone="warning" variant="soft">
-															{flag}
-														</Badge>
+														<InfoBadge key={flag} tone="warning" variant="soft">
+															{formatTtsDefectLabel(flag)}
+														</InfoBadge>
 													))}
 												</div>
 												<p className="line-clamp-1 text-basalt-muted-foreground">
@@ -626,12 +663,12 @@ export function TtsReplayStudioView({
 										<span className="font-basalt-mono font-semibold text-basalt-foreground">
 											{currentRow.sample.sampleId}
 										</span>
-										<Badge tone="info" variant="soft">
-											{currentRow.sample.language}
-										</Badge>
-										<Badge tone="neutral" variant="soft">
-											{currentRow.sample.slice}
-										</Badge>
+										<InfoBadge tone="info" variant="soft">
+											{formatLanguageBadgeLabel(currentRow.sample.language, false, locale)}
+										</InfoBadge>
+										<InfoBadge tone="neutral" variant="soft">
+											{formatTtsSliceLabel(currentRow.sample.slice)}
+										</InfoBadge>
 										{currentRow.score.sampleRate ? (
 											<Badge tone="neutral" variant="outline">
 												{(currentRow.score.sampleRate / 1000).toFixed(1).replace(/\.0$/, '')}kHz
@@ -775,7 +812,7 @@ export function TtsReplayStudioView({
 															}
 														/>
 														<label htmlFor={tagCbId} className="cursor-pointer truncate">
-															{tag}
+															{formatTtsDefectLabel(tag)}
 														</label>
 													</div>
 												)
@@ -961,14 +998,6 @@ export function TtsReplayStudioView({
 										{t('tts.ab.loudnessMatchToggle')}
 									</label>
 								</div>
-								<Button
-									type="button"
-									size="sm"
-									variant={!loudnessMatched ? 'default' : 'outline'}
-									onClick={() => setLoudnessMatched((prev) => !prev)}
-								>
-									{loudnessMatched ? t('tts.ab.rawLoudnessBtn') : t('tts.ab.matchedLoudnessBtn')}
-								</Button>
 								<div className="flex items-center gap-2 text-xs">
 									<Switch
 										id={revealSwitchId}
@@ -1005,6 +1034,7 @@ export function TtsReplayStudioView({
 													: t('tts.ab.clipALabel')
 											}
 											src={ttsRunSampleAudioUrl(currentAbItem.leftRunId, currentAbItem.sampleId, 0)}
+											durationHintMs={currentAbItem.leftDurationMs}
 											lufsIntegrated={currentAbItem.leftLufs}
 											loudnessMatch={loudnessMatched}
 										/>
@@ -1019,6 +1049,7 @@ export function TtsReplayStudioView({
 												currentAbItem.sampleId,
 												0,
 											)}
+											durationHintMs={currentAbItem.rightDurationMs}
 											lufsIntegrated={currentAbItem.rightLufs}
 											loudnessMatch={loudnessMatched}
 										/>

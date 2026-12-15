@@ -8,12 +8,18 @@ import { toast } from '@nocoo/basalt/components/toast'
 import { CheckCircle2, RefreshCw, XCircle } from '@nocoo/basalt/icons'
 import type { TtsProviderDescriptor } from '@speedo/shared'
 import { useId, useMemo, useState } from 'react'
-import { CountPill } from '../components/MetricBadges.tsx'
+import { CountPill, InfoBadge } from '../components/MetricBadges.tsx'
+import { ModelLabel } from '../components/ModelChip.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { VendorLogo } from '../components/VendorLogo.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useTtsProviderProbe, useTtsVoices } from '../services/use-tts-hooks.ts'
+import {
+	formatLanguageBadgeLabel,
+	formatLocationLabel,
+	formatModelTagLabel,
+} from '../viewmodels/badge-format.state.ts'
 import {
 	computeTtsVoiceFacets,
 	defaultTtsVoiceFilter,
@@ -32,7 +38,7 @@ export function TtsModelsView({
 	onLaunchWithProvider: (providerId: string, voiceId: string) => void
 }) {
 	const techToggleId = useId()
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const { probingId, results: probeResults, probe } = useTtsProviderProbe()
 	const { voicesByProvider, loadingProviderId, loadVoices } = useTtsVoices()
 	const [filter, setFilter] = useState(defaultTtsVoiceFilter)
@@ -109,9 +115,9 @@ export function TtsModelsView({
 										</div>
 									</div>
 								</div>
-								<Badge tone={p.location === 'local' ? 'success' : 'info'} variant="soft">
-									{p.location === 'local' ? t('tts.location.local') : t('tts.location.cloud')}
-								</Badge>
+								<InfoBadge tone={p.location === 'local' ? 'success' : 'info'} variant="soft">
+									{formatLocationLabel(p.location, locale)}
+								</InfoBadge>
 							</LayerCard.Header>
 							<LayerCard.Body className="flex flex-1 flex-col justify-between gap-3">
 								<div className="space-y-2">
@@ -144,13 +150,14 @@ export function TtsModelsView({
 										))}
 									</div>
 									<div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-										<Badge
+										<InfoBadge
 											tone={p.configured ? 'success' : 'warning'}
 											variant="soft"
+											dot
 											className="max-w-full truncate"
 										>
 											{p.statusNote}
-										</Badge>
+										</InfoBadge>
 										<span className="font-basalt-mono text-basalt-muted-foreground">
 											{p.pricing.notes}
 										</span>
@@ -259,7 +266,8 @@ export function TtsModelsView({
 									variant={filter.providerId === fp.id ? 'default' : 'outline'}
 									onClick={() => setFilter((prev) => ({ ...prev, providerId: fp.id }))}
 								>
-									{fp.id} ({fp.count})
+									<ModelLabel providerId={fp.id} size="sm" />
+									<span className="tabular-nums opacity-80">({fp.count})</span>
 								</Button>
 							))}
 						</div>
@@ -286,7 +294,7 @@ export function TtsModelsView({
 										}))
 									}
 								>
-									{fg.id} ({fg.count})
+									{formatModelTagLabel(fg.id)} ({fg.count})
 								</Button>
 							))}
 							{facets.traits.slice(0, 8).map((ft) => (
@@ -322,20 +330,22 @@ export function TtsModelsView({
 											<span className="truncate font-medium text-basalt-foreground">
 												{voice.displayName}
 											</span>
-											<Badge tone={voice.isCloned ? 'info' : 'neutral'} variant="soft">
-												{voice.gender ?? 'neutral'}
-											</Badge>
+											<InfoBadge tone={voice.isCloned ? 'info' : 'neutral'} variant="soft">
+												{formatModelTagLabel(voice.gender ?? 'neutral')}
+											</InfoBadge>
 										</div>
-										<div className="text-xs text-basalt-muted-foreground">{voice.providerId}</div>
+										<div className="text-xs text-basalt-muted-foreground">
+											<ModelLabel providerId={voice.providerId} size="sm" />
+										</div>
 										<div className="flex flex-wrap gap-1">
 											{voice.languages.map((lang) => (
 												<Badge key={lang} tone="info" variant="soft" className="text-[10px]">
-													{lang}
+													{formatLanguageBadgeLabel(lang, false, locale)}
 												</Badge>
 											))}
 											{voice.traits.map((trait) => (
 												<Badge key={trait} tone="neutral" variant="outline" className="text-[10px]">
-													{trait}
+													{formatModelTagLabel(trait)}
 												</Badge>
 											))}
 										</div>

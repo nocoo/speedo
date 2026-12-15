@@ -17,7 +17,8 @@ import type {
 	TtsRunSummaryItem,
 } from '@speedo/shared'
 import { useEffect, useId, useMemo, useState } from 'react'
-import { CountPill } from '../components/MetricBadges.tsx'
+import { CountPill, InfoBadge, MerBadge, RunBadge } from '../components/MetricBadges.tsx'
+import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
 import {
 	Select,
 	SelectContent,
@@ -25,7 +26,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
-import { VendorLogo } from '../components/VendorLogo.tsx'
+import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
@@ -33,7 +34,13 @@ import {
 	useTtsRunActions,
 	useTtsSelectorPreview,
 } from '../services/use-tts-hooks.ts'
-import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
+import {
+	formatEvalModeLabel,
+	formatLanguageBadgeLabel,
+	formatRunStatusLabel,
+	formatTtsSliceLabel,
+	getRunStatusTone,
+} from '../viewmodels/badge-format.state.ts'
 import { computeTtsAutoScore } from '../viewmodels/tts-leaderboard.state.ts'
 import type { TtsLiveState } from '../viewmodels/tts-runs.state.ts'
 
@@ -60,7 +67,7 @@ export function TtsRunsView({
 }) {
 	const dualSttId = useId()
 	const skipSttId = useId()
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const { launchRun, rescoreRun, rescoreAll, triggerAudioJudge, setExcluded } = useTtsRunActions()
 
 	const [datasetId, setDatasetId] = useState(
@@ -225,29 +232,32 @@ export function TtsRunsView({
 		{
 			id: 'model',
 			header: t('tts.col.modelVoice'),
-			accessor: (item) => {
-				const id = resolveModelIdentity(item.run.providerId, providers as never[])
-				return (
-					<div className="flex max-w-[155px] items-center gap-2">
-						<VendorLogo vendorId={id.vendorId} vendorName={id.vendorName} size={18} />
-						<div className="min-w-0">
-							<div className="truncate font-medium text-basalt-foreground">{id.canonicalName}</div>
-							<div className="truncate font-basalt-mono text-basalt-xs text-basalt-muted-foreground">
-								{item.run.voiceId} · {item.run.mode}
-							</div>
+			accessor: (item) => (
+				<div className="flex min-w-[205px] max-w-[225px] items-start gap-1.5">
+					<RunBadge
+						runId={item.run.runId}
+						providerId={item.run.providerId}
+						startedAt={item.run.startedAt}
+						showTime={false}
+						onClick={() => onOpenRunDetail(item.run.runId)}
+					/>
+					<div className="min-w-0 flex-1">
+						<ModelChip providerId={item.run.providerId} size="sm" />
+						<div className="truncate pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
+							{item.run.voiceId} · {formatEvalModeLabel(item.run.mode, locale)}
 						</div>
 					</div>
-				)
-			},
+				</div>
+			),
 			sortValue: (item) => item.run.providerId,
 		},
 		{
 			id: 'dataset',
 			header: t('tts.col.suite'),
 			accessor: (item) => (
-				<div className="max-w-[135px] space-y-0.5">
-					<div className="truncate font-basalt-mono text-xs">{item.run.datasetId}</div>
-					<div className="text-[11px] text-basalt-muted-foreground tabular-nums">
+				<div className="max-w-[155px] space-y-0.5">
+					<SuiteChip datasetId={item.run.datasetId} size="sm" />
+					<div className="pl-6 text-[11px] text-basalt-muted-foreground tabular-nums">
 						{item.run.selectedSampleCount} × {item.run.repeatCount}
 					</div>
 				</div>
@@ -273,51 +283,25 @@ export function TtsRunsView({
 			header: 'LUFS / MER',
 			textAlign: 'end',
 			accessor: (item) => (
-				<div className="space-y-0.5 text-right font-basalt-mono tabular-nums">
-					<div className="whitespace-nowrap text-xs text-basalt-foreground">
+				<div className="flex flex-col items-end gap-0.5 font-basalt-mono tabular-nums">
+					<span className="whitespace-nowrap text-xs text-basalt-foreground">
 						{item.overall?.lufsMean !== null && item.overall?.lufsMean !== undefined
 							? `${item.overall.lufsMean.toFixed(1)} ± ${(item.overall.lufsStdLu ?? 0).toFixed(1)}`
 							: 'N/A'}
-					</div>
-					<div className="whitespace-nowrap text-[11px] text-basalt-muted-foreground">
-						{item.overall?.sttNormMer !== null && item.overall?.sttNormMer !== undefined
-							? `MER ${(item.overall.sttNormMer * 100).toFixed(2)}%`
-							: 'MER N/A'}
-					</div>
+					</span>
+					<MerBadge rate={item.overall?.sttNormMer} />
 				</div>
 			),
 			sortValue: (item) => item.overall?.lufsMean ?? -99,
 		},
 		{
-			id: 'human',
-			header: t('tts.col.humanMos'),
-			textAlign: 'end',
-			accessor: (item) => (
-				<span className="font-basalt-mono text-xs tabular-nums">
-					{item.overall?.humanMosMean !== null && item.overall?.humanMosMean !== undefined
-						? `${item.overall.humanMosMean.toFixed(2)} (${item.overall.humanRatedCount})`
-						: '—'}
-				</span>
-			),
-			sortValue: (item) => item.overall?.humanMosMean ?? -1,
-		},
-		{
 			id: 'status',
 			header: t('tts.col.status'),
 			accessor: (item) => (
-				<div className="flex items-center gap-1.5">
-					<Badge
-						tone={
-							item.run.status === 'completed'
-								? 'success'
-								: item.run.status === 'failed'
-									? 'danger'
-									: 'info'
-						}
-						variant="soft"
-					>
-						{item.run.status}
-					</Badge>
+				<div className="flex flex-wrap items-center gap-1.5">
+					<InfoBadge tone={getRunStatusTone(item.run.status)} variant="soft" dot>
+						{formatRunStatusLabel(item.run.status, locale)}
+					</InfoBadge>
 					{excludedSet.has(item.run.runId) ? (
 						<Badge tone="warning" variant="outline">
 							{t('tts.runs.excludedBadge')}
@@ -335,11 +319,12 @@ export function TtsRunsView({
 				const busy = busyRunId === item.run.runId
 				const excluded = excludedSet.has(item.run.runId)
 				return (
-					<div className="flex w-[164px] flex-wrap items-center justify-end gap-1">
+					<div className="flex w-[156px] flex-wrap items-center justify-end gap-1">
 						<Button
 							type="button"
 							variant="outline"
 							size="sm"
+							className="h-7 px-2 text-xs"
 							onClick={() => onOpenRunDetail(item.run.runId)}
 						>
 							{t('tts.runs.openBtn')}
@@ -348,6 +333,7 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
+							className="h-7 px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleRescoreSingle(item.run.runId)}
 						>
@@ -357,6 +343,7 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
+							className="h-7 px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleAudioJudge(item.run.runId)}
 						>
@@ -367,6 +354,7 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
+							className="h-7 px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleToggleExclude(item.run.runId, !excluded)}
 						>
@@ -468,7 +456,7 @@ export function TtsRunsView({
 								<SelectContent>
 									{datasets.map((d) => (
 										<SelectItem key={d.datasetId} value={d.datasetId}>
-											{d.name} ({d.sampleCount})
+											<SuiteLabel datasetId={d.datasetId} size="sm" showCount />
 										</SelectItem>
 									))}
 								</SelectContent>
@@ -483,7 +471,7 @@ export function TtsRunsView({
 								<SelectContent>
 									{providers.map((p) => (
 										<SelectItem key={p.providerId} value={p.providerId}>
-											{p.displayName}
+											<ModelLabel providerId={p.providerId} size="sm" />
 										</SelectItem>
 									))}
 								</SelectContent>
@@ -546,7 +534,7 @@ export function TtsRunsView({
 									variant={selectedSlices.includes(sl) ? 'default' : 'outline'}
 									onClick={() => toggleChip(selectedSlices, sl, setSelectedSlices)}
 								>
-									{sl}
+									{formatTtsSliceLabel(sl)}
 								</Button>
 							))}
 							<span className="ml-2 text-basalt-muted-foreground">
@@ -560,7 +548,7 @@ export function TtsRunsView({
 									variant={selectedLanguages.includes(lang) ? 'default' : 'outline'}
 									onClick={() => toggleChip(selectedLanguages, lang, setSelectedLanguages)}
 								>
-									{lang}
+									{formatLanguageBadgeLabel(lang, false, locale)}
 								</Button>
 							))}
 						</div>

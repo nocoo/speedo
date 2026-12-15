@@ -114,9 +114,9 @@ test.describe('TTS Workbench Domain, 6 Views, Audio Range, Rating Studio & Blind
 		await page.getByRole('tab', { name: 'Blind A/B Arena', exact: true }).click()
 		const loudnessSwitch = page.getByRole('switch', { name: 'Loudness Match (-16 LUFS)' })
 		await expect(loudnessSwitch).toBeChecked()
-		await page.getByRole('button', { name: 'Switch to Raw Loudness', exact: true }).click()
+		await loudnessSwitch.click()
 		await expect(loudnessSwitch).not.toBeChecked()
-		await page.getByRole('button', { name: 'Restore -16 LUFS Match', exact: true }).click()
+		await loudnessSwitch.click()
 		await expect(loudnessSwitch).toBeChecked()
 
 		await page.getByRole('button', { name: 'Clip A Better', exact: true }).click()

@@ -157,8 +157,6 @@ export const ttsEn = {
 	'tts.compare.judgingPairwise': 'Judging Pairwise...',
 	'tts.ab.arenaTitle': 'Blind A/B Listening Arena',
 	'tts.ab.loudnessMatchToggle': 'Loudness Match (-16 LUFS)',
-	'tts.ab.rawLoudnessBtn': 'Switch to Raw Loudness',
-	'tts.ab.matchedLoudnessBtn': 'Restore -16 LUFS Match',
 	'tts.ab.revealToggle': 'Reveal Identities',
 	'tts.ab.selectTwoRuns':
 		'Select both a Primary Run and a Compare Run on the same suite to start Blind A/B.',
@@ -332,8 +330,6 @@ export const ttsZh: Record<keyof typeof ttsEn, string> = {
 	'tts.compare.judgingPairwise': '正在盲评中…',
 	'tts.ab.arenaTitle': '盲测 A/B 对听擂台',
 	'tts.ab.loudnessMatchToggle': '等响度对齐 (-16 LUFS)',
-	'tts.ab.rawLoudnessBtn': '切至原始响度',
-	'tts.ab.matchedLoudnessBtn': '恢复 -16 LUFS 对齐',
 	'tts.ab.revealToggle': '揭晓模型身份',
 	'tts.ab.selectTwoRuns': '请选择同一评测集下的主运行与对比运行以开启盲测 A/B。',
 	'tts.ab.clipALabel': '音频 A（匿名）',

@@ -2,6 +2,7 @@ import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import {
 	ChartFrame,
+	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
 	ChartTooltipRow,
@@ -34,7 +35,9 @@ import {
 	YAxis,
 	ZAxis,
 } from 'recharts'
-import { CountPill } from '../components/MetricBadges.tsx'
+import { FrontierScatterNode } from '../components/FrontierScatterNode.tsx'
+import { CountPill, InfoBadge, MerBadge, RunBadge } from '../components/MetricBadges.tsx'
+import { ModelChip } from '../components/ModelChip.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
@@ -43,10 +46,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { SuiteLabel } from '../components/SuiteChip.tsx'
 import { VendorLogo } from '../components/VendorLogo.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useTtsAbVotes } from '../services/use-tts-hooks.ts'
+import { formatLocationLabel } from '../viewmodels/badge-format.state.ts'
+import { formatRunTimestamp, getRunSwatch } from '../viewmodels/run-identity.state.ts'
 import { computeBradleyTerryElo } from '../viewmodels/tts-ab-elo.state.ts'
 import {
 	type TtsLeaderboardRow,
@@ -75,7 +81,7 @@ export function TtsLeaderboardView({
 	onOpenBlindAb: (baselineRunId?: string, candidateRunId?: string) => void
 }) {
 	const excludedSwitchId = useId()
-	const { t } = useI18n()
+	const { locale, t } = useI18n()
 	const [datasetId, setDatasetId] = useState<string>('all')
 	const [location, setLocation] = useState<DeploymentLocation | 'all'>('all')
 	const [search, setSearch] = useState('')
@@ -139,23 +145,28 @@ export function TtsLeaderboardView({
 			id: 'model',
 			header: t('tts.col.modelVoice'),
 			accessor: (row) => (
-				<div className="flex max-w-[170px] items-center gap-2">
-					<VendorLogo vendorId={row.vendorId} vendorName={row.displayName} size={18} />
-					<div className="min-w-0">
-						<div className="flex items-center gap-1.5">
-							<span className="truncate font-semibold text-basalt-foreground">
-								{row.displayName}
-							</span>
-							<Badge
+				<div className="flex min-w-[175px] max-w-[198px] items-start gap-1.5">
+					<RunBadge
+						runId={row.runId}
+						providerId={row.providerId}
+						startedAt={row.startedAt}
+						showTime={false}
+						onClick={() => onOpenRunDetail(row.runId)}
+					/>
+					<div className="min-w-0 flex-1 space-y-0.5">
+						<ModelChip providerId={row.providerId} size="sm" />
+						<div className="flex items-center gap-1.5 pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
+							<InfoBadge
 								tone={row.location === 'local' ? 'success' : 'info'}
 								variant="soft"
-								className="shrink-0 text-[10px]"
+								className="shrink-0 px-1.5 py-0 text-[10px]"
 							>
-								{row.location}
-							</Badge>
+								{formatLocationLabel(row.location, locale)}
+							</InfoBadge>
+							<span className="truncate">{row.voiceId}</span>
 						</div>
-						<div className="truncate font-basalt-mono text-xs text-basalt-muted-foreground">
-							{row.voiceId} · {row.datasetId}
+						<div className="truncate pl-1">
+							<SuiteLabel datasetId={row.datasetId} size="sm" />
 						</div>
 					</div>
 				</div>
@@ -216,67 +227,59 @@ export function TtsLeaderboardView({
 			sortValue: (row) => row.elo ?? -1,
 		},
 		{
-			id: 'sttMer',
-			header: 'STT MER',
+			id: 'acoustic',
+			header: 'MER / Acoustic',
 			textAlign: 'end',
 			accessor: (row) => (
-				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
-					{row.sttNormMerPct !== null ? `${row.sttNormMerPct.toFixed(2)}%` : 'N/A'}
-				</span>
-			),
-			sortValue: (row) => row.sttNormMerPct ?? 999,
-		},
-		{
-			id: 'lufs',
-			header: 'LUFS / SNR',
-			textAlign: 'end',
-			accessor: (row) => (
-				<div className="space-y-0.5 text-right font-basalt-mono tabular-nums">
-					<div className="whitespace-nowrap text-xs text-basalt-foreground">
+				<div className="flex flex-col items-end gap-0.5 font-basalt-mono tabular-nums">
+					<MerBadge pct={row.sttNormMerPct} />
+					<span className="whitespace-nowrap text-[11px] text-basalt-muted-foreground">
 						{row.lufsMean !== null
 							? `${row.lufsMean.toFixed(1)} ± ${(row.lufsStdLu ?? 0).toFixed(1)}`
-							: 'N/A'}
-					</div>
-					<div className="whitespace-nowrap text-[11px] text-basalt-muted-foreground">
-						{row.snrP10Db !== null ? `SNR ${row.snrP10Db.toFixed(1)} dB` : 'SNR N/A'}
-					</div>
+							: 'N/A'}{' '}
+						· {row.snrP10Db !== null ? `${row.snrP10Db.toFixed(1)}dB` : 'N/A'}
+					</span>
 				</div>
 			),
-			sortValue: (row) => row.lufsMean ?? -99,
+			sortValue: (row) => row.sttNormMerPct ?? 999,
 		},
 		{
 			id: 'defects',
 			header: t('tts.col.defects'),
 			accessor: (row) => (
 				<div className="grid w-max grid-cols-2 gap-1">
-					<Badge
+					<InfoBadge
 						tone={getTtsDefectTone(row.noisyFloorRatePct)}
 						variant="soft"
-						className="text-[10px] tabular-nums"
+						className="px-1.5 py-0 text-[10px] tabular-nums"
+						tooltip={`Noisy Floor Rate: ${formatTtsDefectRate(row.noisyFloorRatePct)}`}
 					>
 						N {formatTtsDefectRate(row.noisyFloorRatePct)}
-					</Badge>
-					<Badge
+					</InfoBadge>
+					<InfoBadge
 						tone={getTtsDefectTone(row.abnormalPauseRatePct)}
 						variant="soft"
-						className="text-[10px] tabular-nums"
+						className="px-1.5 py-0 text-[10px] tabular-nums"
+						tooltip={`Abnormal Pause Rate: ${formatTtsDefectRate(row.abnormalPauseRatePct)}`}
 					>
 						P {formatTtsDefectRate(row.abnormalPauseRatePct)}
-					</Badge>
-					<Badge
+					</InfoBadge>
+					<InfoBadge
 						tone={getTtsDefectTone(row.timbreShiftRatePct)}
 						variant="soft"
-						className="text-[10px] tabular-nums"
+						className="px-1.5 py-0 text-[10px] tabular-nums"
+						tooltip={`Timbre Shift Rate: ${formatTtsDefectRate(row.timbreShiftRatePct)}`}
 					>
 						T {formatTtsDefectRate(row.timbreShiftRatePct)}
-					</Badge>
-					<Badge
+					</InfoBadge>
+					<InfoBadge
 						tone={getTtsDefectTone(row.edgeSilenceFailRatePct)}
 						variant="soft"
-						className="text-[10px] tabular-nums"
+						className="px-1.5 py-0 text-[10px] tabular-nums"
+						tooltip={`Edge Silence Fail Rate: ${formatTtsDefectRate(row.edgeSilenceFailRatePct)}`}
 					>
 						E {formatTtsDefectRate(row.edgeSilenceFailRatePct)}
-					</Badge>
+					</InfoBadge>
 				</div>
 			),
 			sortValue: (row) => row.totalDefectRatePct ?? 999,
@@ -291,6 +294,7 @@ export function TtsLeaderboardView({
 					type="button"
 					variant="outline"
 					size="sm"
+					className="h-7 px-2.5 text-xs"
 					onClick={() => onOpenRunDetail(row.runId)}
 				>
 					{t('tts.runs.openBtn')}
@@ -319,7 +323,7 @@ export function TtsLeaderboardView({
 								<SelectItem value="all">{t('tts.filter.allSuites')}</SelectItem>
 								{datasets.map((d) => (
 									<SelectItem key={d.datasetId} value={d.datasetId}>
-										{d.name}
+										<SuiteLabel datasetId={d.datasetId} size="sm" />
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -402,47 +406,134 @@ export function TtsLeaderboardView({
 					{paretoPoints.length === 0 ? (
 						<Empty title={t('tts.leaderboard.emptyPareto')} size="sm" />
 					) : (
-						<ChartFrame ariaLabel={t('tts.leaderboard.paretoTitle')} size="lg">
-							<ResponsiveContainer width="100%" height="100%">
-								<ScatterChart margin={{ top: 16, right: 20, bottom: 16, left: 8 }}>
-									<CartesianGrid {...GRID_PROPS} />
-									<XAxis
-										type="number"
-										dataKey="x"
-										name={paretoX === 'ttfa' ? 'TTFA ms' : 'RTF'}
-										{...cartesianAxisProps}
-									/>
-									<YAxis type="number" dataKey="y" name={paretoY} {...cartesianAxisProps} />
-									<ZAxis range={[90, 90]} />
-									<Tooltip
-										{...chartTooltipProps}
-										content={({ active, payload }) => {
-											if (!active || !payload?.[0]) return null
-											const pt = payload[0].payload as TtsParetoPoint
-											return (
-												<ChartTooltip>
-													<div className="font-medium text-basalt-foreground">{pt.label}</div>
-													<ChartTooltipDivider />
-													<ChartTooltipRow
-														label={paretoX === 'ttfa' ? 'TTFA P50' : 'RTF P50'}
-														value={paretoX === 'ttfa' ? `${Math.round(pt.x)} ms` : pt.x.toFixed(2)}
+						<div className="space-y-2">
+							<ChartFrame ariaLabel={t('tts.leaderboard.paretoTitle')} size="lg">
+								<ResponsiveContainer width="100%" height="100%">
+									<ScatterChart margin={{ top: 20, right: 24, bottom: 16, left: 8 }}>
+										<CartesianGrid {...GRID_PROPS} />
+										<XAxis
+											type="number"
+											dataKey="x"
+											name={paretoX === 'ttfa' ? 'TTFA ms' : 'RTF'}
+											{...cartesianAxisProps}
+										/>
+										<YAxis type="number" dataKey="y" name={paretoY} {...cartesianAxisProps} />
+										<ZAxis range={[220, 220]} />
+										<Tooltip
+											{...chartTooltipProps}
+											content={({ active, payload }) => {
+												if (!active || !payload?.[0]) return null
+												const pt = payload[0].payload as TtsParetoPoint
+												const swatch = getRunSwatch(pt.runId)
+												return (
+													<ChartTooltip style={{ maxWidth: '20rem', minWidth: '15.5rem' }}>
+														<div className="mb-1.5 flex items-center justify-between gap-2">
+															<span className="inline-flex min-w-0 items-center gap-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
+																<span
+																	aria-hidden="true"
+																	className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-basalt-card"
+																	style={{ borderColor: swatch.cssColor }}
+																>
+																	<VendorLogo
+																		vendorId={pt.vendorId}
+																		vendorName={pt.vendorName}
+																		size={13}
+																	/>
+																</span>
+																<span className="truncate">{pt.label}</span>
+															</span>
+															<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
+																{formatRunTimestamp(pt.startedAt, pt.runId)}
+															</span>
+														</div>
+														<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+															<SuiteLabel datasetId={pt.datasetId} size="sm" />
+														</div>
+														<ChartTooltipDivider />
+														<div className="mt-1.5 space-y-1">
+															<ChartTooltipRow
+																label={paretoX === 'ttfa' ? 'TTFA P50' : 'RTF P50'}
+																value={
+																	paretoX === 'ttfa' ? `${Math.round(pt.x)} ms` : pt.x.toFixed(2)
+																}
+																color={chart.amber}
+															/>
+															<ChartTooltipRow
+																label={paretoY}
+																value={pt.y.toFixed(1)}
+																color={chart.primary}
+															/>
+															{pt.sttNormMerPct !== null ? (
+																<ChartTooltipRow
+																	label="STT MER"
+																	value={`${pt.sttNormMerPct.toFixed(2)}%`}
+																	color={chart.teal}
+																/>
+															) : null}
+															{pt.lufsMean !== null ? (
+																<ChartTooltipRow
+																	label="LUFS"
+																	value={pt.lufsMean.toFixed(1)}
+																	hideIndicator
+																/>
+															) : null}
+															{pt.snrP10Db !== null ? (
+																<ChartTooltipRow
+																	label="SNR P10"
+																	value={`${pt.snrP10Db.toFixed(1)} dB`}
+																	hideIndicator
+																/>
+															) : null}
+															{pt.paretoOptimal ? (
+																<ChartTooltipRow
+																	label="Frontier"
+																	value="Optimal"
+																	color={chart.jade}
+																/>
+															) : null}
+														</div>
+													</ChartTooltip>
+												)
+											}}
+										/>
+										<Scatter
+											data={paretoPoints}
+											isAnimationActive={false}
+											shape={(props: { cx?: number; cy?: number; payload?: TtsParetoPoint }) => {
+												if (
+													typeof props.cx !== 'number' ||
+													typeof props.cy !== 'number' ||
+													!props.payload
+												) {
+													return <g />
+												}
+												const pt = props.payload
+												return (
+													<FrontierScatterNode
+														cx={props.cx}
+														cy={props.cy}
+														runId={pt.runId}
+														vendorId={pt.vendorId}
+														vendorName={pt.vendorName}
+														color={getRunSwatch(pt.runId).cssColor}
+														radius={17}
+														optimal={pt.paretoOptimal}
+														uidPrefix="tts-frontier"
+														onClick={() => onOpenRunDetail(pt.runId)}
 													/>
-													<ChartTooltipRow label={paretoY} value={pt.y.toFixed(1)} />
-													{pt.paretoOptimal ? (
-														<ChartTooltipRow label="Frontier" value="Optimal" />
-													) : null}
-												</ChartTooltip>
-											)
-										}}
-									/>
-									<Scatter data={paretoPoints.filter((p) => !p.paretoOptimal)} fill={chart.gray} />
-									<Scatter
-										data={paretoPoints.filter((p) => p.paretoOptimal)}
-										fill={chart.primary}
-									/>
-								</ScatterChart>
-							</ResponsiveContainer>
-						</ChartFrame>
+												)
+											}}
+										/>
+									</ScatterChart>
+								</ResponsiveContainer>
+							</ChartFrame>
+							<ChartLegend
+								items={[
+									{ key: 'pareto', label: 'Pareto Frontier', color: chart.jade },
+									{ key: 'swatch', label: '12-Hue Run Swatch', color: chart.primary },
+								]}
+							/>
+						</div>
 					)}
 				</LayerCard.Body>
 			</LayerCard>
