@@ -139,7 +139,7 @@ export function TtsLeaderboardView({
 			id: 'model',
 			header: t('tts.col.modelVoice'),
 			accessor: (row) => (
-				<div className="flex max-w-[190px] items-center gap-2">
+				<div className="flex max-w-[170px] items-center gap-2">
 					<VendorLogo vendorId={row.vendorId} vendorName={row.displayName} size={18} />
 					<div className="min-w-0">
 						<div className="flex items-center gap-1.5">
@@ -205,10 +205,10 @@ export function TtsLeaderboardView({
 			accessor: (row) =>
 				row.elo !== null ? (
 					<div className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
-						<span className="font-semibold text-basalt-foreground">{row.elo.toFixed(0)}</span>{' '}
-						<span className="text-[10px] text-basalt-muted-foreground">
+						<div className="font-semibold text-basalt-foreground">{row.elo.toFixed(0)}</div>
+						<div className="text-[10px] text-basalt-muted-foreground">
 							[{row.eloCi95Low?.toFixed(0)}–{row.eloCi95High?.toFixed(0)}]
-						</span>
+						</div>
 					</div>
 				) : (
 					<span className="text-xs text-basalt-muted-foreground">—</span>
@@ -228,27 +228,21 @@ export function TtsLeaderboardView({
 		},
 		{
 			id: 'lufs',
-			header: 'LUFS ± σ',
+			header: 'LUFS / SNR',
 			textAlign: 'end',
 			accessor: (row) => (
-				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
-					{row.lufsMean !== null
-						? `${row.lufsMean.toFixed(1)} ± ${(row.lufsStdLu ?? 0).toFixed(1)}`
-						: 'N/A'}
-				</span>
+				<div className="space-y-0.5 text-right font-basalt-mono tabular-nums">
+					<div className="whitespace-nowrap text-xs text-basalt-foreground">
+						{row.lufsMean !== null
+							? `${row.lufsMean.toFixed(1)} ± ${(row.lufsStdLu ?? 0).toFixed(1)}`
+							: 'N/A'}
+					</div>
+					<div className="whitespace-nowrap text-[11px] text-basalt-muted-foreground">
+						{row.snrP10Db !== null ? `SNR ${row.snrP10Db.toFixed(1)} dB` : 'SNR N/A'}
+					</div>
+				</div>
 			),
 			sortValue: (row) => row.lufsMean ?? -99,
-		},
-		{
-			id: 'snr',
-			header: 'SNR P10',
-			textAlign: 'end',
-			accessor: (row) => (
-				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
-					{row.snrP10Db !== null ? `${row.snrP10Db.toFixed(1)} dB` : 'N/A'}
-				</span>
-			),
-			sortValue: (row) => row.snrP10Db ?? -99,
 		},
 		{
 			id: 'defects',

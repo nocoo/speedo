@@ -228,7 +228,7 @@ export function TtsRunsView({
 			accessor: (item) => {
 				const id = resolveModelIdentity(item.run.providerId, providers as never[])
 				return (
-					<div className="flex items-center gap-2">
+					<div className="flex max-w-[155px] items-center gap-2">
 						<VendorLogo vendorId={id.vendorId} vendorName={id.vendorName} size={18} />
 						<div className="min-w-0">
 							<div className="truncate font-medium text-basalt-foreground">{id.canonicalName}</div>
@@ -245,7 +245,7 @@ export function TtsRunsView({
 			id: 'dataset',
 			header: t('tts.col.suite'),
 			accessor: (item) => (
-				<div className="max-w-[160px] space-y-0.5">
+				<div className="max-w-[135px] space-y-0.5">
 					<div className="truncate font-basalt-mono text-xs">{item.run.datasetId}</div>
 					<div className="text-[11px] text-basalt-muted-foreground tabular-nums">
 						{item.run.selectedSampleCount} × {item.run.repeatCount}
@@ -270,29 +270,23 @@ export function TtsRunsView({
 		},
 		{
 			id: 'lufs',
-			header: 'LUFS',
+			header: 'LUFS / MER',
 			textAlign: 'end',
 			accessor: (item) => (
-				<span className="font-basalt-mono text-xs tabular-nums">
-					{item.overall?.lufsMean !== null && item.overall?.lufsMean !== undefined
-						? `${item.overall.lufsMean.toFixed(1)} ± ${(item.overall.lufsStdLu ?? 0).toFixed(1)}`
-						: 'N/A'}
-				</span>
+				<div className="space-y-0.5 text-right font-basalt-mono tabular-nums">
+					<div className="whitespace-nowrap text-xs text-basalt-foreground">
+						{item.overall?.lufsMean !== null && item.overall?.lufsMean !== undefined
+							? `${item.overall.lufsMean.toFixed(1)} ± ${(item.overall.lufsStdLu ?? 0).toFixed(1)}`
+							: 'N/A'}
+					</div>
+					<div className="whitespace-nowrap text-[11px] text-basalt-muted-foreground">
+						{item.overall?.sttNormMer !== null && item.overall?.sttNormMer !== undefined
+							? `MER ${(item.overall.sttNormMer * 100).toFixed(2)}%`
+							: 'MER N/A'}
+					</div>
+				</div>
 			),
 			sortValue: (item) => item.overall?.lufsMean ?? -99,
-		},
-		{
-			id: 'mer',
-			header: 'STT MER',
-			textAlign: 'end',
-			accessor: (item) => (
-				<span className="font-basalt-mono text-xs tabular-nums">
-					{item.overall?.sttNormMer !== null && item.overall?.sttNormMer !== undefined
-						? `${(item.overall.sttNormMer * 100).toFixed(2)}%`
-						: 'N/A'}
-				</span>
-			),
-			sortValue: (item) => item.overall?.sttNormMer ?? 99,
 		},
 		{
 			id: 'human',
@@ -341,7 +335,7 @@ export function TtsRunsView({
 				const busy = busyRunId === item.run.runId
 				const excluded = excludedSet.has(item.run.runId)
 				return (
-					<div className="flex min-w-[140px] flex-wrap items-center justify-end gap-1">
+					<div className="flex w-[164px] flex-wrap items-center justify-end gap-1">
 						<Button
 							type="button"
 							variant="outline"

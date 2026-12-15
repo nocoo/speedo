@@ -237,7 +237,7 @@ export function TtsSuitesView({
 									value={speakerFilter}
 									onValueChange={(v) => setSpeakerFilter(v as 'all' | '1' | '2')}
 								>
-									<SelectTrigger className="w-32">
+									<SelectTrigger className="w-36">
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
