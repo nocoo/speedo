@@ -271,6 +271,8 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				dataDir,
 				builtinSuitesDir,
 				extraSuitePaths: envSuitePaths,
+				builtinTtsSuitesDir,
+				extraTtsSuitePaths: envTtsSuitePaths,
 				write,
 			})
 		default:
@@ -1922,6 +1924,8 @@ async function handleServe(
 		dataDir: string
 		builtinSuitesDir: string | null
 		extraSuitePaths: string[]
+		builtinTtsSuitesDir: string | null
+		extraTtsSuitePaths: string[]
 		write: (s: string) => void
 	},
 ): Promise<void> {
@@ -1942,6 +1946,8 @@ async function handleServe(
 		dataDir: ctx.dataDir,
 		builtinSuitesDir: ctx.builtinSuitesDir,
 		extraSuitePaths: ctx.extraSuitePaths,
+		builtinTtsSuitesDir: ctx.builtinTtsSuitesDir,
+		extraTtsSuitePaths: ctx.extraTtsSuitePaths,
 		...(values['static-dir'] ? { staticDir: resolve(values['static-dir']) } : {}),
 	})
 	ctx.write(`Speedo daemon listening on ${handle.url} (dataDir=${ctx.dataDir})`)

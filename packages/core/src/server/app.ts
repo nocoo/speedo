@@ -73,6 +73,7 @@ import {
 } from './http-helpers.ts'
 import { buildAiEvidenceForTarget, handleAiEvaluationsRoute } from './routes/ai-evaluations.ts'
 import { handlePlaygroundRoute } from './routes/playground.ts'
+import { createTtsRouteHandler } from './routes/tts.ts'
 
 export interface SpeedoServerOptions {
 	port?: number
@@ -80,10 +81,15 @@ export interface SpeedoServerOptions {
 	dataDir?: string
 	builtinSuitesDir?: string | null
 	extraSuitePaths?: string[]
+	builtinTtsSuitesDir?: string | null
+	extraTtsSuitePaths?: string[]
 	staticDir?: string
 	mockProviders?: boolean
 	autoAnalyzeInMock?: boolean
 	rosoDbPath?: string
+	larkyConfigPath?: string
+	magpieProvidersPath?: string
+	fetchImpl?: typeof globalThis.fetch
 	pickFolderNative?: () => Promise<string | null>
 }
 
@@ -100,6 +106,7 @@ export interface SpeedoRouterHandle {
 	fetch: (req: Request) => Promise<Response>
 	close: () => void
 	waitForActiveJob: () => Promise<void>
+	waitForActiveTtsJob: () => Promise<void>
 	waitForAiIdle: () => Promise<void>
 	evalDb: EvalDatabase
 	settingsStore: AppSettingsStore
@@ -135,7 +142,12 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	mkdirSync(playgroundRoot, { recursive: true })
 	mkdirSync(evaluationsRoot, { recursive: true })
 
-	const settingsStore = new AppSettingsStore(join(dataDir, 'app.sqlite'))
+	const settingsStore = new AppSettingsStore(
+		join(dataDir, 'app.sqlite'),
+		process.env,
+		undefined,
+		options.larkyConfigPath,
+	)
 	const evalDb = new EvalDatabase(join(dataDir, 'eval.sqlite'))
 	const mockEnabled = options.mockProviders ?? process.env.SPEEDO_MOCK_PROVIDERS === '1'
 	const staticDir = options.staticDir ? resolve(options.staticDir) : null
@@ -420,6 +432,19 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		getBundle,
 		broadcast,
 	}
+
+	const ttsRouteHandler = createTtsRouteHandler({
+		dataDir,
+		evalDb,
+		settingsStore,
+		builtinTtsSuitesDir: options.builtinTtsSuitesDir,
+		extraTtsSuitePaths: options.extraTtsSuitePaths,
+		mockEnabled,
+		fetchImpl: options.fetchImpl,
+		larkyConfigPath: options.larkyConfigPath,
+		magpieProvidersPath: options.magpieProvidersPath,
+		invalidateAllCaches: invalidateSuiteCaches,
+	})
 
 	const maybeAutoAnalyze = (scope: 'run' | 'group', targetId: string) => {
 		try {
@@ -1441,6 +1466,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse(res)
 			}
 
+			const ttsResponse = await ttsRouteHandler.handle(req, pathname)
+			if (ttsResponse) return ttsResponse
+
 			if (pathname.startsWith('/api/')) {
 				return errorResponse('API endpoint not found', 404)
 			}
@@ -1471,6 +1499,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	}
 
 	const close = () => {
+		ttsRouteHandler.close()
 		evalDb.close()
 		settingsStore.close()
 	}
@@ -1481,6 +1510,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		waitForActiveJob: async () => {
 			if (activeJobPromise) await activeJobPromise
 		},
+		waitForActiveTtsJob: async () => ttsRouteHandler.waitForActiveJob(),
 		waitForAiIdle: async () => {
 			await semanticQueue.waitForIdle()
 			await aiQueue.waitForIdle()

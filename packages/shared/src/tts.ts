@@ -1,4 +1,4 @@
-import type { SuiteSourceKind } from './dataset.ts'
+import type { SuiteSourceKind, SuiteSourceStatus } from './dataset.ts'
 import type { DeploymentLocation } from './provider.ts'
 import type { AlignmentStep } from './scoring.ts'
 
@@ -389,3 +389,84 @@ export interface TtsPlaygroundSessionRecord {
 	outputs: TtsPlaygroundOutputItem[]
 	createdAt: string
 }
+
+export interface TtsRunSummaryItem {
+	run: TtsRunRecord
+	overall: TtsRunSliceAggregateRecord | null
+	slices: TtsRunSliceAggregateRecord[]
+}
+
+export interface TtsActiveRunFeedItem {
+	sampleId: string
+	repeatIndex: number
+	callStatus: TtsCallStatus
+	lufsIntegrated: number | null
+	snrDb: number | null
+	sttNormMer: number | null
+	defectFlags: TtsDefectFlag[]
+}
+
+export interface TtsActiveRunSnapshot {
+	runId: string
+	datasetId: string
+	providerId: string
+	voiceId: string
+	mode: TtsMode
+	completed: number
+	total: number
+	startedAt: string
+	recentItems: TtsActiveRunFeedItem[]
+}
+
+export interface TtsAnchorItem {
+	filename: string
+	sizeBytes: number
+}
+
+export interface TtsOverviewResponse {
+	datasets: TtsDatasetCatalogEntry[]
+	suiteSources: SuiteSourceStatus[]
+	providers: TtsProviderDescriptor[]
+	runs: TtsRunSummaryItem[]
+	playgroundSessions: TtsPlaygroundSessionRecord[]
+	excludedRunIds: string[]
+	abVotesCount: number
+	anchors: TtsAnchorItem[]
+	activeRun: TtsActiveRunSnapshot | null
+}
+
+export interface TtsDatasetDetailResponse {
+	card: TtsDatasetCard
+	samples: TtsManifestSample[]
+	facets: {
+		slices: string[]
+		languages: string[]
+		expectedSpeakers: Array<1 | 2>
+	}
+}
+
+export interface TtsRunDetailResponse {
+	run: TtsRunRecord
+	slices: TtsRunSliceAggregateRecord[]
+	scores: TtsSampleScoreRecord[]
+	humanRatings: TtsHumanRatingRecord[]
+	samples: TtsManifestSample[]
+}
+
+export type TtsRunStreamSseEvent =
+	| { type: 'tts_snapshot'; activeRun: TtsActiveRunSnapshot | null }
+	| { type: 'tts_run_started'; run: TtsRunRecord; totalTasks: number }
+	| {
+			type: 'tts_sample_progress'
+			runId: string
+			completed: number
+			total: number
+			item: TtsActiveRunFeedItem
+	  }
+	| { type: 'tts_run_completed'; run: TtsRunRecord; overall: TtsRunSliceAggregateRecord | null }
+	| {
+			type: 'tts_judge_completed'
+			runId: string
+			judgedCount: number
+			overall: TtsRunSliceAggregateRecord | null
+	  }
