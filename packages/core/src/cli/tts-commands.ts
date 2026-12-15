@@ -1,11 +1,12 @@
 import { parseArgs } from 'node:util'
 import type { TtsMode, TtsRunSelector } from '@speedo/shared'
 import type { SuiteSourceInput } from '../dataset/loader.ts'
-import { AppSettingsStore } from '../db/app-settings.ts'
+import { AppSettingsStore, resolveGeminiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import {
 	listTtsProviderDescriptors,
 	listTtsVoicesForProvider,
+	probeTtsProviderConnection,
 	resolveKiwyTtsBaseUrl,
 	resolveTtsProviderAdapter,
 } from '../tts/adapters/registry.ts'
@@ -15,6 +16,8 @@ import {
 	selectTtsDatasetSamples,
 } from '../tts/dataset/loader.ts'
 import { executeTtsEvaluationRun, rescoreAllTtsRuns, rescoreTtsRun } from '../tts/harness/runner.ts'
+import { type TtsAudioJudgePolicy, judgeTtsRunAudio } from '../tts/judge/audio-llm-judge.ts'
+import { compareTtsRuns, runPairwiseComparisonForRuns } from '../tts/judge/pairwise-compare.ts'
 
 export interface TtsCliContext {
 	ttsSuiteSources: SuiteSourceInput[]
@@ -63,6 +66,12 @@ export async function handleTtsCommand(args: string[], ctx: TtsCliContext): Prom
 			return handleTtsShow(rest, ctx)
 		case 'rescore':
 			return handleTtsRescore(rest, ctx)
+		case 'probe':
+			return handleTtsProbe(rest, ctx)
+		case 'judge-audio':
+			return handleTtsJudgeAudio(rest, ctx)
+		case 'compare':
+			return handleTtsCompare(rest, ctx)
 		case 'help':
 		case '--help':
 		case '-h':
@@ -71,10 +80,13 @@ export async function handleTtsCommand(args: string[], ctx: TtsCliContext): Prom
   tts datasets [--json]
   tts models [--configured-only] [--json]
   tts voices [--provider <id>] [--json]
+  tts probe (<providerId> | --all) [--json]
   tts run --provider <id> --dataset <id> [--voice <id>] [--mode sync|async_longform] [--repeat 1..5] [--slice <csv>] [--lang <csv>] [--speakers <1,2>] [--sample <csv>] [--max-samples <n>] [--dual-stt] [--skip-stt] [--dry-run] [--json]
   tts runs [--dataset <id>] [--provider <id>] [--limit <n>] [--json]
   tts show <runId> [--samples] [--json]
-  tts rescore (<runId> | --run-id <id> | --all) [--json]`,
+  tts rescore (<runId> | --run-id <id> | --all) [--json]
+  tts judge-audio <runId> [--policy dual|gemini_only|kiwy_only] [--json]
+  tts compare <runA> <runB> [--pairwise] [--json]`,
 			)
 			return
 		default:
@@ -458,6 +470,150 @@ function handleTtsRescore(args: string[], ctx: TtsCliContext): void {
 			)
 		}
 	} finally {
+		evalDb.close()
+	}
+}
+
+async function handleTtsProbe(args: string[], ctx: TtsCliContext): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			all: { type: 'boolean', default: false },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+		strict: true,
+	})
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
+	try {
+		const settings = store.get()
+		const opts = {
+			env: ctx.env,
+			fetchImpl: ctx.fetchImpl,
+			larkyConfigPath: ctx.larkyConfigPath,
+		}
+		const targetIds = values.all
+			? listTtsProviderDescriptors(settings, ctx.mockEnabled, opts).map((p) => p.providerId)
+			: positionals[0]
+				? [positionals[0]]
+				: []
+		if (targetIds.length === 0) {
+			throw new Error('Usage: speedo tts probe (<providerId> | --all) [--json]')
+		}
+		const results = await Promise.all(
+			targetIds.map((id) => probeTtsProviderConnection(id, settings, ctx.mockEnabled, opts)),
+		)
+		if (values.json) {
+			ctx.write(JSON.stringify({ results }, null, 2))
+			return
+		}
+		for (const r of results) {
+			ctx.write(
+				`${r.ok ? 'OK  ' : 'FAIL'} ${r.providerId.padEnd(20)} (${r.latencyMs}ms) | ${r.detail}`,
+			)
+		}
+	} finally {
+		store.close()
+	}
+}
+
+async function handleTtsJudgeAudio(args: string[], ctx: TtsCliContext): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			'run-id': { type: 'string' },
+			policy: { type: 'string', default: 'dual' },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+		strict: true,
+	})
+	const runId = values['run-id'] ?? positionals[0]
+	if (!runId) {
+		throw new Error(
+			'Usage: speedo tts judge-audio <runId> [--policy dual|gemini_only|kiwy_only] [--json]',
+		)
+	}
+	const policy = (values.policy ?? 'dual') as TtsAudioJudgePolicy
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	try {
+		const settings = store.get()
+		const geminiCreds = resolveGeminiCredentials(settings, ctx.env)
+		const result = await judgeTtsRunAudio({
+			evalDb,
+			ttsSuiteSources: ctx.ttsSuiteSources,
+			ttsRunsRoot: ctx.ttsRunsRoot,
+			runId,
+			policy,
+			kiwyBaseUrl: resolveKiwyTtsBaseUrl(settings, ctx.env),
+			geminiApiKey: geminiCreds.apiKey,
+			geminiBaseUrl: geminiCreds.baseUrl,
+			geminiModel: settings.gemini.flashModel,
+			mockEnabled: ctx.mockEnabled,
+			fetchImpl: ctx.fetchImpl,
+		})
+		if (values.json) {
+			ctx.write(JSON.stringify(result, null, 2))
+			return
+		}
+		const all = result.slices.find((s) => s.sliceKey === 'ALL')
+		ctx.write(
+			`Audio-LLM judged ${result.judgedCount} samples for ${result.runId}: AudioJudge=${fmtOpt(all?.audioJudgeMean)}/5`,
+		)
+	} finally {
+		store.close()
+		evalDb.close()
+	}
+}
+
+async function handleTtsCompare(args: string[], ctx: TtsCliContext): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			pairwise: { type: 'boolean', default: false },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+		strict: true,
+	})
+	const runA = positionals[0]
+	const runB = positionals[1]
+	if (!runA || !runB) {
+		throw new Error('Usage: speedo tts compare <runA> <runB> [--pairwise] [--json]')
+	}
+	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	try {
+		const settings = store.get()
+		const geminiCreds = resolveGeminiCredentials(settings, ctx.env)
+		const result = values.pairwise
+			? await runPairwiseComparisonForRuns({
+					evalDb,
+					ttsSuiteSources: ctx.ttsSuiteSources,
+					ttsRunsRoot: ctx.ttsRunsRoot,
+					baselineRunId: runA,
+					candidateRunId: runB,
+					geminiApiKey: geminiCreds.apiKey,
+					geminiBaseUrl: geminiCreds.baseUrl,
+					geminiModel: settings.gemini.flashModel,
+					mockEnabled: ctx.mockEnabled,
+					fetchImpl: ctx.fetchImpl,
+				})
+			: compareTtsRuns({ evalDb, baselineRunId: runA, candidateRunId: runB })
+		if (values.json) {
+			ctx.write(JSON.stringify(result, null, 2))
+			return
+		}
+		ctx.write(`TTS Compare ${runA} vs ${runB} (paired=${result.pairedSampleCount}):`)
+		for (const m of Object.values(result.metrics)) {
+			if (m.pairedCount === 0) continue
+			ctx.write(
+				`  ${m.metric.padEnd(18)} | A=${fmtOpt(m.meanA)} B=${fmtOpt(m.meanB)} Δ=${fmtOpt(m.delta)} [${fmtOpt(m.ci95Low)}, ${fmtOpt(m.ci95High)}] p=${fmtOpt(m.pValue, '', 4)}`,
+			)
+		}
+	} finally {
+		store.close()
 		evalDb.close()
 	}
 }

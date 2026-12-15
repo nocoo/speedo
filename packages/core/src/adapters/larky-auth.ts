@@ -56,6 +56,16 @@ export function buildLarkyMaiStreamUrl(baseUrl: string): string {
 	return `${clean}/mai/v1/realtime?intent=transcription`
 }
 
+export function buildLarkyMaiVoiceTtsUrl(baseUrl: string): string {
+	const clean = normalizeLarkyGatewayUrl(baseUrl)
+	return `${clean}/tts/cognitiveservices/v1`
+}
+
+export function buildLarkyMaiVoiceVoicesUrl(baseUrl: string): string {
+	const clean = normalizeLarkyGatewayUrl(baseUrl)
+	return `${clean}/tts/cognitiveservices/voices/list`
+}
+
 export function buildLarkyAuthHeaders(apiKey: string): Record<string, string> {
 	return { 'api-key': apiKey.trim() }
 }
@@ -71,6 +81,9 @@ export function maskLarkyApiKey(apiKey: string): string {
 export interface LarkyEnvFileConfig {
 	baseUrl: string
 	apiKey: string
+	maiVoiceBaseUrl?: string
+	maiVoiceTtsUrl?: string
+	maiVoiceVoicesUrl?: string
 }
 
 interface LarkyConfigCacheEntry {
@@ -138,7 +151,10 @@ export function readLarkyConfigFromEnvFile(
 		const parsed = parseEnvFile(readFileSync(resolvedPath, 'utf8'))
 		const baseUrl = normalizeLarkyGatewayUrl(parsed.LARKY_MAI_BASE_URL ?? '')
 		const apiKey = (parsed.LARKY_API_KEY ?? '').trim()
-		if (!baseUrl && !apiKey) {
+		const maiVoiceBaseUrl = normalizeLarkyGatewayUrl(parsed.LARKY_MAI_VOICE_BASE_URL ?? '')
+		const maiVoiceTtsUrl = normalizeLarkyGatewayUrl(parsed.LARKY_MAI_VOICE_TTS_URL ?? '')
+		const maiVoiceVoicesUrl = normalizeLarkyGatewayUrl(parsed.LARKY_MAI_VOICE_VOICES_URL ?? '')
+		if (!baseUrl && !apiKey && !maiVoiceBaseUrl) {
 			larkyConfigCache.set(resolvedPath, {
 				mtimeMs: stats.mtimeMs,
 				size: stats.size,
@@ -146,7 +162,13 @@ export function readLarkyConfigFromEnvFile(
 			})
 			return null
 		}
-		const value: LarkyEnvFileConfig = { baseUrl, apiKey }
+		const value: LarkyEnvFileConfig = {
+			baseUrl,
+			apiKey,
+			...(maiVoiceBaseUrl ? { maiVoiceBaseUrl } : {}),
+			...(maiVoiceTtsUrl ? { maiVoiceTtsUrl } : {}),
+			...(maiVoiceVoicesUrl ? { maiVoiceVoicesUrl } : {}),
+		}
 		larkyConfigCache.set(resolvedPath, { mtimeMs: stats.mtimeMs, size: stats.size, value })
 		return value
 	} catch {

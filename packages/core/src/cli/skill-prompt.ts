@@ -120,10 +120,13 @@ bun run speedo -- sync-roso
 bun run speedo -- tts datasets --json
 bun run speedo -- tts models --json
 bun run speedo -- tts voices --provider kiwy-fish-s2-pro --json
+bun run speedo -- tts probe --all --json
 bun run speedo -- tts run --provider kiwy-fish-s2-pro --voice liufei --dataset tts-smoke-v1.0 --mode sync --json
 bun run speedo -- tts runs --dataset tts-smoke-v1.0 --json
 bun run speedo -- tts show <ttsRunId> --samples --json
 bun run speedo -- tts rescore <ttsRunId> --json
+bun run speedo -- tts judge-audio <ttsRunId> --policy dual --json
+bun run speedo -- tts compare <runA> <runB> --pairwise --json
 \`\`\`
 
 ## 7. Recommended Agent Workflows

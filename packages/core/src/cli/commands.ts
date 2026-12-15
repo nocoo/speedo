@@ -97,7 +97,7 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 	const builtinTtsSuitesDir = resolveBuiltinTtsSuitesDir(env, deps?.builtinTtsSuitesDir)
 	const envTtsSuitePaths = [...parseEnvTtsSuitePaths(env), ...(deps?.extraTtsSuitePaths ?? [])]
 	const runsRoot = join(dataDir, 'runs')
-	const ttsRunsRoot = join(dataDir, 'tts-runs')
+	const ttsRunsRoot = join(dataDir, 'tts', 'runs')
 	const appDbPath = join(dataDir, 'app.sqlite')
 	const evalDbPath = join(dataDir, 'eval.sqlite')
 	const mockEnabled = env.SPEEDO_MOCK_PROVIDERS === '1'

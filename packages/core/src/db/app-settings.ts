@@ -20,6 +20,8 @@ import type {
 	SuiteSourceConfig,
 } from '@speedo/shared'
 import {
+	buildLarkyMaiVoiceTtsUrl,
+	buildLarkyMaiVoiceVoicesUrl,
 	isAllowedLarkyGatewayUrl,
 	maskLarkyApiKey,
 	normalizeLarkyGatewayUrl,
@@ -127,6 +129,47 @@ export function resolveLarkyMaiCredentials(
 		return { baseUrl, apiKey: fileConfig.apiKey, source: 'file' }
 	}
 	return { baseUrl, apiKey: '', source: 'none' }
+}
+
+export interface ResolvedLarkyMaiVoiceCredentials {
+	baseUrl: string
+	ttsUrl: string
+	voicesUrl: string
+	apiKey: string
+	source: LarkyKeySource
+}
+
+export function resolveLarkyMaiVoiceCredentials(
+	settings: SpeedoAppSettings,
+	env: Record<string, string | undefined> = process.env,
+	larkyConfigPath?: string,
+): ResolvedLarkyMaiVoiceCredentials {
+	const baseCreds = resolveLarkyMaiCredentials(settings, env, larkyConfigPath)
+	const fileConfig = readLarkyConfigFromEnvFile(larkyConfigPath, env)
+	let fallbackOriginBase = ''
+	if (isAllowedLarkyGatewayUrl(baseCreds.baseUrl)) {
+		fallbackOriginBase = `${new URL(baseCreds.baseUrl).origin}/mai-voice-eval`
+	}
+	const baseUrl = normalizeLarkyGatewayUrl(
+		env.LARKY_MAI_VOICE_BASE_URL?.trim() || fileConfig?.maiVoiceBaseUrl || fallbackOriginBase,
+	)
+	const ttsUrl = normalizeLarkyGatewayUrl(
+		env.LARKY_MAI_VOICE_TTS_URL?.trim() ||
+			fileConfig?.maiVoiceTtsUrl ||
+			(baseUrl ? buildLarkyMaiVoiceTtsUrl(baseUrl) : ''),
+	)
+	const voicesUrl = normalizeLarkyGatewayUrl(
+		env.LARKY_MAI_VOICE_VOICES_URL?.trim() ||
+			fileConfig?.maiVoiceVoicesUrl ||
+			(baseUrl ? buildLarkyMaiVoiceVoicesUrl(baseUrl) : ''),
+	)
+	return {
+		baseUrl,
+		ttsUrl,
+		voicesUrl,
+		apiKey: baseCreds.apiKey,
+		source: baseCreds.source,
+	}
 }
 
 interface MagpieConfigCacheEntry {

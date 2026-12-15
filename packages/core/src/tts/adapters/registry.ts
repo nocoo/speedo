@@ -1,13 +1,24 @@
 import type { SpeedoAppSettings, TtsProviderDescriptor, TtsVoiceDescriptor } from '@speedo/shared'
-import { DEFAULT_KIWY_BASE_URL } from '../../db/app-settings.ts'
+import { isAllowedLarkyGatewayUrl } from '../../adapters/larky-auth.ts'
+import {
+	DEFAULT_KIWY_BASE_URL,
+	resolveGeminiCredentials,
+	resolveLarkyMaiVoiceCredentials,
+	resolveSperoCredentials,
+} from '../../db/app-settings.ts'
+import { GEMINI_TTS_VOICES, GeminiTtsAdapter, buildGeminiVoiceDescriptors } from './gemini-tts.ts'
 import { KiwyTtsAdapter } from './kiwy-tts.ts'
+import { LarkyMaiVoiceAdapter, MAI_VOICE_21_VOICES } from './larky-mai-voice.ts'
 import { MOCK_TTS_VOICES, MockTtsAdapter } from './mock-tts.ts'
+import { SPERO_TTS_VOICES, SperoTtsAdapter } from './spero-tts.ts'
 import type { TtsModelAdapter, TtsProbeResult } from './types.ts'
 
 export interface TtsRegistryOptions {
 	env?: Record<string, string | undefined>
 	fetchImpl?: typeof globalThis.fetch
 	voices?: TtsVoiceDescriptor[]
+	magpieProvidersPath?: string
+	larkyConfigPath?: string
 }
 
 export function resolveKiwyTtsBaseUrl(
@@ -159,6 +170,251 @@ const REGISTRATIONS: TtsProviderRegistration[] = [
 				},
 				fetchImpl: options?.fetchImpl,
 			}),
+	},
+	{
+		providerId: 'larky-mai-voice',
+		describe: (settings, _mockEnabled, options) => {
+			const creds = resolveLarkyMaiVoiceCredentials(
+				settings,
+				options?.env,
+				options?.larkyConfigPath,
+			)
+			const configured = Boolean(creds.apiKey && isAllowedLarkyGatewayUrl(creds.ttsUrl))
+			return {
+				providerId: 'larky-mai-voice',
+				adapterKind: 'larky-mai-voice',
+				displayName: 'MAI-Voice-2.1 (Larky Gateway)',
+				modelName: 'MAI-Voice-2.1',
+				modelVersion: 'MAI-Voice-2.1',
+				location: 'cloud',
+				capabilities: {
+					supportsSync: true,
+					supportsStreamingAudio: false,
+					supportsStreamingTextIn: false,
+					supportsAsyncLongform: false,
+					supportsVoiceCloning: false,
+					supportsPresetVoices: true,
+					supportsMultiSpeaker: false,
+					supportsInstruct: true,
+					nativeSampleRates: [24000],
+					maxSyncTokens: null,
+				},
+				configured,
+				statusNote: configured
+					? `Key source: ${creds.source}`
+					: 'Configure Larky gateway URL & API key',
+				description:
+					'Microsoft Foundry MAI-Voice-2.1 flagship high-fidelity Chinese/bilingual voices via Larky.',
+				tags: ['cloud', 'mai-voice-2.1', 'larky', 'ssml'],
+				supportedLanguages: ['zh', 'en', 'zh-en'],
+				voices: MAI_VOICE_21_VOICES,
+				pricing: {
+					ratePer1kCharsUsd: 0.015,
+					unitLabel: '$0.015 / 1k',
+					billingModel: 'per_char',
+					notes: 'Azure AI Foundry MAI-Voice-2.1 (Flash variants disabled)',
+				},
+				integration: {
+					vendorId: 'microsoft',
+					vendorName: 'Microsoft Foundry MAI (Larky)',
+					family: 'MAI-Voice',
+					protocol: 'SSML over HTTPS',
+					authMethod: 'Larky api-key header',
+					configGroup: 'azureMai',
+					endpointSummary:
+						creds.ttsUrl || 'https://larky.hexly.ai/mai-voice-eval/tts/cognitiveservices/v1',
+				},
+			}
+		},
+		create: (settings, _mockEnabled, options) => {
+			const creds = resolveLarkyMaiVoiceCredentials(
+				settings,
+				options?.env,
+				options?.larkyConfigPath,
+			)
+			return new LarkyMaiVoiceAdapter({
+				ttsUrl: creds.ttsUrl,
+				voicesUrl: creds.voicesUrl,
+				apiKey: creds.apiKey,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
+	},
+	{
+		providerId: 'gemini-tts',
+		describe: (settings, _mockEnabled, options) => {
+			const creds = resolveGeminiCredentials(settings, options?.env, options?.magpieProvidersPath)
+			const configured = Boolean(creds.apiKey)
+			return {
+				providerId: 'gemini-tts',
+				adapterKind: 'gemini-tts',
+				displayName: 'Gemini 2.5 Flash TTS',
+				modelName: 'gemini-2.5-flash-preview-tts',
+				modelVersion: 'gemini-2.5-flash-preview-tts',
+				location: 'cloud',
+				capabilities: {
+					supportsSync: true,
+					supportsStreamingAudio: false,
+					supportsStreamingTextIn: false,
+					supportsAsyncLongform: false,
+					supportsVoiceCloning: false,
+					supportsPresetVoices: true,
+					supportsMultiSpeaker: true,
+					supportsInstruct: true,
+					nativeSampleRates: [24000],
+					maxSyncTokens: null,
+				},
+				configured,
+				statusNote: configured ? `Key source: ${creds.source}` : 'Configure Gemini API key',
+				description:
+					'Google Gemini 2.5 Flash TTS supporting 30 preset voices, multi-speaker dialogue, and style prompts.',
+				tags: ['cloud', 'gemini', '30-voices', 'multi-speaker'],
+				supportedLanguages: ['en', 'zh', 'zh-en', 'multi'],
+				voices: GEMINI_TTS_VOICES,
+				pricing: {
+					ratePer1kCharsUsd: 0.01,
+					unitLabel: 'Token audio',
+					billingModel: 'per_audio_min',
+					notes: 'Gemini 2.5 Flash native 24 kHz PCM audio generation',
+				},
+				integration: {
+					vendorId: 'google',
+					vendorName: 'Google Gemini',
+					family: 'Gemini TTS',
+					protocol: 'generateContent AUDIO',
+					authMethod: 'x-goog-api-key',
+					configGroup: 'gemini',
+					endpointSummary: `${creds.baseUrl}/models/gemini-2.5-flash-preview-tts:generateContent`,
+				},
+			}
+		},
+		create: (settings, _mockEnabled, options) => {
+			const creds = resolveGeminiCredentials(settings, options?.env, options?.magpieProvidersPath)
+			return new GeminiTtsAdapter({
+				providerId: 'gemini-tts',
+				displayName: 'Gemini 2.5 Flash TTS',
+				model: 'gemini-2.5-flash-preview-tts',
+				baseUrl: creds.baseUrl,
+				apiKey: creds.apiKey,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
+	},
+	{
+		providerId: 'gemini-tts-pro',
+		describe: (settings, _mockEnabled, options) => {
+			const creds = resolveGeminiCredentials(settings, options?.env, options?.magpieProvidersPath)
+			const configured = Boolean(creds.apiKey)
+			return {
+				providerId: 'gemini-tts-pro',
+				adapterKind: 'gemini-tts',
+				displayName: 'Gemini 2.5 Pro TTS',
+				modelName: 'gemini-2.5-pro-preview-tts',
+				modelVersion: 'gemini-2.5-pro-preview-tts',
+				location: 'cloud',
+				capabilities: {
+					supportsSync: true,
+					supportsStreamingAudio: false,
+					supportsStreamingTextIn: false,
+					supportsAsyncLongform: false,
+					supportsVoiceCloning: false,
+					supportsPresetVoices: true,
+					supportsMultiSpeaker: true,
+					supportsInstruct: true,
+					nativeSampleRates: [24000],
+					maxSyncTokens: null,
+				},
+				configured,
+				statusNote: configured ? `Key source: ${creds.source}` : 'Configure Gemini API key',
+				description:
+					'Google Gemini 2.5 Pro TTS flagship voice & multi-speaker podcast synthesis model.',
+				tags: ['cloud', 'gemini', 'pro', 'multi-speaker'],
+				supportedLanguages: ['en', 'zh', 'zh-en', 'multi'],
+				voices: buildGeminiVoiceDescriptors('gemini-tts-pro'),
+				pricing: {
+					ratePer1kCharsUsd: 0.02,
+					unitLabel: 'Token audio',
+					billingModel: 'per_audio_min',
+					notes: 'Gemini 2.5 Pro native 24 kHz PCM audio generation',
+				},
+				integration: {
+					vendorId: 'google',
+					vendorName: 'Google Gemini',
+					family: 'Gemini TTS',
+					protocol: 'generateContent AUDIO',
+					authMethod: 'x-goog-api-key',
+					configGroup: 'gemini',
+					endpointSummary: `${creds.baseUrl}/models/gemini-2.5-pro-preview-tts:generateContent`,
+				},
+			}
+		},
+		create: (settings, _mockEnabled, options) => {
+			const creds = resolveGeminiCredentials(settings, options?.env, options?.magpieProvidersPath)
+			return new GeminiTtsAdapter({
+				providerId: 'gemini-tts-pro',
+				displayName: 'Gemini 2.5 Pro TTS',
+				model: 'gemini-2.5-pro-preview-tts',
+				baseUrl: creds.baseUrl,
+				apiKey: creds.apiKey,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
+	},
+	{
+		providerId: 'spero-tts',
+		describe: (settings, _mockEnabled, options) => {
+			const creds = resolveSperoCredentials(settings, options?.env)
+			const configured = Boolean(creds.apiKey)
+			return {
+				providerId: 'spero-tts',
+				adapterKind: 'spero-tts',
+				displayName: 'Spero TTS (spero-v1)',
+				modelName: 'spero-v1',
+				modelVersion: 'spero-v1',
+				location: 'cloud',
+				capabilities: {
+					supportsSync: true,
+					supportsStreamingAudio: true,
+					supportsStreamingTextIn: false,
+					supportsAsyncLongform: false,
+					supportsVoiceCloning: false,
+					supportsPresetVoices: true,
+					supportsMultiSpeaker: false,
+					supportsInstruct: false,
+					nativeSampleRates: [24000],
+					maxSyncTokens: null,
+				},
+				configured,
+				statusNote: configured ? `Key source: ${creds.source}` : 'Configure Spero API key',
+				description: 'Spero Voice Lab streaming-capable TTS via OpenAI-compatible speech API.',
+				tags: ['cloud', 'spero', 'streaming-audio'],
+				supportedLanguages: ['en', 'zh'],
+				voices: SPERO_TTS_VOICES,
+				pricing: {
+					ratePer1kCharsUsd: 0.015,
+					unitLabel: 'Cloud API',
+					billingModel: 'per_char',
+					notes: 'Reuses settings.spero.apiKey',
+				},
+				integration: {
+					vendorId: 'spero',
+					vendorName: 'Spero Audio',
+					family: 'Spero TTS',
+					protocol: 'OpenAI /audio/speech',
+					authMethod: 'Bearer Token',
+					configGroup: 'spero',
+					endpointSummary: `${creds.baseUrl}/audio/speech`,
+				},
+			}
+		},
+		create: (settings, _mockEnabled, options) => {
+			const creds = resolveSperoCredentials(settings, options?.env)
+			return new SperoTtsAdapter({
+				baseUrl: creds.baseUrl,
+				apiKey: creds.apiKey,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
 	},
 	{
 		providerId: 'mock-tts',

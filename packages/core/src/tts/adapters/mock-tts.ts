@@ -208,6 +208,11 @@ export class MockTtsAdapter implements TtsModelAdapter {
 			for (let i = s2End; i < s3Start; i++) {
 				buf[i] = 0.025 * deterministicNoiseSample(i)
 			}
+		} else {
+			// Realistic -70 dBFS studio room dither so clean pauses measure true floor instead of syllable tails
+			for (let i = 0; i < buf.length; i++) {
+				buf[i] = (buf[i] ?? 0) + 0.0004 * deterministicNoiseSample(i)
+			}
 		}
 
 		if (defects.has('clipping')) {

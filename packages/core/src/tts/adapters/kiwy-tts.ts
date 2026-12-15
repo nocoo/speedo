@@ -5,6 +5,7 @@ import type {
 	TtsVoiceDescriptor,
 } from '@speedo/shared'
 import { parseNativeRiffWav } from '../../audio/wav.ts'
+import { readResponseBytesWithTtfa } from './pcm-utils.ts'
 import type { TtsInvokeConfig, TtsModelAdapter, TtsProbeResult } from './types.ts'
 
 export interface KiwyTtsAdapterOptions {
@@ -81,45 +82,6 @@ export async function fetchKiwyVoices(
 		...(v.referenceText ? { referenceText: v.referenceText } : {}),
 		...(v.audioSha256 ? { sha256: v.audioSha256 } : {}),
 	}))
-}
-
-async function readStreamWithTtfa(
-	res: Response,
-	startMonoMs: number,
-): Promise<{ bytes: Uint8Array; ttfaMs: number | null }> {
-	if (!res.body || typeof res.body.getReader !== 'function') {
-		const buf = new Uint8Array(await res.arrayBuffer())
-		return {
-			bytes: buf,
-			ttfaMs: buf.byteLength > 44 ? Number((performance.now() - startMonoMs).toFixed(2)) : null,
-		}
-	}
-	const reader = res.body.getReader()
-	const chunks: Uint8Array[] = []
-	let totalBytes = 0
-	let ttfaMs: number | null = null
-	try {
-		for (;;) {
-			const { done, value } = await reader.read()
-			if (done) break
-			if (value && value.byteLength > 0) {
-				chunks.push(value)
-				totalBytes += value.byteLength
-				if (ttfaMs === null && totalBytes > 44) {
-					ttfaMs = Number((performance.now() - startMonoMs).toFixed(2))
-				}
-			}
-		}
-	} finally {
-		reader.releaseLock()
-	}
-	const merged = new Uint8Array(totalBytes)
-	let offset = 0
-	for (const chunk of chunks) {
-		merged.set(chunk, offset)
-		offset += chunk.byteLength
-	}
-	return { bytes: merged, ttfaMs }
 }
 
 function parseOptionalNumberHeader(headers: Headers, name: string): number | undefined {
@@ -268,7 +230,7 @@ export class KiwyTtsAdapter implements TtsModelAdapter {
 			throw new Error(`${this.displayName} sync TTS HTTP ${res.status}: ${detail}`)
 		}
 
-		const { bytes, ttfaMs } = await readStreamWithTtfa(res, startMonoMs)
+		const { bytes, ttfaMs } = await readResponseBytesWithTtfa(res, startMonoMs)
 		const wallElapsedMs = Number((performance.now() - startMonoMs).toFixed(2))
 		const wav = parseNativeRiffWav(bytes)
 		const engineDecodeMs = parseOptionalNumberHeader(res.headers, 'x-decode-ms')

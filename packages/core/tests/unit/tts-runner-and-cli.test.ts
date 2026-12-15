@@ -457,10 +457,18 @@ describe('KiwyTtsAdapter, MockTtsAdapter, and Registry', () => {
 		expect(listTtsProviderDescriptors(settings, false).map((d) => d.providerId)).toEqual([
 			'kiwy-fish-s2-pro',
 			'kiwy-fish-drama-3',
+			'larky-mai-voice',
+			'gemini-tts',
+			'gemini-tts-pro',
+			'spero-tts',
 		])
 		expect(listTtsProviderDescriptors(settings, true).map((d) => d.providerId)).toEqual([
 			'kiwy-fish-s2-pro',
 			'kiwy-fish-drama-3',
+			'larky-mai-voice',
+			'gemini-tts',
+			'gemini-tts-pro',
+			'spero-tts',
 			'mock-tts',
 		])
 		expect(() => resolveTtsProviderAdapter('mock-tts', settings, false)).toThrow(
