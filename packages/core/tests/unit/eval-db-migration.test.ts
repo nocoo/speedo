@@ -261,8 +261,8 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		const dir = makeTempDir()
 		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
 		try {
-			expect(EVAL_DB_SCHEMA_VERSION).toBe(5)
-			expect(evalDb.getSchemaVersion()).toBe(5)
+			expect(EVAL_DB_SCHEMA_VERSION).toBe(6)
+			expect(evalDb.getSchemaVersion()).toBe(6)
 
 			const glossaryCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(dataset_glossaries)')
@@ -397,7 +397,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const migrated = new EvalDatabase(dbPath)
 		try {
-			expect(migrated.getSchemaVersion()).toBe(5)
+			expect(migrated.getSchemaVersion()).toBe(6)
 			expect(migrated.db.query('PRAGMA foreign_key_check').all()).toEqual([])
 
 			// Verify dataset_glossaries CRUD on migrated DB
@@ -521,7 +521,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		// Verify idempotent re-open and semantic_judgments cache CRUD
 		const reopened = new EvalDatabase(dbPath)
 		try {
-			expect(reopened.getSchemaVersion()).toBe(5)
+			expect(reopened.getSchemaVersion()).toBe(6)
 			expect(reopened.listAiEvaluations()).toHaveLength(4)
 			reopened.upsertSemanticJudgments([
 				{
@@ -693,7 +693,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const upgraded = new EvalDatabase(dbPath)
 		try {
-			expect(upgraded.getSchemaVersion()).toBe(5)
+			expect(upgraded.getSchemaVersion()).toBe(6)
 			const tok1 = upgraded.getCacheToken()
 			upgraded.upsertDatasetNote('ds-v4', 'note')
 			const tok2 = upgraded.getCacheToken()
@@ -704,6 +704,214 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 			expect(emptyRow?.normAlignment).toEqual([])
 		} finally {
 			upgraded.close()
+		}
+	})
+
+	test('migrates v5 database to v6 with isolated tts_* tables and preserves human ratings across rescore', () => {
+		const dir = makeTempDir()
+		const dbPath = join(dir, 'v5-eval.sqlite')
+		const first = new EvalDatabase(dbPath)
+		first.db.run(`
+			DROP TABLE IF EXISTS tts_excluded_runs;
+			DROP TABLE IF EXISTS tts_playground_sessions;
+			DROP TABLE IF EXISTS tts_ab_votes;
+			DROP TABLE IF EXISTS tts_human_ratings;
+			DROP TABLE IF EXISTS tts_run_slice_aggregates;
+			DROP TABLE IF EXISTS tts_sample_scores;
+			DROP TABLE IF EXISTS tts_runs;
+			DROP TABLE IF EXISTS tts_datasets;
+			PRAGMA user_version = 5;
+		`)
+		first.upsertDatasetNote('ds-keep', 'STT intact')
+		first.close()
+
+		const db = new EvalDatabase(dbPath)
+		try {
+			expect(db.getSchemaVersion()).toBe(6)
+			expect(db.listDatasetNotes()['ds-keep']?.note).toBe('STT intact')
+
+			db.tts.upsertDataset({
+				datasetId: 'tts-smoke-v1.0',
+				name: 'TTS Smoke',
+				version: '1.0.0',
+				manifestSha256: 'sha-tts-1',
+				sampleCount: 2,
+				manifestPath: '/tmp/tts/manifest.jsonl',
+				createdAt: '2026-12-15T00:00:00Z',
+			})
+			expect(db.tts.getDataset('missing')).toBeNull()
+			expect(db.tts.getDataset('tts-smoke-v1.0')?.sampleCount).toBe(2)
+			expect(db.tts.listDatasets()).toHaveLength(1)
+
+			db.tts.upsertRun({
+				runId: 'tts_run_1',
+				datasetId: 'tts-smoke-v1.0',
+				providerId: 'kiwy-fish-s2-pro',
+				voiceId: 'liufei',
+				mode: 'sync',
+				selector: { datasetId: 'tts-smoke-v1.0' },
+				selectedSampleCount: 2,
+				selectedSamplesSha256: 'sel-sha',
+				repeatCount: 2,
+				sttJudgePolicy: 'auto:zh=qwen3-asr-1.7b,en=whisper-large-v3-turbo',
+				audioJudgePolicy: 'dual:<=30s=kiwy-jev,>30s=gemini-audio',
+				status: 'completed',
+				invokeConfig: { concurrency: 1 },
+				artifactDir: '/tmp/tts/run1',
+				startedAt: '2026-12-15T01:00:00Z',
+				completedAt: '2026-12-15T01:01:00Z',
+				scoredAt: '2026-12-15T01:01:05Z',
+			})
+			expect(db.tts.getRun('missing')).toBeNull()
+			expect(db.tts.getRun('tts_run_1')?.voiceId).toBe('liufei')
+			expect(db.tts.listRuns('tts-smoke-v1.0')).toHaveLength(1)
+			expect(db.tts.listRuns()).toHaveLength(1)
+
+			const scoreA = {
+				runId: 'tts_run_1',
+				sampleId: 's1',
+				repeatIndex: 0,
+				callStatus: 'ok' as const,
+				errorMessage: null,
+				audioRelPath: 'audio/s1__r0.wav',
+				sampleRate: 44100,
+				audioDurationMs: 2500,
+				wallElapsedMs: 400,
+				ttfaMs: 120,
+				rtf: 0.16,
+				engineDecodeMs: 320,
+				lufsIntegrated: -16.1,
+				truePeakDbtp: -1.4,
+				intraClipLufsRangeLu: 2.1,
+				noiseFloorDbfs: -62,
+				speechRmsDbfs: -18,
+				snrDb: 44,
+				hfNoiseRatio: 0.03,
+				leadingSilenceMs: 40,
+				trailingSilenceMs: 80,
+				silenceRatio: 0.08,
+				maxInternalPauseMs: 220,
+				abnormalPauseCount: 0,
+				timbreShiftCount: 0,
+				maxTimbreJump: 0.08,
+				maxPitchJumpSt: 1.2,
+				envFloorJumpDb: 1.1,
+				dnsmosSig: null,
+				dnsmosBak: null,
+				dnsmosOvrl: null,
+				utmosScore: null,
+				speakerSimRef: null,
+				speakerSimIntraMin: null,
+				spuriousSpeakerCount: null,
+				detectedSpeakerCount: 1,
+				anomalySpans: [],
+				defectFlags: [],
+				sttModelUsed: 'qwen3-asr-1.7b',
+				sttHypRaw: '你好世界',
+				sttHypNormalized: '你好世界',
+				sttNormMer: 0,
+				sttFmtMer: 0,
+				sttAlignment: [{ op: 'eq' as const, ref: '你好', hyp: '你好' }],
+				sttSemanticSeverity: 'none',
+				sttAmbiguous: false,
+				audioJudgeBackend: null,
+				audioJudgeModel: null,
+				audioJudgeOverall: null,
+				audioJudgeConsistency: null,
+				audioJudge: null,
+			}
+			db.tts.upsertSampleScore(scoreA)
+			expect(db.tts.getSampleScore('tts_run_1', 'missing')).toBeNull()
+			expect(db.tts.getSampleScore('tts_run_1', 's1')?.lufsIntegrated).toBe(-16.1)
+
+			db.tts.upsertHumanRating({
+				runId: 'tts_run_1',
+				sampleId: 's1',
+				repeatIndex: 0,
+				score05: 4.5,
+				defectTags: ['robotic'],
+				note: 'Very clear overall',
+				ratedAt: '2026-12-15T01:02:00Z',
+			})
+			expect(db.tts.getHumanRating('tts_run_1', 'missing')).toBeNull()
+			expect(db.tts.listHumanRatingsForRun('tts_run_1')).toHaveLength(1)
+
+			// Rescore replaces sample scores and slice aggregates, NEVER touching tts_human_ratings
+			db.tts.replaceRunSampleScores('tts_run_1', [{ ...scoreA, lufsIntegrated: -15.9 }])
+			expect(db.tts.getSampleScore('tts_run_1', 's1')?.lufsIntegrated).toBe(-15.9)
+			expect(db.tts.listSampleScores('tts_run_1')).toHaveLength(1)
+			expect(db.tts.getHumanRating('tts_run_1', 's1')?.score05).toBe(4.5)
+			expect(db.tts.deleteHumanRating('tts_run_1', 's1')).toBe(true)
+			expect(db.tts.deleteHumanRating('tts_run_1', 's1')).toBe(false)
+
+			db.tts.replaceRunSliceAggregates('tts_run_1', [
+				{
+					runId: 'tts_run_1',
+					sliceKey: 'ALL',
+					sampleCount: 1,
+					failureRate: 0,
+					ttfaP50Ms: 120,
+					ttfaP95Ms: 120,
+					rtfP50: 0.16,
+					rtfP95: 0.16,
+					sttNormMer: 0,
+					sttFmtMer: 0,
+					lufsMean: -15.9,
+					lufsStdLu: 0,
+					lufsSpreadLu: 0,
+					lufsP95P05Lu: 0,
+					clippingRate: 0,
+					noiseFloorP90Dbfs: -62,
+					snrP10Db: 44,
+					noisyFloorRate: 0,
+					edgeSilenceFailRate: 0,
+					abnormalPauseRate: 0,
+					timbreShiftRate: 0,
+					dnsmosOvrlMean: null,
+					dnsmosBakMean: null,
+					utmosMean: null,
+					speakerSimRefMean: null,
+					audioJudgeMean: null,
+					audioJudgeConsistencyMean: null,
+					humanMosMean: 4.5,
+					humanRatedCount: 1,
+				},
+			])
+			expect(db.tts.listRunSliceAggregates('tts_run_1')).toHaveLength(1)
+			expect(db.tts.listDatasetSliceAggregates('tts-smoke-v1.0', 'ALL').tts_run_1).toHaveLength(1)
+
+			db.tts.insertAbVote({
+				voteId: 'vote_1',
+				datasetId: 'tts-smoke-v1.0',
+				sampleId: 's1',
+				runAId: 'tts_run_1',
+				runBId: 'tts_run_1',
+				winner: 'a',
+				source: 'human',
+				loudnessMatched: true,
+				note: 'A sounded warmer',
+				createdAt: '2026-12-15T01:03:00Z',
+			})
+			expect(db.tts.listAbVotes({ datasetId: 'tts-smoke-v1.0', source: 'human' })).toHaveLength(1)
+			expect(db.tts.listAbVotes()).toHaveLength(1)
+
+			db.tts.insertPlaygroundSession({
+				sessionId: 'pg_tts_1',
+				title: 'Podcast intro',
+				promptText: 'Welcome to his.fm',
+				language: 'en',
+				instruct: 'warm',
+				outputs: [],
+				createdAt: '2026-12-15T01:04:00Z',
+			})
+			expect(db.tts.getPlaygroundSession('missing')).toBeNull()
+			expect(db.tts.getPlaygroundSession('pg_tts_1')?.title).toBe('Podcast intro')
+			expect(db.tts.listPlaygroundSessions()).toHaveLength(1)
+
+			expect(db.tts.setRunExcluded('tts_run_1', true)).toEqual(['tts_run_1'])
+			expect(db.tts.setRunExcluded('tts_run_1', false)).toEqual([])
+		} finally {
+			db.close()
 		}
 	})
 })

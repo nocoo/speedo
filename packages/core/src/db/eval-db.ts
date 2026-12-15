@@ -30,8 +30,9 @@ import type {
 	SliceExtMetrics,
 } from '@speedo/shared'
 import { decodeSampleScoreBlob, encodeSampleScoreBlob } from './score-blobs.ts'
+import { TtsEvalStore } from './tts-store.ts'
 
-export const EVAL_DB_SCHEMA_VERSION = 5
+export const EVAL_DB_SCHEMA_VERSION = 6
 
 const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS datasets (
@@ -283,9 +284,173 @@ const INDEXES_V5_DDL = `
 	CREATE INDEX IF NOT EXISTS idx_semantic_judgments_prompt ON semantic_judgments(prompt_version, judged_at DESC);
 `
 
+const TTS_TABLES_V6_DDL = `
+	CREATE TABLE IF NOT EXISTS tts_datasets (
+		dataset_id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		version TEXT NOT NULL,
+		manifest_sha256 TEXT NOT NULL,
+		sample_count INTEGER NOT NULL,
+		manifest_path TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS tts_runs (
+		run_id TEXT PRIMARY KEY,
+		dataset_id TEXT NOT NULL REFERENCES tts_datasets(dataset_id),
+		provider_id TEXT NOT NULL,
+		voice_id TEXT NOT NULL,
+		mode TEXT NOT NULL CHECK (mode IN ('sync', 'async_longform', 'streaming')),
+		selector_json TEXT NOT NULL,
+		selected_sample_count INTEGER NOT NULL,
+		selected_samples_sha256 TEXT NOT NULL,
+		repeat_count INTEGER NOT NULL DEFAULT 1,
+		stt_judge_policy TEXT NOT NULL,
+		audio_judge_policy TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'aborted')),
+		invoke_config_json TEXT NOT NULL,
+		artifact_dir TEXT NOT NULL,
+		started_at TEXT NOT NULL,
+		completed_at TEXT,
+		scored_at TEXT
+	);
+
+	CREATE TABLE IF NOT EXISTS tts_sample_scores (
+		run_id TEXT NOT NULL REFERENCES tts_runs(run_id) ON DELETE CASCADE,
+		sample_id TEXT NOT NULL,
+		repeat_index INTEGER NOT NULL DEFAULT 0,
+		call_status TEXT NOT NULL CHECK (call_status IN ('ok', 'empty', 'timeout', 'error', 'corrupt_audio')),
+		error_message TEXT,
+		audio_rel_path TEXT,
+		sample_rate INTEGER,
+		audio_duration_ms REAL,
+		wall_elapsed_ms REAL,
+		ttfa_ms REAL,
+		rtf REAL,
+		engine_decode_ms REAL,
+		lufs_integrated REAL,
+		true_peak_dbtp REAL,
+		intra_clip_lufs_range_lu REAL,
+		noise_floor_dbfs REAL,
+		speech_rms_dbfs REAL,
+		snr_db REAL,
+		hf_noise_ratio REAL,
+		leading_silence_ms REAL,
+		trailing_silence_ms REAL,
+		silence_ratio REAL,
+		max_internal_pause_ms REAL,
+		abnormal_pause_count INTEGER NOT NULL DEFAULT 0,
+		timbre_shift_count INTEGER NOT NULL DEFAULT 0,
+		max_timbre_jump REAL,
+		max_pitch_jump_st REAL,
+		env_floor_jump_db REAL,
+		dnsmos_sig REAL,
+		dnsmos_bak REAL,
+		dnsmos_ovrl REAL,
+		utmos_score REAL,
+		speaker_sim_ref REAL,
+		speaker_sim_intra_min REAL,
+		spurious_speaker_count INTEGER,
+		detected_speaker_count INTEGER,
+		anomaly_spans_json TEXT NOT NULL DEFAULT '[]',
+		defect_flags_json TEXT NOT NULL DEFAULT '[]',
+		stt_model_used TEXT,
+		stt_hyp_raw TEXT,
+		stt_hyp_normalized TEXT,
+		stt_norm_mer REAL,
+		stt_fmt_mer REAL,
+		stt_alignment_json TEXT,
+		stt_semantic_severity TEXT,
+		stt_ambiguous INTEGER NOT NULL DEFAULT 0,
+		audio_judge_backend TEXT,
+		audio_judge_model TEXT,
+		audio_judge_overall REAL,
+		audio_judge_consistency REAL,
+		audio_judge_json TEXT,
+		PRIMARY KEY (run_id, sample_id, repeat_index)
+	);
+
+	CREATE TABLE IF NOT EXISTS tts_run_slice_aggregates (
+		run_id TEXT NOT NULL REFERENCES tts_runs(run_id) ON DELETE CASCADE,
+		slice_key TEXT NOT NULL,
+		sample_count INTEGER NOT NULL,
+		failure_rate REAL NOT NULL,
+		ttfa_p50_ms REAL,
+		ttfa_p95_ms REAL,
+		rtf_p50 REAL,
+		rtf_p95 REAL,
+		stt_norm_mer REAL,
+		stt_fmt_mer REAL,
+		lufs_mean REAL,
+		lufs_std_lu REAL,
+		lufs_spread_lu REAL,
+		lufs_p95_p05_lu REAL,
+		clipping_rate REAL,
+		noise_floor_p90_dbfs REAL,
+		snr_p10_db REAL,
+		noisy_floor_rate REAL,
+		edge_silence_fail_rate REAL,
+		abnormal_pause_rate REAL,
+		timbre_shift_rate REAL,
+		dnsmos_ovrl_mean REAL,
+		dnsmos_bak_mean REAL,
+		utmos_mean REAL,
+		speaker_sim_ref_mean REAL,
+		audio_judge_mean REAL,
+		audio_judge_consistency_mean REAL,
+		human_mos_mean REAL,
+		human_rated_count INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (run_id, slice_key)
+	);
+
+	CREATE TABLE IF NOT EXISTS tts_human_ratings (
+		run_id TEXT NOT NULL REFERENCES tts_runs(run_id) ON DELETE CASCADE,
+		sample_id TEXT NOT NULL,
+		repeat_index INTEGER NOT NULL DEFAULT 0,
+		score_0_5 REAL NOT NULL CHECK (score_0_5 >= 0 AND score_0_5 <= 5),
+		defect_tags_json TEXT NOT NULL DEFAULT '[]',
+		note TEXT,
+		rated_at TEXT NOT NULL,
+		PRIMARY KEY (run_id, sample_id, repeat_index)
+	);
+
+	CREATE TABLE IF NOT EXISTS tts_ab_votes (
+		vote_id TEXT PRIMARY KEY,
+		dataset_id TEXT NOT NULL REFERENCES tts_datasets(dataset_id),
+		sample_id TEXT NOT NULL,
+		run_a_id TEXT NOT NULL REFERENCES tts_runs(run_id) ON DELETE CASCADE,
+		run_b_id TEXT NOT NULL REFERENCES tts_runs(run_id) ON DELETE CASCADE,
+		winner TEXT NOT NULL CHECK (winner IN ('a', 'b', 'tie', 'both_bad')),
+		source TEXT NOT NULL CHECK (source IN ('human', 'audio_llm_pairwise')),
+		loudness_matched INTEGER NOT NULL DEFAULT 1,
+		note TEXT,
+		created_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS tts_playground_sessions (
+		session_id TEXT PRIMARY KEY,
+		title TEXT NOT NULL,
+		prompt_text TEXT NOT NULL,
+		language TEXT NOT NULL,
+		instruct TEXT,
+		outputs_json TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS tts_excluded_runs (
+		run_id TEXT PRIMARY KEY REFERENCES tts_runs(run_id) ON DELETE CASCADE,
+		excluded_at TEXT NOT NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_tts_runs_dataset ON tts_runs(dataset_id, started_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_tts_runs_provider ON tts_runs(provider_id, voice_id, started_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_tts_ab_dataset ON tts_ab_votes(dataset_id, source);
+`
+
 export class EvalDatabase {
 	readonly dbPath: string
 	readonly db: Database
+	readonly tts: TtsEvalStore
 	private writeSeq = 0
 
 	constructor(dbPath: string) {
@@ -300,6 +465,9 @@ export class EvalDatabase {
 		this.db.run('PRAGMA temp_store = MEMORY;')
 		this.db.run('PRAGMA mmap_size = 268435456;')
 		this.migrate()
+		this.tts = new TtsEvalStore(this.db, () => {
+			this.writeSeq++
+		})
 	}
 
 	getCacheToken(): string {
@@ -334,6 +502,7 @@ export class EvalDatabase {
 			)
 			this.db.run(`CREATE TABLE IF NOT EXISTS ai_evaluations (${AI_EVALUATIONS_V2_COLUMNS});`)
 			this.db.run(INDEXES_V5_DDL)
+			this.db.run(TTS_TABLES_V6_DDL)
 			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
 			return
 		}
@@ -350,6 +519,17 @@ export class EvalDatabase {
 		if (this.getSchemaVersion() < 5) {
 			this.migrateV4ToV5()
 		}
+		if (this.getSchemaVersion() < 6) {
+			this.migrateV5ToV6()
+		}
+	}
+
+	private migrateV5ToV6(): void {
+		const tx = this.db.transaction(() => {
+			this.db.run(TTS_TABLES_V6_DDL)
+			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+		})
+		tx()
 	}
 
 	private migrateV4ToV5(): void {
@@ -428,7 +608,7 @@ export class EvalDatabase {
 					this.db.run(`CREATE TABLE sample_scores (${SAMPLE_SCORES_V5_COLUMNS});`)
 				}
 				this.db.run(INDEXES_V5_DDL)
-				this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+				this.db.run('PRAGMA user_version = 5;')
 			})
 			tx()
 		} finally {
