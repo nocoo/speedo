@@ -203,7 +203,7 @@ export function TtsSuitesView({
 							value={search}
 							onValueChange={setSearch}
 							placeholder={t('search.placeholder')}
-							className="w-56"
+							className="w-44"
 						/>
 						{detail ? (
 							<>
@@ -221,7 +221,7 @@ export function TtsSuitesView({
 									</SelectContent>
 								</Select>
 								<Select value={languageFilter} onValueChange={setLanguageFilter}>
-									<SelectTrigger className="w-28">
+									<SelectTrigger className="w-36">
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>

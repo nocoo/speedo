@@ -139,7 +139,7 @@ export function TtsLeaderboardView({
 			id: 'model',
 			header: t('tts.col.modelVoice'),
 			accessor: (row) => (
-				<div className="flex items-center gap-2">
+				<div className="flex max-w-[190px] items-center gap-2">
 					<VendorLogo vendorId={row.vendorId} vendorName={row.displayName} size={18} />
 					<div className="min-w-0">
 						<div className="flex items-center gap-1.5">
@@ -149,7 +149,7 @@ export function TtsLeaderboardView({
 							<Badge
 								tone={row.location === 'local' ? 'success' : 'info'}
 								variant="soft"
-								className="text-[10px]"
+								className="shrink-0 text-[10px]"
 							>
 								{row.location}
 							</Badge>
@@ -190,7 +190,7 @@ export function TtsLeaderboardView({
 			header: t('tts.col.humanMos'),
 			textAlign: 'end',
 			accessor: (row) => (
-				<span className="font-basalt-mono text-xs tabular-nums">
+				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
 					{row.humanMosMean !== null
 						? `${row.humanMosMean.toFixed(2)} (${row.humanRatedCount})`
 						: '—'}
@@ -204,7 +204,7 @@ export function TtsLeaderboardView({
 			textAlign: 'end',
 			accessor: (row) =>
 				row.elo !== null ? (
-					<div className="font-basalt-mono text-xs tabular-nums">
+					<div className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
 						<span className="font-semibold text-basalt-foreground">{row.elo.toFixed(0)}</span>{' '}
 						<span className="text-[10px] text-basalt-muted-foreground">
 							[{row.eloCi95Low?.toFixed(0)}–{row.eloCi95High?.toFixed(0)}]
@@ -220,7 +220,7 @@ export function TtsLeaderboardView({
 			header: 'STT MER',
 			textAlign: 'end',
 			accessor: (row) => (
-				<span className="font-basalt-mono text-xs tabular-nums">
+				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
 					{row.sttNormMerPct !== null ? `${row.sttNormMerPct.toFixed(2)}%` : 'N/A'}
 				</span>
 			),
@@ -231,7 +231,7 @@ export function TtsLeaderboardView({
 			header: 'LUFS ± σ',
 			textAlign: 'end',
 			accessor: (row) => (
-				<span className="font-basalt-mono text-xs tabular-nums">
+				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
 					{row.lufsMean !== null
 						? `${row.lufsMean.toFixed(1)} ± ${(row.lufsStdLu ?? 0).toFixed(1)}`
 						: 'N/A'}
@@ -244,7 +244,7 @@ export function TtsLeaderboardView({
 			header: 'SNR P10',
 			textAlign: 'end',
 			accessor: (row) => (
-				<span className="font-basalt-mono text-xs tabular-nums">
+				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
 					{row.snrP10Db !== null ? `${row.snrP10Db.toFixed(1)} dB` : 'N/A'}
 				</span>
 			),
@@ -254,7 +254,7 @@ export function TtsLeaderboardView({
 			id: 'defects',
 			header: t('tts.col.defects'),
 			accessor: (row) => (
-				<div className="flex flex-wrap gap-1">
+				<div className="grid w-max grid-cols-2 gap-1">
 					<Badge
 						tone={getTtsDefectTone(row.noisyFloorRatePct)}
 						variant="soft"
@@ -476,6 +476,7 @@ export function TtsLeaderboardView({
 				<DataTable
 					data={rows}
 					columns={columns}
+					density="compact"
 					getRowId={(r) => r.runId}
 					empty={<Empty title={t('tts.leaderboard.emptyRuns')} size="sm" />}
 				/>

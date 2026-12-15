@@ -261,8 +261,10 @@ export function AppFrame({
 								/>
 							}
 						/>
+					</SidebarHeader>
+					<SidebarNav>
 						{!collapsed ? (
-							<div className="px-2 pt-2">
+							<div className="px-2 pb-2">
 								<ToggleGroup
 									type="single"
 									value={activeDomain}
@@ -293,7 +295,7 @@ export function AppFrame({
 								</ToggleGroup>
 							</div>
 						) : (
-							<div className="flex justify-center pt-1.5">
+							<div className="flex justify-center pb-1.5">
 								<Tooltip delayDuration={0}>
 									<TooltipTrigger asChild>
 										<SidebarIconItem
@@ -314,8 +316,6 @@ export function AppFrame({
 								</Tooltip>
 							</div>
 						)}
-					</SidebarHeader>
-					<SidebarNav>
 						{renderNavGroup('evaluate', t('nav.group.workbench'))}
 						{renderNavGroup('analyze', t('nav.group.diagnostics'))}
 						{renderNavGroup('system', t('nav.group.system'))}

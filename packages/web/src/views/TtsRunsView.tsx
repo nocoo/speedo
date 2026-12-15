@@ -245,8 +245,8 @@ export function TtsRunsView({
 			id: 'dataset',
 			header: t('tts.col.suite'),
 			accessor: (item) => (
-				<div className="space-y-0.5">
-					<div className="font-basalt-mono text-xs">{item.run.datasetId}</div>
+				<div className="max-w-[160px] space-y-0.5">
+					<div className="truncate font-basalt-mono text-xs">{item.run.datasetId}</div>
 					<div className="text-[11px] text-basalt-muted-foreground tabular-nums">
 						{item.run.selectedSampleCount} × {item.run.repeatCount}
 					</div>
@@ -341,7 +341,7 @@ export function TtsRunsView({
 				const busy = busyRunId === item.run.runId
 				const excluded = excludedSet.has(item.run.runId)
 				return (
-					<div className="flex items-center justify-end gap-1.5">
+					<div className="flex min-w-[140px] flex-wrap items-center justify-end gap-1">
 						<Button
 							type="button"
 							variant="outline"
@@ -608,6 +608,7 @@ export function TtsRunsView({
 				<DataTable
 					data={[...runs]}
 					columns={columns}
+					density="compact"
 					getRowId={(r) => r.run.runId}
 					empty={<Empty title={t('tts.runs.emptyHistory')} size="sm" />}
 				/>

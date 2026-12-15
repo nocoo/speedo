@@ -143,8 +143,12 @@ export function TtsModelsView({
 											</Badge>
 										))}
 									</div>
-									<div className="flex items-center justify-between text-xs">
-										<Badge tone={p.configured ? 'success' : 'warning'} variant="soft">
+									<div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+										<Badge
+											tone={p.configured ? 'success' : 'warning'}
+											variant="soft"
+											className="max-w-full truncate"
+										>
 											{p.statusNote}
 										</Badge>
 										<span className="font-basalt-mono text-basalt-muted-foreground">
