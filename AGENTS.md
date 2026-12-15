@@ -1,7 +1,7 @@
 # Speedo
 
 Local-first dual-track (Batch & Streaming) ASR evaluation and audio diagnostic workbench on Bun, `bun:sqlite` (WAL), React 19, Vite, and `@nocoo/basalt`.
-Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Providers & Scoring](docs/02-providers-harness-and-scoring.md) · [Datasets & Roadmap](docs/03-dataset-pipeline-quality-and-roadmap.md) · [Retrospective](Retrospective.md)
+Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Providers & Scoring](docs/02-providers-harness-and-scoring.md) · [Datasets & Roadmap](docs/03-dataset-pipeline-quality-and-roadmap.md) · [TTS Eval](docs/04-tts-evaluation-architecture.md) · [Retrospective](Retrospective.md)
 
 ## Commands & Pitfalls
 
