@@ -195,7 +195,7 @@ import { runSummaryFixture } from './_fixtures.ts'
 
 describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 	test('aggregates multi-vendor model catalog, benchmarks, facets, filters, and sort orders', () => {
-		expect(parseNavigationLocation('/models').view).toBe('models')
+		expect(parseNavigationLocation('/stt/models').view).toBe('models')
 		expect(WORKSPACE_LABELS.models).toBe('Models')
 
 		const mkProvider = (
@@ -428,12 +428,12 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		expect(fallbackIdentity.vendorId).toBe('deepgram')
 		expect(fallbackIdentity.canonicalName).toBe('deepgram-nova-2')
 
-		expect(parseNavigationLocation('/models/azure-mai-2.5')).toEqual({
+		expect(parseNavigationLocation('/stt/models/azure-mai-2.5')).toEqual({
 			view: 'models',
 			modelId: 'azure-mai-2.5',
 		})
 		expect(serializeNavigationUrl({ view: 'models', modelId: 'azure-mai-2.5' })).toBe(
-			'/models/azure-mai-2.5',
+			'/stt/models/azure-mai-2.5',
 		)
 	})
 

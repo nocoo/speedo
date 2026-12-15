@@ -191,11 +191,13 @@ async function main(): Promise<void> {
 			throw new Error(`Speedo packaged daemon failed to answer /api/live on ${baseUrl}`)
 		}
 
-		const overviewRes = await fetch(`${baseUrl}/api/overview`)
-		if (!overviewRes.ok) throw new Error(`/api/overview returned ${overviewRes.status}`)
+		const overviewRes = await fetch(`${baseUrl}/api/stt/overview`)
+		if (!overviewRes.ok) throw new Error(`/api/stt/overview returned ${overviewRes.status}`)
 		const overview = (await overviewRes.json()) as { runs?: unknown[] }
 		if (!overview.runs || overview.runs.length !== 1) {
-			throw new Error(`Expected 1 CLI-created run in /api/overview, got ${overview.runs?.length}`)
+			throw new Error(
+				`Expected 1 CLI-created run in /api/stt/overview, got ${overview.runs?.length}`,
+			)
 		}
 
 		const htmlRes = await fetch(`${baseUrl}/`)
@@ -217,7 +219,7 @@ async function main(): Promise<void> {
 		}
 
 		console.log(
-			`P1 verification passed: CLI lifecycle, /api/live, /api/overview, HTML shell, and ${assetPaths.length} built assets verified on ${baseUrl}`,
+			`P1 verification passed: CLI lifecycle, /api/live, /api/stt/overview, HTML shell, and ${assetPaths.length} built assets verified on ${baseUrl}`,
 		)
 	} finally {
 		if (serverProc) {

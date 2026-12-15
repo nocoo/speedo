@@ -424,7 +424,7 @@ export async function handleAiEvaluationsRoute(
 	pathname: string,
 	ctx: SpeedoRouteContext,
 ): Promise<Response | null> {
-	if (req.method === 'GET' && pathname === '/api/ai-evaluations') {
+	if (req.method === 'GET' && pathname === '/api/stt/ai-evaluations') {
 		const url = new URL(req.url)
 		const scopeParam = url.searchParams.get('scope')
 		const targetIdParam = url.searchParams.get('targetId')
@@ -449,7 +449,7 @@ export async function handleAiEvaluationsRoute(
 		return jsonResponse({ evaluations })
 	}
 
-	const aiEvalMatch = /^\/api\/ai-evaluations\/([^/]+)$/.exec(pathname)
+	const aiEvalMatch = /^\/api\/stt\/ai-evaluations\/([^/]+)$/.exec(pathname)
 	if (req.method === 'GET' && aiEvalMatch?.[1]) {
 		const evalId = decodeURIComponent(aiEvalMatch[1])
 		const item = ctx.evalDb.getAiEvaluation(evalId)
@@ -457,7 +457,7 @@ export async function handleAiEvaluationsRoute(
 		return jsonResponse({ evaluation: item })
 	}
 
-	if (req.method !== 'POST' || pathname !== '/api/ai-evaluations') {
+	if (req.method !== 'POST' || pathname !== '/api/stt/ai-evaluations') {
 		return null
 	}
 

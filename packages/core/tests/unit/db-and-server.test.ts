@@ -350,17 +350,23 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 
 		try {
 			expect((await call('/api/live')).status).toBe(200)
-			const ov1 = await call('/api/overview', { headers: { 'Accept-Encoding': 'gzip' } })
+			expect((await call('/api/overview')).status).toBe(404)
+			expect((await call('/api/runs')).status).toBe(404)
+			expect((await call('/api/datasets')).status).toBe(404)
+			expect((await call('/api/suite-sources')).status).toBe(404)
+			expect((await call('/api/playground')).status).toBe(404)
+
+			const ov1 = await call('/api/stt/overview', { headers: { 'Accept-Encoding': 'gzip' } })
 			expect(ov1.status).toBe(200)
-			const ov2 = await call('/api/overview', { headers: { 'Accept-Encoding': 'gzip' } })
+			const ov2 = await call('/api/stt/overview', { headers: { 'Accept-Encoding': 'gzip' } })
 			expect(ov2.status).toBe(200)
-			expect((await call('/api/datasets', { headers: { 'Accept-Encoding': 'gzip' } })).status).toBe(
-				200,
-			)
-			const dsSlicesRes = await call(`/api/datasets/${datasetId}/slices`)
+			expect(
+				(await call('/api/stt/datasets', { headers: { 'Accept-Encoding': 'gzip' } })).status,
+			).toBe(200)
+			const dsSlicesRes = await call(`/api/stt/datasets/${datasetId}/slices`)
 			expect(dsSlicesRes.status).toBe(200)
-			expect((await call('/api/datasets/bad..id/slices')).status).toBe(400)
-			const dsDetailGzip = await call(`/api/datasets/${datasetId}`, {
+			expect((await call('/api/stt/datasets/bad..id/slices')).status).toBe(400)
+			const dsDetailGzip = await call(`/api/stt/datasets/${datasetId}`, {
 				headers: { 'Accept-Encoding': 'gzip' },
 			})
 			expect(dsDetailGzip.status).toBe(200)
@@ -369,10 +375,10 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(await dsDetailGzip.arrayBuffer()))),
 			)
 			expect(dsDecompressed.samples).toHaveLength(2)
-			expect((await call('/api/datasets/bad..id')).status).toBe(400)
+			expect((await call('/api/stt/datasets/bad..id')).status).toBe(400)
 			expect(
 				(
-					await call('/api/datasets/bad..id/note', {
+					await call('/api/stt/datasets/bad..id/note', {
 						method: 'PUT',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ note: 'nope' }),
@@ -381,28 +387,28 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			).toBe(400)
 			expect(
 				(
-					await call('/api/datasets/missing-suite/note', {
+					await call('/api/stt/datasets/missing-suite/note', {
 						method: 'PUT',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ note: 'nope' }),
 					})
 				).status,
 			).toBe(404)
-			const putNoteRes = await call(`/api/datasets/${datasetId}/note`, {
+			const putNoteRes = await call(`/api/stt/datasets/${datasetId}/note`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ note: 'Team smoke annotation' }),
 			})
 			expect(putNoteRes.status).toBe(200)
 			expect((await putNoteRes.json()).note).toBe('Team smoke annotation')
-			const datasetsAfterNote = (await (await call('/api/datasets')).json()) as {
+			const datasetsAfterNote = (await (await call('/api/stt/datasets')).json()) as {
 				datasets: Array<{ datasetId: string; note?: string }>
 			}
 			expect(datasetsAfterNote.datasets.find((d) => d.datasetId === datasetId)?.note).toBe(
 				'Team smoke annotation',
 			)
 
-			const previewRes = await call('/api/datasets/preview-selector', {
+			const previewRes = await call('/api/stt/datasets/preview-selector', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ datasetId }),
@@ -417,7 +423,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(Object.keys(previewJson.sliceCounts).length).toBeGreaterThan(0)
 			expect(Object.keys(previewJson.languageCounts).length).toBeGreaterThan(0)
 
-			const emptyPreviewRes = await call('/api/datasets/preview-selector', {
+			const emptyPreviewRes = await call('/api/stt/datasets/preview-selector', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ datasetId, sampleIds: ['nonexistent'] }),
@@ -428,35 +434,50 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(emptyPreviewJson.minDurationMs).toBe(0)
 			expect(emptyPreviewJson.avgDurationMs).toBe(0)
 
-			expect((await call(`/api/datasets/${datasetId}/audio/u1`)).status).toBe(200)
-			expect((await call(`/api/datasets/${datasetId}/audio/u1`, { method: 'HEAD' })).status).toBe(
-				200,
-			)
+			expect((await call(`/api/stt/datasets/${datasetId}/audio/u1`)).status).toBe(200)
 			expect(
-				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=-32' } }))
-					.status,
+				(await call(`/api/stt/datasets/${datasetId}/audio/u1`, { method: 'HEAD' })).status,
+			).toBe(200)
+			expect(
+				(
+					await call(`/api/stt/datasets/${datasetId}/audio/u1`, {
+						headers: { Range: 'bytes=-32' },
+					})
+				).status,
 			).toBe(206)
 			expect(
-				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=100-' } }))
-					.status,
+				(
+					await call(`/api/stt/datasets/${datasetId}/audio/u1`, {
+						headers: { Range: 'bytes=100-' },
+					})
+				).status,
 			).toBe(206)
 			expect(
-				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=-0' } }))
+				(
+					await call(`/api/stt/datasets/${datasetId}/audio/u1`, {
+						headers: { Range: 'bytes=-0' },
+					})
+				).status,
+			).toBe(416)
+			expect(
+				(await call(`/api/stt/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=-' } }))
 					.status,
 			).toBe(416)
 			expect(
-				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=-' } }))
-					.status,
+				(
+					await call(`/api/stt/datasets/${datasetId}/audio/u1`, {
+						headers: { Range: 'bytes=invalid' },
+					})
+				).status,
 			).toBe(416)
 			expect(
-				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=invalid' } }))
-					.status,
+				(
+					await call(`/api/stt/datasets/${datasetId}/audio/u1`, {
+						headers: { Range: 'bytes=50-10' },
+					})
+				).status,
 			).toBe(416)
-			expect(
-				(await call(`/api/datasets/${datasetId}/audio/u1`, { headers: { Range: 'bytes=50-10' } }))
-					.status,
-			).toBe(416)
-			expect((await call(`/api/datasets/${datasetId}/audio/missing`)).status).toBe(404)
+			expect((await call(`/api/stt/datasets/${datasetId}/audio/missing`)).status).toBe(404)
 
 			expect((await call('/api/settings')).status).toBe(200)
 			expect(
@@ -480,7 +501,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(200)
 			expect((await call('/api/settings/sync-roso', { method: 'POST' })).status).toBe(200)
-			expect((await call('/api/providers/mock/probe', { method: 'POST' })).status).toBe(200)
+			expect((await call('/api/stt/providers/mock/probe', { method: 'POST' })).status).toBe(200)
 			expect((await call('/api/does-not-exist')).status).toBe(404)
 			expect((await call('/')).status).toBe(200)
 			expect((await call('/assets/app.js')).status).toBe(200)
@@ -568,45 +589,45 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				router.evalDb.getSampleScores(rFail.run.runId).some((s) => s.callStatus === 'error'),
 			).toBe(true)
 
-			expect((await call(`/api/runs/${r1.run.runId}`)).status).toBe(200)
-			expect((await call('/api/runs/missing')).status).toBe(404)
-			expect((await call(`/api/runs/${r1.run.runId}/samples`)).status).toBe(200)
-			const liteSamplesRes = await call(`/api/runs/${r1.run.runId}/samples?lite=1`)
+			expect((await call(`/api/stt/runs/${r1.run.runId}`)).status).toBe(200)
+			expect((await call('/api/stt/runs/missing')).status).toBe(404)
+			expect((await call(`/api/stt/runs/${r1.run.runId}/samples`)).status).toBe(200)
+			const liteSamplesRes = await call(`/api/stt/runs/${r1.run.runId}/samples?lite=1`)
 			expect(liteSamplesRes.status).toBe(200)
 			const liteSamplesJson = await liteSamplesRes.json()
 			expect(liteSamplesJson.samples[0].score.normAlignment).toEqual([])
-			const singleSampleRes = await call(`/api/runs/${r1.run.runId}/samples/u1`)
+			const singleSampleRes = await call(`/api/stt/runs/${r1.run.runId}/samples/u1`)
 			expect(singleSampleRes.status).toBe(200)
 			const singleSampleJson = await singleSampleRes.json()
 			expect(singleSampleJson.score.normAlignment.length).toBeGreaterThan(0)
-			expect((await call(`/api/runs/${r1.run.runId}/samples/missing`)).status).toBe(404)
-			expect((await call(`/api/runs/${r1.run.runId}/samples/bad..id`)).status).toBe(400)
-			expect((await call('/api/runs/missing/samples')).status).toBe(404)
-			expect((await call('/api/runs/missing/samples/u1')).status).toBe(404)
-			const ovGzip = await call('/api/overview', { headers: { 'Accept-Encoding': 'gzip' } })
+			expect((await call(`/api/stt/runs/${r1.run.runId}/samples/missing`)).status).toBe(404)
+			expect((await call(`/api/stt/runs/${r1.run.runId}/samples/bad..id`)).status).toBe(400)
+			expect((await call('/api/stt/runs/missing/samples')).status).toBe(404)
+			expect((await call('/api/stt/runs/missing/samples/u1')).status).toBe(404)
+			const ovGzip = await call('/api/stt/overview', { headers: { 'Accept-Encoding': 'gzip' } })
 			expect(ovGzip.status).toBe(200)
 			expect(ovGzip.headers.get('content-encoding')).toBe('gzip')
 
-			const batchTrace = await call(`/api/runs/${r1.run.runId}/traces/u1`)
+			const batchTrace = await call(`/api/stt/runs/${r1.run.runId}/traces/u1`)
 			expect(batchTrace.status).toBe(200)
 			expect((await batchTrace.json()).kind).toBe('batch')
 
-			const streamTrace = await call(`/api/runs/${r2.run.runId}/traces/u1`)
+			const streamTrace = await call(`/api/stt/runs/${r2.run.runId}/traces/u1`)
 			expect(streamTrace.status).toBe(200)
 			expect((await streamTrace.json()).kind).toBe('streaming')
-			expect((await call(`/api/runs/${r1.run.runId}/traces/missing`)).status).toBe(404)
-			expect((await call(`/api/runs/${r1.run.runId}/traces/bad..id`)).status).toBe(400)
+			expect((await call(`/api/stt/runs/${r1.run.runId}/traces/missing`)).status).toBe(404)
+			expect((await call(`/api/stt/runs/${r1.run.runId}/traces/bad..id`)).status).toBe(400)
 
 			expect(
 				(
-					await call('/api/groups/from-runs', {
+					await call('/api/stt/groups/from-runs', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ name: 'Too Few', runIds: [r1.run.runId] }),
 					})
 				).status,
 			).toBe(400)
-			const grpRes = await call('/api/groups/from-runs', {
+			const grpRes = await call('/api/stt/groups/from-runs', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ name: 'Unit Group', runIds: [r1.run.runId, r2.run.runId] }),
@@ -616,7 +637,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 
 			expect(
 				(
-					await call('/api/compare', {
+					await call('/api/stt/compare', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({
@@ -629,7 +650,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			).toBe(200)
 			expect(
 				(
-					await call('/api/compare', {
+					await call('/api/stt/compare', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ baselineRunId: 'missing', candidateRunId: r2.run.runId }),
@@ -637,12 +658,12 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(404)
 
-			expect((await call(`/api/runs/${r1.run.runId}/bad-cases`)).status).toBe(200)
-			expect((await call(`/api/runs/${r1.run.runId}/bad-cases`)).status).toBe(200)
-			expect((await call('/api/runs/missing/bad-cases')).status).toBe(404)
+			expect((await call(`/api/stt/runs/${r1.run.runId}/bad-cases`)).status).toBe(200)
+			expect((await call(`/api/stt/runs/${r1.run.runId}/bad-cases`)).status).toBe(200)
+			expect((await call('/api/stt/runs/missing/bad-cases')).status).toBe(404)
 			expect(
 				(
-					await call(`/api/runs/${r1.run.runId}/samples/u1/audit`, {
+					await call(`/api/stt/runs/${r1.run.runId}/samples/u1/audit`, {
 						method: 'PATCH',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ auditTag: 'bad_tag' }),
@@ -651,7 +672,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			).toBe(400)
 			expect(
 				(
-					await call(`/api/runs/${r1.run.runId}/samples/missing/audit`, {
+					await call(`/api/stt/runs/${r1.run.runId}/samples/missing/audit`, {
 						method: 'PATCH',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ auditTag: 'confirmed_model_bug' }),
@@ -659,17 +680,17 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(404)
 
-			expect((await call('/api/runs/rescore', { method: 'POST', body: '{}' })).status).toBe(400)
+			expect((await call('/api/stt/runs/rescore', { method: 'POST', body: '{}' })).status).toBe(400)
 			expect(
 				(
-					await call('/api/runs/rescore', {
+					await call('/api/stt/runs/rescore', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ runId: r1.run.runId }),
 					})
 				).status,
 			).toBe(200)
-			const rescoreAllRes = await call('/api/runs/rescore', {
+			const rescoreAllRes = await call('/api/stt/runs/rescore', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ all: true }),
@@ -678,11 +699,11 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect((await rescoreAllRes.json()).rescoredCount).toBe(3)
 
 			// Dual-Ruler semantic judge routes (stats, sync, async, 404)
-			expect((await call('/api/semantic-judge/stats')).status).toBe(200)
-			expect((await call('/api/runs/missing_run/semantic-judge', { method: 'POST' })).status).toBe(
-				404,
-			)
-			const semSyncRes = await call(`/api/runs/${r1.run.runId}/semantic-judge`, {
+			expect((await call('/api/stt/semantic-judge/stats')).status).toBe(200)
+			expect(
+				(await call('/api/stt/runs/missing_run/semantic-judge', { method: 'POST' })).status,
+			).toBe(404)
+			const semSyncRes = await call(`/api/stt/runs/${r1.run.runId}/semantic-judge`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ force: false }),
@@ -692,7 +713,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(semSyncJson.result.runId).toBe(r1.run.runId)
 			expect(semSyncJson.summary.overall.extMetrics.semMer).toBeDefined()
 
-			const semAsyncRes = await call(`/api/runs/${r2.run.runId}/semantic-judge`, {
+			const semAsyncRes = await call(`/api/stt/runs/${r2.run.runId}/semantic-judge`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ async: true }),
@@ -700,25 +721,27 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(semAsyncRes.status).toBe(202)
 			await router.waitForAiIdle()
 
-			const aiRunRes = await call('/api/ai-evaluations', {
+			const aiRunRes = await call('/api/stt/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ scope: 'run', targetId: r1.run.runId }),
 			})
 			expect(aiRunRes.status).toBe(201)
-			const aiStreamRes = await call('/api/ai-evaluations', {
+			const aiStreamRes = await call('/api/stt/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ scope: 'run', targetId: r2.run.runId }),
 			})
 			expect(aiStreamRes.status).toBe(201)
 			const aiRunJson = await aiRunRes.json()
-			expect((await call('/api/ai-evaluations')).status).toBe(200)
-			expect((await call(`/api/ai-evaluations/${aiRunJson.evaluation.evalId}`)).status).toBe(200)
-			expect((await call('/api/ai-evaluations/missing')).status).toBe(404)
+			expect((await call('/api/stt/ai-evaluations')).status).toBe(200)
+			expect((await call(`/api/stt/ai-evaluations/${aiRunJson.evaluation.evalId}`)).status).toBe(
+				200,
+			)
+			expect((await call('/api/stt/ai-evaluations/missing')).status).toBe(404)
 			expect(
 				(
-					await call('/api/ai-evaluations', {
+					await call('/api/stt/ai-evaluations', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ scope: 'group', targetId: grpJson.group.groupId }),
@@ -727,7 +750,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			).toBe(201)
 			expect(
 				(
-					await call('/api/ai-evaluations', {
+					await call('/api/stt/ai-evaluations', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ scope: 'invalid', targetId: 'x' }),
@@ -753,10 +776,10 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			router.fetch(new Request(`http://speedo.local${path}`, init))
 
 		try {
-			expect((await call('/api/playground')).status).toBe(200)
+			expect((await call('/api/stt/playground')).status).toBe(200)
 			expect(
 				(
-					await call('/api/playground/run', {
+					await call('/api/stt/playground/run', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ sourceKind: 'dataset_sample', targets: [] }),
@@ -765,7 +788,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			).toBe(400)
 			expect(
 				(
-					await call('/api/playground/run', {
+					await call('/api/stt/playground/run', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({
@@ -776,7 +799,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(400)
 
-			const playDatasetRes = await call('/api/playground/run', {
+			const playDatasetRes = await call('/api/stt/playground/run', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -800,15 +823,15 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			fd.set('hotwords', 'Speedo, Basalt')
 			fd.set('targets', JSON.stringify([{ providerId: 'mock', mode: 'streaming' }]))
 			fd.set('audio', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'tone.wav')
-			const playUploadRes = await call('/api/playground/run', { method: 'POST', body: fd })
+			const playUploadRes = await call('/api/stt/playground/run', { method: 'POST', body: fd })
 			expect(playUploadRes.status).toBe(201)
 			const playUploadJson = await playUploadRes.json()
-			expect((await call(`/api/playground/${playUploadJson.session.sessionId}/audio`)).status).toBe(
-				200,
-			)
-			expect((await call('/api/playground/missing/audio')).status).toBe(404)
+			expect(
+				(await call(`/api/stt/playground/${playUploadJson.session.sessionId}/audio`)).status,
+			).toBe(200)
+			expect((await call('/api/stt/playground/missing/audio')).status).toBe(404)
 
-			const mismatchRes = await call('/api/playground/run', {
+			const mismatchRes = await call('/api/stt/playground/run', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -835,7 +858,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			})
 			try {
 				const errRes = await errRouter.fetch(
-					new Request('http://speedo.local/api/playground/run', {
+					new Request('http://speedo.local/api/stt/playground/run', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({
@@ -860,7 +883,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			}
 
 			const sseAbort = new AbortController()
-			const sseRes = await call('/api/runs/events', { signal: sseAbort.signal })
+			const sseRes = await call('/api/stt/runs/events', { signal: sseAbort.signal })
 			expect(sseRes.status).toBe(200)
 			const sseReader = sseRes.body?.getReader()
 			if (sseReader) {
@@ -872,7 +895,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 
 			expect(
 				(
-					await call('/api/runs', {
+					await call('/api/stt/runs', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({
@@ -883,7 +906,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 					})
 				).status,
 			).toBe(400)
-			const runAccepted = await call('/api/runs', {
+			const runAccepted = await call('/api/stt/runs', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ providerId: 'mock', mode: 'batch', selector: { datasetId } }),
@@ -891,7 +914,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(runAccepted.status).toBe(202)
 			expect(
 				(
-					await call('/api/runs', {
+					await call('/api/stt/runs', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ providerId: 'mock', mode: 'batch', selector: { datasetId } }),
@@ -902,7 +925,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 
 			expect(
 				(
-					await call('/api/groups', {
+					await call('/api/stt/groups', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ name: 'Empty', selector: { datasetId }, specs: [] }),
@@ -910,7 +933,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(400)
 			const liveSseAbort = new AbortController()
-			const liveSseRes = await call('/api/runs/events', { signal: liveSseAbort.signal })
+			const liveSseRes = await call('/api/stt/runs/events', { signal: liveSseAbort.signal })
 			expect(liveSseRes.status).toBe(200)
 			const liveChunks: string[] = []
 			const liveReader = liveSseRes.body?.getReader()
@@ -928,7 +951,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				}
 			})()
 
-			const grpLaunch = await call('/api/groups', {
+			const grpLaunch = await call('/api/stt/groups', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -940,7 +963,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(grpLaunch.status).toBe(202)
 			expect(
 				(
-					await call('/api/groups', {
+					await call('/api/stt/groups', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({
@@ -963,7 +986,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			// Run exclusion toggle persistence & 404 handling
 			expect(
 				(
-					await call('/api/runs/nonexistent-run/exclude', {
+					await call('/api/stt/runs/nonexistent-run/exclude', {
 						method: 'PUT',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ excluded: true }),
@@ -971,7 +994,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 				).status,
 			).toBe(404)
 
-			const ovBefore = (await (await call('/api/overview')).json()) as {
+			const ovBefore = (await (await call('/api/stt/overview')).json()) as {
 				runs: Array<{ run: { runId: string } }>
 				excludedRunIds: string[]
 			}
@@ -979,7 +1002,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			const targetRunId = ovBefore.runs[0]?.run.runId ?? ''
 			expect(targetRunId.length).toBeGreaterThan(0)
 
-			const exclRes = await call(`/api/runs/${targetRunId}/exclude`, {
+			const exclRes = await call(`/api/stt/runs/${targetRunId}/exclude`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ excluded: true }),
@@ -993,12 +1016,12 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(exclJson.excluded).toBe(true)
 			expect(exclJson.excludedRunIds).toContain(targetRunId)
 
-			const ovExcluded = (await (await call('/api/overview')).json()) as {
+			const ovExcluded = (await (await call('/api/stt/overview')).json()) as {
 				excludedRunIds: string[]
 			}
 			expect(ovExcluded.excludedRunIds).toContain(targetRunId)
 
-			const inclRes = await call(`/api/runs/${targetRunId}/exclude`, {
+			const inclRes = await call(`/api/stt/runs/${targetRunId}/exclude`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ excluded: false }),

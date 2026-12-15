@@ -476,7 +476,7 @@ export function PlaygroundView({
 										variant="outline"
 										onClick={() =>
 											playFullAudioUrl(
-												`/api/playground/${encodeURIComponent(activeSession.sessionId)}/audio`,
+												`/api/stt/playground/${encodeURIComponent(activeSession.sessionId)}/audio`,
 											).catch((err) =>
 												toast.danger(err instanceof Error ? err.message : String(err)),
 											)

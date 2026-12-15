@@ -297,7 +297,7 @@ export function CasesView({
 				return
 			}
 			try {
-				const url = `/api/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(sample.sampleId)}`
+				const url = `/api/stt/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(sample.sampleId)}`
 				setPlayingSampleId(sample.sampleId)
 				setPlayingState('Full')
 				await playFullAudioUrl(url, () => {
@@ -365,7 +365,7 @@ export function CasesView({
 	const handlePlayWord = async (startMs: number, endMs: number, label: string) => {
 		if (!selectedSample) return
 		try {
-			const url = `/api/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(selectedSample.sampleId)}`
+			const url = `/api/stt/datasets/${encodeURIComponent(filter.datasetId)}/audio/${encodeURIComponent(selectedSample.sampleId)}`
 			setPlayingSampleId(selectedSample.sampleId)
 			setPlayingState(label)
 			await playWavSliceRange({

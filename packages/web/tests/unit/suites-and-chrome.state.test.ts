@@ -432,7 +432,7 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 	})
 
 	test('aggregates Case Suites rows, stats, charts, filters, and navigation route', () => {
-		expect(parseNavigationLocation('/suites').view).toBe('suites')
+		expect(parseNavigationLocation('/stt/suites').view).toBe('suites')
 		expect(WORKSPACE_LABELS.suites).toBe('Suites')
 		expect(formatHoursCompact(0)).toBe('0s')
 		expect(formatHoursCompact(45_000)).toBe('45.0s')
@@ -1154,7 +1154,7 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(getWorkspaceLabel('leaderboard', 'zh')).toBe('排行榜')
 		expect(getWorkspaceGroupLabel('leaderboard', 'zh')).toBe('诊断分析')
 		expect(buildWorkspaceHeaderTrail({ nav: { view: 'runs' }, runsStage: 'plan' }, 'zh')).toEqual({
-			breadcrumbs: [{ label: '工作台' }, { label: '评测运行', href: '/runs' }],
+			breadcrumbs: [{ label: '工作台' }, { label: '评测运行', href: '/stt/runs' }],
 			title: '执行计划',
 		})
 		expect(
@@ -1165,8 +1165,8 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		).toEqual({
 			breadcrumbs: [
 				{ label: '诊断分析' },
-				{ label: '回放与对比', href: '/replay' },
-				{ label: '运行详情', href: '/replay?runId=r1&tab=detail' },
+				{ label: '回放与对比', href: '/stt/replay' },
+				{ label: '运行详情', href: '/stt/replay?runId=r1&tab=detail' },
 			],
 			title: '样本回放',
 		})
@@ -1182,7 +1182,7 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 					historyState: {
 						entryId: 2,
 						canGoBack: true,
-						returnTo: { url: '/suites', label: '评测集', view: 'suites' },
+						returnTo: { url: '/stt/suites', label: '评测集', view: 'suites' },
 					},
 				},
 				'zh',

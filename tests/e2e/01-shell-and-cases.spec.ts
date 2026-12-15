@@ -9,7 +9,9 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/cases')
+		await page.goto('/')
+		await expect(page).toHaveURL(/\/stt\/leaderboard$/)
+		await page.goto('/stt/cases')
 		await expect(page.getByRole('heading', { name: 'Cases', exact: true }).first()).toBeVisible()
 		await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Workbench')
 		// ContentIsland fills the full width without a centered 1440px cap
@@ -111,7 +113,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/suites')
+		await page.goto('/stt/suites')
 		await expect(page.getByRole('heading', { name: 'Suites', exact: true }).first()).toBeVisible()
 		await expect(page.locator('.recharts-responsive-container').first()).toBeVisible()
 
@@ -155,7 +157,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/cases')
+		await page.goto('/stt/cases')
 		await page.getByRole('button', { name: 'entity_and_itn 2' }).click()
 		await expect(page.getByText('ent_02').first()).toBeVisible()
 		await page.getByRole('button', { name: 'Reset', exact: true }).click()
@@ -163,7 +165,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 		await page.getByText('Hello Speedo workbench.').first().click()
 		const [wordAudioRes] = await Promise.all([
 			page.waitForResponse(
-				(res) => res.url().includes('/api/datasets/') && res.url().includes('/audio/'),
+				(res) => res.url().includes('/api/stt/datasets/') && res.url().includes('/audio/'),
 			),
 			page.getByRole('button', { name: /hello 80ms/i }).click(),
 		])
@@ -201,7 +203,7 @@ test.describe('Shell Navigation, Cases Filtering & 30-per-Page Pagination', () =
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/leaderboard')
+		await page.goto('/stt/leaderboard')
 		const localeToggle = page.getByTestId('locale-toggle')
 		await expect(localeToggle).toBeVisible()
 		await expect(localeToggle).toHaveAttribute('data-locale', 'en')

@@ -29,7 +29,7 @@ test.describe('Playground Live Execution & Audio Upload', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/playground')
+		await page.goto('/stt/playground')
 		await expect(
 			page.getByRole('heading', { name: 'Playground', exact: true }).last(),
 		).toBeVisible()
@@ -46,7 +46,7 @@ test.describe('Playground Live Execution & Audio Upload', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/playground')
+		await page.goto('/stt/playground')
 		await page.getByRole('tab', { name: 'Upload', exact: true }).click()
 		await page.locator('input[type="file"]').setInputFiles({
 			name: 'upload_e2e.wav',
@@ -59,7 +59,7 @@ test.describe('Playground Live Execution & Audio Upload', () => {
 
 		const [playRes] = await Promise.all([
 			page.waitForResponse(
-				(res) => res.url().includes('/api/playground/') && res.url().includes('/audio'),
+				(res) => res.url().includes('/api/stt/playground/') && res.url().includes('/audio'),
 			),
 			page.getByRole('button', { name: 'Play Audio', exact: true }).click(),
 		])
@@ -80,7 +80,7 @@ test.describe('Playground Live Execution & Audio Upload', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/playground')
+		await page.goto('/stt/playground')
 		await page.getByRole('combobox').first().click()
 		await page.getByRole('option', { name: /e2e-paged-35 \(35\)/i }).click()
 

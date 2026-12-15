@@ -199,22 +199,26 @@ describe('Navigation & Cases ViewModels', () => {
 			runId: 'r1',
 			sampleId: 's1',
 		})
-		expect(encoded).toBe('/replay?runId=r1&sampleId=s1')
+		expect(encoded).toBe('/stt/replay?runId=r1&sampleId=s1')
 		const parsed = parseNavigationLocation(encoded)
 		expect(parsed).toEqual({ view: 'replay', runId: 'r1', sampleId: 's1' })
 		expect(parseNavigationLocation('/').view).toBe('leaderboard')
 		expect(parseNavigationLocation('/invalid').view).toBe('leaderboard')
-		expect(parseNavigationLocation('/leaderboard').view).toBe('leaderboard')
-		expect(parseNavigationLocation('/cases/smoke-v1.0', '?sampleId=s1')).toEqual({
+		expect(parseNavigationLocation('/stt/invalid').view).toBe('leaderboard')
+		expect(parseNavigationLocation('/stt/settings').view).toBe('leaderboard')
+		expect(parseNavigationLocation('/settings').view).toBe('settings')
+		expect(serializeNavigationUrl({ view: 'settings' })).toBe('/settings')
+		expect(parseNavigationLocation('/stt/leaderboard').view).toBe('leaderboard')
+		expect(parseNavigationLocation('/stt/cases/smoke-v1.0', '?sampleId=s1')).toEqual({
 			view: 'cases',
 			datasetId: 'smoke-v1.0',
 			sampleId: 's1',
 		})
-		expect(parseNavigationLocation('/models/qwen3%20asr')).toEqual({
+		expect(parseNavigationLocation('/stt/models/qwen3%20asr')).toEqual({
 			view: 'models',
 			modelId: 'qwen3 asr',
 		})
-		expect(parseNavigationLocation('/models/%E0%A4%A')).toEqual({
+		expect(parseNavigationLocation('/stt/models/%E0%A4%A')).toEqual({
 			view: 'models',
 			modelId: '%E0%A4%A',
 		})
@@ -224,7 +228,7 @@ describe('Navigation & Cases ViewModels', () => {
 				datasetId: 'smoke-v1.0',
 				sampleId: 's1',
 			}),
-		).toBe('/cases/smoke-v1.0?sampleId=s1')
+		).toBe('/stt/cases/smoke-v1.0?sampleId=s1')
 		expect(
 			serializeNavigationUrl({
 				view: 'replay',
@@ -237,7 +241,7 @@ describe('Navigation & Cases ViewModels', () => {
 				evalId: 'e1',
 			}),
 		).toBe(
-			'/replay?modelId=qwen3-asr&datasetId=smoke-v1.0&groupId=g1&runId=r1&compareRunId=r2&sampleId=s1&evalId=e1',
+			'/stt/replay?modelId=qwen3-asr&datasetId=smoke-v1.0&groupId=g1&runId=r1&compareRunId=r2&sampleId=s1&evalId=e1',
 		)
 
 		expect(WORKSPACE_GROUPS).toEqual({
@@ -272,7 +276,7 @@ describe('Navigation & Cases ViewModels', () => {
 				modelDisplayName: 'MAI-Transcribe-2.5',
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '/models' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '/stt/models' }],
 			title: 'MAI-Transcribe-2.5',
 		})
 		expect(
@@ -281,7 +285,7 @@ describe('Navigation & Cases ViewModels', () => {
 				modelDisplayName: '   ',
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '/models' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Models', href: '/stt/models' }],
 			title: 'local-whisper-http',
 		})
 		expect(
@@ -299,7 +303,7 @@ describe('Navigation & Cases ViewModels', () => {
 				runsStage: 'plan',
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '/runs' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '/stt/runs' }],
 			title: 'Execution Plan',
 		})
 		expect(
@@ -307,7 +311,7 @@ describe('Navigation & Cases ViewModels', () => {
 				nav: { view: 'run-progress', runId: 'run_1' },
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '/runs' }],
+			breadcrumbs: [{ label: 'Workbench' }, { label: 'Eval Runs', href: '/stt/runs' }],
 			title: 'Run Progress',
 		})
 	})
@@ -519,7 +523,7 @@ describe('Navigation Extended & Pagination ViewModels', () => {
 			track: 'streaming',
 			datasetId: 'smoke-v1.0',
 		})
-		expect(subUrl).toBe('/leaderboard?datasetId=smoke-v1.0&track=streaming')
+		expect(subUrl).toBe('/stt/leaderboard?datasetId=smoke-v1.0&track=streaming')
 		expect(parseNavigationLocation(subUrl)).toEqual({
 			view: 'leaderboard',
 			datasetId: 'smoke-v1.0',
@@ -527,7 +531,7 @@ describe('Navigation Extended & Pagination ViewModels', () => {
 		})
 
 		const planUrl = serializeNavigationUrl({ view: 'runs', stage: 'plan' })
-		expect(planUrl).toBe('/runs?stage=plan')
+		expect(planUrl).toBe('/stt/runs?stage=plan')
 		expect(parseNavigationLocation(planUrl)).toEqual({ view: 'runs', stage: 'plan' })
 
 		expect(resolveReplayTab({ view: 'replay', tab: 'detail', runId: 'r1' })).toBe('detail')
@@ -543,7 +547,7 @@ describe('Navigation Extended & Pagination ViewModels', () => {
 				runDisplayLabel: 'MAI-Transcribe-2.5 · 12-09 07:12',
 			}),
 		).toEqual({
-			breadcrumbs: [{ label: 'Diagnostics' }, { label: 'Replay & Compare', href: '/replay' }],
+			breadcrumbs: [{ label: 'Diagnostics' }, { label: 'Replay & Compare', href: '/stt/replay' }],
 			title: 'MAI-Transcribe-2.5 · 12-09 07:12',
 		})
 
@@ -554,8 +558,8 @@ describe('Navigation Extended & Pagination ViewModels', () => {
 		).toEqual({
 			breadcrumbs: [
 				{ label: 'Diagnostics' },
-				{ label: 'Replay & Compare', href: '/replay' },
-				{ label: 'Run Detail', href: '/replay?runId=r1&tab=detail' },
+				{ label: 'Replay & Compare', href: '/stt/replay' },
+				{ label: 'Run Detail', href: '/stt/replay?runId=r1&tab=detail' },
 			],
 			title: 'mfa_01',
 		})
@@ -580,12 +584,12 @@ describe('Navigation Extended & Pagination ViewModels', () => {
 		const validState = parseHistoryState({
 			entryId: 4,
 			canGoBack: true,
-			returnTo: { url: '/suites?datasetId=smoke-v1.0', label: 'Suites', view: 'suites' },
+			returnTo: { url: '/stt/suites?datasetId=smoke-v1.0', label: 'Suites', view: 'suites' },
 		})
 		expect(validState).toEqual({
 			entryId: 4,
 			canGoBack: true,
-			returnTo: { url: '/suites?datasetId=smoke-v1.0', label: 'Suites', view: 'suites' },
+			returnTo: { url: '/stt/suites?datasetId=smoke-v1.0', label: 'Suites', view: 'suites' },
 		})
 
 		expect(

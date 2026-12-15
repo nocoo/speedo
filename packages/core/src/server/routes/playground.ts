@@ -48,11 +48,11 @@ export async function handlePlaygroundRoute(
 	pathname: string,
 	ctx: SpeedoRouteContext,
 ): Promise<Response | null> {
-	if (req.method === 'GET' && pathname === '/api/playground') {
+	if (req.method === 'GET' && pathname === '/api/stt/playground') {
 		return jsonResponse({ sessions: ctx.evalDb.listPlaygroundSessions(50) })
 	}
 
-	if (req.method !== 'POST' || pathname !== '/api/playground/run') {
+	if (req.method !== 'POST' || pathname !== '/api/stt/playground/run') {
 		return null
 	}
 

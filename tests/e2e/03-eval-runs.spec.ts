@@ -9,7 +9,7 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/runs')
+		await page.goto('/stt/runs')
 		await expect(
 			page.getByRole('heading', { name: 'Eval Runs', exact: true }).first(),
 		).toBeVisible()
@@ -79,7 +79,7 @@ test.describe('Eval Runs Live Execution & Group Creation', () => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text())
 		})
 
-		await page.goto('/runs')
+		await page.goto('/stt/runs')
 		const checkboxes = page.getByRole('checkbox')
 		await checkboxes.nth(0).click()
 		await checkboxes.nth(1).click()

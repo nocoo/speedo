@@ -584,7 +584,7 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 		expect(hydrated[0]?.index).toBe(1)
 		expect(hydrated[0]?.previewText).toBe('Hello Speedo world.')
 
-		expect(parseNavigationLocation('/run-progress').view).toBe('run-progress')
+		expect(parseNavigationLocation('/stt/run-progress').view).toBe('run-progress')
 		expect(WORKSPACE_LABELS['run-progress']).toBe('Run Progress')
 	})
 

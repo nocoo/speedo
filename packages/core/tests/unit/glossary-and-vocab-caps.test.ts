@@ -493,13 +493,13 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 		})
 		try {
 			const getEmpty = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary`),
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary`),
 			)
 			expect(getEmpty.status).toBe(200)
 			expect(await getEmpty.json()).toEqual({ glossary: null })
 
 			const put404 = await router.fetch(
-				new Request('http://localhost/api/datasets/missing-suite/glossary', {
+				new Request('http://localhost/api/stt/datasets/missing-suite/glossary', {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({ terms: ['Alpha'] }),
@@ -508,7 +508,7 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			expect(put404.status).toBe(404)
 
 			const putBadJson = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary`, {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
 					body: '{bad json',
@@ -517,7 +517,7 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			expect(putBadJson.status).toBe(400)
 
 			const putEmptyTerms = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary`, {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({ terms: [] }),
@@ -527,7 +527,7 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			expect(await putEmptyTerms.json()).toEqual({ glossary: null })
 
 			const putCsvTerms = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary`, {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({ terms: 'OneDrive, Han-Yi' }),
@@ -536,7 +536,7 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			expect(putCsvTerms.status).toBe(200)
 
 			const putOk = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, {
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary`, {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({
@@ -551,7 +551,7 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			expect(putBody.glossary.source).toBe('manual')
 
 			// Enriched catalog returns glossary
-			const catalogRes = await router.fetch(new Request('http://localhost/api/datasets'))
+			const catalogRes = await router.fetch(new Request('http://localhost/api/stt/datasets'))
 			const catalogBody = (await catalogRes.json()) as {
 				datasets: Array<{ datasetId: string; glossary?: { terms: string[] } | null }>
 			}
@@ -563,14 +563,14 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 
 			// Extract 404 + 200 mock extract
 			const ext404 = await router.fetch(
-				new Request('http://localhost/api/datasets/missing-suite/glossary/extract', {
+				new Request('http://localhost/api/stt/datasets/missing-suite/glossary/extract', {
 					method: 'POST',
 				}),
 			)
 			expect(ext404.status).toBe(404)
 
 			const extOk = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary/extract`, {
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary/extract`, {
 					method: 'POST',
 				}),
 			)
@@ -581,13 +581,17 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 
 			// DELETE glossary
 			const del1 = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, { method: 'DELETE' }),
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary`, {
+					method: 'DELETE',
+				}),
 			)
 			expect(del1.status).toBe(200)
 			expect(await del1.json()).toEqual({ datasetId, deleted: true })
 
 			const del2 = await router.fetch(
-				new Request(`http://localhost/api/datasets/${datasetId}/glossary`, { method: 'DELETE' }),
+				new Request(`http://localhost/api/stt/datasets/${datasetId}/glossary`, {
+					method: 'DELETE',
+				}),
 			)
 			expect(await del2.json()).toEqual({ datasetId, deleted: false })
 		} finally {

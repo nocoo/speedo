@@ -714,15 +714,15 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
-			if (req.method === 'GET' && pathname === '/api/overview') {
+			if (req.method === 'GET' && pathname === '/api/stt/overview') {
 				return cachedJsonResponse(getOverviewPayload(), req)
 			}
 
-			if (req.method === 'GET' && pathname === '/api/datasets') {
+			if (req.method === 'GET' && pathname === '/api/stt/datasets') {
 				return jsonResponse(loadEnrichedCatalog(), 200, req)
 			}
 
-			if (req.method === 'GET' && pathname === '/api/suite-sources') {
+			if (req.method === 'GET' && pathname === '/api/stt/suite-sources') {
 				const catState = getCatalogState()
 				return jsonResponse({
 					suiteSources: catState.statuses,
@@ -730,7 +730,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
-			if (req.method === 'POST' && pathname === '/api/suite-sources') {
+			if (req.method === 'POST' && pathname === '/api/stt/suite-sources') {
 				const body = await readOptionalJson<{ path?: unknown; label?: unknown }>(req)
 				const rawPath = typeof body.path === 'string' ? body.path.trim() : ''
 				if (!rawPath) return errorResponse('Suite folder path is required', 400)
@@ -754,7 +754,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				)
 			}
 
-			if (req.method === 'POST' && pathname === '/api/suite-sources/reload') {
+			if (req.method === 'POST' && pathname === '/api/stt/suite-sources/reload') {
 				invalidateSuiteCaches()
 				const catState = getCatalogState()
 				return jsonResponse({
@@ -800,7 +800,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
-			const suiteSourceMatch = /^\/api\/suite-sources\/([^/]+)$/.exec(pathname)
+			const suiteSourceMatch = /^\/api\/stt\/suite-sources\/([^/]+)$/.exec(pathname)
 			if (suiteSourceMatch?.[1]) {
 				const sourceId = decodeURIComponent(suiteSourceMatch[1])
 				if (sourceId === 'builtin') {
@@ -834,7 +834,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				}
 			}
 
-			const datasetNoteMatch = /^\/api\/datasets\/([^/]+)\/note$/.exec(pathname)
+			const datasetNoteMatch = /^\/api\/stt\/datasets\/([^/]+)\/note$/.exec(pathname)
 			if (req.method === 'PUT' && datasetNoteMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetNoteMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
@@ -845,7 +845,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse(saved)
 			}
 
-			const datasetGlossaryMatch = /^\/api\/datasets\/([^/]+)\/glossary$/.exec(pathname)
+			const datasetGlossaryMatch = /^\/api\/stt\/datasets\/([^/]+)\/glossary$/.exec(pathname)
 			if (datasetGlossaryMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetGlossaryMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
@@ -887,7 +887,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				}
 			}
 
-			const datasetGlossaryExtractMatch = /^\/api\/datasets\/([^/]+)\/glossary\/extract$/.exec(
+			const datasetGlossaryExtractMatch = /^\/api\/stt\/datasets\/([^/]+)\/glossary\/extract$/.exec(
 				pathname,
 			)
 			if (req.method === 'POST' && datasetGlossaryExtractMatch?.[1]) {
@@ -908,7 +908,9 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ glossary: saved })
 			}
 
-			const caseHistoryMatch = /^\/api\/datasets\/([^/]+)\/cases\/([^/]+)\/history$/.exec(pathname)
+			const caseHistoryMatch = /^\/api\/stt\/datasets\/([^/]+)\/cases\/([^/]+)\/history$/.exec(
+				pathname,
+			)
 			if (req.method === 'GET' && caseHistoryMatch?.[1] && caseHistoryMatch[2]) {
 				const datasetId = decodeURIComponent(caseHistoryMatch[1])
 				const sampleId = decodeURIComponent(caseHistoryMatch[2])
@@ -924,7 +926,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ datasetId, sampleId, sample, outcomes }, 200, req)
 			}
 
-			const datasetSlicesMatch = /^\/api\/datasets\/([^/]+)\/slices$/.exec(pathname)
+			const datasetSlicesMatch = /^\/api\/stt\/datasets\/([^/]+)\/slices$/.exec(pathname)
 			if (req.method === 'GET' && datasetSlicesMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetSlicesMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
@@ -932,7 +934,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ datasetId, slicesByRun }, 200, req)
 			}
 
-			const datasetMatch = /^\/api\/datasets\/([^/]+)$/.exec(pathname)
+			const datasetMatch = /^\/api\/stt\/datasets\/([^/]+)$/.exec(pathname)
 			if (req.method === 'GET' && datasetMatch?.[1]) {
 				const datasetId = decodeURIComponent(datasetMatch[1])
 				if (!isSafeSegment(datasetId)) return errorResponse('Invalid datasetId', 400)
@@ -945,7 +947,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse(detail, 200, req)
 			}
 
-			if (req.method === 'POST' && pathname === '/api/datasets/preview-selector') {
+			if (req.method === 'POST' && pathname === '/api/stt/datasets/preview-selector') {
 				const selector = (await req.json()) as DatasetRunSelector
 				const bundle = getBundle(selector.datasetId)
 				const { samples, selectedSamplesSha256 } = selectDatasetSamples(bundle, selector)
@@ -993,7 +995,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			}
 
 			if (req.method === 'GET' || req.method === 'HEAD') {
-				const audioMatch = /^\/api\/datasets\/([^/]+)\/audio\/([^/]+)$/.exec(pathname)
+				const audioMatch = /^\/api\/stt\/datasets\/([^/]+)\/audio\/([^/]+)$/.exec(pathname)
 				if (audioMatch?.[1] && audioMatch[2]) {
 					const datasetId = decodeURIComponent(audioMatch[1])
 					const sampleId = decodeURIComponent(audioMatch[2])
@@ -1011,7 +1013,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					return serveWavWithRange(req, audioPath)
 				}
 
-				const playAudioMatch = /^\/api\/playground\/([^/]+)\/audio$/.exec(pathname)
+				const playAudioMatch = /^\/api\/stt\/playground\/([^/]+)\/audio$/.exec(pathname)
 				if (playAudioMatch?.[1]) {
 					const sessionId = decodeURIComponent(playAudioMatch[1])
 					if (!isSafeSegment(sessionId)) return errorResponse('Invalid sessionId', 400)
@@ -1033,7 +1035,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			const playgroundResponse = await handlePlaygroundRoute(req, pathname, routeCtx)
 			if (playgroundResponse) return playgroundResponse
 
-			if (req.method === 'GET' && pathname === '/api/runs/events') {
+			if (req.method === 'GET' && pathname === '/api/stt/runs/events') {
 				let cleanup: (() => void) | null = null
 				const stream = new ReadableStream({
 					start(controller) {
@@ -1079,7 +1081,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
-			if (req.method === 'POST' && pathname === '/api/runs') {
+			if (req.method === 'POST' && pathname === '/api/stt/runs') {
 				if (activeRun) {
 					return errorResponse(
 						`Another evaluation run (${activeRun.runId}) is currently executing`,
@@ -1108,7 +1110,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ accepted: true, matchedCount: samples.length }, 202)
 			}
 
-			if (req.method === 'POST' && pathname === '/api/groups') {
+			if (req.method === 'POST' && pathname === '/api/stt/groups') {
 				if (activeRun) {
 					return errorResponse(
 						`Another evaluation run (${activeRun.runId}) is currently executing`,
@@ -1157,7 +1159,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ accepted: true, group, matchedCount: samples.length }, 202)
 			}
 
-			if (req.method === 'POST' && pathname === '/api/groups/from-runs') {
+			if (req.method === 'POST' && pathname === '/api/stt/groups/from-runs') {
 				const body = (await req.json()) as {
 					name: string
 					description?: string
@@ -1190,7 +1192,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ group }, 201)
 			}
 
-			if (req.method === 'POST' && pathname === '/api/runs/rescore') {
+			if (req.method === 'POST' && pathname === '/api/stt/runs/rescore') {
 				const body = (await req.json().catch(() => ({}))) as { runId?: string; all?: boolean }
 				const targets = body.all
 					? evalDb
@@ -1223,7 +1225,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
-			if (req.method === 'GET' && pathname === '/api/semantic-judge/stats') {
+			if (req.method === 'GET' && pathname === '/api/stt/semantic-judge/stats') {
 				return jsonResponse({
 					...evalDb.getSemanticCacheStats(),
 					promptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
@@ -1231,7 +1233,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
-			const runSemanticJudgeMatch = /^\/api\/runs\/([^/]+)\/semantic-judge$/.exec(pathname)
+			const runSemanticJudgeMatch = /^\/api\/stt\/runs\/([^/]+)\/semantic-judge$/.exec(pathname)
 			if (req.method === 'POST' && runSemanticJudgeMatch?.[1]) {
 				const runId = decodeURIComponent(runSemanticJudgeMatch[1])
 				const run = evalDb.getRun(runId)
@@ -1253,7 +1255,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				})
 			}
 
-			const runDetailMatch = /^\/api\/runs\/([^/]+)$/.exec(pathname)
+			const runDetailMatch = /^\/api\/stt\/runs\/([^/]+)$/.exec(pathname)
 			if (req.method === 'GET' && runDetailMatch?.[1]) {
 				const runId = decodeURIComponent(runDetailMatch[1])
 				const run = evalDb.getRun(runId)
@@ -1261,7 +1263,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ summary: buildRunSummary(run) }, 200, req)
 			}
 
-			const runSingleSampleMatch = /^\/api\/runs\/([^/]+)\/samples\/([^/]+)$/.exec(pathname)
+			const runSingleSampleMatch = /^\/api\/stt\/runs\/([^/]+)\/samples\/([^/]+)$/.exec(pathname)
 			if (req.method === 'GET' && runSingleSampleMatch?.[1] && runSingleSampleMatch[2]) {
 				const runId = decodeURIComponent(runSingleSampleMatch[1])
 				const sampleId = decodeURIComponent(runSingleSampleMatch[2])
@@ -1275,7 +1277,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ runId, sample, score }, 200, req)
 			}
 
-			const runSamplesMatch = /^\/api\/runs\/([^/]+)\/samples$/.exec(pathname)
+			const runSamplesMatch = /^\/api\/stt\/runs\/([^/]+)\/samples$/.exec(pathname)
 			if (req.method === 'GET' && runSamplesMatch?.[1]) {
 				const runId = decodeURIComponent(runSamplesMatch[1])
 				const run = evalDb.getRun(runId)
@@ -1291,7 +1293,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ run, samples }, 200, req)
 			}
 
-			const runTraceMatch = /^\/api\/runs\/([^/]+)\/traces\/([^/]+)$/.exec(pathname)
+			const runTraceMatch = /^\/api\/stt\/runs\/([^/]+)\/traces\/([^/]+)$/.exec(pathname)
 			if (req.method === 'GET' && runTraceMatch?.[1] && runTraceMatch[2]) {
 				const runId = decodeURIComponent(runTraceMatch[1])
 				const sampleId = decodeURIComponent(runTraceMatch[2])
@@ -1321,7 +1323,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse(payload)
 			}
 
-			const badCasesMatch = /^\/api\/runs\/([^/]+)\/bad-cases$/.exec(pathname)
+			const badCasesMatch = /^\/api\/stt\/runs\/([^/]+)\/bad-cases$/.exec(pathname)
 			if (req.method === 'GET' && badCasesMatch?.[1]) {
 				const runId = decodeURIComponent(badCasesMatch[1])
 				const cacheKey = `${runId}|${evalDb.getCacheToken()}`
@@ -1341,7 +1343,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return cachedJsonResponse(payload, req)
 			}
 
-			const auditMatch = /^\/api\/runs\/([^/]+)\/samples\/([^/]+)\/audit$/.exec(pathname)
+			const auditMatch = /^\/api\/stt\/runs\/([^/]+)\/samples\/([^/]+)\/audit$/.exec(pathname)
 			if (req.method === 'PATCH' && auditMatch?.[1] && auditMatch[2]) {
 				const runId = decodeURIComponent(auditMatch[1])
 				const sampleId = decodeURIComponent(auditMatch[2])
@@ -1367,7 +1369,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ runId, sampleId, auditTag: tag, auditNote: note })
 			}
 
-			const runExcludeMatch = /^\/api\/runs\/([^/]+)\/exclude$/.exec(pathname)
+			const runExcludeMatch = /^\/api\/stt\/runs\/([^/]+)\/exclude$/.exec(pathname)
 			if (req.method === 'PUT' && runExcludeMatch?.[1]) {
 				const runId = decodeURIComponent(runExcludeMatch[1])
 				const run = evalDb.getRun(runId)
@@ -1378,7 +1380,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ runId, excluded, excludedRunIds })
 			}
 
-			if (req.method === 'POST' && pathname === '/api/compare') {
+			if (req.method === 'POST' && pathname === '/api/stt/compare') {
 				const body = (await req.json()) as {
 					baselineRunId: string
 					candidateRunId: string
@@ -1432,7 +1434,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return jsonResponse({ synced: ok, settings: settingsStore.getRedacted() })
 			}
 
-			const probeMatch = /^\/api\/providers\/([^/]+)\/probe$/.exec(pathname)
+			const probeMatch = /^\/api\/stt\/providers\/([^/]+)\/probe$/.exec(pathname)
 			if (req.method === 'POST' && probeMatch?.[1]) {
 				const providerId = decodeURIComponent(probeMatch[1])
 				const res = await probeProviderConnection(providerId, settingsStore.get(), mockEnabled)

@@ -578,7 +578,7 @@ export function ReplayCompareView({
 		const runMeta = runs.find((r) => r.run.runId === inspectRunId)?.run
 		if (!runMeta) return
 		try {
-			const url = `/api/datasets/${encodeURIComponent(runMeta.datasetId)}/audio/${encodeURIComponent(activeDetail.sample.sampleId)}`
+			const url = `/api/stt/datasets/${encodeURIComponent(runMeta.datasetId)}/audio/${encodeURIComponent(activeDetail.sample.sampleId)}`
 			setPlaybackMode('clip')
 			setAudioPaused(false)
 			setPlaybackMs(clipStartMs)
@@ -625,7 +625,7 @@ export function ReplayCompareView({
 			const durationMs = activeDetail.sample.audio.durationMs
 			const startAtMs =
 				playbackMs !== null && playbackMs < Math.max(0, durationMs - 80) ? playbackMs : 0
-			const url = `/api/datasets/${encodeURIComponent(inspectRunMeta.datasetId)}/audio/${encodeURIComponent(activeDetail.sample.sampleId)}`
+			const url = `/api/stt/datasets/${encodeURIComponent(inspectRunMeta.datasetId)}/audio/${encodeURIComponent(activeDetail.sample.sampleId)}`
 			setActiveSliceLabel(null)
 			setPlaybackMode('full')
 			setAudioPaused(false)

@@ -308,7 +308,7 @@ describe('Multi-Source Suite Discovery, ~/.speedo Paths & Folder Picker', () => 
 
 		try {
 			// Initially only builtin suite loaded
-			const initRes = await call('/api/suite-sources')
+			const initRes = await call('/api/stt/suite-sources')
 			expect(initRes.status).toBe(200)
 			const initBody = (await initRes.json()) as {
 				suiteSources: Array<{ id: string; suiteCount: number }>
@@ -345,7 +345,7 @@ describe('Multi-Source Suite Discovery, ~/.speedo Paths & Folder Picker', () => 
 			expect(((await pickCancel.json()) as { cancelled: boolean }).cancelled).toBe(true)
 
 			// Reject invalid path
-			const badAdd = await call('/api/suite-sources', {
+			const badAdd = await call('/api/stt/suite-sources', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ path: join(root, 'missing-dir') }),
@@ -353,7 +353,7 @@ describe('Multi-Source Suite Discovery, ~/.speedo Paths & Folder Picker', () => 
 			expect(badAdd.status).toBe(400)
 
 			// Add external repo root -> immediately loads teams-private-v1.0 + serves its WAV audio!
-			const addRes = await call('/api/suite-sources', {
+			const addRes = await call('/api/stt/suite-sources', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ path: externalRepo, label: 'Teams Private' }),
@@ -367,28 +367,28 @@ describe('Multi-Source Suite Discovery, ~/.speedo Paths & Folder Picker', () => 
 			const sourceId = addBody.source.id
 
 			// Audio streams cleanly from external source
-			const audioRes = await call('/api/datasets/teams-private-v1.0/audio/tp1')
+			const audioRes = await call('/api/stt/datasets/teams-private-v1.0/audio/tp1')
 			expect(audioRes.status).toBe(200)
 			expect(audioRes.headers.get('content-type')).toBe('audio/wav')
 
 			// Reload endpoint works
-			const reloadRes = await call('/api/suite-sources/reload', { method: 'POST' })
+			const reloadRes = await call('/api/stt/suite-sources/reload', { method: 'POST' })
 			expect(reloadRes.status).toBe(200)
 
 			// Built-in source cannot be mutated or removed
 			expect(
 				(
-					await call('/api/suite-sources/builtin', {
+					await call('/api/stt/suite-sources/builtin', {
 						method: 'PATCH',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ enabled: false }),
 					})
 				).status,
 			).toBe(400)
-			expect((await call('/api/suite-sources/builtin', { method: 'DELETE' })).status).toBe(400)
+			expect((await call('/api/stt/suite-sources/builtin', { method: 'DELETE' })).status).toBe(400)
 
 			// Disable external source -> suite disappears from active catalog
-			const disableRes = await call(`/api/suite-sources/${sourceId}`, {
+			const disableRes = await call(`/api/stt/suite-sources/${sourceId}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ enabled: false, label: 'Teams Paused' }),
@@ -400,7 +400,7 @@ describe('Multi-Source Suite Discovery, ~/.speedo Paths & Folder Picker', () => 
 			expect(disableBody.datasets.map((d) => d.datasetId)).toEqual(['smoke-v1.0'])
 
 			// Re-enable then delete external source
-			const enableRes = await call(`/api/suite-sources/${sourceId}`, {
+			const enableRes = await call(`/api/stt/suite-sources/${sourceId}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ enabled: true }),
@@ -410,8 +410,10 @@ describe('Multi-Source Suite Discovery, ~/.speedo Paths & Folder Picker', () => 
 				((await enableRes.json()) as { datasets: Array<{ datasetId: string }> }).datasets,
 			).toHaveLength(2)
 
-			expect((await call('/api/suite-sources/unknown_id', { method: 'DELETE' })).status).toBe(404)
-			const delRes = await call(`/api/suite-sources/${sourceId}`, { method: 'DELETE' })
+			expect((await call('/api/stt/suite-sources/unknown_id', { method: 'DELETE' })).status).toBe(
+				404,
+			)
+			const delRes = await call(`/api/stt/suite-sources/${sourceId}`, { method: 'DELETE' })
 			expect(delRes.status).toBe(200)
 			expect(
 				((await delRes.json()) as { datasets: Array<{ datasetId: string }> }).datasets.map(

@@ -332,13 +332,23 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 		.replace(/^\/+|\/+$/g, '')
 		.split('/')
 		.filter(Boolean)
-	const seg0 = segments[0] as WorkspaceRoute | undefined
-	const view: WorkspaceRoute = seg0 && VALID_VIEWS.has(seg0) ? seg0 : 'leaderboard'
-	const seg1 = safeDecodeSegment(segments[1])
+	let view: WorkspaceRoute = 'leaderboard'
+	let detailSegment: string | undefined
+	if (segments[0] === 'settings') {
+		view = 'settings'
+	} else if (segments[0] === 'stt') {
+		const cand = segments[1] as WorkspaceRoute | undefined
+		if (cand && cand !== 'settings' && VALID_VIEWS.has(cand)) {
+			view = cand
+			detailSegment = safeDecodeSegment(segments[2])
+		}
+	}
 
 	const params = new URLSearchParams(rawSearch)
-	const datasetId = (view === 'cases' ? seg1 : undefined) ?? (params.get('datasetId') || undefined)
-	const modelId = (view === 'models' ? seg1 : undefined) ?? (params.get('modelId') || undefined)
+	const datasetId =
+		(view === 'cases' ? detailSegment : undefined) ?? (params.get('datasetId') || undefined)
+	const modelId =
+		(view === 'models' ? detailSegment : undefined) ?? (params.get('modelId') || undefined)
 	const groupId = params.get('groupId') || undefined
 	const runId = params.get('runId') || undefined
 	const compareRunId = params.get('compareRunId') || undefined
@@ -367,17 +377,17 @@ export function parseNavigationLocation(pathnameOrUrl: string, search?: string):
 }
 
 export function serializeNavigationUrl(nav: NavigationState): string {
-	let pathname = `/${nav.view}`
+	let pathname = nav.view === 'settings' ? '/settings' : `/stt/${nav.view}`
 	const params = new URLSearchParams()
 
 	if (nav.view === 'models' && nav.modelId) {
-		pathname = `/models/${encodeURIComponent(nav.modelId)}`
+		pathname = `/stt/models/${encodeURIComponent(nav.modelId)}`
 	} else if (nav.modelId) {
 		params.set('modelId', nav.modelId)
 	}
 
 	if (nav.view === 'cases' && nav.datasetId) {
-		pathname = `/cases/${encodeURIComponent(nav.datasetId)}`
+		pathname = `/stt/cases/${encodeURIComponent(nav.datasetId)}`
 	} else if (nav.datasetId) {
 		params.set('datasetId', nav.datasetId)
 	}

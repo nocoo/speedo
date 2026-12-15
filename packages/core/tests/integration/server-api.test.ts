@@ -164,27 +164,38 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			const live = await fetch(`${handle.url}/api/live`).then((r) => r.json())
 			expect(live.ok).toBe(true)
 
-			const dsRes = await fetch(`${handle.url}/api/datasets/${datasetId}`)
+			const legacyOverview = await fetch(`${handle.url}/api/overview`)
+			expect(legacyOverview.status).toBe(404)
+
+			const dsRes = await fetch(`${handle.url}/api/stt/datasets/${datasetId}`)
 			expect(dsRes.status).toBe(200)
 			const dsJson = await dsRes.json()
 			expect(dsJson.samples.length).toBe(2)
 
 			// 2. HTTP 206 Partial Content byte range audio streaming & traversal guard
-			const rangeRes = await fetch(`${handle.url}/api/datasets/${datasetId}/audio/${sampleId}`, {
-				headers: { Range: 'bytes=44-363' },
-			})
+			const rangeRes = await fetch(
+				`${handle.url}/api/stt/datasets/${datasetId}/audio/${sampleId}`,
+				{
+					headers: { Range: 'bytes=44-363' },
+				},
+			)
 			expect(rangeRes.status).toBe(206)
 			expect(rangeRes.headers.get('accept-ranges')).toBe('bytes')
 			expect(rangeRes.headers.get('content-range')).toMatch(/^bytes 44-363\//)
 			const sliceBytes = new Uint8Array(await rangeRes.arrayBuffer())
 			expect(sliceBytes.byteLength).toBe(320)
 
-			const badRange = await fetch(`${handle.url}/api/datasets/${datasetId}/audio/${sampleId}`, {
-				headers: { Range: 'bytes=99999999-999999999' },
-			})
+			const badRange = await fetch(
+				`${handle.url}/api/stt/datasets/${datasetId}/audio/${sampleId}`,
+				{
+					headers: { Range: 'bytes=99999999-999999999' },
+				},
+			)
 			expect(badRange.status).toBe(416)
 
-			const trav = await fetch(`${handle.url}/api/datasets/${datasetId}/audio/..%2F..%2Fapp.sqlite`)
+			const trav = await fetch(
+				`${handle.url}/api/stt/datasets/${datasetId}/audio/..%2F..%2Fapp.sqlite`,
+			)
 			expect(trav.status).toBe(400)
 
 			// 3. Settings redaction
@@ -204,12 +215,12 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(getSettings.settings.azureMai.apiKeyMasked).toBe('lky_test****')
 			expect(getSettings.settings.azureMai.apiKey).toBeUndefined()
 
-			// 4. Launch EvalGroup via POST /api/groups & wait via SSE for group_completed
+			// 4. Launch EvalGroup via POST /api/stt/groups & wait via SSE for group_completed
 			const sseAbort = new AbortController()
-			const sseRes = await fetch(`${handle.url}/api/runs/events`, { signal: sseAbort.signal })
+			const sseRes = await fetch(`${handle.url}/api/stt/runs/events`, { signal: sseAbort.signal })
 			expect(sseRes.status).toBe(200)
 
-			const groupLaunch = await fetch(`${handle.url}/api/groups`, {
+			const groupLaunch = await fetch(`${handle.url}/api/stt/groups`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -252,27 +263,27 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(runB).toBeDefined()
 
 			// 5. Audit Tag persistence across Zero-Cost Rescore
-			const auditRes = await fetch(`${handle.url}/api/runs/${runA}/samples/${sampleId}/audit`, {
+			const auditRes = await fetch(`${handle.url}/api/stt/runs/${runA}/samples/${sampleId}/audit`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ auditTag: 'confirmed_model_bug', auditNote: 'verified in L3' }),
 			})
 			expect(auditRes.status).toBe(200)
 
-			const rescoreRes = await fetch(`${handle.url}/api/runs/rescore`, {
+			const rescoreRes = await fetch(`${handle.url}/api/stt/runs/rescore`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ all: true }),
 			})
 			expect(rescoreRes.status).toBe(200)
 
-			const badCasesRes = await fetch(`${handle.url}/api/runs/${runA}/bad-cases`).then((r) =>
+			const badCasesRes = await fetch(`${handle.url}/api/stt/runs/${runA}/bad-cases`).then((r) =>
 				r.json(),
 			)
 			expect(badCasesRes.summary.auditedCount).toBe(1)
 
 			// 6. Playground multi-model session persistence
-			const playRes = await fetch(`${handle.url}/api/playground/run`, {
+			const playRes = await fetch(`${handle.url}/api/stt/playground/run`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -287,7 +298,7 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(playJson.session.outputs.length).toBe(1)
 
 			const playAudio = await fetch(
-				`${handle.url}/api/playground/${playJson.session.sessionId}/audio`,
+				`${handle.url}/api/stt/playground/${playJson.session.sessionId}/audio`,
 				{
 					headers: { Range: 'bytes=44-143' },
 				},
@@ -295,7 +306,7 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(playAudio.status).toBe(206)
 
 			// 7. Magpie AI Evaluation (mock mode) persisted for Group replay
-			const aiRes = await fetch(`${handle.url}/api/ai-evaluations`, {
+			const aiRes = await fetch(`${handle.url}/api/stt/ai-evaluations`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ scope: 'group', targetId: groupId }),
@@ -306,7 +317,7 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(aiJson.evaluation.structured.verdictLevel).toBe('comparative')
 
 			// 8. Selector preview, compare, run samples & trace, from-runs group, multipart WAV upload, and probes over real HTTP
-			const previewRes = await fetch(`${handle.url}/api/datasets/preview-selector`, {
+			const previewRes = await fetch(`${handle.url}/api/stt/datasets/preview-selector`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ datasetId, fixtureMode: 'exclude' }),
@@ -314,7 +325,7 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(previewRes.status).toBe(200)
 			expect((await previewRes.json()).matchedCount).toBe(1)
 
-			const compareRes = await fetch(`${handle.url}/api/compare`, {
+			const compareRes = await fetch(`${handle.url}/api/stt/compare`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ baselineRunId: runA, candidateRunId: runB, metric: 'norm' }),
@@ -322,15 +333,15 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(compareRes.status).toBe(200)
 			expect((await compareRes.json()).guard.comparable).toBe(true)
 
-			const samplesRes = await fetch(`${handle.url}/api/runs/${runB}/samples`)
+			const samplesRes = await fetch(`${handle.url}/api/stt/runs/${runB}/samples`)
 			expect(samplesRes.status).toBe(200)
 			expect((await samplesRes.json()).samples.length).toBe(2)
 
-			const traceRes = await fetch(`${handle.url}/api/runs/${runB}/traces/${sampleId}`)
+			const traceRes = await fetch(`${handle.url}/api/stt/runs/${runB}/traces/${sampleId}`)
 			expect(traceRes.status).toBe(200)
 			expect((await traceRes.json()).kind).toBe('streaming')
 
-			const fromRunsRes = await fetch(`${handle.url}/api/groups/from-runs`, {
+			const fromRunsRes = await fetch(`${handle.url}/api/stt/groups/from-runs`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -367,7 +378,7 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			form.set('title', 'Mic Stereo 48k')
 			form.set('targets', JSON.stringify([{ providerId: 'mock', mode: 'batch' }]))
 			form.set('audio', new Blob([stereoWav], { type: 'audio/wav' }), 'mic.wav')
-			const uploadRes = await fetch(`${handle.url}/api/playground/run`, {
+			const uploadRes = await fetch(`${handle.url}/api/stt/playground/run`, {
 				method: 'POST',
 				body: form,
 			})
@@ -375,10 +386,12 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			const uploadJson = await uploadRes.json()
 			expect(uploadJson.session.sampleRate).toBe(16000)
 
-			// Single run POST /api/runs + SSE run_completed
+			// Single run POST /api/stt/runs + SSE run_completed
 			const singleAbort = new AbortController()
-			const singleSse = await fetch(`${handle.url}/api/runs/events`, { signal: singleAbort.signal })
-			const singleLaunch = await fetch(`${handle.url}/api/runs`, {
+			const singleSse = await fetch(`${handle.url}/api/stt/runs/events`, {
+				signal: singleAbort.signal,
+			})
+			const singleLaunch = await fetch(`${handle.url}/api/stt/runs`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ providerId: 'mock', mode: 'batch', selector: { datasetId } }),
@@ -396,11 +409,11 @@ describe('Speedo HTTP + SSE + Range + Magpie Mock Server (L3)', () => {
 			expect(singleBuf).toContain('event: run_completed')
 
 			// Provider probes
-			const mockProbe = await fetch(`${handle.url}/api/providers/mock/probe`, {
+			const mockProbe = await fetch(`${handle.url}/api/stt/providers/mock/probe`, {
 				method: 'POST',
 			}).then((r) => r.json())
 			expect(mockProbe.ok).toBe(true)
-			const magpieProbe = await fetch(`${handle.url}/api/providers/magpie-judge/probe`, {
+			const magpieProbe = await fetch(`${handle.url}/api/stt/providers/magpie-judge/probe`, {
 				method: 'POST',
 			}).then((r) => r.json())
 			expect(magpieProbe.ok).toBe(true)

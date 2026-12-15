@@ -45,7 +45,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function fetchOverview(): Promise<OverviewResponse> {
 	if (inflightOverview) return inflightOverview
-	const promise = requestJson<OverviewResponse>('/api/overview')
+	const promise = requestJson<OverviewResponse>('/api/stt/overview')
 		.then((data) => {
 			const providerMap = new Map<string, ProviderDescriptor>(
 				data.providers.map((p) => [p.providerId, p]),
@@ -69,21 +69,21 @@ export async function fetchOverview(): Promise<OverviewResponse> {
 export async function fetchDatasetSliceAggregates(
 	datasetId: string,
 ): Promise<{ datasetId: string; slicesByRun: Record<string, SliceAggregateRecord[]> }> {
-	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/slices`)
+	return requestJson(`/api/stt/datasets/${encodeURIComponent(datasetId)}/slices`)
 }
 
 export async function fetchRunDetail(runId: string): Promise<{ summary: RunSummaryItem }> {
-	return requestJson(`/api/runs/${encodeURIComponent(runId)}`)
+	return requestJson(`/api/stt/runs/${encodeURIComponent(runId)}`)
 }
 
 export async function fetchPlaygroundSessions(): Promise<{
 	sessions: PlaygroundSessionRecord[]
 }> {
-	return requestJson('/api/playground')
+	return requestJson('/api/stt/playground')
 }
 
 export async function fetchDatasetDetail(datasetId: string): Promise<DatasetDetailResponse> {
-	return requestJson<DatasetDetailResponse>(`/api/datasets/${encodeURIComponent(datasetId)}`)
+	return requestJson<DatasetDetailResponse>(`/api/stt/datasets/${encodeURIComponent(datasetId)}`)
 }
 
 export async function fetchCaseCrossRunHistory(
@@ -96,7 +96,7 @@ export async function fetchCaseCrossRunHistory(
 	outcomes: CaseCrossRunOutcome[]
 }> {
 	return requestJson(
-		`/api/datasets/${encodeURIComponent(datasetId)}/cases/${encodeURIComponent(sampleId)}/history`,
+		`/api/stt/datasets/${encodeURIComponent(datasetId)}/cases/${encodeURIComponent(sampleId)}/history`,
 	)
 }
 
@@ -104,7 +104,7 @@ export async function saveDatasetNote(
 	datasetId: string,
 	note: string,
 ): Promise<{ datasetId: string; note: string; updatedAt: string }> {
-	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/note`, {
+	return requestJson(`/api/stt/datasets/${encodeURIComponent(datasetId)}/note`, {
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ note }),
@@ -116,7 +116,7 @@ export async function saveDatasetGlossary(
 	terms: readonly string[],
 	summary = '',
 ): Promise<{ glossary: DatasetGlossaryRecord | null }> {
-	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/glossary`, {
+	return requestJson(`/api/stt/datasets/${encodeURIComponent(datasetId)}/glossary`, {
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ terms, summary }),
@@ -126,7 +126,7 @@ export async function saveDatasetGlossary(
 export async function deleteDatasetGlossary(
 	datasetId: string,
 ): Promise<{ datasetId: string; deleted: boolean }> {
-	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/glossary`, {
+	return requestJson(`/api/stt/datasets/${encodeURIComponent(datasetId)}/glossary`, {
 		method: 'DELETE',
 	})
 }
@@ -134,7 +134,7 @@ export async function deleteDatasetGlossary(
 export async function extractDatasetGlossaryApi(
 	datasetId: string,
 ): Promise<{ glossary: DatasetGlossaryRecord }> {
-	return requestJson(`/api/datasets/${encodeURIComponent(datasetId)}/glossary/extract`, {
+	return requestJson(`/api/stt/datasets/${encodeURIComponent(datasetId)}/glossary/extract`, {
 		method: 'POST',
 	})
 }
@@ -142,7 +142,7 @@ export async function extractDatasetGlossaryApi(
 export async function previewDatasetSelector(
 	selector: DatasetRunSelector,
 ): Promise<SelectorPreviewResponse> {
-	return requestJson<SelectorPreviewResponse>('/api/datasets/preview-selector', {
+	return requestJson<SelectorPreviewResponse>('/api/stt/datasets/preview-selector', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(selector),
@@ -154,7 +154,7 @@ export async function fetchRunSamples(
 	options?: { lite?: boolean },
 ): Promise<{ samples: EvaluatedSampleDetail[] }> {
 	const qs = options?.lite ? '?lite=1' : ''
-	return requestJson(`/api/runs/${encodeURIComponent(runId)}/samples${qs}`)
+	return requestJson(`/api/stt/runs/${encodeURIComponent(runId)}/samples${qs}`)
 }
 
 export async function fetchRunSampleDetail(
@@ -162,7 +162,7 @@ export async function fetchRunSampleDetail(
 	sampleId: string,
 ): Promise<{ runId: string; sample: ManifestSample; score: EvaluatedSampleDetail['score'] }> {
 	return requestJson(
-		`/api/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}`,
+		`/api/stt/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}`,
 	)
 }
 
@@ -171,13 +171,13 @@ export async function fetchSampleTrace(
 	sampleId: string,
 ): Promise<SampleTracePayload> {
 	return requestJson(
-		`/api/runs/${encodeURIComponent(runId)}/traces/${encodeURIComponent(sampleId)}`,
+		`/api/stt/runs/${encodeURIComponent(runId)}/traces/${encodeURIComponent(sampleId)}`,
 	)
 }
 
 export async function fetchBadCases(runId: string) {
 	return requestJson<import('@speedo/shared').BadCaseAnalysisReport>(
-		`/api/runs/${encodeURIComponent(runId)}/bad-cases`,
+		`/api/stt/runs/${encodeURIComponent(runId)}/bad-cases`,
 	)
 }
 
@@ -193,7 +193,7 @@ export async function saveSampleAudit(
 	auditNote: string | null
 }> {
 	return requestJson(
-		`/api/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}/audit`,
+		`/api/stt/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}/audit`,
 		{
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
@@ -206,7 +206,7 @@ export async function setRunExcludedFromModelStats(
 	runId: string,
 	excluded: boolean,
 ): Promise<{ runId: string; excluded: boolean; excludedRunIds: string[] }> {
-	return requestJson(`/api/runs/${encodeURIComponent(runId)}/exclude`, {
+	return requestJson(`/api/stt/runs/${encodeURIComponent(runId)}/exclude`, {
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ excluded }),
@@ -219,7 +219,7 @@ export async function launchSingleRun(params: {
 	selector: DatasetRunSelector
 	invokeConfig?: EvalInvokeConfig
 }): Promise<{ accepted: boolean; matchedCount: number }> {
-	return requestJson('/api/runs', {
+	return requestJson('/api/stt/runs', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(params),
@@ -232,7 +232,7 @@ export async function launchEvalGroup(params: {
 	selector: DatasetRunSelector
 	specs: Array<{ providerId: string; mode: EvalMode; invokeConfig?: EvalInvokeConfig }>
 }): Promise<{ accepted: boolean; group: EvalGroupRecord; matchedCount: number }> {
-	return requestJson('/api/groups', {
+	return requestJson('/api/stt/groups', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(params),
@@ -244,7 +244,7 @@ export async function groupExistingRuns(params: {
 	runIds: string[]
 	baselineRunId?: string
 }): Promise<{ group: EvalGroupRecord }> {
-	return requestJson('/api/groups/from-runs', {
+	return requestJson('/api/stt/groups/from-runs', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(params),
@@ -260,7 +260,7 @@ export async function triggerRescore(params: {
 	elapsedMs: number
 	normalizerVersion: string
 }> {
-	return requestJson('/api/runs/rescore', {
+	return requestJson('/api/stt/runs/rescore', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(params),
@@ -285,7 +285,7 @@ export async function triggerSemanticJudge(
 		elapsedMs: number
 	} | null
 }> {
-	return requestJson(`/api/runs/${encodeURIComponent(runId)}/semantic-judge`, {
+	return requestJson(`/api/stt/runs/${encodeURIComponent(runId)}/semantic-judge`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(options ?? {}),
@@ -297,7 +297,7 @@ export async function compareRuns(params: {
 	candidateRunId: string
 	metric: 'norm' | 'fmt'
 }): Promise<CompareRunsResponse> {
-	return requestJson<CompareRunsResponse>('/api/compare', {
+	return requestJson<CompareRunsResponse>('/api/stt/compare', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(params),
@@ -311,7 +311,7 @@ export async function runPlaygroundCase(params: {
 	hotwords: string[]
 	title?: string
 }): Promise<{ session: PlaygroundSessionRecord }> {
-	return requestJson('/api/playground/run', {
+	return requestJson('/api/stt/playground/run', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({
@@ -334,7 +334,7 @@ export async function runPlaygroundAudio(params: {
 	form.append('targets', JSON.stringify(params.targets))
 	form.append('hotwords', params.hotwords.join(','))
 	form.append('audio', params.audioBlob, 'playground.wav')
-	return requestJson('/api/playground/run', {
+	return requestJson('/api/stt/playground/run', {
 		method: 'POST',
 		body: form,
 	})
@@ -347,7 +347,7 @@ export async function triggerAiEvaluation(params: {
 	force?: boolean
 	async?: boolean
 }): Promise<{ evaluation: AiEvaluationRecord; cached?: boolean; queued?: boolean }> {
-	return requestJson('/api/ai-evaluations', {
+	return requestJson('/api/stt/ai-evaluations', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(params),
@@ -407,7 +407,7 @@ export async function syncFromRosoSettings(): Promise<{
 }
 
 export async function probeProvider(providerId: string): Promise<ProviderProbeResult> {
-	return requestJson(`/api/providers/${encodeURIComponent(providerId)}/probe`, {
+	return requestJson(`/api/stt/providers/${encodeURIComponent(providerId)}/probe`, {
 		method: 'POST',
 	})
 }
@@ -420,14 +420,14 @@ export interface SuiteSourcesMutationResponse {
 }
 
 export async function fetchSuiteSources(): Promise<SuiteSourcesMutationResponse> {
-	return requestJson('/api/suite-sources')
+	return requestJson('/api/stt/suite-sources')
 }
 
 export async function addSuiteSourceApi(
 	path: string,
 	label?: string,
 ): Promise<SuiteSourcesMutationResponse> {
-	return requestJson('/api/suite-sources', {
+	return requestJson('/api/stt/suite-sources', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ path, ...(label?.trim() ? { label: label.trim() } : {}) }),
@@ -438,7 +438,7 @@ export async function updateSuiteSourceApi(
 	id: string,
 	patch: { enabled?: boolean; label?: string },
 ): Promise<SuiteSourcesMutationResponse> {
-	return requestJson(`/api/suite-sources/${encodeURIComponent(id)}`, {
+	return requestJson(`/api/stt/suite-sources/${encodeURIComponent(id)}`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(patch),
@@ -446,13 +446,13 @@ export async function updateSuiteSourceApi(
 }
 
 export async function deleteSuiteSourceApi(id: string): Promise<SuiteSourcesMutationResponse> {
-	return requestJson(`/api/suite-sources/${encodeURIComponent(id)}`, {
+	return requestJson(`/api/stt/suite-sources/${encodeURIComponent(id)}`, {
 		method: 'DELETE',
 	})
 }
 
 export async function reloadSuiteSourcesApi(): Promise<SuiteSourcesMutationResponse> {
-	return requestJson('/api/suite-sources/reload', { method: 'POST' })
+	return requestJson('/api/stt/suite-sources/reload', { method: 'POST' })
 }
 
 export async function browseFoldersApi(path?: string): Promise<FolderBrowseResponse> {
@@ -468,7 +468,7 @@ export async function pickNativeFolderApi(): Promise<NativeFolderPickResponse> {
 }
 
 export function subscribeRunEvents(onEvent: (ev: RunStreamSseEvent) => void): () => void {
-	const es = new EventSource('/api/runs/events')
+	const es = new EventSource('/api/stt/runs/events')
 	const eventTypes: Array<RunStreamSseEvent['type']> = [
 		'snapshot',
 		'group_started',

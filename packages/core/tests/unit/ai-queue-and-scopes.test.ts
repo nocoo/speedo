@@ -196,7 +196,7 @@ describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 
 		try {
 			// 1) Launch standalone run -> should auto-trigger run AI analysis
-			const runLaunch = await call('/api/runs', {
+			const runLaunch = await call('/api/stt/runs', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -219,7 +219,7 @@ describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 			expect(autoRunEvals[0]?.triggerSource).toBe('auto')
 
 			// 2) Launch eval group -> should auto-trigger group AI analysis (not per-run spam)
-			const groupLaunch = await call('/api/groups', {
+			const groupLaunch = await call('/api/stt/groups', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -242,14 +242,14 @@ describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 			expect(autoGroupEvals[0]?.triggerSource).toBe('auto')
 
 			// 3) Cross-run case history endpoint
-			const histRes = await call(`/api/datasets/${datasetId}/cases/c1/history`)
+			const histRes = await call(`/api/stt/datasets/${datasetId}/cases/c1/history`)
 			expect(histRes.status).toBe(200)
 			const histJson = await histRes.json()
 			expect(histJson.sampleId).toBe('c1')
 			expect(histJson.outcomes.length).toBe(3)
 
 			// 4) Model-scope AI evaluation (with track='all' and track='batch')
-			const modelAiRes = await call('/api/ai-evaluations', {
+			const modelAiRes = await call('/api/stt/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ scope: 'model', targetId: 'mock', track: 'all' }),
@@ -261,7 +261,7 @@ describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 			expect(modelEval.status).toBe('completed')
 
 			// 5) Suite-scope AI evaluation
-			const suiteAiRes = await call('/api/ai-evaluations', {
+			const suiteAiRes = await call('/api/stt/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ scope: 'suite', targetId: datasetId }),
@@ -272,7 +272,7 @@ describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 			expect(suiteEval.status).toBe('completed')
 
 			// 6) Case-scope AI evaluation (targetId = "${datasetId}::${sampleId}")
-			const caseAiRes = await call('/api/ai-evaluations', {
+			const caseAiRes = await call('/api/stt/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ scope: 'case', targetId: `${datasetId}::c1` }),
@@ -284,7 +284,7 @@ describe('Phase 2: Proactive AI Queue & 5-Scope Diagnostics (TDD)', () => {
 			expect(Array.isArray(caseEval.structured?.caseVerdicts)).toBe(true)
 
 			// 7) Async queue endpoint returns 202 immediately
-			const asyncRes = await call('/api/ai-evaluations', {
+			const asyncRes = await call('/api/stt/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
