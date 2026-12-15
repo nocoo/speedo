@@ -214,6 +214,20 @@ export function VendorLogoGlyph({
 		)
 	}
 
+	if (id === 'fish' || id === 'kiwy') {
+		return (
+			<g>
+				<rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#0EA5E9" fillOpacity="0.16" />
+				<path
+					d="M5.5 12c2.2-3.4 6-4.5 9.2-2.6 1.4.8 2.4 1.9 3.8 2.6-1.4.7-2.4 1.8-3.8 2.6-3.2 1.9-7 .8-9.2-2.6Z"
+					fill="#0284C7"
+				/>
+				<path d="M5.5 12L3.3 9.7v4.6L5.5 12Z" fill="#0369A1" />
+				<circle cx="14.2" cy="11.3" r="0.9" fill="#F8FAFC" />
+			</g>
+		)
+	}
+
 	if (id === 'speedo') {
 		return (
 			<g>

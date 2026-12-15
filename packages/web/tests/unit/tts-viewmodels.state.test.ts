@@ -632,7 +632,7 @@ describe('TTS Models, Replay Studio & Live Runs ViewModels', () => {
 		expect(markers[1]?.tone).toBe('danger')
 		expect(markers[1]?.seekStartSec).toBe(1.7)
 		expect(markers[1]?.seekEndSec).toBe(5.6)
-		expect(markers[2]?.tone).toBe('accent')
+		expect(markers[2]?.tone).toBe('info')
 		expect(projectAnomalySpans([], 0)).toEqual([])
 
 		expect(applyRatingHotkey(null, '4')).toBe(4)

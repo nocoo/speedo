@@ -3,6 +3,7 @@ import { commonEn, commonZh } from './messages/common.ts'
 import { modelsRunsEn, modelsRunsZh } from './messages/models-runs.ts'
 import { suitesCasesEn, suitesCasesZh } from './messages/suites-cases.ts'
 import { tooltipsEn, tooltipsZh } from './messages/tooltips.ts'
+import { ttsEn, ttsZh } from './messages/tts.ts'
 
 export type Locale = 'zh' | 'en'
 export type I18nParams = Record<string, string | number>
@@ -15,6 +16,7 @@ export const DOMAIN_MESSAGE_BUCKETS = {
 	suitesCases: { en: suitesCasesEn, zh: suitesCasesZh },
 	modelsRuns: { en: modelsRunsEn, zh: modelsRunsZh },
 	analytics: { en: analyticsEn, zh: analyticsZh },
+	tts: { en: ttsEn, zh: ttsZh },
 } as const
 
 const enMessages = {
@@ -23,6 +25,7 @@ const enMessages = {
 	...suitesCasesEn,
 	...modelsRunsEn,
 	...analyticsEn,
+	...ttsEn,
 } as const
 
 const zhMessages: Record<keyof typeof enMessages, string> = {
@@ -31,6 +34,7 @@ const zhMessages: Record<keyof typeof enMessages, string> = {
 	...suitesCasesZh,
 	...modelsRunsZh,
 	...analyticsZh,
+	...ttsZh,
 }
 
 export type MessageKey = keyof typeof enMessages

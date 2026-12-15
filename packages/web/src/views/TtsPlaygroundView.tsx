@@ -1,0 +1,367 @@
+import { Badge } from '@nocoo/basalt/components/badge'
+import { Button } from '@nocoo/basalt/components/button'
+import { Checkbox } from '@nocoo/basalt/components/checkbox'
+import { Empty } from '@nocoo/basalt/components/empty'
+import { Field } from '@nocoo/basalt/components/field'
+import { Input } from '@nocoo/basalt/components/input'
+import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { Textarea } from '@nocoo/basalt/components/textarea'
+import { toast } from '@nocoo/basalt/components/toast'
+import { Play } from '@nocoo/basalt/icons'
+import type { TtsMode, TtsPlaygroundSessionRecord, TtsProviderDescriptor } from '@speedo/shared'
+import { useEffect, useId, useState } from 'react'
+import { CountPill } from '../components/MetricBadges.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
+import { TtsAudioPlayer } from '../components/TtsAudioPlayer.tsx'
+import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import { ttsPlaygroundAudioUrl, useTtsPlaygroundActions } from '../services/use-tts-hooks.ts'
+
+const LANGUAGES = ['zh-en', 'zh', 'en', 'ja', 'ko'] as const
+
+interface TargetOption {
+	key: string
+	providerId: string
+	displayName: string
+	voiceId: string
+	voiceName: string
+	mode: TtsMode
+}
+
+export function TtsPlaygroundView({
+	providers,
+	initialSessions,
+	initialDraft,
+	onSessionCreated,
+}: {
+	providers: readonly TtsProviderDescriptor[]
+	initialSessions: readonly TtsPlaygroundSessionRecord[]
+	initialDraft?: {
+		text?: string
+		language?: string
+		instruct?: string
+		providerId?: string
+		voiceId?: string
+	} | null
+	onSessionCreated: () => void
+}) {
+	const targetIdPrefix = useId()
+	const { t } = useI18n()
+	const { sessions, running, synthesize } = useTtsPlaygroundActions(initialSessions)
+	const [promptText, setPromptText] = useState(
+		initialDraft?.text || '今天我们来聊聊本地语音合成与播客音频评测标准。',
+	)
+	const [language, setLanguage] = useState(initialDraft?.language || 'zh-en')
+	const [instruct, setInstruct] = useState(initialDraft?.instruct || '')
+	const [activeSession, setActiveSession] = useState<TtsPlaygroundSessionRecord | null>(
+		initialSessions[0] ?? null,
+	)
+
+	const availableTargets: TargetOption[] = providers.flatMap((p) => {
+		const voice = p.voices[0]
+		if (!voice) return []
+		const vId =
+			initialDraft?.providerId === p.providerId && initialDraft.voiceId
+				? initialDraft.voiceId
+				: voice.voiceId
+		const vObj = p.voices.find((v) => v.voiceId === vId) ?? voice
+		return [
+			{
+				key: `${p.providerId}::${vObj.voiceId}`,
+				providerId: p.providerId,
+				displayName: p.displayName,
+				voiceId: vObj.voiceId,
+				voiceName: vObj.displayName,
+				mode: p.capabilities.supportsSync ? 'sync' : 'async_longform',
+			},
+		]
+	})
+
+	const [selectedTargetKeys, setSelectedTargetKeys] = useState<string[]>(() => {
+		if (initialDraft?.providerId) {
+			const match = availableTargets.find((opt) => opt.providerId === initialDraft.providerId)
+			if (match) return [match.key]
+		}
+		const mockOpt = availableTargets.find((opt) => opt.providerId === 'mock-tts')
+		if (mockOpt) return [mockOpt.key]
+		const configuredFirst = availableTargets.find((opt) =>
+			providers.some((p) => p.providerId === opt.providerId && p.configured),
+		)
+		return configuredFirst
+			? [configuredFirst.key]
+			: availableTargets[0]
+				? [availableTargets[0].key]
+				: []
+	})
+
+	useEffect(() => {
+		if (!initialDraft) return
+		if (initialDraft.text) setPromptText(initialDraft.text)
+		if (initialDraft.language) setLanguage(initialDraft.language)
+		if (initialDraft.instruct !== undefined) setInstruct(initialDraft.instruct)
+		if (initialDraft.providerId) {
+			const voice =
+				initialDraft.voiceId ??
+				providers.find((p) => p.providerId === initialDraft.providerId)?.voices[0]?.voiceId
+			if (voice) {
+				setSelectedTargetKeys([`${initialDraft.providerId}::${voice}`])
+			}
+		}
+	}, [initialDraft, providers])
+
+	const toggleTarget = (key: string) => {
+		setSelectedTargetKeys((prev) =>
+			prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
+		)
+	}
+
+	const handleSynthesize = async () => {
+		const targets = availableTargets
+			.filter((opt) => selectedTargetKeys.includes(opt.key))
+			.map((opt) => ({
+				providerId: opt.providerId,
+				voiceId: opt.voiceId,
+				mode: opt.mode,
+			}))
+		if (!promptText.trim() || targets.length === 0) {
+			toast.warning(t('tts.playground.missingInputToast'))
+			return
+		}
+		try {
+			const created = await synthesize({
+				promptText: promptText.trim(),
+				language,
+				...(instruct.trim() ? { instruct: instruct.trim() } : {}),
+				targets,
+			})
+			setActiveSession(created)
+			onSessionCreated()
+			toast.success(t('tts.playground.doneToast', { count: created.outputs.length }))
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		}
+	}
+
+	return (
+		<div className="space-y-basalt-layout-lg">
+			<WorkspacePageHeader
+				title={t('nav.tts.playground')}
+				description={t('tts.playground.subtitle')}
+			/>
+
+			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+				<LayerCard className="xl:col-span-5">
+					<LayerCard.Header divided>
+						<span className="font-semibold text-basalt-foreground">
+							{t('tts.playground.composerTitle')}
+						</span>
+					</LayerCard.Header>
+					<LayerCard.Body className="space-y-4">
+						<Field label={t('tts.playground.promptLabel')}>
+							<Textarea
+								rows={4}
+								value={promptText}
+								onChange={(e) => setPromptText(e.target.value)}
+								placeholder={t('tts.playground.promptPlaceholder')}
+							/>
+						</Field>
+
+						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+							<Field label={t('tts.playground.languageLabel')}>
+								<Select value={language} onValueChange={setLanguage}>
+									<SelectTrigger>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{LANGUAGES.map((lang) => (
+											<SelectItem key={lang} value={lang}>
+												{lang}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
+							<Field label={t('tts.playground.instructLabel')}>
+								<Input
+									value={instruct}
+									onChange={(e) => setInstruct(e.target.value)}
+									placeholder={t('tts.playground.instructPlaceholder')}
+								/>
+							</Field>
+						</div>
+
+						<Field label={t('tts.playground.targetsLabel')}>
+							<div className="space-y-2">
+								{availableTargets.map((opt) => {
+									const checked = selectedTargetKeys.includes(opt.key)
+									const cbId = `${targetIdPrefix}_${opt.key}`
+									return (
+										<div
+											key={opt.key}
+											className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 px-3 py-2 text-xs hover:bg-basalt-muted/20"
+										>
+											<div className="flex items-center gap-2">
+												<Checkbox
+													id={cbId}
+													checked={checked}
+													onCheckedChange={() => toggleTarget(opt.key)}
+												/>
+												<label
+													htmlFor={cbId}
+													className="cursor-pointer font-medium text-basalt-foreground"
+												>
+													{opt.displayName}
+												</label>
+											</div>
+											<Badge tone="neutral" variant="soft">
+												{opt.voiceName}
+											</Badge>
+										</div>
+									)
+								})}
+							</div>
+						</Field>
+
+						<Button
+							type="button"
+							disabled={running}
+							className="w-full"
+							onClick={() => void handleSynthesize()}
+						>
+							<Play className="size-3.5" />
+							{running ? t('tts.playground.synthesizing') : t('tts.playground.synthesizeBtn')}
+						</Button>
+					</LayerCard.Body>
+				</LayerCard>
+
+				<div className="space-y-basalt-layout xl:col-span-7">
+					<LayerCard>
+						<LayerCard.Header divided>
+							<span className="font-semibold text-basalt-foreground">
+								{t('tts.playground.outputsTitle')}
+							</span>
+							{activeSession ? <CountPill count={activeSession.outputs.length} /> : null}
+						</LayerCard.Header>
+						<LayerCard.Body className="space-y-3">
+							{!activeSession ? (
+								<Empty title={t('tts.playground.emptyOutputs')} size="sm" />
+							) : (
+								activeSession.outputs.map((out) => (
+									<div
+										key={out.targetKey}
+										className="space-y-2 rounded-basalt-md border border-basalt-border/75 bg-basalt-background/40 p-3.5"
+									>
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<div className="flex items-center gap-2">
+												<span className="font-semibold text-basalt-foreground">
+													{out.providerId}
+												</span>
+												<Badge tone="neutral" variant="soft">
+													{out.voiceId}
+												</Badge>
+											</div>
+											<div className="flex flex-wrap items-center gap-1.5 font-basalt-mono text-xs">
+												{out.ttfaMs !== undefined && out.ttfaMs !== null ? (
+													<Badge tone="info" variant="soft">
+														TTFA {Math.round(out.ttfaMs)}ms
+													</Badge>
+												) : null}
+												{out.sampleRate ? (
+													<Badge tone="neutral" variant="outline">
+														{(out.sampleRate / 1000).toFixed(1).replace(/\.0$/, '')}kHz
+													</Badge>
+												) : null}
+												{out.acoustic?.lufsIntegrated !== null &&
+												out.acoustic?.lufsIntegrated !== undefined ? (
+													<Badge tone="neutral" variant="soft">
+														LUFS {out.acoustic.lufsIntegrated.toFixed(1)}
+													</Badge>
+												) : null}
+												{out.acoustic?.snrDb !== null && out.acoustic?.snrDb !== undefined ? (
+													<Badge
+														tone={out.acoustic.snrDb >= 25 ? 'success' : 'warning'}
+														variant="soft"
+													>
+														SNR {out.acoustic.snrDb.toFixed(1)}dB
+													</Badge>
+												) : null}
+											</div>
+										</div>
+
+										{out.callStatus === 'ok' && out.audioRelPath ? (
+											<TtsAudioPlayer
+												compact
+												src={ttsPlaygroundAudioUrl(activeSession.sessionId, out.targetKey)}
+												durationHintMs={out.durationMs}
+												lufsIntegrated={out.acoustic?.lufsIntegrated}
+											/>
+										) : (
+											<div className="text-xs text-rose-500">
+												{out.errorMessage || out.callStatus}
+											</div>
+										)}
+
+										{out.acoustic && out.acoustic.defectFlags.length > 0 ? (
+											<div className="flex flex-wrap gap-1">
+												{out.acoustic.defectFlags.map((flag) => (
+													<Badge key={flag} tone="warning" variant="soft" className="text-[11px]">
+														{flag}
+													</Badge>
+												))}
+											</div>
+										) : null}
+									</div>
+								))
+							)}
+						</LayerCard.Body>
+					</LayerCard>
+
+					<LayerCard>
+						<LayerCard.Header divided>
+							<span className="font-semibold text-basalt-foreground">
+								{t('tts.playground.historyTitle')}
+							</span>
+							<CountPill count={sessions.length} />
+						</LayerCard.Header>
+						<LayerCard.Body className="divide-y divide-basalt-border/60 p-0">
+							{sessions.length === 0 ? (
+								<div className="p-4 text-xs text-basalt-muted-foreground">
+									{t('tts.playground.emptyHistory')}
+								</div>
+							) : (
+								sessions.slice(0, 8).map((sess) => (
+									<button
+										key={sess.sessionId}
+										type="button"
+										onClick={() => setActiveSession(sess)}
+										className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-xs transition-colors hover:bg-basalt-muted/20 ${
+											activeSession?.sessionId === sess.sessionId ? 'bg-basalt-primary/5' : ''
+										}`}
+									>
+										<span className="truncate font-medium text-basalt-foreground">
+											{sess.title}
+										</span>
+										<div className="flex shrink-0 items-center gap-2">
+											<Badge tone="neutral" variant="soft">
+												{sess.outputs.length}
+											</Badge>
+											<span className="font-basalt-mono text-basalt-muted-foreground">
+												{sess.language}
+											</span>
+										</div>
+									</button>
+								))
+							)}
+						</LayerCard.Body>
+					</LayerCard>
+				</div>
+			</div>
+		</div>
+	)
+}

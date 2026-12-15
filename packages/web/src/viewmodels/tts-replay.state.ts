@@ -19,7 +19,7 @@ export interface TtsWaveformMarker {
 	endMs: number
 	seekStartSec: number
 	seekEndSec: number
-	tone: 'warning' | 'danger' | 'accent'
+	tone: 'warning' | 'danger' | 'info'
 	detail?: string
 }
 
@@ -70,7 +70,7 @@ export function defaultTtsSampleFilter(): TtsSampleFilterState {
 	}
 }
 
-function classifyMarkerTone(kind: TtsAnomalySpanKind): 'warning' | 'danger' | 'accent' {
+function classifyMarkerTone(kind: TtsAnomalySpanKind): 'warning' | 'danger' | 'info' {
 	switch (kind) {
 		case 'leading_silence':
 		case 'trailing_silence':
@@ -81,7 +81,7 @@ function classifyMarkerTone(kind: TtsAnomalySpanKind): 'warning' | 'danger' | 'a
 		case 'timbre_shift':
 		case 'env_shift':
 		case 'spurious_speaker_swap':
-			return 'accent'
+			return 'info'
 	}
 }
 

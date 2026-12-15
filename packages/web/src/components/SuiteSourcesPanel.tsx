@@ -27,6 +27,7 @@ import type { FolderBrowseResponse, SuiteSourceStatus } from '@speedo/shared'
 import { useMemo, useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useSuiteSourcesController } from '../services/use-speedo-hooks.ts'
+import { useTtsSuiteSourcesController } from '../services/use-tts-hooks.ts'
 import {
 	buildFolderBreadcrumbs,
 	deriveDefaultSourceLabel,
@@ -37,15 +38,23 @@ import {
 import { CountPill, InfoBadge } from './MetricBadges.tsx'
 
 export function SuiteSourcesPanel({
+	domain = 'stt',
 	initialSources,
 	embedded = false,
 	onSourcesChanged,
 }: {
+	domain?: 'stt' | 'tts'
 	initialSources?: readonly SuiteSourceStatus[]
 	embedded?: boolean
 	onSourcesChanged: () => void
 }) {
 	const { t } = useI18n()
+	const sttCtrl = useSuiteSourcesController(initialSources, onSourcesChanged, (err) =>
+		toast.danger(err.message),
+	)
+	const ttsCtrl = useTtsSuiteSourcesController(initialSources, onSourcesChanged, (err) =>
+		toast.danger(err.message),
+	)
 	const {
 		sources,
 		addSource,
@@ -54,9 +63,7 @@ export function SuiteSourcesPanel({
 		reloadSources,
 		browseFolders,
 		pickNativeFolder,
-	} = useSuiteSourcesController(initialSources, onSourcesChanged, (err) =>
-		toast.danger(err.message),
-	)
+	} = domain === 'tts' ? ttsCtrl : sttCtrl
 
 	const [pathInput, setPathInput] = useState('')
 	const [labelInput, setLabelInput] = useState('')

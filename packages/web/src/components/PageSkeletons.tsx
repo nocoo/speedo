@@ -665,7 +665,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 			})}
 			className="block w-full space-y-basalt-layout-lg"
 		>
-			{route === 'leaderboard' ? (
+			{route === 'leaderboard' || route === 'tts-leaderboard' ? (
 				<>
 					<PageHeaderSkeleton actionWidths={[220, 148, 176]} pillActions />
 					<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2 xl:grid-cols-3">

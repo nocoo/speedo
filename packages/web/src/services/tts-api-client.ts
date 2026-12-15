@@ -33,7 +33,7 @@ async function requestTtsJson<T>(url: string, init?: RequestInit): Promise<T> {
 export interface TtsSuiteSourcesMutationResponse {
 	suiteSources: SuiteSourceStatus[]
 	datasets: TtsDatasetCatalogEntry[]
-	source?: unknown
+	source?: SuiteSourceStatus
 	deleted?: boolean
 }
 

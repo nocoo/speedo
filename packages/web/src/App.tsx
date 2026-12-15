@@ -3,7 +3,12 @@ import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
 import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
-import type { DatasetRunSelector, EvalMode, OverviewResponse } from '@speedo/shared'
+import type {
+	DatasetRunSelector,
+	EvalMode,
+	OverviewResponse,
+	TtsOverviewResponse,
+} from '@speedo/shared'
 import {
 	type AnchorHTMLAttributes,
 	Suspense,
@@ -26,6 +31,11 @@ import {
 	triggerRescore,
 } from './services/api-client.ts'
 import {
+	fetchTtsOverview,
+	subscribeTtsRunEvents,
+	triggerTtsRescore,
+} from './services/tts-api-client.ts'
+import {
 	initialLiveExecutionState,
 	markLaunchPending,
 	reduceLiveExecutionEvent,
@@ -35,18 +45,26 @@ import { buildModelCatalogEntries } from './viewmodels/models.state.ts'
 import {
 	type NavigationState,
 	type SpeedoHistoryState,
+	type WorkspaceDomain,
 	type WorkspaceRoute,
 	buildWorkspaceHeaderTrail,
 	describeReturnTargetLabel,
+	getRouteDomain,
 	parseHistoryState,
 	parseNavigationLocation,
 	resolveBackNavigation,
 	resolveReplayTab,
+	resolveTtsReplayTab,
 	serializeNavigationUrl,
 } from './viewmodels/navigation.state.ts'
 import { formatRunTimestamp } from './viewmodels/run-identity.state.ts'
 import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.state.ts'
 import { buildSuiteRows } from './viewmodels/suites.state.ts'
+import {
+	buildTtsSidebarTelemetry,
+	initialTtsLiveState,
+	reduceTtsLiveEvent,
+} from './viewmodels/tts-runs.state.ts'
 import { LeaderboardView } from './views/LeaderboardView.tsx'
 
 const AiReportsView = lazy(() =>
@@ -79,6 +97,24 @@ const SettingsView = lazy(() =>
 const SuitesView = lazy(() =>
 	import('./views/SuitesView.tsx').then((m) => ({ default: m.SuitesView })),
 )
+const TtsSuitesView = lazy(() =>
+	import('./views/TtsSuitesView.tsx').then((m) => ({ default: m.TtsSuitesView })),
+)
+const TtsModelsView = lazy(() =>
+	import('./views/TtsModelsView.tsx').then((m) => ({ default: m.TtsModelsView })),
+)
+const TtsPlaygroundView = lazy(() =>
+	import('./views/TtsPlaygroundView.tsx').then((m) => ({ default: m.TtsPlaygroundView })),
+)
+const TtsRunsView = lazy(() =>
+	import('./views/TtsRunsView.tsx').then((m) => ({ default: m.TtsRunsView })),
+)
+const TtsLeaderboardView = lazy(() =>
+	import('./views/TtsLeaderboardView.tsx').then((m) => ({ default: m.TtsLeaderboardView })),
+)
+const TtsReplayStudioView = lazy(() =>
+	import('./views/TtsReplayStudioView.tsx').then((m) => ({ default: m.TtsReplayStudioView })),
+)
 
 export function App() {
 	const { locale, t } = useI18n()
@@ -93,6 +129,25 @@ export function App() {
 	const [scrollIntent, setScrollIntent] = useState<AppScrollIntent>({ seq: 0, mode: 'top' })
 	const [collapsed, setCollapsed] = useState(false)
 	const [overview, setOverview] = useState<OverviewResponse | null>(null)
+	const [ttsOverview, setTtsOverview] = useState<TtsOverviewResponse | null>(null)
+	const [ttsLoading, setTtsLoading] = useState(true)
+	const [ttsLiveState, setTtsLiveState] = useState(initialTtsLiveState)
+	const [lastDomain, setLastDomain] = useState<WorkspaceDomain>(() => {
+		const initial = parseNavigationLocation(window.location.pathname, window.location.search)
+		const d = getRouteDomain(initial.view)
+		return d === 'shared' ? 'stt' : d
+	})
+	const [ttsPlaygroundDraft, setTtsPlaygroundDraft] = useState<{
+		text?: string
+		language?: string
+		instruct?: string
+		providerId?: string
+		voiceId?: string
+	} | null>(null)
+	const [ttsPendingRunSpec, setTtsPendingRunSpec] = useState<{
+		providerId: string
+		voiceId?: string
+	} | null>(null)
 	const [aiStreamDrafts, setAiStreamDrafts] = useState<Record<string, string>>({})
 	const [loading, setLoading] = useState(true)
 	const [liveState, setLiveState] = useState(initialLiveExecutionState)
@@ -277,9 +332,28 @@ export function App() {
 		}
 	}, [])
 
+	const loadTtsOverview = useCallback(async () => {
+		try {
+			const data = await fetchTtsOverview()
+			setTtsOverview(data)
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		} finally {
+			setTtsLoading(false)
+		}
+	}, [])
+
 	useEffect(() => {
 		void loadOverview()
-	}, [loadOverview])
+		void loadTtsOverview()
+	}, [loadOverview, loadTtsOverview])
+
+	useEffect(() => {
+		const d = getRouteDomain(nav.view)
+		if (d !== 'shared') {
+			setLastDomain(d)
+		}
+	}, [nav.view])
 
 	useEffect(() => {
 		const initialParsed = parseNavigationLocation(window.location.pathname, window.location.search)
@@ -349,17 +423,49 @@ export function App() {
 		})
 	}, [loadOverview])
 
+	useEffect(() => {
+		return subscribeTtsRunEvents((ev) => {
+			setTtsLiveState((prev) => reduceTtsLiveEvent(prev, ev))
+			if (ev.type === 'tts_run_completed' || ev.type === 'tts_judge_completed') {
+				void loadTtsOverview()
+			}
+		})
+	}, [loadTtsOverview])
+
+	const routeDomain = getRouteDomain(nav.view)
+	const activeDomain: WorkspaceDomain = routeDomain === 'shared' ? lastDomain : routeDomain
+
+	const handleSwitchDomain = useCallback(
+		(domain: WorkspaceDomain) => {
+			setLastDomain(domain)
+			navigate({ view: domain === 'tts' ? 'tts-leaderboard' : 'leaderboard' })
+		},
+		[navigate],
+	)
+
 	const handleRescoreAll = async () => {
 		setRescoring(true)
 		try {
-			const res = await triggerRescore({ all: true })
-			toast.success(
-				t('common.rescoredToast', {
-					count: res.rescoredCount,
-					ms: Math.round(res.elapsedMs),
-				}),
-			)
-			await loadOverview()
+			if (activeDomain === 'tts') {
+				const started = performance.now()
+				const res = await triggerTtsRescore({ all: true })
+				toast.success(
+					t('common.rescoredToast', {
+						count: res.rescoredCount,
+						ms: Math.round(performance.now() - started),
+					}),
+				)
+				await loadTtsOverview()
+			} else {
+				const res = await triggerRescore({ all: true })
+				toast.success(
+					t('common.rescoredToast', {
+						count: res.rescoredCount,
+						ms: Math.round(res.elapsedMs),
+					}),
+				)
+				await loadOverview()
+			}
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
 		} finally {
@@ -402,11 +508,16 @@ export function App() {
 	activeModelNameRef.current = activeModelName
 
 	const activeRunDisplayLabel = useMemo(() => {
+		if (nav.view === 'tts-replay' && nav.runId && ttsOverview) {
+			const item = ttsOverview.runs.find((r) => r.run.runId === nav.runId)
+			if (!item) return null
+			return `${resolveCanonicalModelName(item.run.providerId)} (${item.run.voiceId})`
+		}
 		if (nav.view !== 'replay' || !nav.runId || !overview) return null
 		const summary = overview.runs.find((r) => r.run.runId === nav.runId)
 		if (!summary) return null
 		return `${resolveCanonicalModelName(summary.run.providerId)} · ${formatRunTimestamp(summary.run.startedAt, summary.run.runId)}`
-	}, [nav.runId, nav.view, overview])
+	}, [nav.runId, nav.view, overview, ttsOverview])
 
 	const headerTrail = useMemo(
 		() =>
@@ -423,8 +534,11 @@ export function App() {
 	)
 
 	const telemetry = useMemo(
-		() => buildSidebarTelemetrySnapshot(overview, liveState, locale),
-		[overview, liveState, locale],
+		() =>
+			activeDomain === 'tts'
+				? buildTtsSidebarTelemetry(ttsOverview, ttsLiveState, locale)
+				: buildSidebarTelemetrySnapshot(overview, liveState, locale),
+		[activeDomain, overview, liveState, ttsOverview, ttsLiveState, locale],
 	)
 
 	const handleToggleExcludeRun = useCallback(
@@ -483,6 +597,126 @@ export function App() {
 		historyState.returnTo && historyState.returnTo.view !== nav.view ? makeBackAction() : undefined
 
 	const renderBody = () => {
+		if (routeDomain === 'tts') {
+			if (ttsLoading || !ttsOverview) {
+				return <WorkspaceRouteSkeleton route={nav.view} />
+			}
+			switch (nav.view) {
+				case 'tts-suites':
+					return (
+						<TtsSuitesView
+							datasets={ttsOverview.datasets}
+							suiteSources={ttsOverview.suiteSources}
+							initialDatasetId={nav.datasetId}
+							onSyncUrl={(datasetId) => syncUrl({ view: 'tts-suites', datasetId })}
+							onLaunchRun={(datasetId) =>
+								navigate({ view: 'tts-runs', datasetId }, { drillDown: true })
+							}
+							onTestSampleInPlayground={(text, language, instruct) => {
+								setTtsPlaygroundDraft({ text, language, instruct })
+								navigate({ view: 'tts-playground' }, { drillDown: true })
+							}}
+							onRefreshOverview={() => {
+								void loadTtsOverview()
+							}}
+						/>
+					)
+				case 'tts-models':
+					return (
+						<TtsModelsView
+							providers={ttsOverview.providers}
+							onTestVoiceInPlayground={(providerId, voiceId) => {
+								setTtsPlaygroundDraft({ providerId, voiceId })
+								navigate({ view: 'tts-playground' }, { drillDown: true })
+							}}
+							onLaunchWithProvider={(providerId, voiceId) => {
+								setTtsPendingRunSpec({ providerId, voiceId })
+								navigate({ view: 'tts-runs' }, { drillDown: true })
+							}}
+						/>
+					)
+				case 'tts-playground':
+					return (
+						<TtsPlaygroundView
+							providers={ttsOverview.providers}
+							initialSessions={ttsOverview.playgroundSessions}
+							initialDraft={ttsPlaygroundDraft}
+							onSessionCreated={() => {
+								void loadTtsOverview()
+							}}
+						/>
+					)
+				case 'tts-runs':
+					return (
+						<TtsRunsView
+							datasets={ttsOverview.datasets}
+							providers={ttsOverview.providers}
+							runs={ttsOverview.runs}
+							excludedRunIds={ttsOverview.excludedRunIds}
+							liveState={ttsLiveState}
+							initialDatasetId={nav.datasetId}
+							initialProviderSpec={ttsPendingRunSpec}
+							onOpenRunDetail={(runId) =>
+								navigate({ view: 'tts-replay', tab: 'detail', runId }, { drillDown: true })
+							}
+							onRefreshOverview={() => {
+								void loadTtsOverview()
+							}}
+						/>
+					)
+				case 'tts-leaderboard':
+					return (
+						<TtsLeaderboardView
+							datasets={ttsOverview.datasets}
+							providers={ttsOverview.providers}
+							runs={ttsOverview.runs}
+							excludedRunIds={ttsOverview.excludedRunIds}
+							abVotesCount={ttsOverview.abVotesCount}
+							onOpenRunDetail={(runId) =>
+								navigate({ view: 'tts-replay', tab: 'detail', runId }, { drillDown: true })
+							}
+							onOpenBlindAb={(baselineRunId, candidateRunId) =>
+								navigate(
+									{
+										view: 'tts-replay',
+										tab: 'ab',
+										...(baselineRunId ? { runId: baselineRunId } : {}),
+										...(candidateRunId ? { compareRunId: candidateRunId } : {}),
+									},
+									{ drillDown: true },
+								)
+							}
+						/>
+					)
+				case 'tts-replay': {
+					const ttsTab = resolveTtsReplayTab(nav)
+					return (
+						<TtsReplayStudioView
+							runs={ttsOverview.runs}
+							anchors={ttsOverview.anchors}
+							initialTab={ttsTab}
+							initialRunId={nav.runId}
+							initialCompareRunId={nav.compareRunId}
+							initialSampleId={nav.sampleId}
+							back={drillReturnBack}
+							onSyncUrl={(next) =>
+								syncUrl({
+									view: 'tts-replay',
+									tab: next.tab,
+									runId: next.runId,
+									compareRunId: next.compareRunId,
+									sampleId: next.sampleId,
+								})
+							}
+							onRefreshOverview={() => {
+								void loadTtsOverview()
+							}}
+						/>
+					)
+				}
+			}
+		}
+
 		if (loading || !overview) {
 			return <WorkspaceRouteSkeleton route={nav.view} />
 		}
@@ -842,6 +1076,8 @@ export function App() {
 							}
 						>
 							<AppFrame
+								activeDomain={activeDomain}
+								onSwitchDomain={handleSwitchDomain}
 								activeRoute={nav.view}
 								breadcrumbs={headerTrail.breadcrumbs}
 								headerTitle={headerTrail.title}
@@ -849,11 +1085,18 @@ export function App() {
 								onIslandElement={handleIslandElement}
 								onNavigate={(view: WorkspaceRoute) => navigate({ view })}
 								onOpenRun={(runId) =>
-									navigate({ view: 'replay', tab: 'detail', runId }, { drillDown: true })
+									navigate(
+										{
+											view: activeDomain === 'tts' ? 'tts-replay' : 'replay',
+											tab: 'detail',
+											runId,
+										},
+										{ drillDown: true },
+									)
 								}
 								collapsed={collapsed}
 								onCollapsedChange={setCollapsed}
-								loading={loading || !overview}
+								loading={activeDomain === 'tts' ? ttsLoading || !ttsOverview : loading || !overview}
 								telemetry={telemetry}
 								normalizerVersion={overview?.normalizerVersion ?? 'norm-ts-v2.0.0'}
 								rescoring={rescoring}

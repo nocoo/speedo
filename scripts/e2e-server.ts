@@ -5,11 +5,14 @@ import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared
 import {
 	DeterministicMockAdapter,
 	EvalDatabase,
+	MockTtsAdapter,
 	analyzeBadCases,
 	buildCanonicalPcm16MonoWav,
 	createSpeedoServer,
 	executeEvaluationRun,
+	executeTtsEvaluationRun,
 	invokeMagpieJudge,
+	rescoreTtsRun,
 	sha256Hex,
 } from '../packages/core/src/index.ts'
 
@@ -432,6 +435,77 @@ async function main(): Promise<void> {
 		},
 		evalPath,
 	)
+
+	// Seed isolated TTS workbench runs, human rating, Blind A/B votes & 5.0 podcast anchor
+	const ttsAnchorsRoot = join(tempDataDir, 'tts', 'anchors')
+	mkdirSync(ttsAnchorsRoot, { recursive: true })
+	writeFileSync(join(ttsAnchorsRoot, 'hisfm-anchor-zh.wav'), createSyntheticWav(1200))
+
+	const builtinTtsSuitesDir = resolve('tts-suites')
+	const ttsRunsRoot = join(tempDataDir, 'tts', 'runs')
+	mkdirSync(ttsRunsRoot, { recursive: true })
+	const mockTts = new MockTtsAdapter()
+
+	const ttsClean = await executeTtsEvaluationRun({
+		evalDb: seedDb,
+		ttsSuiteSources: builtinTtsSuitesDir,
+		ttsRunsRoot,
+		adapter: mockTts,
+		selector: { datasetId: 'tts-smoke-v1.0', maxSamples: 4 },
+		voiceId: 'mock-clean',
+		mode: 'sync',
+		repeatCount: 1,
+		kiwyBaseUrl: 'http://127.0.0.1:37070/v1',
+		mockEnabled: true,
+	})
+	const ttsNoisy = await executeTtsEvaluationRun({
+		evalDb: seedDb,
+		ttsSuiteSources: builtinTtsSuitesDir,
+		ttsRunsRoot,
+		adapter: mockTts,
+		selector: { datasetId: 'tts-smoke-v1.0', maxSamples: 4 },
+		voiceId: 'mock-noisy',
+		mode: 'sync',
+		repeatCount: 1,
+		kiwyBaseUrl: 'http://127.0.0.1:37070/v1',
+		mockEnabled: true,
+	})
+
+	const firstTtsSampleId = ttsClean.scores[0]?.sampleId
+	if (firstTtsSampleId) {
+		seedDb.tts.upsertHumanRating({
+			runId: ttsClean.run.runId,
+			sampleId: firstTtsSampleId,
+			repeatIndex: 0,
+			score05: 4.5,
+			defectTags: [],
+			note: 'Clean seeded studio voice',
+			ratedAt: new Date().toISOString(),
+		})
+		rescoreTtsRun({
+			evalDb: seedDb,
+			ttsSuiteSources: builtinTtsSuitesDir,
+			ttsRunsRoot,
+			runId: ttsClean.run.runId,
+		})
+	}
+
+	for (let i = 0; i < Math.min(2, ttsClean.scores.length); i++) {
+		const sc = ttsClean.scores[i]
+		if (!sc) continue
+		seedDb.tts.insertAbVote({
+			voteId: `ab_e2e_${i}`,
+			datasetId: 'tts-smoke-v1.0',
+			sampleId: sc.sampleId,
+			runAId: ttsClean.run.runId,
+			runBId: ttsNoisy.run.runId,
+			winner: 'a',
+			source: 'human',
+			loudnessMatched: true,
+			note: 'Seeded E2E preference',
+			createdAt: new Date().toISOString(),
+		})
+	}
 	seedDb.close()
 
 	const handle = createSpeedoServer({
@@ -439,6 +513,7 @@ async function main(): Promise<void> {
 		hostname: '127.0.0.1',
 		dataDir: tempDataDir,
 		builtinSuitesDir: datasetsRoot,
+		builtinTtsSuitesDir,
 		staticDir,
 		mockProviders: true,
 	})

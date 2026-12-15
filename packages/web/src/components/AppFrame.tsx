@@ -14,14 +14,17 @@ import {
 	SidebarToggle,
 } from '@nocoo/basalt/components/sidebar'
 import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
+import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import {
 	Activity,
+	AudioLines,
 	Cpu,
 	Database,
 	FileWarning,
 	FlaskConical,
 	Layers,
+	Mic,
 	Play,
 	Settings,
 	Sparkles,
@@ -31,17 +34,23 @@ import { type ReactNode, useEffect, useRef } from 'react'
 import rootPkg from '../../../../package.json'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/index.ts'
-import type { WorkspaceBreadcrumbItem, WorkspaceRoute } from '../viewmodels/navigation.state.ts'
+import type {
+	WorkspaceBreadcrumbItem,
+	WorkspaceDomain,
+	WorkspaceRoute,
+} from '../viewmodels/navigation.state.ts'
 import type { SidebarTelemetrySnapshot } from '../viewmodels/sidebar-telemetry.state.ts'
 import { LocaleToggle } from './LocaleToggle.tsx'
 import { SidebarTelemetryPanel } from './SidebarTelemetryPanel.tsx'
 
-const NAV_ITEMS: Array<{
+type NavItemDef = {
 	route: WorkspaceRoute
 	labelKey: MessageKey
 	group: 'evaluate' | 'analyze' | 'system'
 	icon: typeof Database
-}> = [
+}
+
+const STT_NAV_ITEMS: NavItemDef[] = [
 	{ route: 'suites', labelKey: 'nav.suites', group: 'evaluate', icon: Layers },
 	{ route: 'cases', labelKey: 'nav.cases', group: 'evaluate', icon: Database },
 	{ route: 'models', labelKey: 'nav.models', group: 'evaluate', icon: Cpu },
@@ -54,6 +63,21 @@ const NAV_ITEMS: Array<{
 	{ route: 'settings', labelKey: 'nav.settings', group: 'system', icon: Settings },
 ]
 
+const TTS_NAV_ITEMS: NavItemDef[] = [
+	{ route: 'tts-suites', labelKey: 'nav.tts.suites', group: 'evaluate', icon: Layers },
+	{ route: 'tts-models', labelKey: 'nav.tts.models', group: 'evaluate', icon: Cpu },
+	{
+		route: 'tts-playground',
+		labelKey: 'nav.tts.playground',
+		group: 'evaluate',
+		icon: FlaskConical,
+	},
+	{ route: 'tts-runs', labelKey: 'nav.tts.runs', group: 'evaluate', icon: Play },
+	{ route: 'tts-leaderboard', labelKey: 'nav.tts.leaderboard', group: 'analyze', icon: Trophy },
+	{ route: 'tts-replay', labelKey: 'nav.tts.replay', group: 'analyze', icon: AudioLines },
+	{ route: 'settings', labelKey: 'nav.settings', group: 'system', icon: Settings },
+]
+
 export interface AppScrollIntent {
 	seq: number
 	mode: 'top' | 'restore'
@@ -61,6 +85,8 @@ export interface AppScrollIntent {
 }
 
 export function AppFrame({
+	activeDomain,
+	onSwitchDomain,
 	activeRoute,
 	breadcrumbs,
 	headerTitle,
@@ -77,6 +103,8 @@ export function AppFrame({
 	onRescoreAll,
 	children,
 }: {
+	activeDomain: WorkspaceDomain
+	onSwitchDomain: (domain: WorkspaceDomain) => void
 	activeRoute: WorkspaceRoute
 	breadcrumbs: readonly WorkspaceBreadcrumbItem[]
 	headerTitle: string
@@ -157,8 +185,10 @@ export function AppFrame({
 		}
 	}, [scrollIntent])
 
+	const navItems = activeDomain === 'tts' ? TTS_NAV_ITEMS : STT_NAV_ITEMS
+
 	const renderNavGroup = (group: 'evaluate' | 'analyze' | 'system', label: string) => {
-		const items = NAV_ITEMS.filter((i) => i.group === group)
+		const items = navItems.filter((i) => i.group === group)
 		if (collapsed) {
 			return items.map((item) => {
 				const itemLabel = t(item.labelKey)
@@ -231,6 +261,59 @@ export function AppFrame({
 								/>
 							}
 						/>
+						{!collapsed ? (
+							<div className="px-2 pt-2">
+								<ToggleGroup
+									type="single"
+									value={activeDomain}
+									aria-label={t('nav.domain.switchAria')}
+									onValueChange={(next) => {
+										if (next === 'stt' || next === 'tts') {
+											onSwitchDomain(next)
+										}
+									}}
+									className="grid w-full grid-cols-2"
+								>
+									<ToggleGroupItem
+										value="stt"
+										data-testid="domain-switch-stt"
+										className="h-7 gap-1.5 text-basalt-xs font-medium"
+									>
+										<Mic className="size-3.5 shrink-0" />
+										<span>{t('nav.domain.stt')}</span>
+									</ToggleGroupItem>
+									<ToggleGroupItem
+										value="tts"
+										data-testid="domain-switch-tts"
+										className="h-7 gap-1.5 text-basalt-xs font-medium"
+									>
+										<AudioLines className="size-3.5 shrink-0" />
+										<span>{t('nav.domain.tts')}</span>
+									</ToggleGroupItem>
+								</ToggleGroup>
+							</div>
+						) : (
+							<div className="flex justify-center pt-1.5">
+								<Tooltip delayDuration={0}>
+									<TooltipTrigger asChild>
+										<SidebarIconItem
+											active={false}
+											aria-label={t('nav.domain.switchAria')}
+											onClick={() => onSwitchDomain(activeDomain === 'stt' ? 'tts' : 'stt')}
+										>
+											{activeDomain === 'tts' ? (
+												<AudioLines className="size-basalt-icon-lg shrink-0" />
+											) : (
+												<Mic className="size-basalt-icon-lg shrink-0" />
+											)}
+										</SidebarIconItem>
+									</TooltipTrigger>
+									<TooltipContent side="right" sideOffset={8}>
+										{activeDomain === 'stt' ? t('nav.domain.tts') : t('nav.domain.stt')}
+									</TooltipContent>
+								</Tooltip>
+							</div>
+						)}
 					</SidebarHeader>
 					<SidebarNav>
 						{renderNavGroup('evaluate', t('nav.group.workbench'))}
