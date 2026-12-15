@@ -28,6 +28,7 @@ import {
 	runFrozenSttRoundTrip,
 	scoreTtsTranscript,
 } from './frozen-stt.ts'
+import { synthesizeTextInStreaming } from './streaming-text-in.ts'
 
 export interface TtsSampleTraceArtifact {
 	schemaVersion: '1.0.0'
@@ -419,17 +420,25 @@ export async function executeTtsEvaluationRun(
 		let trace: TtsSampleTraceArtifact
 
 		try {
-			const synth = await options.adapter.synthesize(
-				{
-					sampleId: sample.sampleId,
-					text: sample.text,
-					language: sample.language,
-					voiceId: options.voiceId,
-					instruct: sample.instruct,
-				},
-				{ ...invokeConfig, repeatIndex },
-				taskController.signal,
-			)
+			const reqPayload = {
+				sampleId: sample.sampleId,
+				text: sample.text,
+				language: sample.language,
+				voiceId: options.voiceId,
+				instruct: sample.instruct,
+			}
+			const cfgPayload = { ...invokeConfig, repeatIndex }
+			const synth =
+				mode === 'streaming'
+					? await synthesizeTextInStreaming({
+							adapter: options.adapter,
+							request: reqPayload,
+							config: cfgPayload,
+							signal: taskController.signal,
+							chunkCadenceMs:
+								typeof invokeConfig.chunkCadenceMs === 'number' ? invokeConfig.chunkCadenceMs : 0,
+						})
+					: await options.adapter.synthesize(reqPayload, cfgPayload, taskController.signal)
 
 			if (synth.wavBytes.byteLength <= 44) {
 				throw new Error('Synthesized WAV buffer is empty')
