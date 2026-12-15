@@ -615,6 +615,8 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 				{
 					dataDir: root,
 					builtinSuitesDir: datasetsRoot,
+					rosoDbPath: join(root, 'missing-roso.sqlite'),
+					larkyConfigPath: join(root, 'missing-speedo.env'),
 					env: { SPEEDO_MOCK_PROVIDERS: '1' },
 					write: (s) => cliOut1.push(s),
 				},
@@ -637,6 +639,8 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 			await runSpeedoCli(['run', '--resume', run1, '--json'], {
 				dataDir: root,
 				builtinSuitesDir: datasetsRoot,
+				rosoDbPath: join(root, 'missing-roso.sqlite'),
+				larkyConfigPath: join(root, 'missing-speedo.env'),
 				env: { SPEEDO_MOCK_PROVIDERS: '1' },
 				write: (s) => cliOut2.push(s),
 			})
@@ -649,6 +653,8 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 			await runSpeedoCli(['run', '--resume', run1], {
 				dataDir: root,
 				builtinSuitesDir: datasetsRoot,
+				rosoDbPath: join(root, 'missing-roso.sqlite'),
+				larkyConfigPath: join(root, 'missing-speedo.env'),
 				env: { SPEEDO_MOCK_PROVIDERS: '1' },
 				write: (s) => cliOut3.push(s),
 			})
@@ -658,6 +664,8 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 				runSpeedoCli(['run', '--resume', 'run_nonexistent'], {
 					dataDir: root,
 					builtinSuitesDir: datasetsRoot,
+					rosoDbPath: join(root, 'missing-roso.sqlite'),
+					larkyConfigPath: join(root, 'missing-speedo.env'),
 					env: { SPEEDO_MOCK_PROVIDERS: '1' },
 					write: () => {},
 				}),

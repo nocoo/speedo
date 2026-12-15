@@ -1,6 +1,7 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
@@ -228,6 +229,41 @@ describe('AppSettingsStore & EvalDatabase Persistence Unit', () => {
 		store.update({ gemini: { apiKey: '' } })
 		expect(store.get().gemini.apiKey).toBe('saved-gemini-key')
 		expect(store.syncAzureMaiFromRoso(join(dir, 'missing-roso.sqlite'))).toBe(false)
+
+		const corruptRoso = join(dir, 'corrupt-roso.sqlite')
+		writeFileSync(corruptRoso, 'not-a-sqlite-db')
+		expect(store.syncAzureMaiFromRoso(corruptRoso)).toBe(false)
+
+		const malformedDir = join(dir, 'malformed-roso')
+		mkdirSync(malformedDir, { recursive: true })
+		const malformedDbPath = join(malformedDir, 'app.sqlite')
+		const malformedDb = new Database(malformedDbPath)
+		malformedDb.run('CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT)')
+		malformedDb.run("INSERT INTO app_settings (key, value_json) VALUES ('primary', '{bad-json')")
+		malformedDb.close()
+		expect(store.syncAzureMaiFromRoso(malformedDbPath)).toBe(false)
+
+		const roDir = join(dir, 'wal-readonly-roso')
+		mkdirSync(roDir, { recursive: true })
+		const walRosoPath = join(roDir, 'app.sqlite')
+		const walDb = new Database(walRosoPath)
+		walDb.run('PRAGMA journal_mode = WAL')
+		walDb.run('CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT)')
+		walDb.query('INSERT INTO app_settings (key, value_json) VALUES (?, ?)').run(
+			'primary',
+			JSON.stringify({
+				stt: { maiBaseUrl: 'https://larky.example.com/mai', maiApiKey: 'lky_wal_secret' },
+			}),
+		)
+		walDb.close()
+		chmodSync(roDir, 0o500)
+		try {
+			expect(store.syncAzureMaiFromRoso(walRosoPath)).toBe(true)
+			expect(store.get().azureMai.apiKey).toBe('lky_wal_secret')
+		} finally {
+			chmodSync(roDir, 0o700)
+		}
+
 		store.close()
 
 		const reopened = new AppSettingsStore(join(dir, 'app.sqlite'), {})
@@ -259,6 +295,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			builtinSuitesDir: join(dir, 'datasets'),
 			staticDir,
 			mockProviders: true,
+			rosoDbPath: join(dir, 'missing-roso.sqlite'),
 		})
 		const call = (path: string, init?: RequestInit) =>
 			router.fetch(new Request(`http://speedo.local${path}`, init))
@@ -412,6 +449,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			builtinSuitesDir: join(dir, 'datasets'),
 			staticDir,
 			mockProviders: true,
+			rosoDbPath: join(dir, 'missing-roso.sqlite'),
 		})
 		const call = (path: string, init?: RequestInit) =>
 			router.fetch(new Request(`http://speedo.local${path}`, init))
@@ -661,6 +699,7 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			builtinSuitesDir: join(dir, 'datasets'),
 			staticDir,
 			mockProviders: true,
+			rosoDbPath: join(dir, 'missing-roso.sqlite'),
 		})
 		const call = (path: string, init?: RequestInit) =>
 			router.fetch(new Request(`http://speedo.local${path}`, init))

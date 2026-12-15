@@ -83,6 +83,7 @@ export interface SpeedoServerOptions {
 	staticDir?: string
 	mockProviders?: boolean
 	autoAnalyzeInMock?: boolean
+	rosoDbPath?: string
 	pickFolderNative?: () => Promise<string | null>
 }
 
@@ -1427,7 +1428,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 			}
 
 			if (req.method === 'POST' && pathname === '/api/settings/sync-roso') {
-				const ok = settingsStore.syncAzureMaiFromRoso()
+				const ok = settingsStore.syncAzureMaiFromRoso(options.rosoDbPath)
 				return jsonResponse({ synced: ok, settings: settingsStore.getRedacted() })
 			}
 

@@ -376,6 +376,18 @@ export function redactSpeedoSettings(
 	}
 }
 
+function queryRosoPrimarySettingsJson(target: string): string | null {
+	const rosoDb = new Database(target, { readonly: true })
+	try {
+		const row = rosoDb
+			.query<{ value_json: string }, [string]>('SELECT value_json FROM app_settings WHERE key = ?')
+			.get('primary')
+		return row?.value_json ?? null
+	} finally {
+		rosoDb.close()
+	}
+}
+
 export class AppSettingsStore {
 	private readonly db: Database
 	private readonly env: Record<string, string | undefined>
@@ -592,55 +604,60 @@ export class AppSettingsStore {
 
 	syncAzureMaiFromRoso(rosoDbPath = join(homedir(), '.roso', 'app.sqlite')): boolean {
 		if (!existsSync(rosoDbPath)) return false
-		const rosoDb = new Database(rosoDbPath, { readonly: true })
+		let rawJson: string | null = null
 		try {
-			const row = rosoDb
-				.query<{ value_json: string }, [string]>(
-					'SELECT value_json FROM app_settings WHERE key = ?',
-				)
-				.get('primary')
-			if (!row) return false
-			const parsed = JSON.parse(row.value_json) as {
-				stt?: {
-					maiBaseUrl?: string
-					maiApiKey?: string
-					fastModel?: string
-					maiFastModel?: string
-					streamingDeployment?: string
-					maiStreamingDeployment?: string
-				}
-				llm?: {
-					baseUrl?: string
-					model?: string
-				}
+			rawJson = queryRosoPrimarySettingsJson(rosoDbPath)
+		} catch {
+			try {
+				rawJson = queryRosoPrimarySettingsJson(`file:${encodeURI(rosoDbPath)}?mode=ro&immutable=1`)
+			} catch {
+				return false
 			}
-			const stt = parsed.stt
-			const nextBaseUrl = normalizeLarkyGatewayUrl(stt?.maiBaseUrl ?? '')
-			if (!nextBaseUrl || !isAllowedLarkyGatewayUrl(nextBaseUrl)) return false
-			this.update({
-				azureMai: {
-					baseUrl: nextBaseUrl,
-					...(stt?.maiApiKey?.trim() ? { apiKey: stt.maiApiKey.trim() } : {}),
-					fastModel:
-						stt?.fastModel?.trim() || stt?.maiFastModel?.trim() || this.current.azureMai.fastModel,
-					streamingDeployment:
-						stt?.streamingDeployment?.trim() ||
-						stt?.maiStreamingDeployment?.trim() ||
-						this.current.azureMai.streamingDeployment,
-				},
-				...(parsed.llm?.baseUrl
-					? {
-							magpie: {
-								baseUrl: parsed.llm.baseUrl,
-								model: parsed.llm.model || this.current.magpie.model,
-							},
-						}
-					: {}),
-			})
-			return true
-		} finally {
-			rosoDb.close()
 		}
+		if (!rawJson) return false
+		let parsed: {
+			stt?: {
+				maiBaseUrl?: string
+				maiApiKey?: string
+				fastModel?: string
+				maiFastModel?: string
+				streamingDeployment?: string
+				maiStreamingDeployment?: string
+			}
+			llm?: {
+				baseUrl?: string
+				model?: string
+			}
+		}
+		try {
+			parsed = JSON.parse(rawJson) as typeof parsed
+		} catch {
+			return false
+		}
+		const stt = parsed.stt
+		const nextBaseUrl = normalizeLarkyGatewayUrl(stt?.maiBaseUrl ?? '')
+		if (!nextBaseUrl || !isAllowedLarkyGatewayUrl(nextBaseUrl)) return false
+		this.update({
+			azureMai: {
+				baseUrl: nextBaseUrl,
+				...(stt?.maiApiKey?.trim() ? { apiKey: stt.maiApiKey.trim() } : {}),
+				fastModel:
+					stt?.fastModel?.trim() || stt?.maiFastModel?.trim() || this.current.azureMai.fastModel,
+				streamingDeployment:
+					stt?.streamingDeployment?.trim() ||
+					stt?.maiStreamingDeployment?.trim() ||
+					this.current.azureMai.streamingDeployment,
+			},
+			...(parsed.llm?.baseUrl
+				? {
+						magpie: {
+							baseUrl: parsed.llm.baseUrl,
+							model: parsed.llm.model || this.current.magpie.model,
+						},
+					}
+				: {}),
+		})
+		return true
 	}
 
 	close(): void {
