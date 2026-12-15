@@ -406,24 +406,52 @@ export function TtsLeaderboardView({
 					{paretoPoints.length === 0 ? (
 						<Empty title={t('tts.leaderboard.emptyPareto')} size="sm" />
 					) : (
-						<div className="space-y-2">
-							<ChartFrame ariaLabel={t('tts.leaderboard.paretoTitle')} size="lg">
-								<ResponsiveContainer width="100%" height="100%">
-									<ScatterChart margin={{ top: 20, right: 24, bottom: 16, left: 8 }}>
-										<CartesianGrid {...GRID_PROPS} />
-										<XAxis
-											type="number"
-											dataKey="x"
-											name={paretoX === 'ttfa' ? 'TTFA ms' : 'RTF'}
-											{...cartesianAxisProps}
-										/>
-										<YAxis type="number" dataKey="y" name={paretoY} {...cartesianAxisProps} />
-										<ZAxis range={[220, 220]} />
-										<Tooltip
-											{...chartTooltipProps}
-											content={({ active, payload }) => {
-												if (!active || !payload?.[0]) return null
-												const pt = payload[0].payload as TtsParetoPoint
+						<ChartFrame
+							ariaLabel={t('tts.leaderboard.paretoTitle')}
+							size="h-[320px] w-full"
+							legend={
+								<ChartLegend
+									items={[
+										{ key: 'pareto', label: 'Pareto Frontier', color: chart.jade },
+										{ key: 'swatch', label: '12-Hue Run Swatch', color: chart.primary },
+									]}
+								/>
+							}
+						>
+							<ResponsiveContainer width="100%" height="100%">
+								<ScatterChart margin={{ top: 18, right: 24, bottom: 16, left: 10 }}>
+									<CartesianGrid {...GRID_PROPS} />
+									<XAxis
+										type="number"
+										dataKey="x"
+										name={paretoX === 'ttfa' ? 'TTFA ms' : 'RTF'}
+										padding={{ left: 30, right: 38 }}
+										tickMargin={6}
+										tickFormatter={(v: number) =>
+											paretoX === 'ttfa' ? `${Math.round(v)}ms` : Number(v.toFixed(2)).toString()
+										}
+										{...cartesianAxisProps()}
+									/>
+									<YAxis
+										type="number"
+										dataKey="y"
+										name={paretoY}
+										padding={{ top: 28, bottom: 24 }}
+										tickMargin={6}
+										tickFormatter={(v: number) =>
+											paretoY === 'human' ? v.toFixed(1) : `${Math.round(v)}`
+										}
+										{...cartesianAxisProps()}
+									/>
+									<ZAxis range={[220, 220]} />
+									<Tooltip
+										{...chartTooltipProps({
+											cursor: 'line',
+											customTooltip: ({ active, payload }) => {
+												if (!active) return null
+												const pt = (payload?.[0] as { payload?: TtsParetoPoint } | undefined)
+													?.payload
+												if (!pt) return null
 												const swatch = getRunSwatch(pt.runId)
 												return (
 													<ChartTooltip style={{ maxWidth: '20rem', minWidth: '15.5rem' }}>
@@ -494,46 +522,40 @@ export function TtsLeaderboardView({
 														</div>
 													</ChartTooltip>
 												)
-											}}
-										/>
-										<Scatter
-											data={paretoPoints}
-											isAnimationActive={false}
-											shape={(props: { cx?: number; cy?: number; payload?: TtsParetoPoint }) => {
-												if (
-													typeof props.cx !== 'number' ||
-													typeof props.cy !== 'number' ||
-													!props.payload
-												) {
-													return <g />
-												}
-												const pt = props.payload
-												return (
-													<FrontierScatterNode
-														cx={props.cx}
-														cy={props.cy}
-														runId={pt.runId}
-														vendorId={pt.vendorId}
-														vendorName={pt.vendorName}
-														color={getRunSwatch(pt.runId).cssColor}
-														radius={17}
-														optimal={pt.paretoOptimal}
-														uidPrefix="tts-frontier"
-														onClick={() => onOpenRunDetail(pt.runId)}
-													/>
-												)
-											}}
-										/>
-									</ScatterChart>
-								</ResponsiveContainer>
-							</ChartFrame>
-							<ChartLegend
-								items={[
-									{ key: 'pareto', label: 'Pareto Frontier', color: chart.jade },
-									{ key: 'swatch', label: '12-Hue Run Swatch', color: chart.primary },
-								]}
-							/>
-						</div>
+											},
+										})}
+									/>
+									<Scatter
+										data={paretoPoints}
+										isAnimationActive={false}
+										shape={(props: { cx?: number; cy?: number; payload?: TtsParetoPoint }) => {
+											if (
+												typeof props.cx !== 'number' ||
+												typeof props.cy !== 'number' ||
+												!props.payload
+											) {
+												return <g />
+											}
+											const pt = props.payload
+											return (
+												<FrontierScatterNode
+													cx={props.cx}
+													cy={props.cy}
+													runId={pt.runId}
+													vendorId={pt.vendorId}
+													vendorName={pt.vendorName}
+													color={getRunSwatch(pt.runId).cssColor}
+													radius={17}
+													optimal={pt.paretoOptimal}
+													uidPrefix="tts-frontier"
+													onClick={() => onOpenRunDetail(pt.runId)}
+												/>
+											)
+										}}
+									/>
+								</ScatterChart>
+							</ResponsiveContainer>
+						</ChartFrame>
 					)}
 				</LayerCard.Body>
 			</LayerCard>

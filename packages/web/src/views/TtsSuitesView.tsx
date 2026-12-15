@@ -251,33 +251,41 @@ export function TtsSuitesView({
 					<LayerCard.Body>
 						<ChartFrame ariaLabel={t('tts.runs.slicesLabel')} size="sm">
 							<ResponsiveContainer width="100%" height="100%">
-								<BarChart data={sliceChartData} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
+								<BarChart data={sliceChartData} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
 									<CartesianGrid {...GRID_PROPS} />
 									<XAxis
 										dataKey="label"
 										interval={0}
+										tickMargin={6}
 										tickFormatter={(val: string) =>
 											val.length > 14 ? `${val.slice(0, 13)}…` : val
 										}
-										{...cartesianAxisProps}
+										{...cartesianAxisProps()}
 									/>
-									<YAxis allowDecimals={false} {...cartesianAxisProps} />
+									<YAxis allowDecimals={false} tickMargin={6} {...cartesianAxisProps()} />
 									<Tooltip
-										{...chartTooltipProps}
-										content={({ active, payload }) => {
-											if (!active || !payload?.[0]) return null
-											const datum = payload[0].payload as { label: string; count: number }
-											return (
-												<ChartTooltip>
-													<div className="font-semibold text-basalt-foreground">{datum.label}</div>
-													<ChartTooltipRow
-														label={t('tts.suites.casesUnit')}
-														value={datum.count}
-														color={chart.primary}
-													/>
-												</ChartTooltip>
-											)
-										}}
+										{...chartTooltipProps({
+											cursor: 'bar',
+											customTooltip: ({ active, payload }) => {
+												if (!active) return null
+												const datum = (
+													payload?.[0] as { payload?: { label: string; count: number } } | undefined
+												)?.payload
+												if (!datum) return null
+												return (
+													<ChartTooltip>
+														<div className="font-semibold text-basalt-foreground">
+															{datum.label}
+														</div>
+														<ChartTooltipRow
+															label={t('tts.suites.casesUnit')}
+															value={datum.count}
+															color={chart.primary}
+														/>
+													</ChartTooltip>
+												)
+											},
+										})}
 									/>
 									<Bar
 										dataKey="count"
