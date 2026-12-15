@@ -403,7 +403,7 @@ export async function executeTtsEvaluationRun(
 		if (!task) return
 		const { sample, repeatIndex } = task
 		const refText = getReferenceSpeechText(sample)
-		const timeoutMs = Number(invokeConfig.timeoutMs ?? 180_000)
+		const timeoutMs = Number(invokeConfig.timeoutMs ?? 360_000)
 		const taskController = new AbortController()
 		const timer = setTimeout(
 			() => taskController.abort(new Error('TTS request timeout')),

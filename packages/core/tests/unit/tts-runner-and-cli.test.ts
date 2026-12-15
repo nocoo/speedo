@@ -396,6 +396,7 @@ describe('KiwyTtsAdapter, MockTtsAdapter, and Registry', () => {
 		expect(seenUrls.some((u) => u.endsWith('/api/jobs/tts'))).toBe(true)
 
 		// Polling fallback when SSE closes early + longform failed job error branch
+		let multiPollHits = 0
 		const earlySseFetch: typeof globalThis.fetch = (async (input: string | URL | Request) => {
 			const url =
 				typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
@@ -408,10 +409,11 @@ describe('KiwyTtsAdapter, MockTtsAdapter, and Registry', () => {
 				return new Response('data: {"id":"job_2","status":"running"}\n\n', { status: 200 })
 			}
 			if (url.endsWith('/api/jobs/job_2')) {
-				return new Response(
-					JSON.stringify({ job: { id: 'job_2', status: 'completed', decodeMs: 320 } }),
-					{ status: 200 },
-				)
+				multiPollHits += 1
+				const st = multiPollHits >= 3 ? 'completed' : 'running'
+				return new Response(JSON.stringify({ job: { id: 'job_2', status: st, decodeMs: 320 } }), {
+					status: 200,
+				})
 			}
 			if (url.endsWith('/api/jobs/job_2/artifacts/master.wav')) {
 				return new Response(wav.slice().buffer, { status: 200 })
@@ -424,12 +426,14 @@ describe('KiwyTtsAdapter, MockTtsAdapter, and Registry', () => {
 			modelName: 'fish-drama-3',
 			baseUrl: 'http://127.0.0.1:37070/v1',
 			fetchImpl: earlySseFetch,
+			pollIntervalMs: 5,
 		})
 		const pollRes = await pollAdapter.synthesize(
 			{ sampleId: 's3', text: 'force async', language: 'en', voiceId: 'lizheng' },
 			{ mode: 'async_longform', kiwyPreset: 'podcast-target-v2' },
 			new AbortController().signal,
 		)
+		expect(multiPollHits).toBe(3)
 		expect(pollRes.engineDecodeMs).toBe(320)
 
 		const errVoicesFetch = (async () =>

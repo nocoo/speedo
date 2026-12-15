@@ -15,6 +15,7 @@ export interface KiwyTtsAdapterOptions {
 	baseUrl: string
 	capabilities?: Partial<TtsProviderCapabilities>
 	fetchImpl?: typeof globalThis.fetch
+	pollIntervalMs?: number
 }
 
 interface KiwyVoiceApiItem {
@@ -32,6 +33,7 @@ interface KiwyJobRecord {
 	id: string
 	status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
 	error?: string
+	errorMessage?: string | null
 	warnings?: string[]
 	decodeMs?: number
 }
@@ -113,6 +115,7 @@ export class KiwyTtsAdapter implements TtsModelAdapter {
 	private readonly v1BaseUrl: string
 	private readonly rootUrl: string
 	private readonly fetchFn: typeof globalThis.fetch
+	private readonly pollIntervalMs: number
 
 	constructor(options: KiwyTtsAdapterOptions) {
 		this.providerId = options.providerId
@@ -122,6 +125,7 @@ export class KiwyTtsAdapter implements TtsModelAdapter {
 		this.v1BaseUrl = options.baseUrl.replace(/\/+$/, '')
 		this.rootUrl = resolveKiwyRootUrl(this.v1BaseUrl)
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
+		this.pollIntervalMs = Math.max(1, options.pollIntervalMs ?? 500)
 		this.capabilities = {
 			supportsSync: options.capabilities?.supportsSync ?? true,
 			supportsStreamingAudio: options.capabilities?.supportsStreamingAudio ?? false,
@@ -295,7 +299,7 @@ export class KiwyTtsAdapter implements TtsModelAdapter {
 
 		if (finalJob.status !== 'completed') {
 			throw new Error(
-				`${this.displayName} longform job ${jobId} ${finalJob.status}: ${finalJob.error ?? 'unknown error'}`,
+				`${this.displayName} longform job ${jobId} ${finalJob.status}: ${finalJob.error ?? finalJob.errorMessage ?? 'unknown error'}`,
 			)
 		}
 
@@ -374,14 +378,36 @@ export class KiwyTtsAdapter implements TtsModelAdapter {
 			return latest
 		}
 
-		const pollRes = await this.fetchFn(`${this.rootUrl}/api/jobs/${jobId}`, {
-			headers: { 'X-Kiwy-Caller': 'speedo' },
-			signal,
-		})
-		if (!pollRes.ok) {
-			throw new Error(`Kiwy job status HTTP ${pollRes.status} for ${jobId}`)
+		for (;;) {
+			if (signal.aborted) {
+				throw signal.reason instanceof Error ? signal.reason : new Error('Aborted')
+			}
+			const pollRes = await this.fetchFn(`${this.rootUrl}/api/jobs/${jobId}`, {
+				headers: { 'X-Kiwy-Caller': 'speedo' },
+				signal,
+			})
+			if (!pollRes.ok) {
+				throw new Error(`Kiwy job status HTTP ${pollRes.status} for ${jobId}`)
+			}
+			const payload = (await pollRes.json()) as { job: KiwyJobRecord }
+			if (
+				payload.job.status === 'completed' ||
+				payload.job.status === 'failed' ||
+				payload.job.status === 'cancelled'
+			) {
+				return payload.job
+			}
+			await new Promise<void>((resolve, reject) => {
+				const timer = setTimeout(() => {
+					signal.removeEventListener('abort', onAbort)
+					resolve()
+				}, this.pollIntervalMs)
+				const onAbort = () => {
+					clearTimeout(timer)
+					reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted'))
+				}
+				signal.addEventListener('abort', onAbort, { once: true })
+			})
 		}
-		const payload = (await pollRes.json()) as { job: KiwyJobRecord }
-		return payload.job
 	}
 }
