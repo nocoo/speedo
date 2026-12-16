@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import type { TtsHumanRatingRecord, TtsSampleScoreRecord } from '@speedo/shared'
 import {
 	aggregateTtsRunSlices,
@@ -239,18 +238,12 @@ describe('Native WAV Parser & ITU-R BS.1770-4 Loudness', () => {
 		expect(() => buildPcm16Wav([], 0)).toThrow(/Invalid channelData/)
 	})
 
-	test('matches ffmpeg ebur128 within ±0.1 LU across 16k, 22.05k, 24k, 44.1k, and 48kHz (mono + stereo)', () => {
-		const ffmpegPath = '/opt/homebrew/bin/ffmpeg'
-		expect(existsSync(ffmpegPath)).toBe(true)
-
-		for (const sampleRate of [16000, 22050, 24000, 44100, 48000]) {
-			const frames = sampleRate * 4
-			const mono = new Float32Array(frames)
-			synthSpeechLikeTone(mono, sampleRate, 0.2, 2.0, 180, 0.35, 0.2)
-			synthSpeechLikeTone(mono, sampleRate, 2.2, 3.8, 220, 0.12, 0.1)
-			const wav = buildPcm16Wav(mono, sampleRate)
+	test('matches ffmpeg ebur128 reference within ±0.1 LU across 16k, 22.05k, 24k, 44.1k, and 48kHz (mono + stereo)', () => {
+		const ffmpegBin = Bun.which('ffmpeg')
+		const measureWithFfmpeg = (wav: Uint8Array): number | null => {
+			if (!ffmpegBin) return null
 			const res = spawnSync(
-				ffmpegPath,
+				ffmpegBin,
 				[
 					'-hide_banner',
 					'-f',
@@ -272,13 +265,39 @@ describe('Native WAV Parser & ITU-R BS.1770-4 Loudness', () => {
 			const match = stderr.slice(sumIdx).match(/I:\s+(-?\d+\.\d+)\s+LUFS/)
 			const ffLufs = Number(match?.[1])
 			expect(Number.isFinite(ffLufs)).toBe(true)
+			return ffLufs
+		}
+
+		// Golden values captured from `ffmpeg -af ebur128=peak=true` for these deterministic waveforms;
+		// when ffmpeg is installed on PATH, live cross-validation runs alongside the reference check.
+		const monoCases: ReadonlyArray<{ sampleRate: number; expectedEbur128Lufs: number }> = [
+			{ sampleRate: 16000, expectedEbur128Lufs: -19.3 },
+			{ sampleRate: 22050, expectedEbur128Lufs: -19.3 },
+			{ sampleRate: 24000, expectedEbur128Lufs: -19.3 },
+			{ sampleRate: 44100, expectedEbur128Lufs: -19.4 },
+			{ sampleRate: 48000, expectedEbur128Lufs: -19.4 },
+		]
+
+		for (const { sampleRate, expectedEbur128Lufs } of monoCases) {
+			const frames = sampleRate * 4
+			const mono = new Float32Array(frames)
+			synthSpeechLikeTone(mono, sampleRate, 0.2, 2.0, 180, 0.35, 0.2)
+			synthSpeechLikeTone(mono, sampleRate, 2.2, 3.8, 220, 0.12, 0.1)
+			const wav = buildPcm16Wav(mono, sampleRate)
 
 			const parsed = parseNativeRiffWav(wav)
 			const measured = measureLoudnessBs1770(parsed.channelData, parsed.sampleRate)
 			expect(measured.lufsIntegrated).not.toBeNull()
-			expect(Math.abs((measured.lufsIntegrated ?? 0) - ffLufs)).toBeLessThanOrEqual(0.1)
+			expect(Math.abs((measured.lufsIntegrated ?? 0) - expectedEbur128Lufs)).toBeLessThanOrEqual(
+				0.1,
+			)
 			expect(measured.intraClipLufsRangeLu).not.toBeNull()
 			expect(measured.truePeakDbtp).toBeLessThan(-1)
+
+			const liveFfLufs = measureWithFfmpeg(wav)
+			if (liveFfLufs !== null) {
+				expect(Math.abs((measured.lufsIntegrated ?? 0) - liveFfLufs)).toBeLessThanOrEqual(0.1)
+			}
 		}
 
 		// Stereo check at 44.1 kHz
@@ -287,17 +306,26 @@ describe('Native WAV Parser & ITU-R BS.1770-4 Loudness', () => {
 		synthSpeechLikeTone(ch0, 44100, 0.1, 2.9, 190, 0.25, 0)
 		synthSpeechLikeTone(ch1, 44100, 0.1, 2.9, 190, 0.2, 0)
 		const stWav = buildPcm16Wav([ch0, ch1], 44100)
-		const stRes = spawnSync(
-			ffmpegPath,
-			['-hide_banner', '-f', 'wav', '-i', 'pipe:0', '-af', 'ebur128=peak=true', '-f', 'null', '-'],
-			{ input: Buffer.from(stWav) },
-		)
-		const stErr = stRes.stderr.toString()
-		const stFf = Number(
-			stErr.slice(stErr.indexOf('Summary:')).match(/I:\s+(-?\d+\.\d+)\s+LUFS/)?.[1],
-		)
 		const stMeasured = measureLoudnessBs1770([ch0, ch1], 44100)
-		expect(Math.abs((stMeasured.lufsIntegrated ?? 0) - stFf)).toBeLessThanOrEqual(0.1)
+		expect(Math.abs((stMeasured.lufsIntegrated ?? 0) - -17.7)).toBeLessThanOrEqual(0.1)
+		const stLiveFf = measureWithFfmpeg(stWav)
+		if (stLiveFf !== null) {
+			expect(Math.abs((stMeasured.lufsIntegrated ?? 0) - stLiveFf)).toBeLessThanOrEqual(0.1)
+		}
+
+		// BS.1770-4 linearity & channel-summing invariants: -6 dB gain -> -6.0 LU; identical stereo -> +3.01 LU
+		const refSine = new Float32Array(48000 * 2)
+		const halfSine = new Float32Array(48000 * 2)
+		for (let i = 0; i < refSine.length; i++) {
+			const s = 0.2 * Math.sin((2 * Math.PI * 997 * i) / 48000)
+			refSine[i] = s
+			halfSine[i] = s * 0.5
+		}
+		const monoRefLufs = measureLoudnessBs1770([refSine], 48000).lufsIntegrated ?? 0
+		const halfRefLufs = measureLoudnessBs1770([halfSine], 48000).lufsIntegrated ?? 0
+		const stereoRefLufs = measureLoudnessBs1770([refSine, refSine], 48000).lufsIntegrated ?? 0
+		expect(monoRefLufs - halfRefLufs).toBeCloseTo(20 * Math.log10(2), 2)
+		expect(stereoRefLufs - monoRefLufs).toBeCloseTo(10 * Math.log10(2), 2)
 
 		// Short <400ms clip & silent clip edge cases
 		const shortClip = new Float32Array(400)
