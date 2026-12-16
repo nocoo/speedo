@@ -2,6 +2,8 @@ import type {
 	AiEvaluationRecord,
 	AiEvaluationScope,
 	AiEvaluationTrack,
+	AudioArbitrationOutcome,
+	AudioArbitrationScope,
 	AuditTag,
 	CaseCrossRunOutcome,
 	CompareRunsResponse,
@@ -267,6 +269,51 @@ export async function triggerRescore(params: {
 	})
 }
 
+export interface TriggerAudioArbitrationResponse {
+	result: {
+		runId: string
+		datasetId: string
+		judgeModel: string
+		promptVersion: string
+		scope: AudioArbitrationScope
+		candidateCount: number
+		cacheHits: number
+		newlyArbitrated: number
+		overriddenCount: number
+		confirmedDirtyGtCount: number
+		semMer: number | null
+		unifiedMer: number | null
+		elapsedMs: number
+		results: Array<{
+			sampleId: string
+			outcome: AudioArbitrationOutcome
+			overrodeSemantic: boolean
+			hypFaithfulness: number
+			dirtyGtProb: number
+			nonSpeechHallucinationProb: number
+			audioSeverity: string
+			audioSeverityProb: number
+			cached: boolean
+		}>
+	}
+	summary: RunSummaryItem | null
+	updatedSample?: { runId: string; sample: ManifestSample; score: EvaluatedSampleDetail['score'] }
+}
+
+export async function triggerAudioArbitration(
+	runId: string,
+	options?: { scope?: AudioArbitrationScope; sampleIds?: string[]; force?: boolean },
+): Promise<TriggerAudioArbitrationResponse> {
+	return requestJson<TriggerAudioArbitrationResponse>(
+		`/api/stt/runs/${encodeURIComponent(runId)}/audio-arbitrate`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(options ?? {}),
+		},
+	)
+}
+
 export async function triggerSemanticJudge(
 	runId: string,
 	options?: { force?: boolean; async?: boolean },
@@ -381,7 +428,7 @@ export type SettingsUpdatePatch = {
 	}>
 	localWhisper?: Partial<{ baseUrl: string; model: string }>
 	localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
-	magpie?: Partial<{ baseUrl: string; model: string; apiKey: string }>
+	magpie?: Partial<{ baseUrl: string; model: string; decisionModel: string; apiKey: string }>
 	aiAutomation?: Partial<{
 		autoAnalyzeRun: boolean
 		autoAnalyzeGroup: boolean

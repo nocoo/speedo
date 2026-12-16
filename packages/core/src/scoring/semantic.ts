@@ -1,7 +1,32 @@
 import { createHash } from 'node:crypto'
-import type { AlignmentStep } from '@speedo/shared'
+import { AUDIO_ARBITRATION_PROMPT_VERSION, type AlignmentStep } from '@speedo/shared'
 
 export const SEMANTIC_JUDGE_PROMPT_VERSION = 'sem-judge-v1.0.0'
+
+/**
+ * Computes a global content-addressed SHA-256 key for a (dataset, sample, audio, ref, hyp, model)
+ * tuple so audio arbitrations are reused across runs sharing the exact sample & transcript.
+ */
+export function computeAudioArbitrationHash(params: {
+	datasetId: string
+	sampleId: string
+	audioSha256: string
+	refFormatted: string
+	hypRaw: string
+	judgeModel: string
+	promptVersion?: string
+}): string {
+	const payload = [
+		params.datasetId.trim(),
+		params.sampleId.trim(),
+		params.audioSha256.trim(),
+		params.refFormatted.trim(),
+		params.hypRaw.trim(),
+		params.judgeModel.trim(),
+		(params.promptVersion ?? AUDIO_ARBITRATION_PROMPT_VERSION).trim(),
+	].join('\u001f')
+	return createHash('sha256').update(payload).digest('hex')
+}
 
 /**
  * Computes a global content-addressed SHA-256 key for a (reference, hypothesis) pair

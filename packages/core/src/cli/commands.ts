@@ -14,6 +14,7 @@ import type {
 	SpeedoAppSettings,
 	StreamingVadMode,
 } from '@speedo/shared'
+import { AUDIO_ARBITRATION_PROMPT_VERSION, type AudioArbitrationScope } from '@speedo/shared'
 import { isAllowedLarkyGatewayUrl, maskLarkyApiKey } from '../adapters/larky-auth.ts'
 import {
 	listProviderDescriptors,
@@ -43,6 +44,7 @@ import {
 import { AppSettingsStore, resolveLarkyMaiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
+import { arbitrateRunAudio } from '../judge/audio-arbitrator.ts'
 import { extractDatasetGlossary } from '../judge/glossary-extractor.ts'
 import { judgeRunSemantics } from '../judge/semantic-judge.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
@@ -219,7 +221,9 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			return handleRescore(restArgs, {
 				suiteSources: loadSuiteSources(),
 				runsRoot,
+				appDbPath,
 				evalDbPath,
+				env,
 				write,
 			})
 		case 'align':
@@ -234,6 +238,16 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			})
 		case 'judge-semantic':
 			return handleJudgeSemantic(restArgs, {
+				suiteSources: loadSuiteSources(),
+				appDbPath,
+				evalDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				write,
+			})
+		case 'arbitrate':
+			return handleArbitrate(restArgs, {
 				suiteSources: loadSuiteSources(),
 				appDbPath,
 				evalDbPath,
@@ -1223,7 +1237,9 @@ function handleRescore(
 	ctx: {
 		suiteSources: SuiteSourceInput[]
 		runsRoot: string
+		appDbPath: string
 		evalDbPath: string
+		env: Record<string, string | undefined>
 		write: (s: string) => void
 	},
 ): void {
@@ -1237,6 +1253,8 @@ function handleRescore(
 		strict: true,
 	})
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	const settingsStore = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	const audioArbModel = settingsStore.get().magpie.decisionModel
 	try {
 		const targets = values.all
 			? evalDb.listRuns().map((r) => r.runId)
@@ -1258,6 +1276,7 @@ function handleRescore(
 				runsRoot: ctx.runsRoot,
 				evalDb,
 				runId: rid,
+				audioArbModel,
 			})
 			const allAgg = out.sliceAggregates.find((a) => a.sliceKey === 'ALL')
 			results.push({
@@ -1281,6 +1300,7 @@ function handleRescore(
 		}
 	} finally {
 		evalDb.close()
+		settingsStore.close()
 	}
 }
 
@@ -1504,6 +1524,7 @@ async function handleJudgeSemantic(
 				baseUrl: settings.magpie.baseUrl,
 				model: settings.magpie.model || 'group/workflow',
 				apiKey: settings.magpie.apiKey,
+				audioArbModel: settings.magpie.decisionModel,
 				mockMode: ctx.mockEnabled,
 				force: values.force,
 				batchSize,
@@ -1544,6 +1565,114 @@ async function handleJudgeSemantic(
 					2,
 				),
 			)
+		}
+	} finally {
+		evalDb.close()
+		settingsStore.close()
+	}
+}
+
+async function handleArbitrate(
+	args: string[],
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		appDbPath: string
+		evalDbPath: string
+		env: Record<string, string | undefined>
+		mockEnabled: boolean
+		fetchImpl: typeof globalThis.fetch
+		write: (s: string) => void
+	},
+): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			'run-id': { type: 'string' },
+			'sample-id': { type: 'string' },
+			scope: { type: 'string', default: 'disputed' },
+			concurrency: { type: 'string', default: '2' },
+			force: { type: 'boolean', default: false },
+			stats: { type: 'boolean', default: false },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+		strict: true,
+	})
+
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	const settingsStore = new AppSettingsStore(ctx.appDbPath, ctx.env)
+	try {
+		const settings = settingsStore.get()
+		if (values.stats) {
+			const stats = evalDb.getAudioArbitrationStats()
+			const payload = {
+				...stats,
+				promptVersion: AUDIO_ARBITRATION_PROMPT_VERSION,
+				model: settings.magpie.decisionModel,
+			}
+			if (values.json) {
+				ctx.write(JSON.stringify(payload, null, 2))
+			} else {
+				ctx.write(
+					`Audio Arbitration Cache (${AUDIO_ARBITRATION_PROMPT_VERSION}, ${settings.magpie.decisionModel}): ${stats.totalCached} cached (dirtyGt=${stats.confirmedDirtyGtCount}, avgFaith=${stats.avgFaithfulness ?? 'N/A'})`,
+				)
+			}
+			return
+		}
+
+		const runId = values['run-id'] ?? positionals[0]
+		if (!runId) {
+			throw new Error(
+				'Usage: speedo arbitrate --run-id <id> [--sample-id <id>] [--scope disputed|dirty_gt|critical|non_speech|all] [--force] [--stats] [--json]',
+			)
+		}
+		const run = evalDb.getRun(runId)
+		if (!run) throw new Error(`Run '${runId}' not found`)
+
+		const validScopes = new Set<AudioArbitrationScope>([
+			'disputed',
+			'dirty_gt',
+			'critical',
+			'non_speech',
+			'all',
+		])
+		const scope = (values.scope ?? 'disputed').trim() as AudioArbitrationScope
+		if (!validScopes.has(scope)) {
+			throw new Error(
+				`Invalid scope '${values.scope}'. Use disputed|dirty_gt|critical|non_speech|all`,
+			)
+		}
+
+		const bundle = loadDatasetBundle(ctx.suiteSources, run.datasetId)
+		const { samples } = selectDatasetSamples(bundle, run.selector)
+		const sampleIds = values['sample-id'] ? splitCsv(values['sample-id']) : undefined
+		const res = await arbitrateRunAudio({
+			evalDb,
+			runId,
+			datasetDir: bundle.datasetDir,
+			samples,
+			baseUrl: settings.magpie.baseUrl,
+			model: settings.magpie.decisionModel,
+			apiKey: settings.magpie.apiKey,
+			scope,
+			sampleIds,
+			force: values.force,
+			concurrency: Number.parseInt(values.concurrency ?? '2', 10) || 2,
+			mockMode: ctx.mockEnabled,
+			fetchImpl: ctx.fetchImpl,
+		})
+
+		if (values.json) {
+			ctx.write(JSON.stringify(res, null, 2))
+		} else {
+			ctx.write(
+				`[audio-arb] ${res.runId} (${run.providerId} @ ${res.datasetId}) -> candidates=${res.candidateCount}, cache=${res.cacheHits}, new=${res.newlyArbitrated}, waived=${res.overriddenCount}, dirtyGT=${res.confirmedDirtyGtCount} -> SemMER=${fmtPct(res.semMer)} UniMER=${fmtPct(res.unifiedMer)} (${res.elapsedMs}ms)`,
+			)
+			for (const item of res.results) {
+				ctx.write(
+					`  - ${item.sampleId}: ${item.outcome}${item.overrodeSemantic ? ' [WAIVED]' : ''} | faith=${item.hypFaithfulness.toFixed(2)}/4 dirtyGt=${(item.dirtyGtProb * 100).toFixed(0)}% halluc=${(item.nonSpeechHallucinationProb * 100).toFixed(0)}% sev=${item.audioSeverity}(${(item.audioSeverityProb * 100).toFixed(0)}%)`,
+				)
+			}
 		}
 	} finally {
 		evalDb.close()
@@ -2020,6 +2149,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   rescore [--run-id <id> | --all] Zero-cost offline rescore from immutable traces
   align [options]                 Enrich Suite wordAlignments via Kiwy Qwen3-ForcedAligner (--dataset <id> | --all, --dry-run, --rescore)
   judge-semantic [options]        Run Magpie semantic adjudicator (--run-id <id> | --dataset <id> | --all | --stats)
+  arbitrate [options]             Run Decision 2 audio arbitration (--run-id <id> [--sample-id <id>] [--scope disputed|dirty_gt|critical|non_speech|all] [--stats])
   exclude <runId> [--undo]        Exclude or re-include a run from model scorecard & leaderboard
   compare --dataset <id>          Multi-model comparison matrix on a Suite (--mode batch|streaming)
   compare <runA> <runB>           Paired 2-run statistical comparison with Bootstrap 95% CI

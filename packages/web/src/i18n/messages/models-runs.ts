@@ -610,6 +610,14 @@ export const modelsRunsEn = {
 	'runs.detail.judgingSemantics': 'Judging Semantics...',
 	'runs.detail.rerunSemantic': 'Re-run Semantic',
 	'runs.detail.semanticJudge': 'Semantic Judge',
+	'runs.detail.audioArbitrateCount': 'Audio Arb ({count})',
+	'runs.detail.audioArbitrating': 'Audio Arbitrating...',
+	'runs.detail.audioArbTooltip':
+		'Run Decision 2 audio arbitration on {count} disputed cases (suspected dirty GT, critical errors, or non-speech emissions).',
+	'runs.detail.audioArbWaivedBadge': 'Audio Waived',
+	'runs.detail.audioArbConfirmedBadge': 'Audio Verified',
+	'runs.detail.audioArbRowTooltip':
+		'Decision 2 ({outcome}): faithfulness {faith}/4 · dirty GT {dirtyGt}%',
 	'runs.detail.qualityUnified': 'Quality (Unified MER)',
 	'runs.detail.qualityRule': 'Quality (Rule MER)',
 	'runs.detail.fmtMerPending': 'Fmt MER {fmt} · Sem Pending',
@@ -1270,6 +1278,13 @@ export const modelsRunsZh: Record<keyof typeof modelsRunsEn, string> = {
 	'runs.detail.judgingSemantics': '语义裁决中…',
 	'runs.detail.rerunSemantic': '重跑语义裁决',
 	'runs.detail.semanticJudge': '语义裁判',
+	'runs.detail.audioArbitrateCount': '听音仲裁 ({count})',
+	'runs.detail.audioArbitrating': '听音仲裁中…',
+	'runs.detail.audioArbTooltip':
+		'对 {count} 条争议样本（疑似脏真值、严重语义错误、静音误输出）执行 Decision 2 听音仲裁',
+	'runs.detail.audioArbWaivedBadge': '听音豁免',
+	'runs.detail.audioArbConfirmedBadge': '听音确认',
+	'runs.detail.audioArbRowTooltip': 'Decision 2 ({outcome})：忠实度 {faith}/4 · 脏真值 {dirtyGt}%',
 	'runs.detail.qualityUnified': '质量 (Unified MER)',
 	'runs.detail.qualityRule': '质量 (Rule MER)',
 	'runs.detail.fmtMerPending': 'Fmt MER {fmt} · Sem 待裁决',

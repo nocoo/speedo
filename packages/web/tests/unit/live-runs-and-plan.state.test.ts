@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type {
 	DatasetCatalogEntry,
 	EvalRunRecord,
+	EvaluatedSampleDetail,
 	ManifestSample,
 	OverviewResponse,
 	ProviderDescriptor,
@@ -144,6 +145,8 @@ import {
 import {
 	buildRunSliceBreakdown,
 	computeRunExecutionStats,
+	countAudioArbitratedSamples,
+	countDisputedArbitrationCandidates,
 	extractRunEnvFacts,
 	filterAndSortRunCases,
 	pickBestComparePeer,
@@ -1236,6 +1239,28 @@ describe('LiveRuns, Execution Plan, Run Detail & Identity ViewModels', () => {
 		expect(pickBestComparePeer(runSummary, [runSummary, peerExact])).toBe('run_b')
 		expect(pickBestComparePeer(runSummary, [runSummary, peerDiffSuite])).toBe('run_c')
 		expect(pickBestComparePeer(runSummary, [runSummary])).toBeNull()
+
+		expect(countDisputedArbitrationCandidates(details)).toBe(0)
+		expect(countAudioArbitratedSamples(details)).toEqual({ total: 0, waived: 0 })
+		const arbDetails: EvaluatedSampleDetail[] = details.map((d, idx) =>
+			idx === 0
+				? {
+						...d,
+						score: {
+							...d.score,
+							extMetrics: {
+								...(d.score as EvaluatedSampleDetail['score']).extMetrics,
+								semanticJudgeSeverity: 'critical',
+								suspectedDirtyGt: true,
+								audioArbOutcome: 'gt_defective_hyp_faithful',
+								audioArbOverrodeSemantic: true,
+							},
+						},
+					}
+				: d,
+		)
+		expect(countDisputedArbitrationCandidates(arbDetails)).toBe(1)
+		expect(countAudioArbitratedSamples(arbDetails)).toEqual({ total: 1, waived: 1 })
 	})
 
 	test('builds dynamic Eval Group names from suite, slices, specs, and existing runs', () => {

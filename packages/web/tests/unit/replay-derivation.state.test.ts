@@ -419,5 +419,34 @@ describe('Replay Inspector Cross-Highlight, Acoustic Sync & MER Derivation', () 
 		const derivEmpty = buildSampleMerDerivation({ sample, score: emptyScore }, run, 'normalized')
 		expect(derivEmpty.regime).toBe('empty_speech')
 		expect(derivEmpty.semantic.formulaKind).toBe('empty_speech')
+
+		// 8. Decision 2 Audio Arbitration metadata & override display
+		const arbScore = makeScore({
+			extMetrics: {
+				semanticJudgeSeverity: 'equivalent',
+				semErrorRate: 0,
+				suspectedDirtyGt: true,
+				audioArbOutcome: 'gt_defective_hyp_faithful',
+				audioArbModel: 'google/models/gemini-decision-2',
+				audioArbFaithfulness: 3.58,
+				audioArbDirtyGtProb: 0.98,
+				audioArbHallucinationProb: 0.01,
+				audioArbSeverity: 'equivalent',
+				audioArbSeverityProb: 0.65,
+				audioArbSeverityProbs: { equivalent: 0.65, minor: 0.16, moderate: 0.07, critical: 0.12 },
+				audioArbOverrodeSemantic: true,
+				textSemanticJudgeSeverity: 'critical',
+				textSemErrorRate: 0.6,
+			},
+		})
+		const derivArb = buildSampleMerDerivation({ sample, score: arbScore }, run, 'normalized')
+		expect(derivArb.audioArbitration.arbitrated).toBe(true)
+		expect(derivArb.audioArbitration.eligible).toBe(true)
+		expect(derivArb.audioArbitration.outcome).toBe('gt_defective_hyp_faithful')
+		expect(derivArb.audioArbitration.overrodeSemantic).toBe(true)
+		expect(derivArb.audioArbitration.hypFaithfulness).toBe(3.58)
+		expect(derivArb.audioArbitration.dirtyGtProbPct).toBeCloseTo(98, 1)
+		expect(derivArb.audioArbitration.originalTextSeverity).toBe('critical')
+		expect(derivArb.audioArbitration.originalTextSemMerPct).toBeCloseTo(60, 1)
 	})
 })

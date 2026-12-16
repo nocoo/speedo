@@ -134,6 +134,7 @@ export class SemanticJudgeQueue {
 				baseUrl: settings.magpie.baseUrl,
 				model: settings.magpie.model || 'group/workflow',
 				apiKey: settings.magpie.apiKey,
+				audioArbModel: settings.magpie.decisionModel,
 				mockMode: this.mockEnabled,
 				force: task.force,
 				fetchImpl: this.fetchImpl,

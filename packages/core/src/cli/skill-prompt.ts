@@ -78,6 +78,11 @@ bun run speedo -- judge-semantic --run-id <runId> --json
 bun run speedo -- judge-semantic --dataset baseline-100-v1.0 --json
 bun run speedo -- judge-semantic --all --json
 
+# Decision 2 audio arbitration (multimodal listening adjudicator via Magpie /v1/systemone)
+bun run speedo -- arbitrate --stats --json
+bun run speedo -- arbitrate --run-id <runId> --json                      # disputed subset (dirty_gt | critical | non-speech false emission)
+bun run speedo -- arbitrate --run-id <runId> --sample-id <id> --json     # single sample arbitration
+
 # Exclude or re-include a run from scorecard/leaderboard averages
 bun run speedo -- exclude <runId> --json
 bun run speedo -- exclude <runId> --undo --json

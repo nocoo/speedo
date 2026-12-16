@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+	AUDIO_ARBITRATION_PROMPT_VERSION,
+	type AudioArbitrationRecord,
 	type BatchTraceFile,
+	DEFAULT_AUDIO_ARBITRATION_MODEL,
 	type EvalMode,
 	type ManifestSample,
 	type ProviderCapabilities,
@@ -14,6 +17,7 @@ import {
 	type SpeakerTurnSegment,
 	type StreamTraceRecord,
 	type WordAlignment,
+	applyAudioArbitrationToExtMetrics,
 	computeSampleSemErrorRate,
 	computeUnifiedAccuracyPct,
 	computeUnifiedMer,
@@ -26,7 +30,11 @@ import {
 	normalizeSpoken,
 	tokenizeMerUnits,
 } from './normalizer.ts'
-import { SEMANTIC_JUDGE_PROMPT_VERSION, computeSemanticPairHash } from './semantic.ts'
+import {
+	SEMANTIC_JUDGE_PROMPT_VERSION,
+	computeAudioArbitrationHash,
+	computeSemanticPairHash,
+} from './semantic.ts'
 import {
 	computeBiasingWer,
 	computeItnFspr,
@@ -45,6 +53,7 @@ export interface ScoredRunOutput {
 
 export function scoreRunFromTraces(options: {
 	runId: string
+	datasetId?: string
 	mode: EvalMode
 	traceDir: string
 	samples: readonly ManifestSample[]
@@ -53,6 +62,9 @@ export function scoreRunFromTraces(options: {
 	hotwords?: readonly string[]
 	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>
 	semanticPromptVersion?: string
+	audioArbitrations?: ReadonlyMap<string, AudioArbitrationRecord>
+	audioArbModel?: string
+	audioArbPromptVersion?: string
 }): ScoredRunOutput {
 	const sampleScores: SampleScoreRecord[] = []
 	const samplesById = new Map(options.samples.map((s) => [s.sampleId, s]))
@@ -67,6 +79,10 @@ export function scoreRunFromTraces(options: {
 					options.hotwords,
 					options.semanticJudgments,
 					options.semanticPromptVersion,
+					options.datasetId,
+					options.audioArbitrations,
+					options.audioArbModel,
+					options.audioArbPromptVersion,
 				),
 			)
 		} else {
@@ -79,6 +95,10 @@ export function scoreRunFromTraces(options: {
 					options.hotwords,
 					options.semanticJudgments,
 					options.semanticPromptVersion,
+					options.datasetId,
+					options.audioArbitrations,
+					options.audioArbModel,
+					options.audioArbPromptVersion,
 				),
 			)
 		}
@@ -153,6 +173,10 @@ function scoreSingleBatchSample(
 	hotwords?: readonly string[],
 	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>,
 	semanticPromptVersion?: string,
+	datasetId?: string,
+	audioArbitrations?: ReadonlyMap<string, AudioArbitrationRecord>,
+	audioArbModel?: string,
+	audioArbPromptVersion?: string,
 ): SampleScoreRecord {
 	const tracePath = join(traceDir, `${sample.sampleId}.batch.json`)
 	if (!existsSync(tracePath)) {
@@ -173,6 +197,7 @@ function scoreSingleBatchSample(
 	const rawText = trace.output?.text ?? ''
 	return computeTextAndGuardrailMetrics({
 		runId,
+		datasetId,
 		sample,
 		rawText,
 		wallElapsedMs: trace.wallElapsedMs,
@@ -183,6 +208,9 @@ function scoreSingleBatchSample(
 		hotwords,
 		semanticJudgments,
 		semanticPromptVersion,
+		audioArbitrations,
+		audioArbModel,
+		audioArbPromptVersion,
 	})
 }
 
@@ -194,6 +222,10 @@ function scoreSingleStreamSample(
 	hotwords?: readonly string[],
 	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>,
 	semanticPromptVersion?: string,
+	datasetId?: string,
+	audioArbitrations?: ReadonlyMap<string, AudioArbitrationRecord>,
+	audioArbModel?: string,
+	audioArbPromptVersion?: string,
 ): SampleScoreRecord {
 	const tracePath = join(traceDir, `${sample.sampleId}.stream.jsonl`)
 	if (!existsSync(tracePath)) {
@@ -224,6 +256,7 @@ function scoreSingleStreamSample(
 	const streamMetrics = analyzeStreamTrace(sample, records, supportsPartials)
 	return computeTextAndGuardrailMetrics({
 		runId,
+		datasetId,
 		sample,
 		rawText: streamMetrics.finalText,
 		wallElapsedMs: null,
@@ -232,6 +265,9 @@ function scoreSingleStreamSample(
 		hotwords,
 		semanticJudgments,
 		semanticPromptVersion,
+		audioArbitrations,
+		audioArbModel,
+		audioArbPromptVersion,
 	})
 }
 
@@ -309,8 +345,34 @@ function resolveRefUnitTimings(
 	return matched > 0 ? resolved : undefined
 }
 
+function lookupCachedAudioArbitration(params: {
+	audioArbitrations?: ReadonlyMap<string, AudioArbitrationRecord>
+	datasetId?: string
+	sample: ManifestSample
+	hypRaw: string
+	judgeModel?: string
+	promptVersion?: string
+}): AudioArbitrationRecord | undefined {
+	if (!params.audioArbitrations || params.audioArbitrations.size === 0 || !params.datasetId) {
+		return undefined
+	}
+	const audioSha256 = params.sample.audio.sha256.trim()
+	if (!audioSha256) return undefined
+	const hash = computeAudioArbitrationHash({
+		datasetId: params.datasetId,
+		sampleId: params.sample.sampleId,
+		audioSha256,
+		refFormatted: normalizeFormatted(params.sample.groundTruth.refFormatted),
+		hypRaw: params.hypRaw,
+		judgeModel: params.judgeModel?.trim() || DEFAULT_AUDIO_ARBITRATION_MODEL,
+		promptVersion: params.promptVersion ?? AUDIO_ARBITRATION_PROMPT_VERSION,
+	})
+	return params.audioArbitrations.get(hash)
+}
+
 function computeTextAndGuardrailMetrics(params: {
 	runId: string
+	datasetId?: string
 	sample: ManifestSample
 	rawText: string
 	wallElapsedMs: number | null
@@ -321,9 +383,13 @@ function computeTextAndGuardrailMetrics(params: {
 	hotwords?: readonly string[]
 	semanticJudgments?: ReadonlyMap<string, SemanticJudgmentRecord>
 	semanticPromptVersion?: string
+	audioArbitrations?: ReadonlyMap<string, AudioArbitrationRecord>
+	audioArbModel?: string
+	audioArbPromptVersion?: string
 }): SampleScoreRecord {
 	const {
 		runId,
+		datasetId,
 		sample,
 		rawText,
 		wallElapsedMs,
@@ -334,6 +400,9 @@ function computeTextAndGuardrailMetrics(params: {
 		hotwords,
 		semanticJudgments,
 		semanticPromptVersion,
+		audioArbitrations,
+		audioArbModel,
+		audioArbPromptVersion,
 	} = params
 	const lang = sample.groundTruth.language
 	const hypFormatted = normalizeFormatted(rawText)
@@ -345,7 +414,7 @@ function computeTextAndGuardrailMetrics(params: {
 
 	if (sample.groundTruth.isNonSpeechFixture) {
 		const falseEmission = hypNormUnits.length > 0 ? 1 : 0
-		const nonSpeechExt: SampleExtMetrics =
+		let nonSpeechExt: SampleExtMetrics =
 			falseEmission > 0
 				? {
 						semanticJudgeSeverity: 'critical',
@@ -358,6 +427,21 @@ function computeTextAndGuardrailMetrics(params: {
 						semErrorRate: 0,
 						suspectedDirtyGt: false,
 					}
+		const cachedArb = lookupCachedAudioArbitration({
+			audioArbitrations,
+			datasetId,
+			sample,
+			hypRaw: hypFormatted,
+			judgeModel: audioArbModel,
+			promptVersion: audioArbPromptVersion,
+		})
+		if (cachedArb) {
+			nonSpeechExt = applyAudioArbitrationToExtMetrics({
+				ext: nonSpeechExt,
+				arbitration: cachedArb,
+				isNonSpeechFixture: true,
+			})
+		}
 		return {
 			runId,
 			sampleId: sample.sampleId,
@@ -470,7 +554,7 @@ function computeTextAndGuardrailMetrics(params: {
 		sample.alignmentMeta?.resolutionMs ?? (sample.wordAlignments.length > 0 ? 10 : null)
 	const supportsSub50msWts = alignmentResolutionMs !== null && alignmentResolutionMs <= 20
 
-	const extMetrics: SampleExtMetrics = {
+	let extMetrics: SampleExtMetrics = {
 		...(tradSimpDiffCount > 0 ? { tradSimpDiffCount } : {}),
 		...semanticExt,
 		...(alignmentSource ? { alignmentSource } : {}),
@@ -499,6 +583,21 @@ function computeTextAndGuardrailMetrics(params: {
 			: {}),
 		...(speakerTurns && speakerTurns.length > 0 ? { speakerTurns: [...speakerTurns] } : {}),
 		...(meeting && meeting.cpWer !== null ? { cpWer: meeting.cpWer, tcpWer: meeting.tcpWer } : {}),
+	}
+	const cachedArb = lookupCachedAudioArbitration({
+		audioArbitrations,
+		datasetId,
+		sample,
+		hypRaw: hypFormatted,
+		judgeModel: audioArbModel,
+		promptVersion: audioArbPromptVersion,
+	})
+	if (cachedArb) {
+		extMetrics = applyAudioArbitrationToExtMetrics({
+			ext: extMetrics,
+			arbitration: cachedArb,
+			isNonSpeechFixture: false,
+		})
 	}
 	const hasExtMetrics = Object.keys(extMetrics).length > 0
 
@@ -613,6 +712,9 @@ function aggregateSlice(
 	let semNonzeroJudged = 0
 	let semWaivedCount = 0
 	let semDirtyGtCount = 0
+	let audioArbitratedCount = 0
+	let audioArbWaivedCount = 0
+	let audioArbConfirmedDirtyGtCount = 0
 
 	for (const s of scores) {
 		const meta = samplesById.get(s.sampleId)
@@ -626,6 +728,17 @@ function aggregateSlice(
 
 		validCallCount++
 		if (s.hasLooping > 0) loopingCount++
+
+		if (s.extMetrics?.audioArbOutcome) {
+			audioArbitratedCount++
+			if (s.extMetrics.audioArbOverrodeSemantic) audioArbWaivedCount++
+			if (
+				s.extMetrics.audioArbOutcome === 'gt_defective_hyp_faithful' ||
+				s.extMetrics.audioArbOutcome === 'gt_defective_contains_speech'
+			) {
+				audioArbConfirmedDirtyGtCount++
+			}
+		}
 
 		if (isNonSpeech) {
 			nonSpeechValid++
@@ -790,6 +903,13 @@ function aggregateSlice(
 		...(longformDeg !== null ? { longformMerDegradation: longformDeg } : {}),
 		...(cpWerVals.length > 0 ? { cpWer: mean(cpWerVals) } : {}),
 		...(tcpWerVals.length > 0 ? { tcpWer: mean(tcpWerVals) } : {}),
+		...(audioArbitratedCount > 0
+			? {
+					audioArbitratedCount,
+					audioArbWaivedCount,
+					audioArbConfirmedDirtyGtCount,
+				}
+			: {}),
 	}
 	const hasSliceExt = Object.keys(sliceExtMetrics).length > 0
 

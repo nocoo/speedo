@@ -4,6 +4,7 @@ import {
 	type EvaluatedSampleDetail,
 	type RunSummaryItem,
 	type SliceAggregateRecord,
+	isDisputedForAudioArbitration,
 	resolvePrimarySampleMer,
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
@@ -310,4 +311,28 @@ export function summarizeRunSelector(
 	}
 	if (pills.length === 0) pills.push(translate(locale, 'runs.detail.selector.fullSuite'))
 	return pills
+}
+
+export function countDisputedArbitrationCandidates(
+	details: readonly EvaluatedSampleDetail[],
+): number {
+	let count = 0
+	for (const { score, sample } of details) {
+		if (isDisputedForAudioArbitration(score, sample)) count++
+	}
+	return count
+}
+
+export function countAudioArbitratedSamples(details: readonly EvaluatedSampleDetail[]): {
+	total: number
+	waived: number
+} {
+	let total = 0
+	let waived = 0
+	for (const { score } of details) {
+		if (!score.extMetrics?.audioArbOutcome) continue
+		total++
+		if (score.extMetrics.audioArbOverrodeSemantic) waived++
+	}
+	return { total, waived }
 }

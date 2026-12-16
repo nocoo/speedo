@@ -61,6 +61,7 @@ import {
 	saveSampleAudit,
 	syncFromRosoSettings,
 	triggerAiEvaluation,
+	triggerAudioArbitration,
 	triggerSemanticJudge,
 	updateSettings,
 	updateSuiteSourceApi,
@@ -135,15 +136,21 @@ export function useDatasetSelectorPreview(
 export function useRunDetail(runId: string | null | undefined): {
 	summary: RunSummaryItem | null
 	loading: boolean
+	reload: () => void
 } {
 	const [state, setState] = useState<{
 		runId: string | null
 		summary: RunSummaryItem | null
 	}>({ runId: null, summary: null })
 	const [loading, setLoading] = useState(false)
+	const [reloadSeq, setReloadSeq] = useState(0)
+
+	const reload = useCallback(() => {
+		setReloadSeq((n) => n + 1)
+	}, [])
 
 	useEffect(() => {
-		if (!runId) {
+		if (!runId || reloadSeq < 0) {
 			setState({ runId: null, summary: null })
 			setLoading(false)
 			return
@@ -163,11 +170,12 @@ export function useRunDetail(runId: string | null | undefined): {
 		return () => {
 			cancelled = true
 		}
-	}, [runId])
+	}, [runId, reloadSeq])
 
 	return {
 		summary: state.runId === runId ? state.summary : null,
 		loading: Boolean(runId) && (loading || state.runId !== runId),
+		reload,
 	}
 }
 
@@ -301,6 +309,7 @@ export function useRunSampleDetail(
 ): {
 	detail: EvaluatedSampleDetail | null
 	loading: boolean
+	reload: () => void
 } {
 	const targetKey = runId && sampleId ? `${runId}::${sampleId}` : null
 	const [state, setState] = useState<{
@@ -308,9 +317,14 @@ export function useRunSampleDetail(
 		detail: EvaluatedSampleDetail | null
 	}>({ key: null, detail: null })
 	const [loading, setLoading] = useState(false)
+	const [reloadSeq, setReloadSeq] = useState(0)
+
+	const reload = useCallback(() => {
+		setReloadSeq((n) => n + 1)
+	}, [])
 
 	useEffect(() => {
-		if (!runId || !sampleId || !targetKey) {
+		if (!runId || !sampleId || !targetKey || reloadSeq < 0) {
 			setState({ key: null, detail: null })
 			setLoading(false)
 			return
@@ -331,12 +345,40 @@ export function useRunSampleDetail(
 		return () => {
 			cancelled = true
 		}
-	}, [runId, sampleId, targetKey])
+	}, [runId, sampleId, targetKey, reloadSeq])
 
 	return {
 		detail: state.key === targetKey ? state.detail : null,
 		loading: Boolean(targetKey) && (loading || state.key !== targetKey),
+		reload,
 	}
+}
+
+export function useAudioArbitrationTrigger() {
+	const [running, setRunning] = useState(false)
+	const run = useCallback(
+		async (
+			runId: string,
+			options?: {
+				scope?: Parameters<typeof triggerAudioArbitration>[1] extends infer O
+					? O extends { scope?: infer S }
+						? S
+						: never
+					: never
+				sampleIds?: string[]
+				force?: boolean
+			},
+		) => {
+			setRunning(true)
+			try {
+				return await triggerAudioArbitration(runId, options)
+			} finally {
+				setRunning(false)
+			}
+		},
+		[],
+	)
+	return { runAudioArbitration: run, audioArbitrating: running }
 }
 
 export function useSemanticJudgeTrigger() {

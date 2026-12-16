@@ -7,7 +7,7 @@ import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles } from '@nocoo/basalt/icons'
+import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles, Volume2 } from '@nocoo/basalt/icons'
 import type { EvaluatedSampleDetail, RunSummaryItem, SemanticJudgeSeverity } from '@speedo/shared'
 import { useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -43,6 +43,7 @@ import {
 	type RunSliceBreakdownRow,
 	buildRunSliceBreakdown,
 	computeRunExecutionStats,
+	countDisputedArbitrationCandidates,
 	extractRunEnvFacts,
 	filterAndSortRunCases,
 	pickBestComparePeer,
@@ -98,6 +99,8 @@ export function RunDetailPanel({
 	onOpenAiEval,
 	onTriggerSemanticJudge,
 	semanticJudging,
+	onTriggerAudioArbitration,
+	audioArbitrating,
 }: {
 	runs: readonly RunSummaryItem[]
 	selectedRun: RunSummaryItem | null
@@ -111,6 +114,8 @@ export function RunDetailPanel({
 	onOpenAiEval: (scope: 'run' | 'group', targetId: string) => void
 	onTriggerSemanticJudge?: (runId: string) => void
 	semanticJudging?: boolean
+	onTriggerAudioArbitration?: (runId: string) => void
+	audioArbitrating?: boolean
 }) {
 	const { t, locale } = useI18n()
 	const [caseFilter, setCaseFilter] = useState<RunCaseFilter>('all')
@@ -157,6 +162,11 @@ export function RunDetailPanel({
 		}
 		return [...set].sort()
 	}, [runSamples])
+
+	const disputedAudioCount = useMemo(
+		() => countDisputedArbitrationCandidates(runSamples),
+		[runSamples],
+	)
 
 	const filteredCases = useMemo(
 		() =>
@@ -320,7 +330,7 @@ export function RunDetailPanel({
 	return (
 		<div className="space-y-basalt-layout">
 			<div className="flex flex-wrap items-end justify-between gap-3">
-				<div className="min-w-0 flex-1 max-w-xl">
+				<div className="min-w-[280px] flex-1 max-w-xl">
 					<Field label={t('runs.detail.runField')}>
 						<Select value={run.runId} onValueChange={onSelectRun}>
 							<SelectTrigger>
@@ -377,6 +387,21 @@ export function RunDetailPanel({
 									? t('runs.detail.rerunSemantic')
 									: t('runs.detail.semanticJudge')}
 						</Button>
+					) : null}
+					{onTriggerAudioArbitration ? (
+						<InfoTooltip tooltip={t('runs.detail.audioArbTooltip', { count: disputedAudioCount })}>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={audioArbitrating || disputedAudioCount === 0}
+								onClick={() => onTriggerAudioArbitration(run.runId)}
+							>
+								<Volume2 className="mr-1.5 size-3.5" />
+								{audioArbitrating
+									? t('runs.detail.audioArbitrating')
+									: t('runs.detail.audioArbitrateCount', { count: disputedAudioCount })}
+							</Button>
+						</InfoTooltip>
 					) : null}
 					<Button type="button" variant="secondary" onClick={() => onOpenAiEval('run', run.runId)}>
 						<Sparkles className="mr-1.5 size-3.5" />
@@ -883,6 +908,23 @@ export function RunDetailPanel({
 														score.extMetrics.semErrorRate !== null
 															? ` (${(score.extMetrics.semErrorRate * 100).toFixed(1)}%)`
 															: ''}
+													</InfoBadge>
+												) : null}
+												{score.extMetrics?.audioArbOutcome ? (
+													<InfoBadge
+														tone={score.extMetrics.audioArbOverrodeSemantic ? 'success' : 'warning'}
+														variant="soft"
+														tooltip={t('runs.detail.audioArbRowTooltip', {
+															outcome: score.extMetrics.audioArbOutcome,
+															faith: (score.extMetrics.audioArbFaithfulness ?? 0).toFixed(2),
+															dirtyGt: ((score.extMetrics.audioArbDirtyGtProb ?? 0) * 100).toFixed(
+																0,
+															),
+														})}
+													>
+														{score.extMetrics.audioArbOverrodeSemantic
+															? t('runs.detail.audioArbWaivedBadge')
+															: t('runs.detail.audioArbConfirmedBadge')}
 													</InfoBadge>
 												) : null}
 												{score.extMetrics?.suspectedDirtyGt ? (

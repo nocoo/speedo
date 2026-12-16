@@ -6,11 +6,14 @@ import {
 	CheckCircle2,
 	ChevronDown,
 	ChevronRight,
+	RefreshCw,
 	Sparkles,
 	Volume2,
 } from '@nocoo/basalt/icons'
+import type { AudioArbitrationOutcome } from '@speedo/shared'
 import { useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { MessageKey } from '../i18n/index.ts'
 import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
 import { formatSeverityLabel } from '../viewmodels/badge-format.state.ts'
 import { describeAuditTagTooltip } from '../viewmodels/badge-tooltips.state.ts'
@@ -37,6 +40,29 @@ function severityBadgeTone(severity: string | null) {
 	return 'neutral' as const
 }
 
+const AUDIO_ARB_OUTCOME_KEY: Record<AudioArbitrationOutcome, MessageKey> = {
+	gt_defective_hyp_faithful: 'replay.derivation.audioArb.outcome.gt_defective_hyp_faithful',
+	phonetic_equivalent: 'replay.derivation.audioArb.outcome.phonetic_equivalent',
+	gt_defective_contains_speech: 'replay.derivation.audioArb.outcome.gt_defective_contains_speech',
+	confirmed_hallucination: 'replay.derivation.audioArb.outcome.confirmed_hallucination',
+	confirmed_error: 'replay.derivation.audioArb.outcome.confirmed_error',
+	inconclusive: 'replay.derivation.audioArb.outcome.inconclusive',
+}
+
+function audioArbOutcomeTone(outcome: string | null) {
+	if (
+		outcome === 'gt_defective_hyp_faithful' ||
+		outcome === 'phonetic_equivalent' ||
+		outcome === 'gt_defective_contains_speech'
+	) {
+		return 'success' as const
+	}
+	if (outcome === 'confirmed_hallucination' || outcome === 'confirmed_error') {
+		return 'danger' as const
+	}
+	return 'warning' as const
+}
+
 function opToneClass(op: 'sub' | 'del' | 'ins'): string {
 	if (op === 'sub') {
 		return 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
@@ -55,6 +81,8 @@ export function MerDerivationCard({
 	onSwitchTrack,
 	onTriggerSemanticJudge,
 	semanticJudging = false,
+	onTriggerAudioArbitration,
+	audioArbitrating = false,
 }: {
 	derivation: SampleMerDerivation
 	hoveredTokenIndex: number | null
@@ -63,11 +91,22 @@ export function MerDerivationCard({
 	onSwitchTrack?: (track: 'normalized' | 'formatted') => void
 	onTriggerSemanticJudge?: () => void
 	semanticJudging?: boolean
+	onTriggerAudioArbitration?: (force?: boolean) => void
+	audioArbitrating?: boolean
 }) {
 	const { t, locale } = useI18n()
 	const [showNormalizedPair, setShowNormalizedPair] = useState(false)
 
-	const { rule, formatted, semantic, unified, activeTrackSummary, entities, signals } = derivation
+	const {
+		rule,
+		formatted,
+		semantic,
+		audioArbitration,
+		unified,
+		activeTrackSummary,
+		entities,
+		signals,
+	} = derivation
 
 	const hasAnySignal =
 		signals.hasLooping ||
@@ -371,6 +410,171 @@ export function MerDerivationCard({
 									</div>
 								) : null}
 							</div>
+
+							{/* Step 2b: Audio Arbitration (Decision 2) */}
+							{audioArbitration.arbitrated || audioArbitration.eligible ? (
+								<div
+									className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
+									data-testid="audio-arbitration-section"
+								>
+									<div className="flex flex-wrap items-center justify-between gap-2">
+										<div className="flex flex-wrap items-center gap-1.5">
+											<Volume2 className="size-3.5 text-basalt-primary" />
+											<span className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+												{t('replay.derivation.audioArb.title')}
+											</span>
+											{audioArbitration.model ? (
+												<Code className="text-basalt-xs">{audioArbitration.model}</Code>
+											) : null}
+										</div>
+										<div className="flex flex-wrap items-center gap-1.5">
+											{audioArbitration.arbitrated && audioArbitration.outcome ? (
+												<InfoBadge
+													tone={audioArbOutcomeTone(audioArbitration.outcome)}
+													variant="soft"
+													dot
+												>
+													{t(AUDIO_ARB_OUTCOME_KEY[audioArbitration.outcome])}
+												</InfoBadge>
+											) : null}
+											{audioArbitration.arbitrated && onTriggerAudioArbitration ? (
+												<Button
+													type="button"
+													size="sm"
+													variant="outline"
+													disabled={audioArbitrating}
+													onClick={() => onTriggerAudioArbitration(true)}
+													className="h-7 px-2 text-basalt-xs"
+												>
+													<RefreshCw
+														className={`mr-1 size-3 ${audioArbitrating ? 'animate-spin' : ''}`}
+													/>
+													{audioArbitrating
+														? t('replay.derivation.audioArb.runningButton')
+														: t('replay.derivation.audioArb.rerunButton')}
+												</Button>
+											) : null}
+										</div>
+									</div>
+
+									{audioArbitration.arbitrated ? (
+										<>
+											<div className="flex flex-wrap items-center gap-2">
+												<MetricPill
+													label={t('replay.derivation.audioArb.faithfulnessLabel')}
+													value={
+														audioArbitration.hypFaithfulness !== null
+															? `${audioArbitration.hypFaithfulness.toFixed(2)} / 4.0`
+															: '—'
+													}
+													tone={
+														(audioArbitration.hypFaithfulness ?? 0) >= 3
+															? 'success'
+															: (audioArbitration.hypFaithfulness ?? 0) < 2
+																? 'danger'
+																: 'neutral'
+													}
+												/>
+												<MetricPill
+													label={t('replay.derivation.audioArb.dirtyGtProbLabel')}
+													value={
+														audioArbitration.dirtyGtProbPct !== null
+															? `${audioArbitration.dirtyGtProbPct.toFixed(1)}%`
+															: '—'
+													}
+													tone={
+														(audioArbitration.dirtyGtProbPct ?? 0) >= 70 ? 'warning' : 'neutral'
+													}
+												/>
+												<MetricPill
+													label={t('replay.derivation.audioArb.hallucProbLabel')}
+													value={
+														audioArbitration.hallucinationProbPct !== null
+															? `${audioArbitration.hallucinationProbPct.toFixed(1)}%`
+															: '—'
+													}
+													tone={
+														(audioArbitration.hallucinationProbPct ?? 0) >= 70
+															? 'danger'
+															: 'neutral'
+													}
+												/>
+											</div>
+
+											{audioArbitration.severityProbs ? (
+												<div className="space-y-1">
+													<div className="flex items-center justify-between text-basalt-xs text-basalt-muted-foreground tabular-nums">
+														<span>{t('replay.derivation.audioArb.probBarLabel')}</span>
+														<span>
+															Eq {(audioArbitration.severityProbs.equivalent * 100).toFixed(0)}% ·
+															Min {(audioArbitration.severityProbs.minor * 100).toFixed(0)}% · Mod{' '}
+															{(audioArbitration.severityProbs.moderate * 100).toFixed(0)}% · Crit{' '}
+															{(audioArbitration.severityProbs.critical * 100).toFixed(0)}%
+														</span>
+													</div>
+													<div className="flex h-2 w-full overflow-hidden rounded-full bg-basalt-secondary/60">
+														<div
+															style={{
+																width: `${audioArbitration.severityProbs.equivalent * 100}%`,
+															}}
+															className="h-full bg-emerald-500/80"
+														/>
+														<div
+															style={{ width: `${audioArbitration.severityProbs.minor * 100}%` }}
+															className="h-full bg-sky-500/80"
+														/>
+														<div
+															style={{
+																width: `${audioArbitration.severityProbs.moderate * 100}%`,
+															}}
+															className="h-full bg-amber-500/80"
+														/>
+														<div
+															style={{
+																width: `${audioArbitration.severityProbs.critical * 100}%`,
+															}}
+															className="h-full bg-red-500/80"
+														/>
+													</div>
+												</div>
+											) : null}
+
+											{audioArbitration.overrodeSemantic ? (
+												<div className="flex items-center gap-2 rounded-basalt-sm border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-basalt-xs text-emerald-700 dark:text-emerald-300">
+													<CheckCircle2 className="size-3.5 shrink-0" />
+													<span>
+														{t('replay.derivation.audioArb.overrideBanner', {
+															prevSeverity: audioArbitration.originalTextSeverity
+																? formatSeverityLabel(audioArbitration.originalTextSeverity, locale)
+																: 'N/A',
+															prevSem: fmtPct(audioArbitration.originalTextSemMerPct),
+														})}
+													</span>
+												</div>
+											) : null}
+										</>
+									) : (
+										<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-secondary/30 px-3 py-2 text-basalt-xs text-basalt-muted-foreground">
+											<span>{t('replay.derivation.audioArb.pendingDesc')}</span>
+											{onTriggerAudioArbitration ? (
+												<Button
+													type="button"
+													size="sm"
+													variant="secondary"
+													disabled={audioArbitrating}
+													onClick={() => onTriggerAudioArbitration(false)}
+													className="h-7 px-2.5 text-basalt-xs"
+												>
+													<Volume2 className="mr-1 size-3" />
+													{audioArbitrating
+														? t('replay.derivation.audioArb.runningButton')
+														: t('replay.derivation.audioArb.runButton')}
+												</Button>
+											) : null}
+										</div>
+									)}
+								</div>
+							) : null}
 
 							{/* Step 3: Unified Composite */}
 							<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">

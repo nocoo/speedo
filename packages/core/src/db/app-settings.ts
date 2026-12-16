@@ -11,13 +11,14 @@ import {
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import type {
-	AiAutomationSettings,
-	LarkyKeySource,
-	LocalEngineSettings,
-	RedactedAppSettings,
-	SpeedoAppSettings,
-	SuiteSourceConfig,
+import {
+	type AiAutomationSettings,
+	DEFAULT_AUDIO_ARBITRATION_MODEL,
+	type LarkyKeySource,
+	type LocalEngineSettings,
+	type RedactedAppSettings,
+	type SpeedoAppSettings,
+	type SuiteSourceConfig,
 } from '@speedo/shared'
 import {
 	buildLarkyMaiVoiceTtsUrl,
@@ -367,6 +368,7 @@ export function defaultSpeedoSettings(
 		magpie: {
 			baseUrl: (env.MAGPIE_BASE_URL?.trim() || 'http://127.0.0.1:3425/v1').replace(/\/+$/, ''),
 			model: env.MAGPIE_MODEL?.trim() || 'group/workflow',
+			decisionModel: env.MAGPIE_DECISION_MODEL?.trim() || DEFAULT_AUDIO_ARBITRATION_MODEL,
 			apiKey: env.MAGPIE_API_KEY?.trim() || 'magpie',
 		},
 		aiAutomation: {
@@ -420,6 +422,7 @@ export function redactSpeedoSettings(
 		magpie: {
 			baseUrl: settings.magpie.baseUrl,
 			model: settings.magpie.model,
+			decisionModel: settings.magpie.decisionModel || DEFAULT_AUDIO_ARBITRATION_MODEL,
 			hasApiKey: Boolean(settings.magpie.apiKey.trim()),
 		},
 		aiAutomation: { ...settings.aiAutomation },
@@ -606,6 +609,10 @@ export class AppSettingsStore {
 				...patch.magpie,
 				baseUrl: (patch.magpie?.baseUrl?.trim() || this.current.magpie.baseUrl).replace(/\/+$/, ''),
 				model: patch.magpie?.model?.trim() || this.current.magpie.model,
+				decisionModel:
+					patch.magpie?.decisionModel?.trim() ||
+					this.current.magpie.decisionModel ||
+					DEFAULT_AUDIO_ARBITRATION_MODEL,
 				apiKey: nextMagpieKey || this.current.magpie.apiKey,
 			},
 			aiAutomation: mergeAiAutomation(this.current.aiAutomation, patch.aiAutomation),

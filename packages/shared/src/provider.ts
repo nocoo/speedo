@@ -148,6 +148,7 @@ export interface SpeedoAppSettings {
 	magpie: {
 		baseUrl: string
 		model: string
+		decisionModel: string
 		apiKey: string
 	}
 	aiAutomation: AiAutomationSettings
@@ -187,6 +188,7 @@ export interface RedactedAppSettings {
 	magpie: {
 		baseUrl: string
 		model: string
+		decisionModel: string
 		hasApiKey: boolean
 	}
 	aiAutomation: AiAutomationSettings

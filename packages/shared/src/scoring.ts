@@ -112,6 +112,171 @@ export function resolvePrimarySampleMer(
 	return computeUnifiedMer(score.normErrorRate, score.extMetrics?.semErrorRate)
 }
 
+export const AUDIO_ARBITRATION_PROMPT_VERSION = 'audio-arb-v1.0.0'
+export const DEFAULT_AUDIO_ARBITRATION_MODEL = 'google/models/gemini-decision-2'
+export const AUDIO_ARB_DIRTY_GT_THRESHOLD = 0.7
+export const AUDIO_ARB_FAITHFUL_DIRTY_GT_MIN = 3.0
+export const AUDIO_ARB_PHONETIC_FAITHFUL_MIN = 3.25
+export const AUDIO_ARB_PHONETIC_EQUIV_PROB_MIN = 0.48
+export const AUDIO_ARB_NON_SPEECH_HALLUC_MAX = 0.3
+export const AUDIO_ARB_NON_SPEECH_HALLUC_CONFIRM = 0.7
+
+export type AudioArbitrationScope = 'disputed' | 'dirty_gt' | 'critical' | 'non_speech' | 'all'
+
+export type AudioArbitrationOutcome =
+	| 'gt_defective_hyp_faithful'
+	| 'phonetic_equivalent'
+	| 'gt_defective_contains_speech'
+	| 'confirmed_hallucination'
+	| 'confirmed_error'
+	| 'inconclusive'
+
+export interface AudioArbitrationRecord {
+	arbHash: string
+	datasetId: string
+	sampleId: string
+	audioSha256: string
+	judgeModel: string
+	promptVersion: string
+	audioSeverity: SemanticJudgeSeverity
+	audioSeverityProb: number
+	severityProbs: Record<SemanticJudgeSeverity, number>
+	hypFaithfulness: number
+	faithfulnessConfidence: number
+	dirtyGtProb: number
+	nonSpeechHallucinationProb: number
+	outcome: AudioArbitrationOutcome
+	inputTokens: number | null
+	elapsedMs: number | null
+	arbitratedAt: string
+}
+
+export function classifyAudioArbitrationOutcome(input: {
+	isNonSpeechFixture: boolean
+	falseEmission: boolean
+	audioSeverity: SemanticJudgeSeverity
+	audioSeverityProb: number
+	hypFaithfulness: number
+	dirtyGtProb: number
+	nonSpeechHallucinationProb: number
+}): AudioArbitrationOutcome {
+	if (input.isNonSpeechFixture) {
+		if (
+			input.falseEmission &&
+			input.nonSpeechHallucinationProb <= AUDIO_ARB_NON_SPEECH_HALLUC_MAX &&
+			input.dirtyGtProb >= AUDIO_ARB_DIRTY_GT_THRESHOLD
+		) {
+			return 'gt_defective_contains_speech'
+		}
+		if (
+			input.falseEmission &&
+			input.nonSpeechHallucinationProb >= AUDIO_ARB_NON_SPEECH_HALLUC_CONFIRM
+		) {
+			return 'confirmed_hallucination'
+		}
+		if (!input.falseEmission && input.dirtyGtProb >= AUDIO_ARB_DIRTY_GT_THRESHOLD) {
+			return 'gt_defective_contains_speech'
+		}
+		return 'inconclusive'
+	}
+
+	if (
+		input.dirtyGtProb >= AUDIO_ARB_DIRTY_GT_THRESHOLD &&
+		input.hypFaithfulness >= AUDIO_ARB_FAITHFUL_DIRTY_GT_MIN
+	) {
+		return 'gt_defective_hyp_faithful'
+	}
+	if (
+		input.dirtyGtProb < AUDIO_ARB_DIRTY_GT_THRESHOLD &&
+		input.hypFaithfulness >= AUDIO_ARB_PHONETIC_FAITHFUL_MIN &&
+		input.audioSeverity === 'equivalent' &&
+		input.audioSeverityProb >= AUDIO_ARB_PHONETIC_EQUIV_PROB_MIN
+	) {
+		return 'phonetic_equivalent'
+	}
+	if (
+		input.hypFaithfulness < 2.5 ||
+		input.audioSeverity === 'critical' ||
+		input.audioSeverity === 'moderate'
+	) {
+		return 'confirmed_error'
+	}
+	return 'inconclusive'
+}
+
+export function isAudioArbitrationOverrideOutcome(outcome: AudioArbitrationOutcome): boolean {
+	return (
+		outcome === 'gt_defective_hyp_faithful' ||
+		outcome === 'phonetic_equivalent' ||
+		outcome === 'gt_defective_contains_speech'
+	)
+}
+
+export function applyAudioArbitrationToExtMetrics(params: {
+	ext: SampleExtMetrics | null | undefined
+	arbitration: AudioArbitrationRecord
+	isNonSpeechFixture: boolean
+}): SampleExtMetrics {
+	const base: SampleExtMetrics = { ...(params.ext ?? {}) }
+	const { arbitration } = params
+	const shouldOverride = isAudioArbitrationOverrideOutcome(arbitration.outcome)
+
+	const next: SampleExtMetrics = {
+		...base,
+		audioArbHash: arbitration.arbHash,
+		audioArbModel: arbitration.judgeModel,
+		audioArbOutcome: arbitration.outcome,
+		audioArbFaithfulness: arbitration.hypFaithfulness,
+		audioArbDirtyGtProb: arbitration.dirtyGtProb,
+		audioArbHallucinationProb: arbitration.nonSpeechHallucinationProb,
+		audioArbSeverity: arbitration.audioSeverity,
+		audioArbSeverityProb: arbitration.audioSeverityProb,
+		audioArbSeverityProbs: { ...arbitration.severityProbs },
+		audioArbOverrodeSemantic: shouldOverride,
+	}
+
+	if (shouldOverride) {
+		if (next.textSemanticJudgeSeverity === undefined) {
+			next.textSemanticJudgeSeverity = base.semanticJudgeSeverity ?? null
+		}
+		if (next.textSemErrorRate === undefined) {
+			next.textSemErrorRate = base.semErrorRate ?? null
+		}
+		next.semanticJudgeSeverity = 'equivalent'
+		next.semErrorRate = 0
+		if (
+			arbitration.outcome === 'gt_defective_hyp_faithful' ||
+			arbitration.outcome === 'gt_defective_contains_speech'
+		) {
+			next.suspectedDirtyGt = true
+		}
+	} else {
+		if (arbitration.dirtyGtProb >= AUDIO_ARB_DIRTY_GT_THRESHOLD) {
+			next.suspectedDirtyGt = true
+		}
+		if (next.textSemanticJudgeSeverity !== undefined && next.textSemanticJudgeSeverity !== null) {
+			next.semanticJudgeSeverity = next.textSemanticJudgeSeverity
+			next.semErrorRate = next.textSemErrorRate ?? next.semErrorRate
+		}
+	}
+
+	return next
+}
+
+export function isDisputedForAudioArbitration(
+	score: Pick<SampleScoreRecord, 'callStatus' | 'falseEmission' | 'extMetrics'>,
+	sample: { groundTruth: { isNonSpeechFixture: boolean } },
+): boolean {
+	if (score.callStatus === 'timeout' || score.callStatus === 'error') return false
+	if (sample.groundTruth.isNonSpeechFixture) {
+		return score.falseEmission > 0 || Boolean(score.extMetrics?.suspectedDirtyGt)
+	}
+	return (
+		Boolean(score.extMetrics?.suspectedDirtyGt) ||
+		score.extMetrics?.semanticJudgeSeverity === 'critical'
+	)
+}
+
 export interface SampleExtMetrics {
 	bWer?: number | null
 	uWer?: number | null
@@ -146,6 +311,18 @@ export interface SampleExtMetrics {
 	semanticReason?: string | null
 	alignmentSource?: AlignmentSource | null
 	alignmentHealthScore?: number | null
+	audioArbHash?: string | null
+	audioArbModel?: string | null
+	audioArbOutcome?: AudioArbitrationOutcome | null
+	audioArbFaithfulness?: number | null
+	audioArbDirtyGtProb?: number | null
+	audioArbHallucinationProb?: number | null
+	audioArbSeverity?: SemanticJudgeSeverity | null
+	audioArbSeverityProb?: number | null
+	audioArbSeverityProbs?: Record<SemanticJudgeSeverity, number> | null
+	audioArbOverrodeSemantic?: boolean | null
+	textSemanticJudgeSeverity?: SemanticJudgeSeverity | null
+	textSemErrorRate?: number | null
 }
 
 export interface SliceExtMetrics {
@@ -170,6 +347,9 @@ export interface SliceExtMetrics {
 	semanticTotalCount?: number | null
 	suspectedDirtyGtCount?: number | null
 	semanticJudgeVersion?: string | null
+	audioArbitratedCount?: number | null
+	audioArbWaivedCount?: number | null
+	audioArbConfirmedDirtyGtCount?: number | null
 }
 
 export interface SampleScoreRecord {

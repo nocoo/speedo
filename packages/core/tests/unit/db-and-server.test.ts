@@ -721,6 +721,35 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect(semAsyncRes.status).toBe(202)
 			await router.waitForAiIdle()
 
+			// Audio Arbitration routes (stats, 404, invalid scope, single-sample trigger)
+			expect((await call('/api/stt/audio-arbitration/stats')).status).toBe(200)
+			expect(
+				(await call('/api/stt/runs/missing_run/audio-arbitrate', { method: 'POST' })).status,
+			).toBe(404)
+			expect(
+				(
+					await call(`/api/stt/runs/${r1.run.runId}/audio-arbitrate`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ scope: 'bad_scope' }),
+					})
+				).status,
+			).toBe(400)
+			const run1SamplesRes = await call(`/api/stt/runs/${r1.run.runId}/samples`)
+			const run1SamplesJson = (await run1SamplesRes.json()) as {
+				samples: Array<{ sample: { sampleId: string } }>
+			}
+			const firstSampleId = run1SamplesJson.samples[0]?.sample.sampleId
+			const arbRes = await call(`/api/stt/runs/${r1.run.runId}/audio-arbitrate`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ sampleIds: firstSampleId ? [firstSampleId] : [] }),
+			})
+			expect(arbRes.status).toBe(200)
+			const arbJson = await arbRes.json()
+			expect(arbJson.result.runId).toBe(r1.run.runId)
+			expect(arbJson.updatedSample?.sample.sampleId).toBe(firstSampleId)
+
 			const aiRunRes = await call('/api/stt/ai-evaluations', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },

@@ -1,10 +1,13 @@
 import {
+	AUDIO_ARBITRATION_PROMPT_VERSION,
+	DEFAULT_AUDIO_ARBITRATION_MODEL,
 	type ManifestSample,
 	SEMANTIC_SEVERITY_WEIGHTS,
 	type SampleScoreRecord,
 	type SemanticJudgeSeverity,
 	type SemanticJudgmentRecord,
 	type SliceAggregateRecord,
+	applyAudioArbitrationToExtMetrics,
 	computeSampleSemErrorRate,
 } from '@speedo/shared'
 import type { EvalDatabase } from '../db/eval-db.ts'
@@ -13,6 +16,7 @@ import { NORMALIZER_VERSION, normalizeFormatted } from '../scoring/normalizer.ts
 import {
 	SEMANTIC_JUDGE_PROMPT_VERSION,
 	buildCompactDiffSpans,
+	computeAudioArbitrationHash,
 	computeSemanticPairHash,
 } from '../scoring/semantic.ts'
 
@@ -274,6 +278,7 @@ export async function judgeRunSemantics(params: {
 	force?: boolean
 	batchSize?: number
 	promptVersion?: string
+	audioArbModel?: string
 	fetchImpl?: FetchLike
 	onStart?: (info: { totalDiffs: number; cachedCount: number; pendingCount: number }) => void
 	onProgress?: (info: { judged: number; total: number }) => void
@@ -390,62 +395,110 @@ export async function judgeRunSemantics(params: {
 		params.onProgress?.({ judged: cacheHits + newlyJudged, total: totalDiffs })
 	}
 
+	const audioArbMap = params.evalDb.getAudioArbitrationMap(AUDIO_ARBITRATION_PROMPT_VERSION)
+	const audioArbModel = params.audioArbModel?.trim() || DEFAULT_AUDIO_ARBITRATION_MODEL
+
+	const attachCachedAudioArb = (
+		score: SampleScoreRecord,
+		meta: ManifestSample,
+	): SampleScoreRecord => {
+		if (audioArbMap.size === 0) return score
+		let arb = score.extMetrics?.audioArbHash
+			? audioArbMap.get(score.extMetrics.audioArbHash)
+			: undefined
+		if (!arb && meta.audio.sha256.trim()) {
+			const hash = computeAudioArbitrationHash({
+				datasetId: run.datasetId,
+				sampleId: meta.sampleId,
+				audioSha256: meta.audio.sha256.trim(),
+				refFormatted: normalizeFormatted(meta.groundTruth.refFormatted),
+				hypRaw: score.hypRaw ?? '',
+				judgeModel: score.extMetrics?.audioArbModel?.trim() || audioArbModel,
+				promptVersion: AUDIO_ARBITRATION_PROMPT_VERSION,
+			})
+			arb = audioArbMap.get(hash)
+		}
+		if (!arb) return score
+		return {
+			...score,
+			extMetrics: applyAudioArbitrationToExtMetrics({
+				ext: score.extMetrics,
+				arbitration: arb,
+				isNonSpeechFixture: meta.groundTruth.isNonSpeechFixture,
+			}),
+		}
+	}
+
 	// Attach verdicts onto sample scores and recompute slice aggregates
 	const updatedScores: SampleScoreRecord[] = scores.map((s) => {
 		const meta = samplesById.get(s.sampleId)
 		if (!meta) return s
 		if (meta.groundTruth.isNonSpeechFixture) {
-			return {
-				...s,
-				extMetrics: {
-					...(s.extMetrics ?? {}),
-					semanticJudgeSeverity: s.falseEmission > 0 ? 'critical' : 'equivalent',
-					semErrorRate: s.falseEmission > 0 ? 1 : 0,
-					suspectedDirtyGt: false,
+			return attachCachedAudioArb(
+				{
+					...s,
+					extMetrics: {
+						...(s.extMetrics ?? {}),
+						semanticJudgeSeverity: s.falseEmission > 0 ? 'critical' : 'equivalent',
+						semErrorRate: s.falseEmission > 0 ? 1 : 0,
+						suspectedDirtyGt: false,
+					},
 				},
-			}
+				meta,
+			)
 		}
 		if (s.callStatus === 'timeout' || s.callStatus === 'error' || !s.normN) {
 			return s
 		}
 		if (s.normErrorRate === 0) {
-			return {
-				...s,
-				extMetrics: {
-					...(s.extMetrics ?? {}),
-					semanticJudgeSeverity: 'equivalent',
-					semErrorRate: 0,
-					suspectedDirtyGt: false,
+			return attachCachedAudioArb(
+				{
+					...s,
+					extMetrics: {
+						...(s.extMetrics ?? {}),
+						semanticJudgeSeverity: 'equivalent',
+						semErrorRate: 0,
+						suspectedDirtyGt: false,
+					},
 				},
-			}
+				meta,
+			)
 		}
 		if (s.callStatus === 'empty') {
-			return {
-				...s,
-				extMetrics: {
-					...(s.extMetrics ?? {}),
-					semanticJudgeSeverity: 'critical',
-					semErrorRate: 1,
-					suspectedDirtyGt: false,
-					semanticReason: 'Empty transcript on speech audio.',
+			return attachCachedAudioArb(
+				{
+					...s,
+					extMetrics: {
+						...(s.extMetrics ?? {}),
+						semanticJudgeSeverity: 'critical',
+						semErrorRate: 1,
+						suspectedDirtyGt: false,
+						semanticReason: 'Empty transcript on speech audio.',
+					},
 				},
-			}
+				meta,
+			)
 		}
 
 		const pairHash = scorePairHashes.get(s.sampleId)
 		const judgment = pairHash ? cache.get(pairHash) : undefined
-		if (!judgment) return s
-		return {
-			...s,
-			extMetrics: {
-				...(s.extMetrics ?? {}),
-				semanticPairHash: pairHash,
-				semanticJudgeSeverity: judgment.severity,
-				semErrorRate: computeSampleSemErrorRate(s.normErrorRate ?? 0, judgment.severity, s.normN),
-				suspectedDirtyGt: judgment.suspectedDirtyGt,
-				semanticReason: judgment.reason,
+		if (!judgment) return attachCachedAudioArb(s, meta)
+		return attachCachedAudioArb(
+			{
+				...s,
+				extMetrics: {
+					...(s.extMetrics ?? {}),
+					semanticPairHash: pairHash,
+					semanticJudgeSeverity: judgment.severity,
+					semErrorRate: computeSampleSemErrorRate(s.normErrorRate ?? 0, judgment.severity, s.normN),
+					suspectedDirtyGt: judgment.suspectedDirtyGt,
+					semanticReason: judgment.reason,
+					textSemanticJudgeSeverity: undefined,
+					textSemErrorRate: undefined,
+				},
 			},
-		}
+			meta,
+		)
 	})
 
 	const sliceAggregates = buildSliceAggregatesForRun({

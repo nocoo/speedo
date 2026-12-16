@@ -2,17 +2,18 @@ import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus, freemem, hostname, platform, release, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
-import type {
-	AsrModelAdapter,
-	BatchTraceFile,
-	DatasetRunSelector,
-	EvalInvokeConfig,
-	EvalMode,
-	EvalRunRecord,
-	EvalRunStatus,
-	ManifestSample,
-	SampleCallStatus,
-	StreamTraceRecord,
+import {
+	AUDIO_ARBITRATION_PROMPT_VERSION,
+	type AsrModelAdapter,
+	type BatchTraceFile,
+	type DatasetRunSelector,
+	type EvalInvokeConfig,
+	type EvalMode,
+	type EvalRunRecord,
+	type EvalRunStatus,
+	type ManifestSample,
+	type SampleCallStatus,
+	type StreamTraceRecord,
 } from '@speedo/shared'
 import { parseRiffPcm16MonoWav } from '../audio/wav.ts'
 import { resolveRunTraceDir } from '../config/paths.ts'
@@ -332,8 +333,10 @@ export async function executeEvaluationRun(
 	options.evalDb.updateRunExecutionState(runId, finalStatus, batchWallMs, enrichedEnv)
 
 	const semanticJudgments = options.evalDb.getSemanticJudgmentMap(SEMANTIC_JUDGE_PROMPT_VERSION)
+	const audioArbitrations = options.evalDb.getAudioArbitrationMap(AUDIO_ARBITRATION_PROMPT_VERSION)
 	const scored = scoreRunFromTraces({
 		runId,
+		datasetId: bundle.card.datasetId,
 		mode,
 		traceDir,
 		samples,
@@ -342,6 +345,7 @@ export async function executeEvaluationRun(
 		hotwords: invokeConfig.hotwords,
 		semanticJudgments,
 		semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+		audioArbitrations,
 	})
 	options.evalDb.replaceRunScores(
 		runId,
@@ -363,6 +367,7 @@ export function rescoreExistingRun(options: {
 	runsRoot?: string
 	evalDb: EvalDatabase
 	runId: string
+	audioArbModel?: string
 }): ScoredRunOutput {
 	const run = options.evalDb.getRun(options.runId)
 	if (!run) {
@@ -395,11 +400,13 @@ export function rescoreExistingRun(options: {
 			}
 
 	const semanticJudgments = options.evalDb.getSemanticJudgmentMap(SEMANTIC_JUDGE_PROMPT_VERSION)
+	const audioArbitrations = options.evalDb.getAudioArbitrationMap(AUDIO_ARBITRATION_PROMPT_VERSION)
 	const effectiveTraceDir = options.runsRoot
 		? resolveRunTraceDir(run.traceDir, options.runsRoot, run.runId)
 		: run.traceDir
 	const scored = scoreRunFromTraces({
 		runId: run.runId,
+		datasetId: run.datasetId,
 		mode: run.mode,
 		traceDir: effectiveTraceDir,
 		samples,
@@ -408,6 +415,8 @@ export function rescoreExistingRun(options: {
 		hotwords: run.invokeConfig.hotwords,
 		semanticJudgments,
 		semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+		audioArbitrations,
+		audioArbModel: options.audioArbModel,
 	})
 	options.evalDb.replaceRunScores(
 		run.runId,

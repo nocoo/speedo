@@ -1,6 +1,7 @@
 import {
 	type AlignmentSource,
 	type AlignmentStep,
+	type AudioArbitrationOutcome,
 	type AuditTag,
 	DUAL_RULER_RULE_WEIGHT,
 	DUAL_RULER_SEMANTIC_WEIGHT,
@@ -82,6 +83,21 @@ export interface SampleMerDerivation {
 		criticalBonusPp: number
 		reason: string | null
 		suspectedDirtyGt: boolean
+	}
+	audioArbitration: {
+		arbitrated: boolean
+		eligible: boolean
+		model: string | null
+		outcome: AudioArbitrationOutcome | null
+		overrodeSemantic: boolean
+		hypFaithfulness: number | null
+		dirtyGtProbPct: number | null
+		hallucinationProbPct: number | null
+		audioSeverity: SemanticJudgeSeverity | null
+		audioSeverityProbPct: number | null
+		severityProbs: Record<SemanticJudgeSeverity, number> | null
+		originalTextSeverity: SemanticJudgeSeverity | null
+		originalTextSemMerPct: number | null
 	}
 	unified: {
 		primaryMerPct: number | null
@@ -324,6 +340,12 @@ export function buildSampleMerDerivation(
 	const refSpokenTrim = sample.groundTruth.refSpoken.trim()
 	const hypRawTrim = (score.hypRaw ?? '').trim()
 	const hypNormTrim = (score.hypNormalized ?? '').trim()
+	const audioArbEligible =
+		score.callStatus !== 'timeout' &&
+		score.callStatus !== 'error' &&
+		(sample.groundTruth.isNonSpeechFixture
+			? score.falseEmission > 0 || Boolean(ext?.suspectedDirtyGt)
+			: (score.normErrorRate ?? 0) > 0)
 
 	return {
 		regime,
@@ -348,6 +370,33 @@ export function buildSampleMerDerivation(
 			criticalBonusPp,
 			reason: ext?.semanticReason ?? null,
 			suspectedDirtyGt: Boolean(ext?.suspectedDirtyGt),
+		},
+		audioArbitration: {
+			arbitrated: Boolean(ext?.audioArbOutcome),
+			eligible: audioArbEligible,
+			model: ext?.audioArbModel ?? null,
+			outcome: ext?.audioArbOutcome ?? null,
+			overrodeSemantic: Boolean(ext?.audioArbOverrodeSemantic),
+			hypFaithfulness: ext?.audioArbFaithfulness ?? null,
+			dirtyGtProbPct:
+				ext?.audioArbDirtyGtProb !== null && ext?.audioArbDirtyGtProb !== undefined
+					? ext.audioArbDirtyGtProb * 100
+					: null,
+			hallucinationProbPct:
+				ext?.audioArbHallucinationProb !== null && ext?.audioArbHallucinationProb !== undefined
+					? ext.audioArbHallucinationProb * 100
+					: null,
+			audioSeverity: ext?.audioArbSeverity ?? null,
+			audioSeverityProbPct:
+				ext?.audioArbSeverityProb !== null && ext?.audioArbSeverityProb !== undefined
+					? ext.audioArbSeverityProb * 100
+					: null,
+			severityProbs: ext?.audioArbSeverityProbs ?? null,
+			originalTextSeverity: ext?.textSemanticJudgeSeverity ?? null,
+			originalTextSemMerPct:
+				ext?.textSemErrorRate !== null && ext?.textSemErrorRate !== undefined
+					? ext.textSemErrorRate * 100
+					: null,
 		},
 		unified: {
 			primaryMerPct,

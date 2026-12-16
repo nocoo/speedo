@@ -4,6 +4,7 @@ import { join, resolve, sep } from 'node:path'
 import type {
 	ActiveRunSnapshot,
 	ActiveSampleProgress,
+	AudioArbitrationScope,
 	AuditTag,
 	BatchTraceFile,
 	DatasetCatalog,
@@ -26,6 +27,7 @@ import type {
 	SelectorPreviewResponse,
 	StreamTraceRecord,
 } from '@speedo/shared'
+import { AUDIO_ARBITRATION_PROMPT_VERSION } from '@speedo/shared'
 import rootPkg from '../../../../package.json'
 import { isAllowedLarkyGatewayUrl } from '../adapters/larky-auth.ts'
 import {
@@ -54,6 +56,7 @@ import { EvalDatabase } from '../db/eval-db.ts'
 import { LoopLagProbe } from '../harness/loop-lag-probe.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
 import { AiEvalQueue } from '../judge/ai-queue.ts'
+import { arbitrateRunAudio } from '../judge/audio-arbitrator.ts'
 import { extractDatasetGlossary } from '../judge/glossary-extractor.ts'
 import { SemanticJudgeQueue } from '../judge/semantic-queue.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
@@ -1232,8 +1235,15 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				}
 				const t0 = performance.now()
 				const sources = getActiveSuiteSources()
+				const audioArbModel = settingsStore.get().magpie.decisionModel
 				for (const rid of targets) {
-					rescoreExistingRun({ datasetsRoot: sources, runsRoot, evalDb, runId: rid })
+					rescoreExistingRun({
+						datasetsRoot: sources,
+						runsRoot,
+						evalDb,
+						runId: rid,
+						audioArbModel,
+					})
 				}
 				const elapsedMs = Number((performance.now() - t0).toFixed(1))
 				broadcast({
@@ -1247,6 +1257,77 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					runIds: targets,
 					elapsedMs,
 					normalizerVersion: NORMALIZER_VERSION,
+				})
+			}
+
+			if (req.method === 'GET' && pathname === '/api/stt/audio-arbitration/stats') {
+				return jsonResponse({
+					...evalDb.getAudioArbitrationStats(),
+					promptVersion: AUDIO_ARBITRATION_PROMPT_VERSION,
+					model: settingsStore.get().magpie.decisionModel,
+				})
+			}
+
+			const runAudioArbMatch = /^\/api\/stt\/runs\/([^/]+)\/audio-arbitrate$/.exec(pathname)
+			if (req.method === 'POST' && runAudioArbMatch?.[1]) {
+				const runId = decodeURIComponent(runAudioArbMatch[1])
+				const run = evalDb.getRun(runId)
+				if (!run) return errorResponse('Run not found', 404)
+				const body = (await req.json().catch(() => ({}))) as {
+					scope?: string
+					sampleIds?: string[]
+					force?: boolean
+				}
+				const validScopes = new Set<AudioArbitrationScope>([
+					'disputed',
+					'dirty_gt',
+					'critical',
+					'non_speech',
+					'all',
+				])
+				const scope = body.scope ? (body.scope.trim() as AudioArbitrationScope) : 'disputed'
+				if (!validScopes.has(scope)) {
+					return errorResponse(
+						`Invalid audio arbitration scope '${String(body.scope)}'. Use disputed|dirty_gt|critical|non_speech|all`,
+						400,
+					)
+				}
+				const entry = getBundleEntry(run.datasetId)
+				const { samples } = selectDatasetSamples(entry.bundle, run.selector)
+				const settings = settingsStore.get()
+				const result = await arbitrateRunAudio({
+					evalDb,
+					runId,
+					datasetDir: entry.bundle.datasetDir,
+					samples,
+					baseUrl: settings.magpie.baseUrl,
+					model: settings.magpie.decisionModel,
+					apiKey: settings.magpie.apiKey,
+					scope,
+					sampleIds: Array.isArray(body.sampleIds) ? body.sampleIds : undefined,
+					force: Boolean(body.force),
+					mockMode: mockEnabled,
+				})
+				const freshRun = evalDb.getRun(runId)
+				const updatedSample =
+					Array.isArray(body.sampleIds) && body.sampleIds.length === 1 && body.sampleIds[0]
+						? (() => {
+								const sid = body.sampleIds[0]
+								const sample = entry.samplesById.get(sid)
+								const score = evalDb.getSampleScore(runId, sid)
+								return sample && score ? { runId, sample, score } : null
+							})()
+						: null
+				broadcast({
+					type: 'rescore_completed',
+					runIds: [runId],
+					elapsedMs: result.elapsedMs,
+					normalizerVersion: NORMALIZER_VERSION,
+				})
+				return jsonResponse({
+					result,
+					summary: freshRun ? buildRunSummary(freshRun) : null,
+					...(updatedSample ? { updatedSample } : {}),
 				})
 			}
 

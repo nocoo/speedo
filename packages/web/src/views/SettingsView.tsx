@@ -51,6 +51,7 @@ export function SettingsView({
 	const [savingLarky, setSavingLarky] = useState(false)
 	const [magpieUrl, setMagpieUrl] = useState('http://127.0.0.1:3425/v1')
 	const [magpieModel, setMagpieModel] = useState('group/workflow')
+	const [magpieDecisionModel, setMagpieDecisionModel] = useState('google/models/gemini-decision-2')
 	const [autoAnalyzeRun, setAutoAnalyzeRun] = useState(true)
 	const [autoAnalyzeGroup, setAutoAnalyzeGroup] = useState(true)
 	const [aiMaxConcurrency, setAiMaxConcurrency] = useState('1')
@@ -68,6 +69,7 @@ export function SettingsView({
 		setLarkyApiKey('')
 		setMagpieUrl(settings.magpie.baseUrl)
 		setMagpieModel(settings.magpie.model)
+		setMagpieDecisionModel(settings.magpie.decisionModel || 'google/models/gemini-decision-2')
 		setAutoAnalyzeRun(settings.aiAutomation.autoAnalyzeRun)
 		setAutoAnalyzeGroup(settings.aiAutomation.autoAnalyzeGroup)
 		setAiMaxConcurrency(String(settings.aiAutomation.maxConcurrency))
@@ -110,7 +112,7 @@ export function SettingsView({
 		setSaving(true)
 		try {
 			await save({
-				magpie: { baseUrl: magpieUrl, model: magpieModel },
+				magpie: { baseUrl: magpieUrl, model: magpieModel, decisionModel: magpieDecisionModel },
 				aiAutomation: {
 					autoAnalyzeRun,
 					autoAnalyzeGroup,
@@ -274,12 +276,18 @@ export function SettingsView({
 					) : null}
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-4">
-					<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-2">
+					<div className="grid grid-cols-1 gap-basalt-layout md:grid-cols-3">
 						<Field label={t('settings.magpie.baseUrl')}>
 							<Input value={magpieUrl} onChange={(e) => setMagpieUrl(e.target.value)} />
 						</Field>
 						<Field label={t('settings.magpie.model')}>
 							<Input value={magpieModel} onChange={(e) => setMagpieModel(e.target.value)} />
+						</Field>
+						<Field label={t('settings.magpie.decisionModel')}>
+							<Input
+								value={magpieDecisionModel}
+								onChange={(e) => setMagpieDecisionModel(e.target.value)}
+							/>
 						</Field>
 					</div>
 					<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">

@@ -261,8 +261,8 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		const dir = makeTempDir()
 		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
 		try {
-			expect(EVAL_DB_SCHEMA_VERSION).toBe(6)
-			expect(evalDb.getSchemaVersion()).toBe(6)
+			expect(EVAL_DB_SCHEMA_VERSION).toBe(7)
+			expect(evalDb.getSchemaVersion()).toBe(7)
 
 			const glossaryCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(dataset_glossaries)')
@@ -397,7 +397,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const migrated = new EvalDatabase(dbPath)
 		try {
-			expect(migrated.getSchemaVersion()).toBe(6)
+			expect(migrated.getSchemaVersion()).toBe(7)
 			expect(migrated.db.query('PRAGMA foreign_key_check').all()).toEqual([])
 
 			// Verify dataset_glossaries CRUD on migrated DB
@@ -521,7 +521,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		// Verify idempotent re-open and semantic_judgments cache CRUD
 		const reopened = new EvalDatabase(dbPath)
 		try {
-			expect(reopened.getSchemaVersion()).toBe(6)
+			expect(reopened.getSchemaVersion()).toBe(7)
 			expect(reopened.listAiEvaluations()).toHaveLength(4)
 			reopened.upsertSemanticJudgments([
 				{
@@ -693,7 +693,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const upgraded = new EvalDatabase(dbPath)
 		try {
-			expect(upgraded.getSchemaVersion()).toBe(6)
+			expect(upgraded.getSchemaVersion()).toBe(7)
 			const tok1 = upgraded.getCacheToken()
 			upgraded.upsertDatasetNote('ds-v4', 'note')
 			const tok2 = upgraded.getCacheToken()
@@ -727,7 +727,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const db = new EvalDatabase(dbPath)
 		try {
-			expect(db.getSchemaVersion()).toBe(6)
+			expect(db.getSchemaVersion()).toBe(7)
 			expect(db.listDatasetNotes()['ds-keep']?.note).toBe('STT intact')
 
 			db.tts.upsertDataset({
@@ -910,6 +910,36 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 			expect(db.tts.setRunExcluded('tts_run_1', true)).toEqual(['tts_run_1'])
 			expect(db.tts.setRunExcluded('tts_run_1', false)).toEqual([])
+
+			// Audio Arbitration v7 table CRUD + stats
+			expect(db.getAudioArbitrationStats().totalCached).toBe(0)
+			db.upsertAudioArbitrations([
+				{
+					arbHash: 'arb_1',
+					datasetId: 'baseline-100-v1.0',
+					sampleId: 'zhen_ascend_005',
+					audioSha256: 'sha_audio_5',
+					judgeModel: 'google/models/gemini-decision-2',
+					promptVersion: 'audio-arb-v1.0.0',
+					audioSeverity: 'equivalent',
+					audioSeverityProb: 0.65,
+					severityProbs: { equivalent: 0.65, minor: 0.16, moderate: 0.07, critical: 0.12 },
+					hypFaithfulness: 3.58,
+					faithfulnessConfidence: 0.73,
+					dirtyGtProb: 0.98,
+					nonSpeechHallucinationProb: 0.01,
+					outcome: 'gt_defective_hyp_faithful',
+					inputTokens: 759,
+					elapsedMs: 1200,
+					arbitratedAt: '2026-12-16T00:00:00Z',
+				},
+			])
+			const arbMap = db.getAudioArbitrationMap('audio-arb-v1.0.0')
+			expect(arbMap.get('arb_1')?.outcome).toBe('gt_defective_hyp_faithful')
+			const arbStats = db.getAudioArbitrationStats()
+			expect(arbStats.totalCached).toBe(1)
+			expect(arbStats.confirmedDirtyGtCount).toBe(1)
+			expect(arbStats.avgFaithfulness).toBeCloseTo(3.58, 2)
 		} finally {
 			db.close()
 		}

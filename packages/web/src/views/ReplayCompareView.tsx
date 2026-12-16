@@ -100,6 +100,7 @@ import {
 	stopAudioPlayback,
 } from '../services/audio-clip-player.ts'
 import {
+	useAudioArbitrationTrigger,
 	useRunComparison,
 	useRunDetail,
 	useRunSampleDetail,
@@ -359,10 +360,13 @@ export function ReplayCompareView({
 		loading: loadingSamples,
 		reload: reloadRunSamples,
 	} = useRunSamples(inspectRunId, (err) => toast.danger(err.message), { lite: true })
-	const { summary: detailedRunSummary, loading: loadingRunDetail } = useRunDetail(
-		tab === 'detail' ? inspectRunId : null,
-	)
+	const {
+		summary: detailedRunSummary,
+		loading: loadingRunDetail,
+		reload: reloadRunDetail,
+	} = useRunDetail(tab === 'detail' ? inspectRunId : null)
 	const { runSemanticJudge, semanticJudging } = useSemanticJudgeTrigger()
+	const { runAudioArbitration, audioArbitrating } = useAudioArbitrationTrigger()
 
 	const handleRunSemanticJudge = async (runId: string) => {
 		try {
@@ -378,6 +382,38 @@ export function ReplayCompareView({
 					: t('replay.toast.semanticJudgeDone'),
 			)
 			reloadRunSamples()
+			reloadRunDetail()
+			reloadSampleDetail()
+			onRefreshOverview?.()
+		} catch (err) {
+			toast.danger(err instanceof Error ? err.message : String(err))
+		}
+	}
+
+	const handleRunAudioArbitration = async (
+		runId: string,
+		options?: { sampleId?: string; force?: boolean },
+	) => {
+		try {
+			const res = await runAudioArbitration(runId, {
+				...(options?.sampleId ? { sampleIds: [options.sampleId] } : { scope: 'disputed' }),
+				...(options?.force ? { force: true } : {}),
+			})
+			const r = res.result
+			toast.success(
+				r
+					? t('replay.toast.audioArbDetailed', {
+							candidates: r.candidateCount,
+							waived: r.overriddenCount,
+							dirtyGt: r.confirmedDirtyGtCount,
+							newlyArbitrated: r.newlyArbitrated,
+							cacheHits: r.cacheHits,
+						})
+					: t('replay.toast.audioArbDone'),
+			)
+			reloadRunSamples()
+			reloadRunDetail()
+			reloadSampleDetail()
 			onRefreshOverview?.()
 		} catch (err) {
 			toast.danger(err instanceof Error ? err.message : String(err))
@@ -425,10 +461,11 @@ export function ReplayCompareView({
 	)
 	const activeSampleIdForFetch =
 		tab === 'replay' ? (activeSummaryDetail?.sample.sampleId ?? null) : null
-	const { detail: fullSampleDetail, loading: loadingSampleDetail } = useRunSampleDetail(
-		tab === 'replay' ? inspectRunId : null,
-		activeSampleIdForFetch,
-	)
+	const {
+		detail: fullSampleDetail,
+		loading: loadingSampleDetail,
+		reload: reloadSampleDetail,
+	} = useRunSampleDetail(tab === 'replay' ? inspectRunId : null, activeSampleIdForFetch)
 	const activeDetail = useMemo(() => {
 		if (
 			fullSampleDetail &&
@@ -860,6 +897,8 @@ export function ReplayCompareView({
 						onOpenAiEval={onOpenAiEval}
 						onTriggerSemanticJudge={handleRunSemanticJudge}
 						semanticJudging={semanticJudging}
+						onTriggerAudioArbitration={(rid) => handleRunAudioArbitration(rid)}
+						audioArbitrating={audioArbitrating}
 					/>
 				</TabsContent>
 
@@ -1450,6 +1489,28 @@ export function ReplayCompareView({
 													})}
 												</InfoBadge>
 											) : null}
+											{activeDetail.score.extMetrics?.audioArbOutcome ? (
+												<InfoBadge
+													tone={
+														activeDetail.score.extMetrics.audioArbOverrodeSemantic
+															? 'success'
+															: 'warning'
+													}
+													variant="soft"
+													tooltip={t('replay.inspector.audioArbTooltip', {
+														faith: (
+															activeDetail.score.extMetrics.audioArbFaithfulness ?? 0
+														).toFixed(2),
+														dirtyGt: (
+															(activeDetail.score.extMetrics.audioArbDirtyGtProb ?? 0) * 100
+														).toFixed(0),
+													})}
+												>
+													{activeDetail.score.extMetrics.audioArbOverrodeSemantic
+														? t('replay.inspector.audioArbWaivedBadge')
+														: t('replay.inspector.audioArbBadge')}
+												</InfoBadge>
+											) : null}
 											<MerBadge
 												rate={activeDetail.score.fmtErrorRate}
 												prefix="Fmt"
@@ -1724,6 +1785,13 @@ export function ReplayCompareView({
 									onSwitchTrack={setMetricTrack}
 									onTriggerSemanticJudge={() => handleRunSemanticJudge(inspectRunMeta.runId)}
 									semanticJudging={semanticJudging}
+									onTriggerAudioArbitration={(force) =>
+										handleRunAudioArbitration(inspectRunMeta.runId, {
+											sampleId: activeDetail.sample.sampleId,
+											force,
+										})
+									}
+									audioArbitrating={audioArbitrating}
 								/>
 							) : null}
 

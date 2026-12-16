@@ -8,6 +8,8 @@ import type {
 	AiEvaluationTrack,
 	AiTriggerSource,
 	AsrModelAdapter,
+	AudioArbitrationOutcome,
+	AudioArbitrationRecord,
 	AuditTag,
 	CaseCrossRunOutcome,
 	DatasetCard,
@@ -32,7 +34,7 @@ import type {
 import { decodeSampleScoreBlob, encodeSampleScoreBlob } from './score-blobs.ts'
 import { TtsEvalStore } from './tts-store.ts'
 
-export const EVAL_DB_SCHEMA_VERSION = 6
+export const EVAL_DB_SCHEMA_VERSION = 7
 
 const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS datasets (
@@ -447,6 +449,40 @@ const TTS_TABLES_V6_DDL = `
 	CREATE INDEX IF NOT EXISTS idx_tts_ab_dataset ON tts_ab_votes(dataset_id, source);
 `
 
+const AUDIO_ARBITRATIONS_V7_DDL = `
+	CREATE TABLE IF NOT EXISTS audio_arbitrations (
+		arb_hash TEXT PRIMARY KEY,
+		dataset_id TEXT NOT NULL,
+		sample_id TEXT NOT NULL,
+		audio_sha256 TEXT NOT NULL,
+		judge_model TEXT NOT NULL,
+		prompt_version TEXT NOT NULL,
+		audio_severity TEXT NOT NULL CHECK (audio_severity IN ('equivalent', 'minor', 'moderate', 'critical')),
+		audio_severity_prob REAL NOT NULL,
+		severity_probs_json TEXT NOT NULL,
+		hyp_faithfulness REAL NOT NULL,
+		faithfulness_confidence REAL NOT NULL,
+		dirty_gt_prob REAL NOT NULL,
+		non_speech_hallucination_prob REAL NOT NULL,
+		outcome TEXT NOT NULL CHECK (outcome IN (
+			'gt_defective_hyp_faithful',
+			'phonetic_equivalent',
+			'gt_defective_contains_speech',
+			'confirmed_hallucination',
+			'confirmed_error',
+			'inconclusive'
+		)),
+		input_tokens INTEGER,
+		elapsed_ms REAL,
+		arbitrated_at TEXT NOT NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_audio_arbitrations_prompt
+		ON audio_arbitrations(prompt_version, arbitrated_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_audio_arbitrations_sample
+		ON audio_arbitrations(dataset_id, sample_id);
+`
+
 export class EvalDatabase {
 	readonly dbPath: string
 	readonly db: Database
@@ -503,6 +539,7 @@ export class EvalDatabase {
 			this.db.run(`CREATE TABLE IF NOT EXISTS ai_evaluations (${AI_EVALUATIONS_V2_COLUMNS});`)
 			this.db.run(INDEXES_V5_DDL)
 			this.db.run(TTS_TABLES_V6_DDL)
+			this.db.run(AUDIO_ARBITRATIONS_V7_DDL)
 			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
 			return
 		}
@@ -522,12 +559,23 @@ export class EvalDatabase {
 		if (this.getSchemaVersion() < 6) {
 			this.migrateV5ToV6()
 		}
+		if (this.getSchemaVersion() < 7) {
+			this.migrateV6ToV7()
+		}
+	}
+
+	private migrateV6ToV7(): void {
+		const tx = this.db.transaction(() => {
+			this.db.run(AUDIO_ARBITRATIONS_V7_DDL)
+			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+		})
+		tx()
 	}
 
 	private migrateV5ToV6(): void {
 		const tx = this.db.transaction(() => {
 			this.db.run(TTS_TABLES_V6_DDL)
-			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+			this.db.run('PRAGMA user_version = 6;')
 		})
 		tx()
 	}
@@ -1919,6 +1967,162 @@ export class EvalDatabase {
 			dirtyGtCount += Number(row.dirty ?? 0)
 		}
 		return { totalCached, bySeverity, dirtyGtCount }
+	}
+
+	getAudioArbitrationMap(promptVersion?: string): Map<string, AudioArbitrationRecord> {
+		const rows = promptVersion
+			? this.db
+					.query<Record<string, unknown>, [string]>(
+						'SELECT * FROM audio_arbitrations WHERE prompt_version = ?',
+					)
+					.all(promptVersion)
+			: this.db.query<Record<string, unknown>, []>('SELECT * FROM audio_arbitrations').all()
+		const map = new Map<string, AudioArbitrationRecord>()
+		for (const row of rows) {
+			let severityProbs: Record<SemanticJudgeSeverity, number> = {
+				equivalent: 0,
+				minor: 0,
+				moderate: 0,
+				critical: 0,
+			}
+			try {
+				const parsed = JSON.parse(String(row.severity_probs_json ?? '{}')) as Record<
+					string,
+					unknown
+				>
+				severityProbs = {
+					equivalent: Number(parsed.equivalent ?? 0),
+					minor: Number(parsed.minor ?? 0),
+					moderate: Number(parsed.moderate ?? 0),
+					critical: Number(parsed.critical ?? 0),
+				}
+			} catch {
+				// Keep zeroed defaults if JSON is malformed.
+			}
+			const rec: AudioArbitrationRecord = {
+				arbHash: String(row.arb_hash),
+				datasetId: String(row.dataset_id),
+				sampleId: String(row.sample_id),
+				audioSha256: String(row.audio_sha256),
+				judgeModel: String(row.judge_model),
+				promptVersion: String(row.prompt_version),
+				audioSeverity: row.audio_severity as SemanticJudgeSeverity,
+				audioSeverityProb: Number(row.audio_severity_prob),
+				severityProbs,
+				hypFaithfulness: Number(row.hyp_faithfulness),
+				faithfulnessConfidence: Number(row.faithfulness_confidence),
+				dirtyGtProb: Number(row.dirty_gt_prob),
+				nonSpeechHallucinationProb: Number(row.non_speech_hallucination_prob),
+				outcome: row.outcome as AudioArbitrationOutcome,
+				inputTokens:
+					row.input_tokens !== null && row.input_tokens !== undefined
+						? Number(row.input_tokens)
+						: null,
+				elapsedMs:
+					row.elapsed_ms !== null && row.elapsed_ms !== undefined ? Number(row.elapsed_ms) : null,
+				arbitratedAt: String(row.arbitrated_at),
+			}
+			map.set(rec.arbHash, rec)
+		}
+		return map
+	}
+
+	upsertAudioArbitrations(records: readonly AudioArbitrationRecord[]): void {
+		if (records.length === 0) return
+		const stmt = this.db.query(`
+			INSERT INTO audio_arbitrations (
+				arb_hash, dataset_id, sample_id, audio_sha256, judge_model, prompt_version,
+				audio_severity, audio_severity_prob, severity_probs_json,
+				hyp_faithfulness, faithfulness_confidence, dirty_gt_prob, non_speech_hallucination_prob,
+				outcome, input_tokens, elapsed_ms, arbitrated_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(arb_hash) DO UPDATE SET
+				dataset_id = excluded.dataset_id,
+				sample_id = excluded.sample_id,
+				audio_sha256 = excluded.audio_sha256,
+				judge_model = excluded.judge_model,
+				prompt_version = excluded.prompt_version,
+				audio_severity = excluded.audio_severity,
+				audio_severity_prob = excluded.audio_severity_prob,
+				severity_probs_json = excluded.severity_probs_json,
+				hyp_faithfulness = excluded.hyp_faithfulness,
+				faithfulness_confidence = excluded.faithfulness_confidence,
+				dirty_gt_prob = excluded.dirty_gt_prob,
+				non_speech_hallucination_prob = excluded.non_speech_hallucination_prob,
+				outcome = excluded.outcome,
+				input_tokens = excluded.input_tokens,
+				elapsed_ms = excluded.elapsed_ms,
+				arbitrated_at = excluded.arbitrated_at
+		`)
+		const tx = this.db.transaction(() => {
+			for (const r of records) {
+				stmt.run(
+					r.arbHash,
+					r.datasetId,
+					r.sampleId,
+					r.audioSha256,
+					r.judgeModel,
+					r.promptVersion,
+					r.audioSeverity,
+					r.audioSeverityProb,
+					JSON.stringify(r.severityProbs),
+					r.hypFaithfulness,
+					r.faithfulnessConfidence,
+					r.dirtyGtProb,
+					r.nonSpeechHallucinationProb,
+					r.outcome,
+					r.inputTokens,
+					r.elapsedMs,
+					r.arbitratedAt,
+				)
+			}
+		})
+		tx()
+		this.writeSeq++
+	}
+
+	getAudioArbitrationStats(): {
+		totalCached: number
+		byOutcome: Record<AudioArbitrationOutcome, number>
+		avgFaithfulness: number | null
+		confirmedDirtyGtCount: number
+	} {
+		const byOutcome: Record<AudioArbitrationOutcome, number> = {
+			gt_defective_hyp_faithful: 0,
+			phonetic_equivalent: 0,
+			gt_defective_contains_speech: 0,
+			confirmed_hallucination: 0,
+			confirmed_error: 0,
+			inconclusive: 0,
+		}
+		const rows = this.db
+			.query<{ outcome: AudioArbitrationOutcome; cnt: number }, []>(
+				'SELECT outcome, COUNT(*) AS cnt FROM audio_arbitrations GROUP BY outcome',
+			)
+			.all()
+		let totalCached = 0
+		for (const row of rows) {
+			if (row.outcome in byOutcome) {
+				byOutcome[row.outcome] = Number(row.cnt)
+			}
+			totalCached += Number(row.cnt)
+		}
+		const agg = this.db
+			.query<{ avg_faith: number | null }, []>(
+				'SELECT AVG(hyp_faithfulness) AS avg_faith FROM audio_arbitrations',
+			)
+			.get()
+		const confirmedDirtyGtCount =
+			byOutcome.gt_defective_hyp_faithful + byOutcome.gt_defective_contains_speech
+		return {
+			totalCached,
+			byOutcome,
+			avgFaithfulness:
+				agg?.avg_faith !== null && agg?.avg_faith !== undefined
+					? Number(Number(agg.avg_faith).toFixed(3))
+					: null,
+			confirmedDirtyGtCount,
+		}
 	}
 
 	close(): void {
