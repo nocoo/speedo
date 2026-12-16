@@ -79,6 +79,13 @@ const KIWY_JEV_QUERIES = [
 		task: 'score',
 		question:
 			'Rate naturalness of the synthesized speech from 1 (robotic/garbled) to 5 (indistinguishable from natural human podcast host).',
+		criteria: [
+			'1: Very robotic, metallic, or garbled speech.',
+			'2: Noticeably synthetic with frequent artifacts.',
+			'3: Intelligible but clearly synthesized.',
+			'4: Natural and pleasant podcast voice.',
+			'5: Indistinguishable from a natural human podcast host.',
+		],
 		scoreValues: [1, 2, 3, 4, 5],
 	},
 	{
@@ -86,6 +93,13 @@ const KIWY_JEV_QUERIES = [
 		task: 'score',
 		question:
 			'Rate rhythm, phrasing, pauses, question/statement intonation, and emotional expression from 1 to 5.',
+		criteria: [
+			'1: Broken rhythm or severe unnatural pauses.',
+			'2: Flat or awkward phrasing and pacing.',
+			'3: Acceptable phrasing with minor stiffness.',
+			'4: Good podcast cadence and natural pauses.',
+			'5: Expressive, fluid, studio-grade delivery.',
+		],
 		scoreValues: [1, 2, 3, 4, 5],
 	},
 	{
@@ -93,6 +107,13 @@ const KIWY_JEV_QUERIES = [
 		task: 'score',
 		question:
 			'Rate acoustic cleanliness (1 = heavy hiss, buzz, static, or clipping; 5 = clean studio recording).',
+		criteria: [
+			'1: Heavy hiss, buzz, static, or harsh clipping.',
+			'2: Noticeable background noise floor or audible clipping.',
+			'3: Minor background hiss or slight harshness.',
+			'4: Clean audio with negligible noise.',
+			'5: Pristine studio-grade acoustic cleanliness.',
+		],
 		scoreValues: [1, 2, 3, 4, 5],
 	},
 	{
@@ -100,6 +121,13 @@ const KIWY_JEV_QUERIES = [
 		task: 'score',
 		question:
 			'Rate consistency: did speaker identity, age/gender, mic proximity, and room ambience stay uniform (5) or shift mid-clip (1-2)?',
+		criteria: [
+			'1: Severe mid-clip speaker identity, timbre, or room shift.',
+			'2: Noticeable timbre, loudness, or ambience jump.',
+			'3: Minor drift across phrases.',
+			'4: Consistent speaker identity and room tone.',
+			'5: Rock-solid identity, mic proximity, and ambience throughout.',
+		],
 		scoreValues: [1, 2, 3, 4, 5],
 	},
 	{
@@ -107,6 +135,13 @@ const KIWY_JEV_QUERIES = [
 		task: 'score',
 		question:
 			'Rate accuracy of word pronunciation, bilingual code-switching, numbers, URLs, and polyphones from 1 to 5.',
+		criteria: [
+			'1: Unintelligible, skipped words, or severely mispronounced entities.',
+			'2: Multiple slurred or misread words, numbers, or code-switches.',
+			'3: Mostly accurate with noticeable pronunciation or TN slips.',
+			'4: Clear pronunciation with minor code-switch or polyphone blemishes.',
+			'5: Crisp, accurate pronunciation across all words, numbers, URLs, and code-switching.',
+		],
 		scoreValues: [1, 2, 3, 4, 5],
 	},
 ]

@@ -500,6 +500,21 @@ describe('Kiwy Diarization/Neural Clients, Dual Audio-LLM & Pairwise Debiased Co
 				typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
 			if (url.endsWith('/audio/decisions')) {
 				seenBackends.push('kiwy-jev')
+				const form = init?.body as FormData
+				const queries = JSON.parse(String(form.get('queries'))) as Array<{
+					id: string
+					task: string
+					criteria?: string[]
+					scoreValues?: number[]
+				}>
+				expect(queries).toHaveLength(5)
+				for (const q of queries) {
+					expect(q.task).toBe('score')
+					expect(Array.isArray(q.criteria)).toBe(true)
+					expect(q.criteria).toHaveLength(5)
+					expect(new Set(q.criteria?.map((c) => c.trim()).filter(Boolean)).size).toBe(5)
+					expect(q.scoreValues).toEqual([1, 2, 3, 4, 5])
+				}
 				return new Response(
 					JSON.stringify({
 						model: 'qwen-audio-3.1-jev-4bit',
