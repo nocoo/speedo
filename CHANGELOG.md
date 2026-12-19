@@ -5,6 +5,13 @@ All notable changes to Speedo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.2.2] - 2026-12-19
+
+### Changed
+
+- **Bun 1.5.0 Tooling Migration**: Migrated formatting, linting, and typechecking from Biome and `tsc` to native Bun 1.5.0 (`bun fmt`, `bun lint`, `bun check`), removed `biome.json`, `@biomejs/biome`, and `typescript` devDependencies, updated `bunfig.toml`, `.githooks/pre-commit`, and `tsconfig.json`, and updated `AGENTS.md` (`d472cfd`).
+- **CI Actions Upgrade**: Bumped `nocoo/base-ci` pinned actions to `v2026.28` (`75d55d94f2e5`) with `BUN_VERSION: "1.5.0"`, adopting `bun-check`, `bun-lint-fmt`, and `bun-test` (`lcov_gate.ts`, aggregate `>=90%` lines and functions) in `quality-slots.yml` (`d472cfd`).
+
 ## [v0.2.1] - 2026-12-19
 
 ### Changed
