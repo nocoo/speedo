@@ -1,6 +1,6 @@
-@import "@nocoo/basalt/fonts.css";
-@import "@nocoo/basalt/styles";
-@import "tailwindcss";
+@import '@nocoo/basalt/fonts.css';
+@import '@nocoo/basalt/styles';
+@import 'tailwindcss';
 
 @layer base {
 	html,
@@ -54,7 +54,7 @@
 }
 
 .dark .speedo-telemetry-shell,
-[data-mode="dark"] .speedo-telemetry-shell {
+[data-mode='dark'] .speedo-telemetry-shell {
 	--speedo-prism-gradient: conic-gradient(
 		from 0deg,
 		transparent 0deg,
@@ -93,7 +93,7 @@
 }
 
 .dark .speedo-telemetry-glow,
-[data-mode="dark"] .speedo-telemetry-glow {
+[data-mode='dark'] .speedo-telemetry-glow {
 	filter: blur(10px);
 }
 
@@ -101,9 +101,13 @@
 	inset: 0;
 	z-index: 2;
 	padding: 1.5px;
-	-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+	-webkit-mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
 	-webkit-mask-composite: xor;
-	mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+	mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
 	mask-composite: exclude;
 }
 
@@ -116,7 +120,7 @@
 	height: 24rem;
 	margin-top: -12rem;
 	margin-left: -12rem;
-	content: "";
+	content: '';
 	background: var(--speedo-prism-gradient);
 	animation: speedo-prism-orbit 5.5s linear infinite;
 	animation-play-state: paused;
@@ -128,7 +132,7 @@
 }
 
 .dark .speedo-telemetry-shell.is-running .speedo-telemetry-glow,
-[data-mode="dark"] .speedo-telemetry-shell.is-running .speedo-telemetry-glow {
+[data-mode='dark'] .speedo-telemetry-shell.is-running .speedo-telemetry-glow {
 	opacity: 0.56;
 }
 

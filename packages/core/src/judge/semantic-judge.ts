@@ -1,23 +1,24 @@
 import {
+	applyAudioArbitrationToExtMetrics,
 	AUDIO_ARBITRATION_PROMPT_VERSION,
+	computeSampleSemErrorRate,
 	DEFAULT_AUDIO_ARBITRATION_MODEL,
 	type ManifestSample,
-	SEMANTIC_SEVERITY_WEIGHTS,
 	type SampleScoreRecord,
+	SEMANTIC_SEVERITY_WEIGHTS,
 	type SemanticJudgeSeverity,
 	type SemanticJudgmentRecord,
 	type SliceAggregateRecord,
-	applyAudioArbitrationToExtMetrics,
-	computeSampleSemErrorRate,
 } from '@speedo/shared'
+
 import type { EvalDatabase } from '../db/eval-db.ts'
 import { buildSliceAggregatesForRun } from '../scoring/engine.ts'
-import { NORMALIZER_VERSION, normalizeFormatted } from '../scoring/normalizer.ts'
+import { normalizeFormatted, NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import {
-	SEMANTIC_JUDGE_PROMPT_VERSION,
 	buildCompactDiffSpans,
 	computeAudioArbitrationHash,
 	computeSemanticPairHash,
+	SEMANTIC_JUDGE_PROMPT_VERSION,
 } from '../scoring/semantic.ts'
 
 export interface SemanticJudgeBatchItem {

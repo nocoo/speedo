@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+
 import type {
 	TtsAbVoteRecord,
 	TtsOverviewResponse,
@@ -7,20 +8,21 @@ import type {
 	TtsRunSliceAggregateRecord,
 	TtsRunSummaryItem,
 } from '@speedo/shared'
+
 import {
 	inferVendorFromProviderId,
 	resolveCanonicalModelName,
 	resolveModelIdentity,
 } from '../../src/viewmodels/model-identity.state.ts'
 import {
-	WORKSPACE_GROUPS,
-	WORKSPACE_LABELS,
 	buildWorkspaceHeaderTrail,
 	describeReturnTargetLabel,
 	getRouteDomain,
 	parseNavigationLocation,
 	resolveTtsReplayTab,
 	serializeNavigationUrl,
+	WORKSPACE_GROUPS,
+	WORKSPACE_LABELS,
 } from '../../src/viewmodels/navigation.state.ts'
 import {
 	computeBradleyTerryElo,

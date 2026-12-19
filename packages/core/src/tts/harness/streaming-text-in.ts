@@ -1,4 +1,5 @@
 import type { TtsSynthesisRequest, TtsSynthesisResult } from '@speedo/shared'
+
 import { buildPcm16Wav, parseNativeRiffWav } from '../../audio/wav.ts'
 import type { TtsInvokeConfig, TtsModelAdapter } from '../adapters/types.ts'
 

@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-gr
 import { Activity, ArrowLeftRight, FileWarning, Play, Sparkles, Volume2 } from '@nocoo/basalt/icons'
 import type { EvaluatedSampleDetail, RunSummaryItem, SemanticJudgeSeverity } from '@speedo/shared'
 import { useMemo, useRef, useState } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/index.ts'
 import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'
@@ -33,20 +34,19 @@ import {
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import { buildSpecialistMetricsCards } from '../viewmodels/dashboards.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
-import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
-import { computeRevisionLagMs } from '../viewmodels/leaderboard-compare.state.ts'
+import { computeRevisionLagMs, evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
 import { formatElapsedCompact } from '../viewmodels/live-runs.state.ts'
-import { LIST_PAGE_SIZE_OPTIONS, computePageBounds } from '../viewmodels/pagination.state.ts'
+import { computePageBounds, LIST_PAGE_SIZE_OPTIONS } from '../viewmodels/pagination.state.ts'
 import {
-	type RunCaseFilter,
-	type RunCaseSort,
-	type RunSliceBreakdownRow,
 	buildRunSliceBreakdown,
 	computeRunExecutionStats,
 	countDisputedArbitrationCandidates,
 	extractRunEnvFacts,
 	filterAndSortRunCases,
 	pickBestComparePeer,
+	type RunCaseFilter,
+	type RunCaseSort,
+	type RunSliceBreakdownRow,
 	summarizeRunSelector,
 } from '../viewmodels/run-detail.state.ts'
 import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'

@@ -5,6 +5,7 @@ import type {
 	TtsSynthesisResult,
 	TtsVoiceDescriptor,
 } from '@speedo/shared'
+
 import { buildPcm16Wav } from '../../audio/wav.ts'
 import type { TtsInvokeConfig, TtsModelAdapter, TtsProbeResult } from './types.ts'
 

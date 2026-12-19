@@ -25,9 +25,11 @@ Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Provide
 
 ## Quality Exceptions
 
-Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.yml); pure local workbench, no remote CD).
+Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.yml), `base-ci v2026.28`; pure local workbench, no remote CD).
 
-- `L1 Unit`: enforces `90/85` per-file coverage thresholds across core and web ViewModels.
+- Tooling: Bun 1.5.0 native (`bun run check` runs `bun fmt --check --no-script && bun lint --no-script --max-warnings=0 && bun check --no-script`); `@types/bun` stays for `"types": ["bun"]`.
+- `S2 Lint` gap vs Biome: `bun lint` does not cover `a11y/useMediaCaption` (stale `biome-ignore` removed from `TtsAudioPlayer.tsx`), CSS/HTML lint rules, `performance/noDelete`, or `security.noSecrets` (`gitleaks` G1 handles secrets).
+- `L1 Unit`: enforces aggregate `>=90%` lines and `>=90%` functions (plus `source-globs` unimported-file gate) via `base-ci` `bun-test` (`lcov_gate.ts`); Bun 1.5 `lcov.info` omits `BRF/BRH` branch records.
 - `L2 Runtime`: `N/A` (pure-Bun local workbench); live MAI/Whisper/Magpie runs are `manual`.
 
 ## Skills

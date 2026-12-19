@@ -2,11 +2,12 @@ import { Button } from '@nocoo/basalt/components/button'
 import { Volume2 } from '@nocoo/basalt/icons'
 import type { AlignmentStep, ManifestSample, WordAlignment } from '@speedo/shared'
 import { Fragment } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
+	buildInteractiveDiffTokens,
 	type InteractiveDiffToken,
 	type StepTextMapping,
-	buildInteractiveDiffTokens,
 } from '../viewmodels/replay-inspector.state.ts'
 import { InfoBadge } from './MetricBadges.tsx'
 

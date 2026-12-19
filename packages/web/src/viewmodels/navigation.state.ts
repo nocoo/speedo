@@ -1,4 +1,5 @@
 import type { EvalMode } from '@speedo/shared'
+
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
 export type WorkspaceDomain = 'stt' | 'tts'

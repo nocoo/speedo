@@ -3,6 +3,7 @@ import { Progress } from '@nocoo/basalt/components/progress'
 import { Skeleton } from '@nocoo/basalt/components/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { Activity, RefreshCw } from '@nocoo/basalt/icons'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	describeLoopLagTooltip,

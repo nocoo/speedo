@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+
 import type {
 	AlignmentMeta,
 	DatasetCard,
@@ -7,19 +8,20 @@ import type {
 	ManifestSample,
 	WordAlignment,
 } from '@speedo/shared'
+
 import {
-	type ParsedCanonicalWav,
 	buildCanonicalPcm16MonoWav,
+	type ParsedCanonicalWav,
 	parseRiffPcm16MonoWav,
 } from '../audio/wav.ts'
 import { DEFAULT_KIWY_BASE_URL } from '../db/app-settings.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
 import { normalizeSpoken, tokenizeMerUnits } from '../scoring/normalizer.ts'
 import {
-	type SuiteSourceInput,
 	loadDatasetBundle,
 	loadDatasetCatalog,
 	sha256Hex,
+	type SuiteSourceInput,
 } from './loader.ts'
 
 export const DEFAULT_ALIGNER_MODEL = 'alignment/default'

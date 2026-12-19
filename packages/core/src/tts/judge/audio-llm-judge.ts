@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import type {
 	TtsAudioJudgeAxisScores,
 	TtsDefectFlag,
@@ -7,6 +8,7 @@ import type {
 	TtsRunSliceAggregateRecord,
 	TtsSampleScoreRecord,
 } from '@speedo/shared'
+
 import { fetchWithRetry } from '../../adapters/http-retry.ts'
 import { resolveTtsRunArtifactDir } from '../../config/paths.ts'
 import type { SuiteSourceInput } from '../../dataset/loader.ts'

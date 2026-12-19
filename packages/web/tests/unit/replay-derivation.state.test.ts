@@ -1,10 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import type {
-	AlignmentStep,
-	EvaluatedSampleDetail,
-	ManifestSample,
-	SampleScoreRecord,
-} from '@speedo/shared'
+
+import type { AlignmentStep, ManifestSample, SampleScoreRecord } from '@speedo/shared'
+
 import { buildSampleMerDerivation } from '../../src/viewmodels/mer-derivation.state.ts'
 import {
 	buildInteractiveDiffTokens,

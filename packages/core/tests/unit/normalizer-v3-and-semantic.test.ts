@@ -2,35 +2,37 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import {
 	type BatchTraceFile,
+	computeSampleSemErrorRate,
+	computeUnifiedAccuracyPct,
+	computeUnifiedMer,
 	DUAL_RULER_RULE_WEIGHT,
 	DUAL_RULER_SEMANTIC_WEIGHT,
 	type ManifestSample,
 	type RunStreamSseEvent,
 	SEMANTIC_CRITICAL_FLOOR,
-	computeSampleSemErrorRate,
-	computeUnifiedAccuracyPct,
-	computeUnifiedMer,
 } from '@speedo/shared'
+
 import {
-	AppSettingsStore,
-	EvalDatabase,
-	NORMALIZER_VERSION,
-	SEMANTIC_JUDGE_PROMPT_VERSION,
-	SemanticJudgeQueue,
 	alignMerUnits,
+	AppSettingsStore,
 	buildCompactDiffSpans,
 	buildMockSemanticVerdicts,
 	computeSemanticPairHash,
 	countTradSimpVariantSubs,
+	EvalDatabase,
 	invokeMagpieSemanticBatch,
 	judgeRunSemantics,
+	NORMALIZER_VERSION,
 	normalizeSpoken,
 	parseSemanticBatchResponse,
 	scoreRunFromTraces,
-	toSimplifiedDiagnosticChar,
+	SEMANTIC_JUDGE_PROMPT_VERSION,
+	SemanticJudgeQueue,
 	tokenizeMerUnits,
+	toSimplifiedDiagnosticChar,
 } from '../../src/index.ts'
 import {
 	canonicalizeDecimalString,

@@ -7,6 +7,7 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { AlertTriangle, CheckCircle2, Info, Play } from '@nocoo/basalt/icons'
 import { useMemo, useState } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	formatEvalModeLabel,
@@ -25,10 +26,10 @@ import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts
 import { formatShortRunId } from '../viewmodels/run-identity.state.ts'
 import {
 	type EvalExecutionPlan,
-	type SpecPlanEstimate,
 	filterAndSortPlanCases,
 	formatEstimatedCost,
 	formatEstimatedDuration,
+	type SpecPlanEstimate,
 } from '../viewmodels/run-plan.state.ts'
 import { CountPill, InfoBadge, InfoTooltip, MetricPill } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'

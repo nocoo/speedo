@@ -7,14 +7,15 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { memo, useMemo, useState } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { I18nParams, MessageKey } from '../i18n/index.ts'
 import {
+	buildModelSuiteHeatmap,
 	type HeatmapCell,
 	type HeatmapMetricMode,
 	type HeatmapVocabMode,
 	type ModelSuiteHeatmapData,
-	buildModelSuiteHeatmap,
 } from '../viewmodels/dashboards.state.ts'
 import { CountPill, InfoTooltip } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'

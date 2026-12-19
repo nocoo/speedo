@@ -1,15 +1,15 @@
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import {
+	cartesianAxisProps,
+	chart,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
+	chartTooltipProps,
 	ChartTooltipRow,
 	GRID_PROPS,
-	cartesianAxisProps,
-	chart,
-	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { Empty } from '@nocoo/basalt/components/empty'
@@ -35,6 +35,7 @@ import {
 	YAxis,
 	ZAxis,
 } from 'recharts'
+
 import { FrontierScatterNode } from '../components/FrontierScatterNode.tsx'
 import { CountPill, InfoBadge, MerBadge, RunBadge } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
@@ -55,12 +56,12 @@ import { formatLocationLabel } from '../viewmodels/badge-format.state.ts'
 import { formatRunTimestamp, getRunSwatch } from '../viewmodels/run-identity.state.ts'
 import { computeBradleyTerryElo } from '../viewmodels/tts-ab-elo.state.ts'
 import {
-	type TtsLeaderboardRow,
-	type TtsParetoPoint,
 	buildTtsLeaderboardRows,
 	buildTtsParetoPoints,
 	formatTtsDefectRate,
 	getTtsDefectTone,
+	type TtsLeaderboardRow,
+	type TtsParetoPoint,
 } from '../viewmodels/tts-leaderboard.state.ts'
 
 export function TtsLeaderboardView({

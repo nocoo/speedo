@@ -1,14 +1,15 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import type {
 	TtsAbVoteRecord,
 	TtsManifestSample,
 	TtsPairedMetricCI,
 	TtsPairwiseAbResult,
 	TtsRunCompareResponse,
-	TtsRunRecord,
 } from '@speedo/shared'
+
 import { fetchWithRetry } from '../../adapters/http-retry.ts'
 import { resolveTtsRunArtifactDir } from '../../config/paths.ts'
 import type { SuiteSourceInput } from '../../dataset/loader.ts'

@@ -1,7 +1,8 @@
 import type { DatasetGlossaryRecord, ManifestSample } from '@speedo/shared'
-import { type SuiteSourceInput, loadDatasetBundle } from '../dataset/loader.ts'
+
+import { loadDatasetBundle, type SuiteSourceInput } from '../dataset/loader.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
-import { type FetchLike, extractChatCompletionContent } from './semantic-judge.ts'
+import { extractChatCompletionContent, type FetchLike } from './semantic-judge.ts'
 
 const COMMON_STOPWORDS = new Set([
 	'the',

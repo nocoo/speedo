@@ -13,6 +13,7 @@ import type {
 	SliceAggregateRecord,
 	StreamTraceRecord,
 } from '@speedo/shared'
+
 import { joinStreamSegments } from '../adapters/azure-mai-stream.ts'
 
 export interface StreamTraceSummary {

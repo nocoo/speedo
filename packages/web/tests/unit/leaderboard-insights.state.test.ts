@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+
 import type {
 	DatasetCatalogEntry,
 	EvalMode,
 	ProviderDescriptor,
 	RunSummaryItem,
 } from '@speedo/shared'
+
 import {
 	buildModelStandings,
 	buildOperatingRegimeMatrix,

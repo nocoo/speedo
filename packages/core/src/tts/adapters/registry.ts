@@ -1,4 +1,5 @@
 import type { SpeedoAppSettings, TtsProviderDescriptor, TtsVoiceDescriptor } from '@speedo/shared'
+
 import { isAllowedLarkyGatewayUrl } from '../../adapters/larky-auth.ts'
 import {
 	DEFAULT_KIWY_BASE_URL,
@@ -6,7 +7,7 @@ import {
 	resolveLarkyMaiVoiceCredentials,
 	resolveSperoCredentials,
 } from '../../db/app-settings.ts'
-import { GEMINI_TTS_VOICES, GeminiTtsAdapter, buildGeminiVoiceDescriptors } from './gemini-tts.ts'
+import { buildGeminiVoiceDescriptors, GEMINI_TTS_VOICES, GeminiTtsAdapter } from './gemini-tts.ts'
 import { KiwyTtsAdapter } from './kiwy-tts.ts'
 import { LarkyMaiVoiceAdapter, MAI_VOICE_21_VOICES } from './larky-mai-voice.ts'
 import { MOCK_TTS_VOICES, MockTtsAdapter } from './mock-tts.ts'

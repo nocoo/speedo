@@ -2,16 +2,16 @@ import { Button } from '@nocoo/basalt/components/button'
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
+	cartesianAxisProps,
+	chart,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
 	type ChartTooltipItem,
+	chartTooltipProps,
 	ChartTooltipRow,
 	GRID_PROPS,
-	cartesianAxisProps,
-	chart,
-	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
@@ -50,6 +50,7 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
+
 import { AiInsightCard } from '../components/AiInsightCard.tsx'
 import {
 	CountPill,
@@ -86,8 +87,8 @@ import {
 	describeSliceTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
-	type SuiteDiscriminationRow,
 	buildSuiteDiscriminationData,
+	type SuiteDiscriminationRow,
 } from '../viewmodels/dashboards.state.ts'
 import {
 	formatLatencyMs,
@@ -96,17 +97,11 @@ import {
 } from '../viewmodels/format-metrics.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
-	type VocabFilterMode,
 	formatRunTimestamp,
 	hasHotwordsConfig,
+	type VocabFilterMode,
 } from '../viewmodels/run-identity.state.ts'
 import {
-	type CorpusLanguageDatum,
-	type SuiteModelPerformanceRow,
-	type SuiteRowSummary,
-	type SuiteRunHistoryRow,
-	type SuiteSliceDatum,
-	type SuiteVolumeDatum,
 	buildCorpusLanguageChartData,
 	buildSelectedSuiteCharts,
 	buildSuiteModelPerformance,
@@ -114,8 +109,14 @@ import {
 	buildSuiteRows,
 	buildSuiteRunHistory,
 	buildSuiteVolumeChartData,
+	type CorpusLanguageDatum,
 	filterSuiteRows,
 	formatHoursCompact,
+	type SuiteModelPerformanceRow,
+	type SuiteRowSummary,
+	type SuiteRunHistoryRow,
+	type SuiteSliceDatum,
+	type SuiteVolumeDatum,
 } from '../viewmodels/suites.state.ts'
 
 type VolumeChartMetric = 'cases' | 'minutes' | 'tiers'

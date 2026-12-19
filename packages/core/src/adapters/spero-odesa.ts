@@ -7,7 +7,8 @@ import type {
 	StreamNormalizedEvent,
 	StreamSessionHandle,
 } from '@speedo/shared'
-import { type StreamSocketLike, joinStreamSegments } from './azure-mai-stream.ts'
+
+import { joinStreamSegments, type StreamSocketLike } from './azure-mai-stream.ts'
 import { fetchWithRetry } from './http-retry.ts'
 
 export interface SperoOdesaAdapterOptions {

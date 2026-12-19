@@ -3,21 +3,25 @@
 	"version": "0.2.1",
 	"private": true,
 	"type": "module",
-	"packageManager": "bun@1.4.0",
-	"workspaces": ["packages/*"],
+	"packageManager": "bun@1.5.0",
+	"workspaces": [
+		"packages/*"
+	],
 	"scripts": {
 		"speedo": "bun run packages/core/src/cli/index.ts",
 		"hooks:install": "git config core.hooksPath .githooks",
-		"typecheck": "tsc --noEmit",
-		"lint": "biome check --error-on-warnings .",
-		"format": "biome check --write .",
-		"check": "biome check --error-on-warnings . && tsc --noEmit",
+		"typecheck": "bun check --no-script",
+		"lint": "bun lint --no-script --max-warnings=0",
+		"lint:fix": "bun lint --no-script --fix",
+		"format": "bun fmt --check --no-script",
+		"format:write": "bun fmt --no-script",
+		"check": "bun fmt --check --no-script && bun lint --no-script --max-warnings=0 && bun check --no-script",
 		"dev": "bun run scripts/dev.ts",
 		"dev:daemon": "bun --watch packages/core/src/cli/index.ts serve --port 37069",
 		"dev:web": "bun run --cwd packages/web dev",
 		"build": "bun run --cwd packages/web build",
 		"test:e2e": "bunx playwright test",
-		"test:unit": "bun test packages/core/tests/unit packages/web/tests/unit --coverage",
+		"test:unit": "bun test packages/core/tests/unit packages/web/tests/unit --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=coverage",
 		"test:integration": "bun test packages/core/tests/integration",
 		"test:package": "bun run scripts/verify-package.ts",
 		"datasets:status": "uv run scripts/datasets_sync.py status",
@@ -29,9 +33,7 @@
 		"state:restore": "uv run scripts/state_sync.py restore"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "1.9.4",
 		"@playwright/test": "1.65.1",
-		"@types/bun": "^1.2.4",
-		"typescript": "^5.8.2"
+		"@types/bun": "^1.2.4"
 	}
 }

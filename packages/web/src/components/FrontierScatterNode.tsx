@@ -1,4 +1,5 @@
 import { chart } from '@nocoo/basalt/components/chart'
+
 import { VendorLogoGlyph } from './VendorLogo.tsx'
 
 export function FrontierScatterNode({

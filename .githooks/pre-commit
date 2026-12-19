@@ -14,6 +14,12 @@ done
 echo "pre-commit: whitespace & conflict-marker check"
 git diff --cached --check
 
+echo "pre-commit: S2 Format (bun fmt --staged)"
+bun fmt --staged --no-script
+
+echo "pre-commit: S2 Lint (bun lint --staged, 0-warning)"
+bun lint --staged --no-script --max-warnings=0
+
 echo "pre-commit: exporting staged index snapshot"
 snap="$(mktemp -d "${TMPDIR:-/tmp}/speedo-precommit.XXXXXX")"
 cleanup() {
@@ -26,11 +32,8 @@ bash "$repo/scripts/link-workspace-deps.sh" "$repo" "$snap"
 
 (
 	cd "$snap"
-	echo "pre-commit: S2 Lint (Biome 0-warning)"
-	bun run lint
-
-	echo "pre-commit: S1 Types (tsc --noEmit)"
-	bun run typecheck
+	echo "pre-commit: S1 Types (bun check --no-script)"
+	bun check --no-script
 
 	workflow_files=()
 	for wf in .github/workflows/*.yml .github/workflows/*.yaml; do
@@ -41,7 +44,7 @@ bash "$repo/scripts/link-workspace-deps.sh" "$repo" "$snap"
 		actionlint -shellcheck= -pyflakes= "${workflow_files[@]}"
 	fi
 
-	echo "pre-commit: L1 Unit + 90/85 per-file coverage"
+	echo "pre-commit: L1 Unit + LCOV coverage"
 	bun run test:unit
 )
 

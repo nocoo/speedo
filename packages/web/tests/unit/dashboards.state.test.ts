@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+
 import type {
 	DatasetCatalogEntry,
 	EvalMode,
@@ -6,6 +7,7 @@ import type {
 	RunSummaryItem,
 	SliceAggregateRecord,
 } from '@speedo/shared'
+
 import {
 	buildDualTrackGapBars,
 	buildModelSuiteHeatmap,

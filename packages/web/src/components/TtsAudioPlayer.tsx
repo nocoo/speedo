@@ -3,6 +3,7 @@ import { Button } from '@nocoo/basalt/components/button'
 import { Slider } from '@nocoo/basalt/components/slider'
 import { Pause, Play, Volume2, VolumeX } from '@nocoo/basalt/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	applyElementLoudnessGain,
@@ -152,7 +153,6 @@ export function TtsAudioPlayer({
 				compact ? 'px-3 py-2' : 'px-3.5 py-2.5'
 			} ${className}`}
 		>
-			{/* biome-ignore lint/a11y/useMediaCaption: evaluated TTS clips display synchronized script text inline */}
 			<audio
 				ref={audioRef}
 				src={src}

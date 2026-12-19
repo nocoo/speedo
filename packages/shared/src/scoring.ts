@@ -20,11 +20,7 @@ export interface WordLatencyPoint {
 }
 
 export type SemanticErrorSeverity =
-	| 'none'
-	| 'formatting_itn'
-	| 'minor_semantic'
-	| 'critical_semantic'
-	| 'suspected_dirty_gt'
+	'none' | 'formatting_itn' | 'minor_semantic' | 'critical_semantic' | 'suspected_dirty_gt'
 
 export type SemanticJudgeSeverity = 'equivalent' | 'minor' | 'moderate' | 'critical'
 

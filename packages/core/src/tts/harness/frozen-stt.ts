@@ -1,10 +1,11 @@
 import type { AlignmentStep, TtsManifestSample, WordAlignment } from '@speedo/shared'
+
 import { OpenAiWhisperHttpAdapter } from '../../adapters/openai-whisper-http.ts'
 import { normalizeAnyPcmWavTo16kMono } from '../../audio/wav.ts'
 import { alignMerUnits } from '../../scoring/mer.ts'
 import {
-	NORMALIZER_VERSION,
 	normalizeFormatted,
+	NORMALIZER_VERSION,
 	normalizeSpoken,
 	tokenizeMerUnits,
 } from '../../scoring/normalizer.ts'

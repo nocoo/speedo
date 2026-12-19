@@ -5,10 +5,11 @@ import {
 	type EvalRunRecord,
 	type ManifestSample,
 	type ProviderCapabilities,
+	resolvePrimarySampleMer,
 	type SampleDiffOutcome,
 	type SampleScoreRecord,
-	resolvePrimarySampleMer,
 } from '@speedo/shared'
+
 import { compareRunsClusteredBootstrap } from './bootstrap.ts'
 
 export function evaluateComparabilityGuard(params: {

@@ -3,6 +3,7 @@ import type {
 	TtsRunSliceAggregateRecord,
 	TtsSampleScoreRecord,
 } from '@speedo/shared'
+
 import { quantile } from '../../scoring/stream-analyzer.ts'
 
 export interface TtsRunAggregationSummary {

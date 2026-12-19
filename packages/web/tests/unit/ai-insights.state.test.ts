@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+
 import type { AiEvaluationRecord, CaseCrossRunOutcome } from '@speedo/shared'
+
 import {
 	buildCaseTargetId,
 	computeAiFreshness,

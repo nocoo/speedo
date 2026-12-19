@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+
 import {
 	DOMAIN_MESSAGE_BUCKETS,
 	LOCALE_STORAGE_KEY,
-	MESSAGES,
 	type MessageKey,
+	MESSAGES,
 	resolveInitialLocale,
 	translate,
 } from '../../src/i18n/index.ts'

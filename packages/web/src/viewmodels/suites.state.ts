@@ -1,18 +1,19 @@
 import {
 	type DatasetCatalogEntry,
 	type EvalMode,
-	type RunSummaryItem,
 	resolvePrimarySliceMer,
+	type RunSummaryItem,
 } from '@speedo/shared'
+
 import type { Locale } from '../i18n/index.ts'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import { computeRunQualityScore5 } from './models.state.ts'
 import {
-	type RunVocabInfo,
-	type VocabFilterMode,
 	getRunVocabInfo,
 	hasHotwordsConfig,
 	matchesVocabFilter,
+	type RunVocabInfo,
+	type VocabFilterMode,
 } from './run-identity.state.ts'
 
 export interface SuiteRowSummary extends DatasetCatalogEntry {

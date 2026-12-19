@@ -31,6 +31,7 @@ import {
 	Trophy,
 } from '@nocoo/basalt/icons'
 import { type ReactNode, useEffect, useRef } from 'react'
+
 import rootPkg from '../../../../package.json'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/index.ts'

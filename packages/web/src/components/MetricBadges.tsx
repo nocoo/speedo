@@ -9,8 +9,9 @@ import { Code } from '@nocoo/basalt/components/code'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { ArrowRight, BookOpen } from '@nocoo/basalt/icons'
-import { type EvalRunRecord, type RunSummaryItem, resolvePrimarySliceMer } from '@speedo/shared'
+import { type EvalRunRecord, resolvePrimarySliceMer, type RunSummaryItem } from '@speedo/shared'
 import type { ReactNode } from 'react'
+
 import { type I18nContextValue, useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	formatEvalModeLabel,

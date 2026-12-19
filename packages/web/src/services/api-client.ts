@@ -253,10 +253,7 @@ export async function groupExistingRuns(params: {
 	})
 }
 
-export async function triggerRescore(params: {
-	runId?: string
-	all?: boolean
-}): Promise<{
+export async function triggerRescore(params: { runId?: string; all?: boolean }): Promise<{
 	rescoredCount: number
 	runIds: string[]
 	elapsedMs: number

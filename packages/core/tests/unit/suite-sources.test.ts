@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+
 import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
+
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { runSpeedoCli } from '../../src/cli/commands.ts'
 import {

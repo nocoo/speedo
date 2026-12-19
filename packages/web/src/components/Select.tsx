@@ -1,12 +1,12 @@
 import {
-	SelectContent as BasaltSelectContent,
-	SelectItem as BasaltSelectItem,
-	SelectTrigger as BasaltSelectTrigger,
 	Select,
+	SelectContent as BasaltSelectContent,
 	type SelectContentProps,
 	SelectGroup,
+	SelectItem as BasaltSelectItem,
 	type SelectItemProps,
 	SelectLabel,
+	SelectTrigger as BasaltSelectTrigger,
 	type SelectTriggerProps,
 	SelectValue,
 } from '@nocoo/basalt/components/select'

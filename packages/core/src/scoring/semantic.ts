@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { AUDIO_ARBITRATION_PROMPT_VERSION, type AlignmentStep } from '@speedo/shared'
+
+import { type AlignmentStep, AUDIO_ARBITRATION_PROMPT_VERSION } from '@speedo/shared'
 
 export const SEMANTIC_JUDGE_PROMPT_VERSION = 'sem-judge-v1.0.0'
 

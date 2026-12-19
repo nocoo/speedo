@@ -24,12 +24,7 @@ export interface TtsWaveformMarker {
 }
 
 export type TtsSampleSortBy =
-	| 'defects'
-	| 'lufs_drift'
-	| 'snr_asc'
-	| 'mer_desc'
-	| 'human_asc'
-	| 'sample_id'
+	'defects' | 'lufs_drift' | 'snr_asc' | 'mer_desc' | 'human_asc' | 'sample_id'
 
 export interface TtsSampleFilterState {
 	search: string

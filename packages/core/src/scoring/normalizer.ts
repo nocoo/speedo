@@ -7,10 +7,10 @@ import {
 	stripSpokenFillers,
 } from './normalizer/multilingual.ts'
 import {
-	TRAD_TO_SIMP_MAP,
 	countTradSimpVariantSubs,
 	expandChineseNumbersInContext,
 	toSimplifiedDiagnosticChar,
+	TRAD_TO_SIMP_MAP,
 } from './normalizer/zh-speechio.ts'
 
 export const NORMALIZER_VERSION = 'norm-ts-v3.0.0'

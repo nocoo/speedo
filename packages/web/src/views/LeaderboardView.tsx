@@ -2,17 +2,17 @@ import { Button } from '@nocoo/basalt/components/button'
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
+	cartesianAxisProps,
+	chart,
+	chartAxis,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
 	type ChartTooltipItem,
+	chartTooltipProps,
 	ChartTooltipRow,
 	GRID_PROPS,
-	cartesianAxisProps,
-	chart,
-	chartAxis,
-	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
@@ -38,6 +38,7 @@ import {
 	YAxis,
 	ZAxis,
 } from 'recharts'
+
 import { FrontierScatterNode } from '../components/FrontierScatterNode.tsx'
 import {
 	ModelStandingsCard,
@@ -75,38 +76,38 @@ import {
 	describeScore5Tooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
+	buildModelSuiteHeatmap,
 	type HeatmapMetricMode,
 	type HeatmapVocabMode,
-	buildModelSuiteHeatmap,
 } from '../viewmodels/dashboards.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
 import {
+	buildLeaderboardRows,
+	computeFrontierAxisRange,
 	type FrontierScaleMode,
 	type LeaderboardRow,
 	type LeaderboardScope,
 	type LeaderboardXMetric,
 	type MetricTrack,
-	buildLeaderboardRows,
-	computeFrontierAxisRange,
 	summarizeLeaderboardFilterOptions,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import {
-	LARGE_SUITE_THRESHOLD,
-	type LeaderboardSuiteScope,
 	buildModelStandings,
 	buildOperatingRegimeMatrix,
 	buildScenarioChampions,
 	filterDatasetsByScope,
 	filterRunsByDatasets,
 	hasMixedSuiteSizes,
+	LARGE_SUITE_THRESHOLD,
+	type LeaderboardSuiteScope,
 	resolveDefaultLeaderboardScope,
 } from '../viewmodels/leaderboard-insights.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
-	type VocabFilterMode,
 	formatRunTimestamp,
 	getRunSwatch,
+	type VocabFilterMode,
 } from '../viewmodels/run-identity.state.ts'
 
 interface ParetoPointDatum {
@@ -199,7 +200,7 @@ function compactModelTickLabel(displayName: string): string {
 	return displayName.length > 18 ? `${displayName.slice(0, 16)}…` : displayName
 }
 
-function renderVendorFrontierNode(onSelectRun: (runId: string) => void) {
+function renderVendorFrontierNode() {
 	return function VendorFrontierNode(props: {
 		cx?: number
 		cy?: number
@@ -1782,10 +1783,7 @@ export function LeaderboardView({
 		],
 	)
 
-	const frontierNodeShape = useMemo(
-		() => renderVendorFrontierNode(onOpenRunDetail),
-		[onOpenRunDetail],
-	)
+	const frontierNodeShape = useMemo(() => renderVendorFrontierNode(), [])
 	const breakdownAxisTick = useMemo(() => renderRunAxisTick(breakdownData), [breakdownData])
 
 	return (

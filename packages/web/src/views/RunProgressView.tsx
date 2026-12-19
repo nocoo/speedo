@@ -15,8 +15,9 @@ import {
 	Loader2,
 	Sparkles,
 } from '@nocoo/basalt/icons'
-import type { EvaluatedSampleDetail, RunSummaryItem } from '@speedo/shared'
+import type { RunSummaryItem } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
+
 import { AiInsightCard } from '../components/AiInsightCard.tsx'
 import {
 	CountPill,
@@ -51,13 +52,13 @@ import {
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import {
-	type LiveExecutionState,
-	type LiveFeedFilter,
 	buildFeedFromEvaluatedSamples,
 	classifyLoopLagHealth,
 	computeLiveProgressMetrics,
 	filterLiveFeed,
 	formatElapsedCompact,
+	type LiveExecutionState,
+	type LiveFeedFilter,
 } from '../viewmodels/live-runs.state.ts'
 import { resolveCanonicalModelName } from '../viewmodels/model-identity.state.ts'
 

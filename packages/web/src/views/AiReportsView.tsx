@@ -14,6 +14,7 @@ import type {
 	RunSummaryItem,
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
+
 import {
 	CountPill,
 	InfoBadge,

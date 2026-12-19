@@ -1,16 +1,16 @@
 import {
 	ANIMATION_PROPS,
+	cartesianAxisProps,
+	chart,
+	chartAxis,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
 	type ChartTooltipItem,
+	chartTooltipProps,
 	ChartTooltipRow,
 	GRID_PROPS,
-	cartesianAxisProps,
-	chart,
-	chartAxis,
-	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import type { ProviderDescriptor, RunSummaryItem } from '@speedo/shared'
@@ -25,10 +25,11 @@ import {
 	YAxis,
 	ZAxis,
 } from 'recharts'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
-	type StreamingTrianglePoint,
 	buildStreamingTrianglePoints,
+	type StreamingTrianglePoint,
 } from '../viewmodels/dashboards.state.ts'
 import { CountPill, InfoBadge } from './MetricBadges.tsx'
 import { VendorLogo, VendorLogoGlyph } from './VendorLogo.tsx'

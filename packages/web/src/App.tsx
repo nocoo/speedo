@@ -1,4 +1,4 @@
-import { Toaster, toast } from '@nocoo/basalt/components/toast'
+import { toast, Toaster } from '@nocoo/basalt/components/toast'
 import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
 import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
@@ -11,14 +11,15 @@ import type {
 } from '@speedo/shared'
 import {
 	type AnchorHTMLAttributes,
-	Suspense,
 	lazy,
+	Suspense,
 	useCallback,
 	useEffect,
 	useMemo,
 	useRef,
 	useState,
 } from 'react'
+
 import { AppFrame, type AppScrollIntent } from './components/AppFrame.tsx'
 import { ModelCatalogProvider } from './components/ModelCatalogContext.tsx'
 import { WorkspaceRouteSkeleton } from './components/PageSkeletons.tsx'
@@ -43,19 +44,19 @@ import {
 import { resolveCanonicalModelName } from './viewmodels/model-identity.state.ts'
 import { buildModelCatalogEntries } from './viewmodels/models.state.ts'
 import {
-	type NavigationState,
-	type SpeedoHistoryState,
-	type WorkspaceDomain,
-	type WorkspaceRoute,
 	buildWorkspaceHeaderTrail,
 	describeReturnTargetLabel,
 	getRouteDomain,
+	type NavigationState,
 	parseHistoryState,
 	parseNavigationLocation,
 	resolveBackNavigation,
 	resolveReplayTab,
 	resolveTtsReplayTab,
 	serializeNavigationUrl,
+	type SpeedoHistoryState,
+	type WorkspaceDomain,
+	type WorkspaceRoute,
 } from './viewmodels/navigation.state.ts'
 import { formatRunTimestamp } from './viewmodels/run-identity.state.ts'
 import { buildSidebarTelemetrySnapshot } from './viewmodels/sidebar-telemetry.state.ts'

@@ -21,6 +21,7 @@ import {
 	resolvePrimarySampleMer,
 } from '@speedo/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
 import { AiInsightCard } from '../components/AiInsightCard.tsx'
 import { MfaWordChips } from '../components/DiffTokens.tsx'
 import { ListPager } from '../components/ListPager.tsx'
@@ -66,8 +67,8 @@ import {
 	describeSliceTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
-	CASES_DEFAULT_PAGE_SIZE,
 	type CaseAlignmentFilter,
+	CASES_DEFAULT_PAGE_SIZE,
 	type CasesFilterState,
 	casesFilterToRunSelector,
 	classifySampleAlignment,
@@ -79,8 +80,8 @@ import {
 } from '../viewmodels/cases.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
-	LIST_PAGE_SIZE_OPTIONS,
 	computePageBounds,
+	LIST_PAGE_SIZE_OPTIONS,
 	pageForItemIndex,
 	resolveNextKeyboardIndex,
 } from '../viewmodels/pagination.state.ts'

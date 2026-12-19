@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import type { StreamNormalizedEvent } from '@speedo/shared'
+
 import type { StreamSocketLike } from '../../src/adapters/azure-mai-stream.ts'
 import {
 	listProviderDescriptors,
@@ -10,8 +12,8 @@ import {
 	resolveProviderAdapter,
 } from '../../src/adapters/registry.ts'
 import {
-	SperoOdesaAdapter,
 	buildSperoStreamWsUrl,
+	SperoOdesaAdapter,
 	upsamplePcm16Mono8kTo16k,
 } from '../../src/adapters/spero-odesa.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'

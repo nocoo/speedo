@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+
 import type {
 	AlignmentStep,
 	TtsAbVoteRecord,
@@ -27,7 +28,8 @@ export class TtsEvalStore {
 
 	upsertDataset(record: TtsDatasetRecord): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO tts_datasets (
 					dataset_id, name, version, manifest_sha256, sample_count, manifest_path, created_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -37,7 +39,8 @@ export class TtsEvalStore {
 					manifest_sha256 = excluded.manifest_sha256,
 					sample_count = excluded.sample_count,
 					manifest_path = excluded.manifest_path
-			`)
+			`,
+			)
 			.run(
 				record.datasetId,
 				record.name,
@@ -66,7 +69,8 @@ export class TtsEvalStore {
 
 	upsertRun(run: TtsRunRecord): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO tts_runs (
 					run_id, dataset_id, provider_id, voice_id, mode, selector_json,
 					selected_sample_count, selected_samples_sha256, repeat_count,
@@ -80,7 +84,8 @@ export class TtsEvalStore {
 					stt_judge_policy = excluded.stt_judge_policy,
 					audio_judge_policy = excluded.audio_judge_policy,
 					invoke_config_json = excluded.invoke_config_json
-			`)
+			`,
+			)
 			.run(
 				run.runId,
 				run.datasetId,
@@ -251,7 +256,8 @@ export class TtsEvalStore {
 
 	upsertHumanRating(rating: TtsHumanRatingRecord): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO tts_human_ratings (
 					run_id, sample_id, repeat_index, score_0_5, defect_tags_json, note, rated_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -260,7 +266,8 @@ export class TtsEvalStore {
 					defect_tags_json = excluded.defect_tags_json,
 					note = excluded.note,
 					rated_at = excluded.rated_at
-			`)
+			`,
+			)
 			.run(
 				rating.runId,
 				rating.sampleId,
@@ -303,12 +310,14 @@ export class TtsEvalStore {
 
 	insertAbVote(vote: TtsAbVoteRecord): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO tts_ab_votes (
 					vote_id, dataset_id, sample_id, run_a_id, run_b_id,
 					winner, source, loudness_matched, note, created_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			`)
+			`,
+			)
 			.run(
 				vote.voteId,
 				vote.datasetId,
@@ -349,11 +358,13 @@ export class TtsEvalStore {
 
 	insertPlaygroundSession(session: TtsPlaygroundSessionRecord): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO tts_playground_sessions (
 					session_id, title, prompt_text, language, instruct, outputs_json, created_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?)
-			`)
+			`,
+			)
 			.run(
 				session.sessionId,
 				session.title,
@@ -387,11 +398,13 @@ export class TtsEvalStore {
 	setRunExcluded(runId: string, excluded: boolean): string[] {
 		if (excluded) {
 			this.db
-				.query(`
+				.query(
+					`
 					INSERT INTO tts_excluded_runs (run_id, excluded_at)
 					VALUES (?, ?)
 					ON CONFLICT(run_id) DO UPDATE SET excluded_at = excluded.excluded_at
-				`)
+				`,
+				)
 				.run(runId, new Date().toISOString())
 		} else {
 			this.db.query('DELETE FROM tts_excluded_runs WHERE run_id = ?').run(runId)

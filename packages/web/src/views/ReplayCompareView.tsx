@@ -2,17 +2,17 @@ import { Button } from '@nocoo/basalt/components/button'
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
+	cartesianAxisProps,
+	chart,
+	chartAxis,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
 	type ChartTooltipItem,
+	chartTooltipProps,
 	ChartTooltipRow,
 	GRID_PROPS,
-	cartesianAxisProps,
-	chart,
-	chartAxis,
-	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
@@ -35,12 +35,9 @@ import {
 	Trophy,
 } from '@nocoo/basalt/icons'
 import {
-	type CompareRunsResponse,
-	type EvaluatedSampleDetail,
+	resolvePrimarySampleMer,
 	type RunSummaryItem,
 	type SampleDiffOutcome,
-	type SampleTracePayload,
-	resolvePrimarySampleMer,
 } from '@speedo/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -59,6 +56,7 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
+
 import { AlignmentTokenList, HighlightedTranscript } from '../components/DiffTokens.tsx'
 import { MerDerivationCard } from '../components/MerDerivationCard.tsx'
 import {
@@ -124,9 +122,9 @@ import {
 	describeWinTieLossTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
-	type MetricTrack,
 	buildAsrRadarData,
 	filterSampleOutcomes,
+	type MetricTrack,
 	pickDefaultComparablePair,
 } from '../viewmodels/leaderboard-compare.state.ts'
 import { buildSampleMerDerivation } from '../viewmodels/mer-derivation.state.ts'

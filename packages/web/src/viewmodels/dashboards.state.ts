@@ -2,21 +2,22 @@ import {
 	type DatasetCatalogEntry,
 	type EvalMode,
 	type ProviderDescriptor,
+	resolvePrimarySliceMer,
 	type RunSummaryItem,
 	type SliceExtMetrics,
-	resolvePrimarySliceMer,
 } from '@speedo/shared'
+
 import { type Locale, translate } from '../i18n/index.ts'
 import { computeRevisionLagMs, evaluateRedlines } from './leaderboard-compare.state.ts'
 import { isFullSuiteRun } from './leaderboard-insights.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
-import { type DualTrackModelScorecard, computeModelScorecard } from './model-scorecard.state.ts'
+import { computeModelScorecard, type DualTrackModelScorecard } from './model-scorecard.state.ts'
 import {
-	type VocabFilterMode,
 	formatRunTimestamp,
 	getRunSwatch,
 	getRunVocabInfo,
 	matchesVocabFilter,
+	type VocabFilterMode,
 } from './run-identity.state.ts'
 
 export type HeatmapMetricMode = 'norm_mer' | 'score5' | 'speed' | 'alignment'

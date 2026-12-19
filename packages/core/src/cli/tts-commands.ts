@@ -1,5 +1,7 @@
 import { parseArgs } from 'node:util'
+
 import type { TtsMode, TtsRunSelector } from '@speedo/shared'
+
 import type { SuiteSourceInput } from '../dataset/loader.ts'
 import { AppSettingsStore, resolveGeminiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
@@ -16,7 +18,7 @@ import {
 	selectTtsDatasetSamples,
 } from '../tts/dataset/loader.ts'
 import { executeTtsEvaluationRun, rescoreAllTtsRuns, rescoreTtsRun } from '../tts/harness/runner.ts'
-import { type TtsAudioJudgePolicy, judgeTtsRunAudio } from '../tts/judge/audio-llm-judge.ts'
+import { judgeTtsRunAudio, type TtsAudioJudgePolicy } from '../tts/judge/audio-llm-judge.ts'
 import { compareTtsRuns, runPairwiseComparisonForRuns } from '../tts/judge/pairwise-compare.ts'
 
 export interface TtsCliContext {

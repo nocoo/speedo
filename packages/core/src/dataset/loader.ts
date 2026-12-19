@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { type Dirent, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+
 import type {
 	DatasetCard,
 	DatasetCatalog,
@@ -14,6 +15,7 @@ import type {
 	SuiteSourceKind,
 	SuiteSourceStatus,
 } from '@speedo/shared'
+
 import { expandHomePath } from '../config/paths.ts'
 
 export interface LoadedDatasetBundle {

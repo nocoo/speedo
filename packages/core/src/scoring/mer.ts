@@ -1,4 +1,4 @@
-import type { AlignOp, AlignmentStep, WordAlignment } from '@speedo/shared'
+import type { AlignmentStep, AlignOp, WordAlignment } from '@speedo/shared'
 
 export interface EditAlignmentResult {
 	s: number

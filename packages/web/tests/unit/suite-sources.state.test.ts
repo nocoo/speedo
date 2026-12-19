@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+
 import type { SuiteSourceStatus } from '@speedo/shared'
+
 import {
 	buildFolderBreadcrumbs,
 	deriveDefaultSourceLabel,

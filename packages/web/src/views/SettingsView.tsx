@@ -10,6 +10,7 @@ import { toast } from '@nocoo/basalt/components/toast'
 import { Cpu, RefreshCw, Save, Sparkles } from '@nocoo/basalt/icons'
 import type { ProviderDescriptor, ProviderProbeResult, SuiteSourceStatus } from '@speedo/shared'
 import { useEffect, useState } from 'react'
+
 import { CountPill, InfoBadge } from '../components/MetricBadges.tsx'
 import {
 	Select,

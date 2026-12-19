@@ -4,6 +4,7 @@ import type {
 	TtsOverviewResponse,
 	TtsRunStreamSseEvent,
 } from '@speedo/shared'
+
 import { type Locale, translate } from '../i18n/index.ts'
 import type { SidebarTelemetryBar, SidebarTelemetrySnapshot } from './sidebar-telemetry.state.ts'
 import { computeTtsAutoScore } from './tts-leaderboard.state.ts'

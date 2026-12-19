@@ -3,13 +3,13 @@ import { Button } from '@nocoo/basalt/components/button'
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
-	ChartFrame,
-	ChartTooltip,
-	ChartTooltipRow,
-	GRID_PROPS,
 	cartesianAxisProps,
 	chart,
+	ChartFrame,
+	ChartTooltip,
 	chartTooltipProps,
+	ChartTooltipRow,
+	GRID_PROPS,
 } from '@nocoo/basalt/components/chart'
 import { Empty } from '@nocoo/basalt/components/empty'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
@@ -19,6 +19,7 @@ import { Play, RefreshCw } from '@nocoo/basalt/icons'
 import type { SuiteSourceStatus, TtsDatasetCatalogEntry } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+
 import { ListPager } from '../components/ListPager.tsx'
 import { CountPill, InfoBadge } from '../components/MetricBadges.tsx'
 import { CasesListSkeleton } from '../components/PageSkeletons.tsx'

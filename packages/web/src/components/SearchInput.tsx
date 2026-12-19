@@ -1,6 +1,7 @@
 import { Input } from '@nocoo/basalt/components/input'
 import { Search, X } from '@nocoo/basalt/icons'
 import { forwardRef } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 
 export const SearchInput = forwardRef<

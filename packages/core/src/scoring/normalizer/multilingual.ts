@@ -1,7 +1,7 @@
 const AR_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g
 
 // Bracketed non-speech tags per openai/whisper & huggingface/open_asr_leaderboard
-const SQUARE_OR_ANGLE_TAG_RE = /[\[<][^\]>]*[\]>]/g
+const SQUARE_OR_ANGLE_TAG_RE = /[[<][^\]>]*[\]>]/g
 const PAREN_NON_SPEECH_TAG_RE =
 	/\(\s*(?:laughter|laughing|applause|music|music playing|noise|background noise|silence|inaudible|unintelligible|crosstalk|cough|coughing|sigh|sighing|throat clearing|clears throat|gasp|groan|chuckle)\s*\)/gi
 

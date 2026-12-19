@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
+
 import type { TtsHumanRatingRecord, TtsSampleScoreRecord } from '@speedo/shared'
+
 import {
 	aggregateTtsRunSlices,
 	analyzeTtsAudio,

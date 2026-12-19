@@ -1,5 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
+
 import type { RunStreamSseEvent } from '@speedo/shared'
+
 import type { LoadedDatasetBundle } from '../dataset/loader.ts'
 import type { AppSettingsStore } from '../db/app-settings.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
@@ -138,8 +140,8 @@ export function serveWavWithRange(req: Request, audioPath: string): Response {
 
 	const rawStart = match[1] ?? ''
 	const rawEnd = match[2] ?? ''
-	let start = 0
-	let end = total - 1
+	let start: number
+	let end: number
 
 	if (rawStart === '' && rawEnd !== '') {
 		const suffixLen = Number.parseInt(rawEnd, 10)

@@ -1,11 +1,12 @@
 import {
+	computeUnifiedMer,
 	type EvalMode,
 	type HotwordSource,
 	type RunSummaryItem,
 	type SampleDiffOutcome,
 	type SliceAggregateRecord,
-	computeUnifiedMer,
 } from '@speedo/shared'
+
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import {
@@ -13,7 +14,7 @@ import {
 	buildScorecardRadarData,
 	computeRunScorecard,
 } from './model-scorecard.state.ts'
-import { type VocabFilterMode, getRunVocabInfo, matchesVocabFilter } from './run-identity.state.ts'
+import { getRunVocabInfo, matchesVocabFilter, type VocabFilterMode } from './run-identity.state.ts'
 
 export type MetricTrack = 'normalized' | 'formatted'
 export type LeaderboardScope = 'all' | 'best_per_model' | 'latest_per_model'
@@ -259,7 +260,7 @@ export function buildLeaderboardRows(params: {
 		const ttftP50Ms = sliceAgg?.ttftP50Ms ?? overall?.ttftP50Ms ?? null
 		const stableLatencyP90Ms = sliceAgg?.stableLatencyP90Ms ?? overall?.stableLatencyP90Ms ?? null
 
-		let latencyX: number | null = null
+		let latencyX: number | null
 		if (params.mode === 'batch') {
 			latencyX = xMetric === 'hourly_price' ? hourlyPriceUsd : decodeCostMsPerSec
 		} else {

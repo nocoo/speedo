@@ -1,16 +1,17 @@
 import {
 	type EvalMode,
 	type ProviderDescriptor,
-	type RunSummaryItem,
 	resolvePrimarySliceMer,
+	type RunSummaryItem,
 } from '@speedo/shared'
+
 import type { Locale } from '../i18n/index.ts'
 import { evaluateRedlines } from './leaderboard-compare.state.ts'
 import {
-	type DualTrackModelScorecard,
-	type ModelScorecard,
 	computeDualTrackModelScorecard,
 	computeRunScorecard,
+	type DualTrackModelScorecard,
+	type ModelScorecard,
 } from './model-scorecard.state.ts'
 
 export type ModelCapabilityFilter = 'all' | 'batch' | 'streaming' | 'hotwords' | 'local' | 'cloud'

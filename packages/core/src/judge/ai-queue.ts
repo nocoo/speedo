@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import type {
 	AiEvaluationRecord,
 	AiEvaluationScope,
@@ -8,14 +9,15 @@ import type {
 	AiTriggerSource,
 	RunStreamSseEvent,
 } from '@speedo/shared'
+
 import { sha256Hex } from '../dataset/loader.ts'
 import type { AppSettingsStore } from '../db/app-settings.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
 import {
-	type MagpieEvidenceInput,
 	buildEvaluatedTitle,
 	buildMagpiePrompt,
 	invokeMagpieJudge,
+	type MagpieEvidenceInput,
 } from './magpie-judge.ts'
 
 export interface AiEvalQueueOptions {

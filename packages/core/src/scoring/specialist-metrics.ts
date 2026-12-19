@@ -6,6 +6,7 @@ import type {
 	SpeakerTurnSegment,
 	WordAlignment,
 } from '@speedo/shared'
+
 import { alignMerUnits } from './mer.ts'
 import { normalizeFormatted, normalizeSpoken, tokenizeMerUnits } from './normalizer.ts'
 

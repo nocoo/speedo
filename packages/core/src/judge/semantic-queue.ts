@@ -1,7 +1,8 @@
 import type { ManifestSample, RunStreamSseEvent, RunSummaryItem } from '@speedo/shared'
+
 import type { AppSettingsStore } from '../db/app-settings.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
-import { type FetchLike, type RunSemanticJudgeResult, judgeRunSemantics } from './semantic-judge.ts'
+import { type FetchLike, judgeRunSemantics, type RunSemanticJudgeResult } from './semantic-judge.ts'
 
 export interface SemanticJudgeQueueOptions {
 	evalDb: EvalDatabase

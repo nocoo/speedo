@@ -1,4 +1,5 @@
 import { Pagination } from '@nocoo/basalt/components/pagination'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { computePageBounds } from '../viewmodels/pagination.state.ts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'

@@ -1,4 +1,5 @@
 import type { HotwordMechanism, ProviderCapabilities } from '@speedo/shared'
+
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
 export type BadgeToneValue = 'neutral' | 'info' | 'success' | 'warning' | 'danger'

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+
 import type { ManifestSample, SampleScoreRecord, StreamTraceRecord } from '@speedo/shared'
+
 import {
-	AzureMaiBatchAdapter,
 	alignMerUnits,
 	analyzeStreamTrace,
+	AzureMaiBatchAdapter,
 	buildCanonicalPcm16MonoWav,
 	buildCompareRunsResponse,
 	checkTail3ExactMatch,

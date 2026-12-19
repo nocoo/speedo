@@ -1,11 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import type {
 	AiEvaluationScope,
 	AiEvaluationTrack,
 	EvalRunRecord,
 	StreamTraceRecord,
 } from '@speedo/shared'
+
 import { listProviderDescriptors } from '../../adapters/registry.ts'
 import { resolveRunTraceDir } from '../../config/paths.ts'
 import { selectDatasetSamples } from '../../dataset/loader.ts'
@@ -16,7 +18,7 @@ import {
 } from '../../judge/magpie-judge.ts'
 import { analyzeBadCases } from '../../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../../scoring/compare.ts'
-import { type SpeedoRouteContext, errorResponse, jsonResponse } from '../http-helpers.ts'
+import { errorResponse, jsonResponse, type SpeedoRouteContext } from '../http-helpers.ts'
 
 const VALID_SCOPES = new Set<AiEvaluationScope>(['run', 'group', 'model', 'suite', 'case'])
 const VALID_TRACKS = new Set<AiEvaluationTrack>(['batch', 'streaming', 'all'])
@@ -201,7 +203,7 @@ export function buildAiEvidenceForTarget(
 		for (const run of includedRuns) {
 			const overall = overallByRun[run.runId] ?? null
 			const scores = ctx.evalDb.getSampleScores(run.runId)
-			let bundleSamples: ReturnType<typeof ctx.getBundle>['samples'] = []
+			let bundleSamples: ReturnType<typeof ctx.getBundle>['samples']
 			try {
 				bundleSamples = ctx.getBundle(run.datasetId).samples
 			} catch {

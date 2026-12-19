@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import type {
 	AsrModelAdapter,
 	DatasetCard,
 	ManifestSample,
 	StreamSessionHandle,
 } from '@speedo/shared'
+
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import { GeminiSttAdapter } from '../../src/adapters/gemini-stt.ts'
 import { GeminiTranscribeBatchAdapter } from '../../src/adapters/gemini-transcribe-batch.ts'

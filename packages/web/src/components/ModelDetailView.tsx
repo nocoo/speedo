@@ -14,10 +14,11 @@ import {
 	type EvalMode,
 	type ProviderProbeResult,
 	type RedactedAppSettings,
-	type RunSummaryItem,
 	resolvePrimarySliceMer,
+	type RunSummaryItem,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
 	formatEvalModeLabel,
@@ -38,26 +39,19 @@ import {
 } from '../viewmodels/badge-tooltips.state.ts'
 import { evaluateRedlines } from '../viewmodels/leaderboard-compare.state.ts'
 import {
-	type ModelCatalogEntry,
-	type ModelSuitePerfRow,
 	computeRunQualityScore5,
 	defaultModeForProvider,
+	type ModelCatalogEntry,
+	type ModelSuitePerfRow,
 } from '../viewmodels/models.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
-	type VocabFilterMode,
 	hasHotwordsConfig,
 	matchesVocabFilter,
+	type VocabFilterMode,
 } from '../viewmodels/run-identity.state.ts'
 import { AiInsightCard } from './AiInsightCard.tsx'
-import {
-	CountPill,
-	InfoBadge,
-	MerBadge,
-	MetricPill,
-	RunBadge,
-	VocabBadge,
-} from './MetricBadges.tsx'
+import { CountPill, InfoBadge, MerBadge, RunBadge, VocabBadge } from './MetricBadges.tsx'
 import { ModelInspectorPanel } from './ModelInspectorPanel.tsx'
 import { ModelScorecardSection } from './ModelScorecardSection.tsx'
 import { SuiteChip } from './SuiteChip.tsx'

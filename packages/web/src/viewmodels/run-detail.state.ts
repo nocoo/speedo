@@ -2,12 +2,13 @@ import {
 	type DatasetRunSelector,
 	type EvalRunRecord,
 	type EvaluatedSampleDetail,
-	type RunSummaryItem,
-	type SliceAggregateRecord,
 	isDisputedForAudioArbitration,
 	resolvePrimarySampleMer,
 	resolvePrimarySliceMer,
+	type RunSummaryItem,
+	type SliceAggregateRecord,
 } from '@speedo/shared'
+
 import { type Locale, translate } from '../i18n/index.ts'
 import { computeRevisionLagMs } from './leaderboard-compare.state.ts'
 

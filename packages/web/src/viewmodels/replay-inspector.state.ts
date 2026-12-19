@@ -5,6 +5,7 @@ import type {
 	WordAlignment,
 	WordLatencyPoint,
 } from '@speedo/shared'
+
 import { computeRevisionLagMs } from './leaderboard-compare.state.ts'
 
 const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/
@@ -552,7 +553,6 @@ export function resolvePlaybackHighlight(
 		if (!tok) continue
 		if (playbackMs >= tok.tokenStartMs && playbackMs <= tok.tokenEndMs) {
 			bestIndex = i
-			bestDist = 0
 			break
 		}
 		const dist =

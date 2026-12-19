@@ -12,6 +12,7 @@ import {
 } from '@nocoo/basalt/icons'
 import type { EvalMode } from '@speedo/shared'
 import { memo } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type {
 	ModelStandingRow,

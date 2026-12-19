@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+
 import type {
 	AiEvaluationRecord,
 	AiEvaluationScope,
@@ -31,6 +32,7 @@ import type {
 	SliceAggregateRecord,
 	SliceExtMetrics,
 } from '@speedo/shared'
+
 import { decodeSampleScoreBlob, encodeSampleScoreBlob } from './score-blobs.ts'
 import { TtsEvalStore } from './tts-store.ts'
 
@@ -964,7 +966,8 @@ export class EvalDatabase {
 	upsertProvider(adapter: AsrModelAdapter, defaultConfig: EvalInvokeConfig = {}): void {
 		const now = new Date().toISOString()
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO providers (
 					provider_id, adapter_kind, display_name, model_name, model_version,
 					location, capabilities_json, default_config_json, created_at, updated_at
@@ -978,7 +981,8 @@ export class EvalDatabase {
 					capabilities_json = excluded.capabilities_json,
 					default_config_json = excluded.default_config_json,
 					updated_at = excluded.updated_at
-			`)
+			`,
+			)
 			.run(
 				adapter.providerId,
 				adapter.adapterKind,
@@ -996,14 +1000,16 @@ export class EvalDatabase {
 
 	insertRun(run: EvalRunRecord): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO eval_runs (
 					run_id, dataset_id, provider_id, mode, group_id, selector_json, selected_sample_count,
 					selected_samples_sha256, status, config_fingerprint, invoke_config_json,
 					normalizer_version, semantic_judge_version, env_snapshot_json, batch_wall_ms, trace_dir, started_at,
 					completed_at, scored_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			`)
+			`,
+			)
 			.run(
 				run.runId,
 				run.datasetId,
@@ -1035,11 +1041,13 @@ export class EvalDatabase {
 		envSnapshot: Record<string, unknown>,
 	): void {
 		this.db
-			.query(`
+			.query(
+				`
 				UPDATE eval_runs
 				SET status = ?, batch_wall_ms = ?, env_snapshot_json = ?, completed_at = ?
 				WHERE run_id = ?
-			`)
+			`,
+			)
 			.run(status, batchWallMs, JSON.stringify(envSnapshot), new Date().toISOString(), runId)
 		this.writeSeq++
 	}
@@ -1367,7 +1375,8 @@ export class EvalDatabase {
 
 	upsertGroup(group: EvalGroupRecord): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO eval_groups (
 					group_id, name, description, dataset_id, selector_json, selected_samples_sha256,
 					baseline_run_id, run_ids_json, status, created_at, completed_at
@@ -1379,7 +1388,8 @@ export class EvalDatabase {
 					run_ids_json = excluded.run_ids_json,
 					status = excluded.status,
 					completed_at = excluded.completed_at
-			`)
+			`,
+			)
 			.run(
 				group.groupId,
 				group.name,
@@ -1412,13 +1422,15 @@ export class EvalDatabase {
 
 	insertAiEvaluation(record: AiEvaluationRecord, evidencePath: string): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO ai_evaluations (
 					eval_id, scope, target_id, track, evidence_hash, trigger_source, title, judge_model,
 					status, verdict_level, headline, structured_json, markdown_report, error_message,
 					elapsed_ms, evidence_path, created_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			`)
+			`,
+			)
 			.run(
 				record.evalId,
 				record.scope,
@@ -1453,13 +1465,15 @@ export class EvalDatabase {
 		evidenceHash?: string | null
 	}): void {
 		this.db
-			.query(`
+			.query(
+				`
 				UPDATE ai_evaluations
 				SET status = ?, verdict_level = ?, headline = ?, structured_json = ?,
 					markdown_report = ?, error_message = ?, elapsed_ms = ?,
 					evidence_hash = COALESCE(?, evidence_hash)
 				WHERE eval_id = ?
-			`)
+			`,
+			)
 			.run(
 				params.status,
 				params.verdictLevel,
@@ -1531,12 +1545,14 @@ export class EvalDatabase {
 
 	insertPlaygroundSession(session: PlaygroundSessionRecord, audioPath: string): void {
 		this.db
-			.query(`
+			.query(
+				`
 				INSERT INTO playground_sessions (
 					session_id, title, source_kind, dataset_id, sample_id, duration_ms, sample_rate,
 					audio_path, ref_formatted, ref_spoken, hotwords_json, outputs_json, created_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			`)
+			`,
+			)
 			.run(
 				session.sessionId,
 				session.title,
@@ -1618,7 +1634,8 @@ export class EvalDatabase {
 			? 'LEFT JOIN sample_score_blobs b ON b.run_id = s.run_id AND b.sample_id = s.sample_id'
 			: ''
 		const rows = this.db
-			.query<Record<string, unknown>, [string, string]>(`
+			.query<Record<string, unknown>, [string, string]>(
+				`
 				SELECT
 					s.*${blobSelect},
 					r.dataset_id AS __r_dataset_id,
@@ -1644,7 +1661,8 @@ export class EvalDatabase {
 				INNER JOIN eval_runs r ON r.run_id = s.run_id
 				WHERE r.dataset_id = ? AND s.sample_id = ?
 				ORDER BY r.started_at DESC, r.run_id DESC
-			`)
+			`,
+			)
 			.all(datasetId, sampleId)
 		return rows.map((row) => ({
 			run: this.mapRunRow({

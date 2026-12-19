@@ -7,12 +7,13 @@ import {
 	DUAL_RULER_SEMANTIC_WEIGHT,
 	type EvalRunRecord,
 	type EvaluatedSampleDetail,
+	resolvePrimarySampleMer,
 	SEMANTIC_CRITICAL_BONUS_TOKENS,
 	SEMANTIC_CRITICAL_FLOOR,
 	SEMANTIC_SEVERITY_WEIGHTS,
 	type SemanticJudgeSeverity,
-	resolvePrimarySampleMer,
 } from '@speedo/shared'
+
 import { computeRevisionLagMs } from './leaderboard-compare.state.ts'
 import { buildInteractiveDiffTokens } from './replay-inspector.state.ts'
 

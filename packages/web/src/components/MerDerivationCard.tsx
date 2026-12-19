@@ -12,6 +12,7 @@ import {
 } from '@nocoo/basalt/icons'
 import type { AudioArbitrationOutcome } from '@speedo/shared'
 import { useState } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/index.ts'
 import { formatAuditTagLabel } from '../viewmodels/bad-cases.state.ts'

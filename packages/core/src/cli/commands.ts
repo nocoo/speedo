@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+
 import type {
 	AiEvaluationScope,
 	AuditTag,
@@ -15,6 +16,7 @@ import type {
 	StreamingVadMode,
 } from '@speedo/shared'
 import { AUDIO_ARBITRATION_PROMPT_VERSION, type AudioArbitrationScope } from '@speedo/shared'
+
 import { isAllowedLarkyGatewayUrl, maskLarkyApiKey } from '../adapters/larky-auth.ts'
 import {
 	listProviderDescriptors,
@@ -29,17 +31,17 @@ import {
 	resolveSpeedoHome,
 } from '../config/paths.ts'
 import {
-	DEFAULT_ALIGNER_MODEL,
-	type DatasetAlignmentSummary,
 	alignDatasetSamples,
+	type DatasetAlignmentSummary,
+	DEFAULT_ALIGNER_MODEL,
 } from '../dataset/aligner.ts'
 import {
-	type SuiteSourceInput,
 	buildActiveSuiteSources,
 	loadDatasetBundle,
 	loadDatasetCatalogFromSources,
 	resolveSuiteSourceRoot,
 	selectDatasetSamples,
+	type SuiteSourceInput,
 } from '../dataset/loader.ts'
 import { AppSettingsStore, resolveLarkyMaiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
@@ -1060,7 +1062,7 @@ async function handleRun(
 		const vadMode = resumeRecord
 			? resumeRecord.invokeConfig.vadMode
 			: effectiveMode === 'streaming' &&
-					(values['vad-mode'] === 'server_vad' || values['vad-mode'] === 'client_rms')
+				  (values['vad-mode'] === 'server_vad' || values['vad-mode'] === 'client_rms')
 				? (values['vad-mode'] as StreamingVadMode)
 				: undefined
 

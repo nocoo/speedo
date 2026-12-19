@@ -17,8 +17,9 @@ import {
 	Users,
 } from '@nocoo/basalt/icons'
 import type { DatasetCatalogEntry, TtsDatasetCatalogEntry } from '@speedo/shared'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
-import { type SuiteVisualGlyph, resolveSuiteIdentity } from '../viewmodels/suite-identity.state.ts'
+import { resolveSuiteIdentity, type SuiteVisualGlyph } from '../viewmodels/suite-identity.state.ts'
 import { formatHoursCompact } from '../viewmodels/suites.state.ts'
 import { InfoBadge } from './MetricBadges.tsx'
 import { useModelCatalog } from './ModelCatalogContext.tsx'

@@ -230,7 +230,6 @@ export function parseNativeRiffWav(wavBuffer: Uint8Array): ParsedNativeWav {
 	}
 
 	let offset = 12
-	let audioFormat = 0
 	let effectiveFormat = 0
 	let channels = 0
 	let sampleRate = 0
@@ -250,7 +249,7 @@ export function parseNativeRiffWav(wavBuffer: Uint8Array): ParsedNativeWav {
 			if (chunkSize < 16) {
 				throw new Error(`fmt chunk too short (${chunkSize} bytes)`)
 			}
-			audioFormat = view.getUint16(bodyStart, true)
+			const audioFormat = view.getUint16(bodyStart, true)
 			channels = view.getUint16(bodyStart + 2, true)
 			sampleRate = view.getUint32(bodyStart + 4, true)
 			bitsPerSample = view.getUint16(bodyStart + 14, true)
@@ -286,7 +285,7 @@ export function parseNativeRiffWav(wavBuffer: Uint8Array): ParsedNativeWav {
 				let sum = 0
 				for (let ch = 0; ch < channels; ch++) {
 					const pos = bodyStart + f * blockAlign + ch * bytesPerSample
-					let sample = 0
+					let sample: number
 					if (effectiveFormat === 3) {
 						sample = view.getFloat32(pos, true)
 					} else if (bitsPerSample === 16) {

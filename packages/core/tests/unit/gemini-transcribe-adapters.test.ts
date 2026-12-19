@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { EventEmitter } from 'node:events'
+
 import {
 	GeminiTranscribeBatchAdapter,
 	parseProtoDurationMs,
 } from '../../src/adapters/gemini-transcribe-batch.ts'
 import {
+	buildGeminiLiveWsUrl,
 	GeminiTranscribeLiveAdapter,
 	type GeminiWsLike,
-	buildGeminiLiveWsUrl,
 } from '../../src/adapters/gemini-transcribe-live.ts'
 import {
 	listProviderDescriptors,

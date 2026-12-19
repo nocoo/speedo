@@ -20,6 +20,7 @@ import {
 	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { useEffect, useState } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
 import {
@@ -42,7 +43,7 @@ import {
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
-import { type ModelCatalogEntry, defaultModeForProvider } from '../viewmodels/models.state.ts'
+import { defaultModeForProvider, type ModelCatalogEntry } from '../viewmodels/models.state.ts'
 import { CountPill, InfoBadge, MerBadge, MetricPill, RunBadge } from './MetricBadges.tsx'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select.tsx'
 import { SuiteChip, SuiteLabel } from './SuiteChip.tsx'

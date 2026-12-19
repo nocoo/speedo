@@ -9,6 +9,7 @@ import type {
 	RunStreamSseEvent,
 	RunSummaryItem,
 } from '@speedo/shared'
+
 import { type Locale, translate } from '../i18n/index.ts'
 import { formatEvalModeLabel } from './badge-format.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'

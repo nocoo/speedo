@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
+
 import type {
 	ActiveRunSnapshot,
 	ActiveSampleProgress,
@@ -28,6 +29,7 @@ import type {
 	StreamTraceRecord,
 } from '@speedo/shared'
 import { AUDIO_ARBITRATION_PROMPT_VERSION } from '@speedo/shared'
+
 import rootPkg from '../../../../package.json'
 import { isAllowedLarkyGatewayUrl } from '../adapters/larky-auth.ts'
 import {
@@ -42,14 +44,14 @@ import {
 	resolveSpeedoHome,
 } from '../config/paths.ts'
 import {
-	type LoadedDatasetBundle,
-	type SuiteSourceInput,
 	browseLocalFolders,
 	buildActiveSuiteSources,
 	loadDatasetBundleFromDir,
 	loadDatasetCatalogFromSources,
+	type LoadedDatasetBundle,
 	resolveSuiteSourceRoot,
 	selectDatasetSamples,
+	type SuiteSourceInput,
 } from '../dataset/loader.ts'
 import { AppSettingsStore } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
@@ -64,15 +66,15 @@ import { buildCompareRunsResponse } from '../scoring/compare.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
 import {
-	type CachedJsonPayload,
-	type SpeedoRouteContext,
 	buildCachedJsonPayload,
+	type CachedJsonPayload,
 	cachedJsonResponse,
 	errorResponse,
 	isSafeSegment,
 	jsonResponse,
 	readOptionalJson,
 	serveWavWithRange,
+	type SpeedoRouteContext,
 } from './http-helpers.ts'
 import { buildAiEvidenceForTarget, handleAiEvaluationsRoute } from './routes/ai-evaluations.ts'
 import { handlePlaygroundRoute } from './routes/playground.ts'

@@ -7,6 +7,7 @@ import type {
 	StreamNormalizedEvent,
 	StreamSessionHandle,
 } from '@speedo/shared'
+
 import {
 	buildLarkyAuthHeaders,
 	buildLarkyMaiStreamUrl,

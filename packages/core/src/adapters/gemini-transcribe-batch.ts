@@ -7,6 +7,7 @@ import type {
 	SampleInvokeMeta,
 	SpeakerTurnSegment,
 } from '@speedo/shared'
+
 import { type FetchRetryOptions, fetchWithRetry } from './http-retry.ts'
 
 export interface GeminiTranscribeBatchAdapterOptions {

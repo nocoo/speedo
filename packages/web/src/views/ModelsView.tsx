@@ -14,13 +14,9 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { Activity, Play, RefreshCw } from '@nocoo/basalt/icons'
-import type {
-	DatasetCatalogEntry,
-	EvalMode,
-	ProviderProbeResult,
-	RedactedAppSettings,
-} from '@speedo/shared'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { DatasetCatalogEntry, EvalMode, ProviderProbeResult } from '@speedo/shared'
+import { useMemo, useRef, useState } from 'react'
+
 import { ListPager } from '../components/ListPager.tsx'
 import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
 import { ModelDetailView } from '../components/ModelDetailView.tsx'
@@ -50,16 +46,16 @@ import {
 	describeProviderCapabilityTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
-	type ModelCapabilityFilter,
-	type ModelCatalogEntry,
-	type ModelCatalogFilter,
-	type ModelCatalogSort,
-	type ModelStatusFilter,
 	buildVendorFacets,
 	computeModelCatalogStats,
 	defaultModeForProvider,
 	defaultModelCatalogFilter,
 	filterAndSortModels,
+	type ModelCapabilityFilter,
+	type ModelCatalogEntry,
+	type ModelCatalogFilter,
+	type ModelCatalogSort,
+	type ModelStatusFilter,
 } from '../viewmodels/models.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { computePageBounds } from '../viewmodels/pagination.state.ts'

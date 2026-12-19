@@ -6,6 +6,7 @@ import type {
 	StreamNormalizedEvent,
 	StreamSessionHandle,
 } from '@speedo/shared'
+
 import { mapGeminiLanguageCodes } from './gemini-transcribe-batch.ts'
 
 export interface GeminiWsLike {

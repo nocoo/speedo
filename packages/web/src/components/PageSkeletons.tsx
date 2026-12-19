@@ -1,8 +1,9 @@
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { Skeleton } from '@nocoo/basalt/components/skeleton'
 import { StatGrid } from '@nocoo/basalt/components/stat-card'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
-import { type WorkspaceRoute, getWorkspaceLabel } from '../viewmodels/navigation.state.ts'
+import { getWorkspaceLabel, type WorkspaceRoute } from '../viewmodels/navigation.state.ts'
 
 const SLOT_IDS = [
 	's0',
@@ -206,11 +207,7 @@ function TableCardSkeleton({
 	)
 }
 
-export function LeaderboardChartCardSkeleton({
-	variant,
-}: {
-	variant: 'frontier' | 'anatomy'
-}) {
+export function LeaderboardChartCardSkeleton({ variant }: { variant: 'frontier' | 'anatomy' }) {
 	const { t } = useI18n()
 	const isFrontier = variant === 'frontier'
 	return (

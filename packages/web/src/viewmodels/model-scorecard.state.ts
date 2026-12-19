@@ -1,12 +1,13 @@
 import {
+	computeUnifiedAccuracyPct,
+	computeUnifiedMer,
 	type EvalMode,
+	resolvePrimarySliceMer,
 	type RunSummaryItem,
 	type SliceAggregateRecord,
 	type SliceExtMetrics,
-	computeUnifiedAccuracyPct,
-	computeUnifiedMer,
-	resolvePrimarySliceMer,
 } from '@speedo/shared'
+
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
 export type AsrScoreDimensionId =
@@ -374,8 +375,8 @@ function scoreSpeedDimension(
 			Number.isFinite(agg.endpointP95Ms)
 				? agg.endpointP95Ms
 				: agg.endpointP50Ms !== null &&
-						agg.endpointP50Ms !== undefined &&
-						Number.isFinite(agg.endpointP50Ms)
+					  agg.endpointP50Ms !== undefined &&
+					  Number.isFinite(agg.endpointP50Ms)
 					? agg.endpointP50Ms
 					: null
 		if (endpointMs !== null) {

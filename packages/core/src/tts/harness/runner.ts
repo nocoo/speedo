@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+
 import type {
 	TtsCallStatus,
 	TtsDefectFlag,
@@ -13,6 +14,7 @@ import type {
 	TtsSampleScoreRecord,
 	WordAlignment,
 } from '@speedo/shared'
+
 import { parseNativeRiffWav } from '../../audio/wav.ts'
 import { resolveTtsRunArtifactDir } from '../../config/paths.ts'
 import type { SuiteSourceInput } from '../../dataset/loader.ts'
@@ -22,9 +24,9 @@ import { loadTtsDatasetBundle, selectTtsDatasetSamples } from '../dataset/loader
 import { analyzeTtsAudio } from '../dsp/acoustic-analyzer.ts'
 import { aggregateTtsRunSlices } from '../dsp/run-aggregator.ts'
 import {
-	NORMALIZER_VERSION,
 	getReferenceSpeechText,
 	isDualSttAmbiguous,
+	NORMALIZER_VERSION,
 	runFrozenSttRoundTrip,
 	scoreTtsTranscript,
 } from './frozen-stt.ts'

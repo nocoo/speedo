@@ -1,4 +1,5 @@
 import type { ManifestSample, StreamTraceRecord, WordLatencyPoint } from '@speedo/shared'
+
 import { alignMerUnits } from './mer.ts'
 import { normalizeFormatted, normalizeSpoken, tokenizeMerUnits } from './normalizer.ts'
 

@@ -1,16 +1,16 @@
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
+	cartesianAxisProps,
+	chart,
+	chartAxis,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
+	chartTooltipProps,
 	ChartTooltipRow,
 	GRID_PROPS,
-	cartesianAxisProps,
-	chart,
-	chartAxis,
-	chartTooltipProps,
 } from '@nocoo/basalt/components/chart'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
@@ -30,12 +30,13 @@ import {
 	XAxis,
 	YAxis,
 } from 'recharts'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
-import { type DualTrackGapBarDatum, buildDualTrackGapBars } from '../viewmodels/dashboards.state.ts'
+import { buildDualTrackGapBars, type DualTrackGapBarDatum } from '../viewmodels/dashboards.state.ts'
 import {
-	type ScorecardRadarPoint,
 	buildScorecardRadarData,
 	computeDualTrackModelScorecard,
+	type ScorecardRadarPoint,
 } from '../viewmodels/model-scorecard.state.ts'
 import type { ModelCatalogEntry } from '../viewmodels/models.state.ts'
 import { CountPill, InfoBadge, InfoTooltip } from './MetricBadges.tsx'

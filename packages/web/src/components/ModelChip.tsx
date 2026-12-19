@@ -1,6 +1,7 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
 import { ArrowRight } from '@nocoo/basalt/icons'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatHotwordCapacityShort } from '../viewmodels/badge-format.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'

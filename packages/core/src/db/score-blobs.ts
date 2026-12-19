@@ -1,4 +1,4 @@
-import type { AlignOp, AlignmentStep, WordLatencyPoint } from '@speedo/shared'
+import type { AlignmentStep, AlignOp, WordLatencyPoint } from '@speedo/shared'
 
 type PackedStep =
 	| string

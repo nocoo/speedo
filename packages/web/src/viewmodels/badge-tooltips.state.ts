@@ -1,4 +1,5 @@
 import type { ProviderCapabilities } from '@speedo/shared'
+
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 import type { RunVocabInfo } from './run-identity.state.ts'
 

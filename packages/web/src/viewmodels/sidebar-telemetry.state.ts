@@ -1,6 +1,7 @@
 import type { OverviewResponse } from '@speedo/shared'
+
 import { type Locale, translate } from '../i18n/index.ts'
-import { type LiveExecutionState, classifyLoopLagHealth } from './live-runs.state.ts'
+import { classifyLoopLagHealth, type LiveExecutionState } from './live-runs.state.ts'
 import { computeRunQualityScore5 } from './models.state.ts'
 
 export type LoopLagHealth = ReturnType<typeof classifyLoopLagHealth>

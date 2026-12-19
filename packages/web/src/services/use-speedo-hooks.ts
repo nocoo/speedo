@@ -27,9 +27,8 @@ import type {
 	SuiteSourceStatus,
 } from '@speedo/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
+
 import {
-	type SettingsUpdatePatch,
-	type SuiteSourcesMutationResponse,
 	addSuiteSourceApi,
 	browseFoldersApi,
 	compareRuns,
@@ -59,6 +58,8 @@ import {
 	saveDatasetGlossary,
 	saveDatasetNote,
 	saveSampleAudit,
+	type SettingsUpdatePatch,
+	type SuiteSourcesMutationResponse,
 	syncFromRosoSettings,
 	triggerAiEvaluation,
 	triggerAudioArbitration,

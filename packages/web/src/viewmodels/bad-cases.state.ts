@@ -1,4 +1,5 @@
 import type { AuditTag, BadCaseEditBreakdown } from '@speedo/shared'
+
 import { type Locale, translate } from '../i18n/index.ts'
 
 export type BadCaseBucketTab = 'redlines' | 'format_divergence' | 'entities' | 'confusions'

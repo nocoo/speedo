@@ -2,19 +2,19 @@ import {
 	type DatasetCatalogEntry,
 	type EvalMode,
 	type ProviderDescriptor,
-	type RunSummaryItem,
 	resolvePrimarySliceMer,
+	type RunSummaryItem,
 } from '@speedo/shared'
+
 import { type Locale, translate } from '../i18n/index.ts'
 import { formatHotwordCapacityShort } from './badge-format.state.ts'
 import { computeRevisionLagMs, evaluateRedlines } from './leaderboard-compare.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { computeModelScorecard } from './model-scorecard.state.ts'
 import {
-	type VocabFilterMode,
-	getRunVocabInfo,
 	hasHotwordsConfig,
 	matchesVocabFilter,
+	type VocabFilterMode,
 } from './run-identity.state.ts'
 import { formatShortSuiteName } from './suite-identity.state.ts'
 
@@ -875,7 +875,7 @@ export function buildModelStandings(params: {
 		}
 
 		// Assign concise Role Tag
-		let roleTag = translate(locale, 'leaderboard.standings.role.evaluated')
+		let roleTag: string
 		if (row.evaluatedSuiteCount === 0) {
 			roleTag = translate(locale, 'leaderboard.standings.role.notEvaluated')
 		} else if (trackMode === 'streaming') {

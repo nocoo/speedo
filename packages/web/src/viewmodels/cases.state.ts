@@ -4,12 +4,7 @@ export const CASES_DEFAULT_PAGE_SIZE = 30
 export const LOW_ALIGNMENT_HEALTH_THRESHOLD = 0.75
 
 export type CaseAlignmentFilter =
-	| 'all'
-	| 'aligned'
-	| 'mfa_gold'
-	| 'qwen3_fa'
-	| 'low_health'
-	| 'unaligned'
+	'all' | 'aligned' | 'mfa_gold' | 'qwen3_fa' | 'low_health' | 'unaligned'
 
 export interface CaseAlignmentSummary {
 	alignedCount: number

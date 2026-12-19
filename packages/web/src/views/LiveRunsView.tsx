@@ -17,11 +17,12 @@ import {
 	type GroupStepProgress,
 	type HotwordSource,
 	type ProviderDescriptor,
+	resolvePrimarySliceMer,
 	type RunSummaryItem,
 	type StreamingVadMode,
-	resolvePrimarySliceMer,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
+
 import {
 	CountPill,
 	InfoBadge,
@@ -57,11 +58,11 @@ import {
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import {
-	type LiveExecutionState,
 	buildDefaultEvalGroupName,
 	buildDefaultGroupNameFromRuns,
 	classifyLoopLagHealth,
 	filterProvidersForMode,
+	type LiveExecutionState,
 } from '../viewmodels/live-runs.state.ts'
 import { formatRunTimestamp } from '../viewmodels/run-identity.state.ts'
 import {
@@ -578,7 +579,10 @@ export function LiveRunsView({
 		},
 	]
 
-	const activeGlossaryTerms = activeDataset?.glossary?.terms ?? []
+	const activeGlossaryTerms = useMemo(
+		() => activeDataset?.glossary?.terms ?? [],
+		[activeDataset?.glossary?.terms],
+	)
 	const executionPlan = useMemo(() => {
 		if (!preview) return null
 		return buildEvalExecutionPlan(

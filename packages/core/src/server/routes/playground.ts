@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import type {
 	EvalInvokeConfig,
 	ManifestSample,
@@ -9,12 +10,13 @@ import type {
 	PlaygroundTargetSpec,
 	StreamTraceRecord,
 } from '@speedo/shared'
+
 import { resolveProviderAdapter } from '../../adapters/registry.ts'
 import { normalizeAnyPcmWavTo16kMono, parseRiffPcm16MonoWav } from '../../audio/wav.ts'
 import { scoreAdhocSampleText } from '../../scoring/engine.ts'
 import { normalizeSpoken, tokenizeMerUnits } from '../../scoring/normalizer.ts'
 import { computeNormalizedErasure } from '../../scoring/stream-analyzer.ts'
-import { type SpeedoRouteContext, errorResponse, jsonResponse } from '../http-helpers.ts'
+import { errorResponse, jsonResponse, type SpeedoRouteContext } from '../http-helpers.ts'
 
 function makePlaygroundErrorOutput(params: {
 	providerId: string
@@ -56,12 +58,12 @@ export async function handlePlaygroundRoute(
 		return null
 	}
 
-	let sourceKind: PlaygroundSessionRecord['sourceKind'] = 'dataset_sample'
-	let datasetId: string | null = null
+	let sourceKind: PlaygroundSessionRecord['sourceKind']
+	let datasetId: string | null
 	let sampleId: string | null = null
-	let title = 'Live Playground Session'
-	let targets: PlaygroundTargetSpec[] = []
-	let hotwords: string[] = []
+	let title: string
+	let targets: PlaygroundTargetSpec[]
+	let hotwords: string[]
 	let uploadedWav: Uint8Array | null = null
 
 	const ctype = req.headers.get('content-type') ?? ''

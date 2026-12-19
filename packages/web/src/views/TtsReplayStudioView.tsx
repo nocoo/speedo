@@ -20,6 +20,7 @@ import type {
 	TtsRunSummaryItem,
 } from '@speedo/shared'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+
 import { CountPill, InfoBadge, RunBadge } from '../components/MetricBadges.tsx'
 import { ModelLabel } from '../components/ModelChip.tsx'
 import { ReplayCaseSkeleton } from '../components/PageSkeletons.tsx'
@@ -52,14 +53,14 @@ import {
 	formatTtsDefectLabel,
 	formatTtsSliceLabel,
 } from '../viewmodels/badge-format.state.ts'
-import { type TtsEloStanding, computeBradleyTerryElo } from '../viewmodels/tts-ab-elo.state.ts'
+import { computeBradleyTerryElo, type TtsEloStanding } from '../viewmodels/tts-ab-elo.state.ts'
 import {
-	type TtsSampleSortBy,
 	applyRatingHotkey,
 	buildBlindAbDeck,
 	buildTtsSampleRows,
 	defaultTtsSampleFilter,
 	resolveBlindVoteWinner,
+	type TtsSampleSortBy,
 } from '../viewmodels/tts-replay.state.ts'
 
 const DEFECT_TAGS: TtsHumanDefectTag[] = [

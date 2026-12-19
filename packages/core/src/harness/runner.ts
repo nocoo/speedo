@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus, freemem, hostname, platform, release, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
+
 import {
-	AUDIO_ARBITRATION_PROMPT_VERSION,
 	type AsrModelAdapter,
+	AUDIO_ARBITRATION_PROMPT_VERSION,
 	type BatchTraceFile,
 	type DatasetRunSelector,
 	type EvalInvokeConfig,
@@ -15,13 +16,14 @@ import {
 	type SampleCallStatus,
 	type StreamTraceRecord,
 } from '@speedo/shared'
+
 import { parseRiffPcm16MonoWav } from '../audio/wav.ts'
 import { resolveRunTraceDir } from '../config/paths.ts'
 import {
-	type SuiteSourceInput,
 	loadDatasetBundle,
 	selectDatasetSamples,
 	sha256Hex,
+	type SuiteSourceInput,
 } from '../dataset/loader.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
 import {

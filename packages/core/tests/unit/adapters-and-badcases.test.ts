@@ -2,14 +2,16 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import type { ManifestSample, SampleScoreRecord } from '@speedo/shared'
+
 import {
 	AzureMaiStreamAdapter,
-	type StreamSocketLike,
 	dedupeHypothesis,
 	joinStreamSegments,
+	type StreamSocketLike,
 } from '../../src/adapters/azure-mai-stream.ts'
-import { GeminiSttAdapter, buildGeminiSttPrompt } from '../../src/adapters/gemini-stt.ts'
+import { buildGeminiSttPrompt, GeminiSttAdapter } from '../../src/adapters/gemini-stt.ts'
 import {
 	buildLarkyAuthHeaders,
 	buildLarkyMaiBatchUrl,
@@ -33,11 +35,11 @@ import {
 	resolveLarkyMaiCredentials,
 } from '../../src/db/app-settings.ts'
 import {
-	type MagpieGroupEvidenceInput,
-	type MagpieRunEvidenceInput,
 	buildEvaluatedTitle,
 	buildMagpiePrompt,
 	invokeMagpieJudge,
+	type MagpieGroupEvidenceInput,
+	type MagpieRunEvidenceInput,
 	parseMagpieJudgeResponse,
 	summarizeStreamTraceRecords,
 } from '../../src/judge/magpie-judge.ts'

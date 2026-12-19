@@ -4,12 +4,13 @@ import {
 	type BadCaseEntityMiss,
 	type BadCaseFormatDivergence,
 	type BadCaseRedlineBreach,
+	computeUnifiedMer,
 	type ManifestSample,
 	type SampleScoreRecord,
 	type UnexpectedBehaviorBucket,
 	type UnexpectedBehaviorKey,
-	computeUnifiedMer,
 } from '@speedo/shared'
+
 import { computeCharEditDistance } from './mer.ts'
 import { normalizeSpoken } from './normalizer.ts'
 

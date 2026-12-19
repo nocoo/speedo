@@ -4,6 +4,7 @@ import type {
 	TtsDefectFlag,
 	WordAlignment,
 } from '@speedo/shared'
+
 import { parseNativeRiffWav } from '../../audio/wav.ts'
 import { quantile } from '../../scoring/stream-analyzer.ts'
 import { measureLoudnessBs1770 } from './loudness.ts'
@@ -259,7 +260,7 @@ function classifyPauseLimitMs(
 	}
 
 	const nextUnit = (words[prevWordIdx + 1]?.unit ?? '').trim()
-	let gapSlice = ''
+	let gapSlice: string
 	if (nextUnit) {
 		const nextIdx = lowerText.indexOf(nextUnit.toLowerCase(), afterPrevIdx)
 		gapSlice =

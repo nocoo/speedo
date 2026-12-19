@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+
 import {
 	type AiAutomationSettings,
 	DEFAULT_AUDIO_ARBITRATION_MODEL,
@@ -20,6 +21,7 @@ import {
 	type SpeedoAppSettings,
 	type SuiteSourceConfig,
 } from '@speedo/shared'
+
 import {
 	buildLarkyMaiVoiceTtsUrl,
 	buildLarkyMaiVoiceVoicesUrl,
@@ -201,8 +203,8 @@ export function readGeminiConfigFromMagpie(
 		const list = Array.isArray(parsed)
 			? parsed
 			: typeof parsed === 'object' &&
-					parsed !== null &&
-					Array.isArray((parsed as { providers?: unknown[] }).providers)
+				  parsed !== null &&
+				  Array.isArray((parsed as { providers?: unknown[] }).providers)
 				? (parsed as { providers: unknown[] }).providers
 				: []
 		const googleEntry =
@@ -684,7 +686,7 @@ export class AppSettingsStore {
 
 	syncAzureMaiFromRoso(rosoDbPath = join(homedir(), '.roso', 'app.sqlite')): boolean {
 		if (!existsSync(rosoDbPath)) return false
-		let rawJson: string | null = null
+		let rawJson: string | null
 		try {
 			rawJson = queryRosoPrimarySettingsJson(rosoDbPath)
 		} catch {

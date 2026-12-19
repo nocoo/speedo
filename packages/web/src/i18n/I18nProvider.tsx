@@ -1,16 +1,17 @@
 import {
-	type ReactNode,
 	createContext,
+	type ReactNode,
 	useCallback,
 	useContext,
 	useEffect,
 	useMemo,
 	useState,
 } from 'react'
+
 import {
 	type I18nParams,
-	LOCALE_STORAGE_KEY,
 	type Locale,
+	LOCALE_STORAGE_KEY,
 	type MessageKey,
 	resolveInitialLocale,
 	translate,

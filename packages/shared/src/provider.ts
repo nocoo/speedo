@@ -4,11 +4,7 @@ export type DeploymentLocation = 'cloud' | 'local'
 export type EvalMode = 'batch' | 'streaming'
 export type StreamingVadMode = 'server_vad' | 'client_rms'
 export type HotwordMechanism =
-	| 'phrase_list'
-	| 'custom_vocabulary'
-	| 'prompt'
-	| 'initial_prompt'
-	| 'none'
+	'phrase_list' | 'custom_vocabulary' | 'prompt' | 'initial_prompt' | 'none'
 export type HotwordSource = 'none' | 'suite_glossary' | 'custom' | 'suite_glossary+custom'
 
 export interface ProviderCapabilities {
@@ -203,12 +199,7 @@ export interface ProviderPricingInfo {
 }
 
 export type ProviderConfigGroup =
-	| 'azureMai'
-	| 'gemini'
-	| 'spero'
-	| 'localWhisper'
-	| 'localEngine'
-	| 'none'
+	'azureMai' | 'gemini' | 'spero' | 'localWhisper' | 'localEngine' | 'none'
 
 export interface ProviderIntegrationSpec {
 	vendorId: string

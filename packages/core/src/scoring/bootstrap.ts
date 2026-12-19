@@ -1,8 +1,8 @@
 import {
 	type BootstrapCompareResult,
 	type ManifestSample,
-	type SampleScoreRecord,
 	resolvePrimarySampleMer,
+	type SampleScoreRecord,
 } from '@speedo/shared'
 
 export function compareRunsClusteredBootstrap(options: {

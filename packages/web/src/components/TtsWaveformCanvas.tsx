@@ -2,10 +2,11 @@ import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import type { TtsAnomalySpan } from '@speedo/shared'
 import { useMemo } from 'react'
+
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useTtsWaveformPeaks } from '../services/use-tts-hooks.ts'
 import { formatTtsDefectLabel } from '../viewmodels/badge-format.state.ts'
-import { type TtsWaveformMarker, projectAnomalySpans } from '../viewmodels/tts-replay.state.ts'
+import { projectAnomalySpans, type TtsWaveformMarker } from '../viewmodels/tts-replay.state.ts'
 
 const BAR_COUNT = 96
 const BAR_SLOT_IDS = Array.from({ length: BAR_COUNT }, (_, n) => `wf_slot_${n}`)

@@ -117,8 +117,7 @@ export interface CaseCrossRunOutcome {
 }
 
 export type SampleTracePayload =
-	| { kind: 'batch'; trace: BatchTraceFile }
-	| { kind: 'streaming'; records: StreamTraceRecord[] }
+	{ kind: 'batch'; trace: BatchTraceFile } | { kind: 'streaming'; records: StreamTraceRecord[] }
 
 export type PlaygroundSourceKind = 'dataset_sample' | 'upload_wav' | 'mic_recording'
 

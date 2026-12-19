@@ -1,5 +1,6 @@
-import { type Dirent, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+
 import type {
 	SuiteSourceConfig,
 	SuiteSourceStatus,
@@ -9,8 +10,9 @@ import type {
 	TtsManifestSample,
 	TtsRunSelector,
 } from '@speedo/shared'
+
 import { expandHomePath } from '../../config/paths.ts'
-import { type ResolvedSuiteRoot, type SuiteSourceInput, sha256Hex } from '../../dataset/loader.ts'
+import { type ResolvedSuiteRoot, sha256Hex, type SuiteSourceInput } from '../../dataset/loader.ts'
 
 export interface LoadedTtsDatasetBundle {
 	datasetDir: string

@@ -1,9 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import {
+	applyAudioArbitrationToExtMetrics,
 	AUDIO_ARBITRATION_PROMPT_VERSION,
 	type AudioArbitrationRecord,
 	type BatchTraceFile,
+	computeSampleSemErrorRate,
+	computeUnifiedAccuracyPct,
+	computeUnifiedMer,
 	DEFAULT_AUDIO_ARBITRATION_MODEL,
 	type EvalMode,
 	type ManifestSample,
@@ -17,23 +22,20 @@ import {
 	type SpeakerTurnSegment,
 	type StreamTraceRecord,
 	type WordAlignment,
-	applyAudioArbitrationToExtMetrics,
-	computeSampleSemErrorRate,
-	computeUnifiedAccuracyPct,
-	computeUnifiedMer,
 } from '@speedo/shared'
+
 import { alignMerUnits, checkTail3ExactMatch, countEntityHits, detect5GramLooping } from './mer.ts'
 import {
-	NORMALIZER_VERSION,
 	countTradSimpVariantSubs,
 	normalizeFormatted,
+	NORMALIZER_VERSION,
 	normalizeSpoken,
 	tokenizeMerUnits,
 } from './normalizer.ts'
 import {
-	SEMANTIC_JUDGE_PROMPT_VERSION,
 	computeAudioArbitrationHash,
 	computeSemanticPairHash,
+	SEMANTIC_JUDGE_PROMPT_VERSION,
 } from './semantic.ts'
 import {
 	computeBiasingWer,
@@ -494,7 +496,7 @@ function computeTextAndGuardrailMetrics(params: {
 	const callStatus = hypNormUnits.length === 0 && hypFmtUnits.length === 0 ? 'empty' : 'ok'
 
 	// Dual-Ruler zero-cost gate + cached semantic verdict re-attachment
-	let semanticExt: Partial<SampleExtMetrics> = {}
+	let semanticExt: Partial<SampleExtMetrics>
 	if (normAlign.n > 0 && normAlign.errorRate === 0) {
 		semanticExt = {
 			semanticJudgeSeverity: 'equivalent',
