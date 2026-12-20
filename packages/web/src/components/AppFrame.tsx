@@ -190,47 +190,20 @@ export function AppFrame({
 
 	const renderNavGroup = (group: 'evaluate' | 'analyze' | 'system', label: string) => {
 		const items = navItems.filter((i) => i.group === group)
-		if (collapsed) {
-			return items.map((item) => {
-				const itemLabel = t(item.labelKey)
-				return (
-					<Tooltip key={item.route} delayDuration={0}>
-						<TooltipTrigger asChild>
-							<SidebarIconItem
-								active={
-									activeRoute === item.route ||
-									(activeRoute === 'run-progress' && item.route === 'runs')
-								}
-								aria-label={itemLabel}
-								onClick={() => onNavigate(item.route)}
-							>
-								<item.icon className="size-basalt-icon-lg shrink-0" />
-							</SidebarIconItem>
-						</TooltipTrigger>
-						<TooltipContent side="right" sideOffset={8}>
-							{itemLabel}
-						</TooltipContent>
-					</Tooltip>
-				)
-			})
-		}
 		return (
 			<SidebarGroup key={group} label={label} defaultOpen>
-				<div className="flex flex-col gap-basalt-nav-gap">
-					{items.map((item) => (
-						<SidebarItem
-							key={item.route}
-							active={
-								activeRoute === item.route ||
-								(activeRoute === 'run-progress' && item.route === 'runs')
-							}
-							onClick={() => onNavigate(item.route)}
-						>
-							<item.icon className="size-basalt-icon-lg shrink-0" />
-							<span className="flex-1 truncate text-left">{t(item.labelKey)}</span>
-						</SidebarItem>
-					))}
-				</div>
+				{items.map((item) => (
+					<SidebarItem
+						key={item.route}
+						active={
+							activeRoute === item.route ||
+							(activeRoute === 'run-progress' && item.route === 'runs')
+						}
+						icon={<item.icon className="size-basalt-icon-lg shrink-0" />}
+						label={t(item.labelKey)}
+						onClick={() => onNavigate(item.route)}
+					/>
+				))}
 			</SidebarGroup>
 		)
 	}
@@ -239,7 +212,7 @@ export function AppFrame({
 		<SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>
 			<AppShell layout="workspace" className="relative">
 				<AppSkipLink>{t('common.skipToContent')}</AppSkipLink>
-				<Sidebar collapsed={collapsed}>
+				<Sidebar>
 					<SidebarHeader>
 						<SidebarBrand
 							logo={
