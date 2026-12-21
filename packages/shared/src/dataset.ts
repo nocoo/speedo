@@ -4,6 +4,47 @@ export type DatasetTier = 'tier0_smoke' | 'tier1_golden' | 'tier2_stress'
 
 export type AlignmentSource = 'mfa_gold' | 'qwen3_fa_80ms'
 
+export type ProbeScriptFamily =
+	| 'Latn'
+	| 'Hans'
+	| 'Hant'
+	| 'Jpan'
+	| 'Hang'
+	| 'Arab'
+	| 'Hebr'
+	| 'Cyrl'
+	| 'Grek'
+	| 'Deva'
+	| 'Beng'
+	| 'Gujr'
+	| 'Guru'
+	| 'Orya'
+	| 'Taml'
+	| 'Telu'
+	| 'Knda'
+	| 'Mlym'
+	| 'Sinh'
+	| 'Thai'
+	| 'Laoo'
+	| 'Khmr'
+	| 'Mymr'
+	| 'Geor'
+	| 'Armn'
+
+export interface ProbeContractSpec {
+	expectedScript?: ProbeScriptFamily
+	noInternalScriptSpaces?: boolean
+	checkCjkLatinSpacing?: boolean
+	compoundTargets?: string[]
+	forbiddenTranslations?: string[]
+	bgForbiddenTerms?: string[]
+	distractorTerms?: string[]
+	postGapRequiredTerms?: string[]
+	refVerbatim?: string
+	refClean?: string
+	fillerTerms?: string[]
+}
+
 export interface AlignmentMeta {
 	source: AlignmentSource
 	model: string
@@ -43,6 +84,7 @@ export interface ManifestSample {
 			forbidItn: string[]
 		}
 		speakerTurns?: SpeakerTurnSegment[]
+		probeContract?: ProbeContractSpec
 		isNonSpeechFixture: boolean
 	}
 	wordAlignments: WordAlignment[]

@@ -199,6 +199,11 @@ export async function executeEvaluationRun(
 				`Resume run '${existingRun.runId}' (${existingRun.datasetId}/${existingRun.mode}) does not match requested (${bundle.card.datasetId}/${mode})`,
 			)
 		}
+		if (existingRun.selectedSamplesSha256 !== selectedSamplesSha256) {
+			throw new Error(
+				`Resume run '${existingRun.runId}' sample selection/manifest hash (${existingRun.selectedSamplesSha256}) does not match current dataset state (${selectedSamplesSha256})`,
+			)
+		}
 	}
 
 	const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
@@ -313,7 +318,10 @@ export async function executeEvaluationRun(
 			onProgress: options.onProgress,
 		})
 		if (existingRun) {
-			resumeStats = { reused: streamSummary.reused, executed: streamSummary.executed }
+			resumeStats = {
+				reused: streamSummary.reused,
+				executed: streamSummary.executed,
+			}
 		}
 		enrichedEnv = {
 			...enrichedEnv,
@@ -753,7 +761,11 @@ async function runStreamingTrack(params: {
 				})()
 
 				const bytesPerChunk = Math.floor((parsed.sampleRate * 2 * chunkMs) / 1000)
-				const audioChunks: Array<{ bytes: Uint8Array; audioEndMs: number; isTail: boolean }> = []
+				const audioChunks: Array<{
+					bytes: Uint8Array
+					audioEndMs: number
+					isTail: boolean
+				}> = []
 				for (let off = 0; off < parsed.pcmBytes.byteLength; off += bytesPerChunk) {
 					const slice = parsed.pcmBytes.subarray(
 						off,

@@ -142,7 +142,9 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 		this.wsFactory =
 			options.wsFactory ??
 			((url, headers) =>
-				new WebSocket(url, { headers } as unknown as string[]) as unknown as StreamSocketLike)
+				new WebSocket(url, {
+					headers,
+				} as unknown as string[]) as unknown as StreamSocketLike)
 		this.drainQuietMs = options.drainQuietMs ?? 350
 		this.drainEmptyMs = options.drainEmptyMs ?? 700
 		this.drainMaxMs = options.drainMaxMs ?? 4500
@@ -289,12 +291,25 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 					signal.removeEventListener('abort', onAbort)
 					rejectReady(new Error('MAI realtime WebSocket closed before session.updated'))
 				} else {
+					if (!finishing && !signal.aborted) {
+						pushEvent({
+							type: 'error',
+							cumulativeText: buildCumulative(),
+							isFinal: false,
+							receivedAtMonoMs: performance.now(),
+							rawPayload: {
+								error: 'MAI realtime WebSocket closed prematurely mid-stream',
+							},
+						})
+					}
 					closeQueue()
 				}
 			})
 
 			ws.addEventListener('open', () => {
-				const transcription: Record<string, string> = { model: this.streamingDeployment }
+				const transcription: Record<string, string> = {
+					model: this.streamingDeployment,
+				}
 				if (config.language && config.language !== 'multi') {
 					transcription.language = config.language
 				}
@@ -463,7 +478,11 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 
 		return {
 			async sendAudioChunk(pcmChunk: Uint8Array, _seq: number): Promise<void> {
-				if (ws.readyState !== 1) return
+				if (ws.readyState !== 1) {
+					throw new Error(
+						`MAI realtime WebSocket is not open during audio streaming (readyState=${ws.readyState})`,
+					)
+				}
 				const b64 = Buffer.from(pcmChunk.buffer, pcmChunk.byteOffset, pcmChunk.byteLength).toString(
 					'base64',
 				)

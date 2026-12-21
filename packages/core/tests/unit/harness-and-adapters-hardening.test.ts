@@ -178,7 +178,9 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 		)
 		await Bun.sleep(5)
 		fake1.emit('open')
-		fake1.emit('message', { data: JSON.stringify({ type: 'session.updated' }) })
+		fake1.emit('message', {
+			data: JSON.stringify({ type: 'session.updated' }),
+		})
 		const session1 = await sessionPromise1
 		ac1.abort()
 		const drained1: unknown[] = []
@@ -205,12 +207,46 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 		)
 		await Bun.sleep(5)
 		fake2.emit('open')
-		fake2.emit('message', { data: JSON.stringify({ type: 'session.updated' }) })
+		fake2.emit('message', {
+			data: JSON.stringify({ type: 'session.updated' }),
+		})
 		const session2 = await sessionPromise2
 		await session2.abort()
 		const drained2: unknown[] = []
 		for await (const ev of session2.events()) drained2.push(ev)
 		expect(drained2).toEqual([])
+
+		// Mid-stream unexpected socket drop emits error event & sendAudioChunk rejects non-open socket
+		let mutableState = 1
+		const fake3 = makeFakeWs()
+		const adapter3 = new AzureMaiStreamAdapter({
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
+			wsFactory: () => ({
+				...fake3.socket,
+				get readyState() {
+					return mutableState
+				},
+			}),
+		})
+		const ac3 = new AbortController()
+		const sessionPromise3 = adapter3.openStreamSession(
+			{ sampleId: 's3', durationMs: 200, sampleRate: 16000 },
+			{},
+			ac3.signal,
+		)
+		await Bun.sleep(5)
+		fake3.emit('open')
+		fake3.emit('message', {
+			data: JSON.stringify({ type: 'session.updated' }),
+		})
+		const session3 = await sessionPromise3
+		mutableState = 3
+		await expect(session3.sendAudioChunk(new Uint8Array(320), 0)).rejects.toThrow(/not open/i)
+		fake3.emit('close')
+		const drained3: Array<{ type?: string }> = []
+		for await (const ev of session3.events()) drained3.push(ev)
+		expect(drained3.some((e) => e.type === 'error')).toBe(true)
 	})
 
 	test('executeEvaluationRun & rescoreExistingRun enforce capability guards, empty selector, missing run, and timeouts', async () => {
@@ -372,7 +408,11 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 			expect(midStreamTimeoutRun.scored.sampleScores[0]?.callStatus).toBe('timeout')
 
 			expect(() =>
-				rescoreExistingRun({ datasetsRoot, evalDb, runId: 'run_does_not_exist' }),
+				rescoreExistingRun({
+					datasetsRoot,
+					evalDb,
+					runId: 'run_does_not_exist',
+				}),
 			).toThrow(/not found/)
 
 			const rescored = rescoreExistingRun({
@@ -382,6 +422,45 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 			})
 			expect(rescored.sampleScores).toHaveLength(1)
 			expect(rescored.sampleScores[0]?.callStatus).toBe('timeout')
+
+			// Resume rejects if dataset manifest / selectedSamplesSha256 changed since initial run
+			const dsDir = join(datasetsRoot, 'hardening-ds')
+			const driftedSample = {
+				...JSON.parse(
+					await Bun.file(join(dsDir, 'manifest.jsonl'))
+						.text()
+						.then((t) => t.trim()),
+				),
+				groundTruth: {
+					language: 'en',
+					refFormatted: 'Hello drifted world.',
+					refSpoken: 'hello drifted world',
+					entities: [],
+					isNonSpeechFixture: false,
+				},
+			}
+			const driftedManifest = `${JSON.stringify(driftedSample)}\n`
+			writeFileSync(join(dsDir, 'manifest.jsonl'), driftedManifest)
+			const prevCard = JSON.parse(await Bun.file(join(dsDir, 'dataset.json')).text()) as DatasetCard
+			writeFileSync(
+				join(dsDir, 'dataset.json'),
+				JSON.stringify({
+					...prevCard,
+					manifestSha256: sha256Hex(driftedManifest),
+				}),
+			)
+			await expect(
+				executeEvaluationRun({
+					datasetsRoot,
+					runsRoot,
+					evalDb,
+					adapter: batchOnly,
+					mode: 'batch',
+					selector: { datasetId: 'hardening-ds' },
+					resumeRunId: batchTimeoutRun.run.runId,
+					skipWarmup: true,
+				}),
+			).rejects.toThrow(/does not match current dataset state/i)
 		} finally {
 			evalDb.close()
 			rmSync(root, { recursive: true, force: true })

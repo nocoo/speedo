@@ -1,6 +1,8 @@
 import type {
 	AlignmentStep,
 	ManifestSample,
+	ProbeContractSpec,
+	ProbeScriptFamily,
 	ReportedWordTiming,
 	SampleScoreRecord,
 	SpeakerTurnSegment,
@@ -62,7 +64,14 @@ export function computeBiasingWer(
 		.map((p) => tokenizeMerUnits(normalizeSpoken(p, language, { stripFillers: false }), false))
 		.filter((units) => units.length > 0)
 	if (phrases.length === 0) {
-		return { bWer: null, uWer: null, bErrors: 0, bTotal: 0, uErrors: 0, uTotal: 0 }
+		return {
+			bWer: null,
+			uWer: null,
+			bErrors: 0,
+			bTotal: 0,
+			uErrors: 0,
+			uTotal: 0,
+		}
 	}
 
 	const refUnits: string[] = []
@@ -75,7 +84,14 @@ export function computeBiasingWer(
 		}
 	}
 	if (refUnits.length === 0) {
-		return { bWer: null, uWer: null, bErrors: 0, bTotal: 0, uErrors: 0, uTotal: 0 }
+		return {
+			bWer: null,
+			uWer: null,
+			bErrors: 0,
+			bTotal: 0,
+			uErrors: 0,
+			uTotal: 0,
+		}
 	}
 
 	const isBiasedRef = new Uint8Array(refUnits.length)
@@ -440,5 +456,222 @@ export function computeMeetingCpWer(
 	return {
 		cpWer: Number((bestSpeakerAssignmentCost(cpMatrix) / totalRefUnits).toFixed(4)),
 		tcpWer: Number((bestSpeakerAssignmentCost(tcpMatrix) / totalRefUnits).toFixed(4)),
+	}
+}
+
+const SCRIPT_CHAR_REGEX: Readonly<Record<ProbeScriptFamily, RegExp>> = {
+	Latn: /\p{Script=Latin}/u,
+	Hans: /\p{Script=Han}/u,
+	Hant: /\p{Script=Han}/u,
+	Jpan: /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u,
+	Hang: /\p{Script=Hangul}/u,
+	Arab: /\p{Script=Arabic}/u,
+	Hebr: /\p{Script=Hebrew}/u,
+	Cyrl: /\p{Script=Cyrillic}/u,
+	Grek: /\p{Script=Greek}/u,
+	Deva: /\p{Script=Devanagari}/u,
+	Beng: /\p{Script=Bengali}/u,
+	Gujr: /\p{Script=Gujarati}/u,
+	Guru: /\p{Script=Gurmukhi}/u,
+	Orya: /\p{Script=Oriya}/u,
+	Taml: /\p{Script=Tamil}/u,
+	Telu: /\p{Script=Telugu}/u,
+	Knda: /\p{Script=Kannada}/u,
+	Mlym: /\p{Script=Malayalam}/u,
+	Sinh: /\p{Script=Sinhala}/u,
+	Thai: /\p{Script=Thai}/u,
+	Laoo: /\p{Script=Lao}/u,
+	Khmr: /\p{Script=Khmer}/u,
+	Mymr: /\p{Script=Myanmar}/u,
+	Geor: /\p{Script=Georgian}/u,
+	Armn: /\p{Script=Armenian}/u,
+}
+
+const DISTINCT_TRAD_HAN_RE =
+	/[體國灣為經與開關無現區學實總這麼這說會對點時間機產製圓矽財簽優確認進階網際連線軟硬設]/u
+const DISTINCT_SIMP_HAN_RE =
+	/[体国湾为经与开关无现区学实总这么这说会对点时间机产制圆硅财签优确认进阶网际连线软硬设]/u
+
+function escapeRegExp(s: string): string {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function containsBoundedTerm(haystack: string, term: string): boolean {
+	const cleanTerm = term.trim()
+	if (!cleanTerm) return false
+	const isAsciiWord = /^[A-Za-z0-9][A-Za-z0-9._+-]*[A-Za-z0-9]$|^[A-Za-z0-9]$/.test(cleanTerm)
+	if (isAsciiWord) {
+		const re = new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(cleanTerm)}(?![A-Za-z0-9])`, 'iu')
+		return re.test(haystack)
+	}
+	return haystack.toLowerCase().includes(cleanTerm.toLowerCase())
+}
+
+export interface ProbeContractEvaluation {
+	probePass: boolean
+	scriptPurity: number | null
+	internalSpaceAnomalyCount: number
+	cjkSpacingAnomalyCount: number
+	compoundTargetCount: number
+	compoundSplitCount: number
+	forbiddenTranslationHits: number
+	bgLeakageHits: number
+	distractorFpCount: number
+	postGapSurvived: boolean | null
+	verbatimErrorRate: number | null
+	cleanErrorRate: number | null
+}
+
+export function evaluateProbeContract(
+	untouchedRawText: string,
+	contract: ProbeContractSpec | undefined,
+	language: string,
+	allowedLatinTerms: readonly string[] = [],
+): ProbeContractEvaluation | null {
+	if (!contract) return null
+	const raw = untouchedRawText ?? ''
+	let pass = true
+
+	// 1. Script purity on untouched output (ignoring allowed embedded Latin brand/entity tokens)
+	let scriptPurity: number | null = null
+	if (contract.expectedScript) {
+		let stripped = raw
+		for (const allowed of allowedLatinTerms) {
+			if (allowed.trim()) {
+				stripped = stripped.replace(new RegExp(escapeRegExp(allowed.trim()), 'giu'), '')
+			}
+		}
+		const targetRe = SCRIPT_CHAR_REGEX[contract.expectedScript]
+		const letters = [...stripped].filter((ch) => /\p{L}/u.test(ch))
+		if (letters.length === 0) {
+			scriptPurity = 0
+			pass = false
+		} else {
+			let valid = 0
+			for (const ch of letters) {
+				if (!targetRe.test(ch)) continue
+				if (contract.expectedScript === 'Hant' && DISTINCT_SIMP_HAN_RE.test(ch)) continue
+				if (contract.expectedScript === 'Hans' && DISTINCT_TRAD_HAN_RE.test(ch)) continue
+				valid++
+			}
+			scriptPurity = Number((valid / letters.length).toFixed(4))
+			if (scriptPurity < 0.85) pass = false
+		}
+	}
+
+	// 2. Unexpected internal spaces inside no-space scripts (CJK / Thai / Khmer / Lao / Myanmar)
+	let internalSpaceAnomalyCount = 0
+	if (contract.noInternalScriptSpaces) {
+		const noSpaceMatches = raw.match(
+			/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}][ \t]+[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/gu,
+		)
+		internalSpaceAnomalyCount = noSpaceMatches ? noSpaceMatches.length : 0
+		if (internalSpaceAnomalyCount > 0) pass = false
+	}
+
+	// 3. CJK-Latin spacing anomalies (double spaces, fullwidth spaces, or shattered acronyms like "Co WoS" / "T S M C")
+	let cjkSpacingAnomalyCount = 0
+	if (contract.checkCjkLatinSpacing) {
+		const multiSpaceHits = raw.match(/(?: {2,}|\u3000)/gu)
+		cjkSpacingAnomalyCount += multiSpaceHits ? multiSpaceHits.length : 0
+		for (const term of allowedLatinTerms) {
+			const clean = term.trim()
+			if (/^[A-Za-z0-9-]{3,}$/.test(clean) && !containsBoundedTerm(raw, clean)) {
+				const chars = clean
+					.replace(/-/g, '')
+					.split('')
+					.map((c) => escapeRegExp(c))
+				const shatteredPattern = chars.join('\\s*')
+				const re = new RegExp(`(?<![A-Za-z0-9])(${shatteredPattern})(?![A-Za-z0-9])`, 'iu')
+				const m = raw.match(re)
+				if (m?.[1] && /\s/.test(m[1])) {
+					cjkSpacingAnomalyCount++
+				}
+			}
+		}
+		if (cjkSpacingAnomalyCount > 0) pass = false
+	}
+
+	// 4. Germanic / Nordic compound word cohesion (detect erroneously split compounds)
+	const compounds = contract.compoundTargets ?? []
+	const compoundTargetCount = compounds.length
+	let compoundSplitCount = 0
+	for (const comp of compounds) {
+		const clean = comp.trim()
+		if (!clean) continue
+		const intact =
+			containsBoundedTerm(raw, clean) ||
+			containsBoundedTerm(raw.replace(/-/g, ''), clean.replace(/-/g, ''))
+		if (!intact) {
+			compoundSplitCount++
+			pass = false
+		}
+	}
+
+	// 5. Forbidden implicit translations & background chatter leakage & phonetic distractors
+	let forbiddenTranslationHits = 0
+	for (const ft of contract.forbiddenTranslations ?? []) {
+		if (containsBoundedTerm(raw, ft)) forbiddenTranslationHits++
+	}
+	if (forbiddenTranslationHits > 0) pass = false
+
+	let bgLeakageHits = 0
+	for (const bg of contract.bgForbiddenTerms ?? []) {
+		if (containsBoundedTerm(raw, bg)) bgLeakageHits++
+	}
+	if (bgLeakageHits > 0) pass = false
+
+	let distractorFpCount = 0
+	for (const dist of contract.distractorTerms ?? []) {
+		if (containsBoundedTerm(raw, dist)) distractorFpCount++
+	}
+
+	// 6. Post-gap survival check for silence keep-alive probes
+	let postGapSurvived: boolean | null = null
+	if (contract.postGapRequiredTerms && contract.postGapRequiredTerms.length > 0) {
+		postGapSurvived = contract.postGapRequiredTerms.every((t) => containsBoundedTerm(raw, t))
+		if (!postGapSurvived) pass = false
+	}
+
+	// 7. Dual-reference Verbatim vs Clean diagnostics (preserving fillers!)
+	let verbatimErrorRate: number | null = null
+	if (contract.refVerbatim) {
+		const refVerbUnits = tokenizeMerUnits(
+			normalizeSpoken(contract.refVerbatim, language, { stripFillers: false }),
+			false,
+		)
+		const hypVerbUnits = tokenizeMerUnits(
+			normalizeSpoken(raw, language, { stripFillers: false }),
+			false,
+		)
+		verbatimErrorRate = alignMerUnits(refVerbUnits, hypVerbUnits).errorRate
+	}
+
+	let cleanErrorRate: number | null = null
+	if (contract.refClean) {
+		const refCleanUnits = tokenizeMerUnits(
+			normalizeSpoken(contract.refClean, language, { stripFillers: false }),
+			false,
+		)
+		const hypCleanUnits = tokenizeMerUnits(
+			normalizeSpoken(raw, language, { stripFillers: false }),
+			false,
+		)
+		cleanErrorRate = alignMerUnits(refCleanUnits, hypCleanUnits).errorRate
+	}
+
+	return {
+		probePass: pass,
+		scriptPurity,
+		internalSpaceAnomalyCount,
+		cjkSpacingAnomalyCount,
+		compoundTargetCount,
+		compoundSplitCount,
+		forbiddenTranslationHits,
+		bgLeakageHits,
+		distractorFpCount,
+		postGapSurvived,
+		verbatimErrorRate,
+		cleanErrorRate,
 	}
 }

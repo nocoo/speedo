@@ -425,7 +425,10 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 						}),
 						{
 							status: 200,
-							headers: { 'Content-Type': 'application/json', 'X-Decode-Ms': '12.5' },
+							headers: {
+								'Content-Type': 'application/json',
+								'X-Decode-Ms': '12.5',
+							},
 						},
 					)
 				}) as unknown as typeof globalThis.fetch,
@@ -548,14 +551,19 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 				}),
 			)
 			expect(putOk.status).toBe(200)
-			const putBody = (await putOk.json()) as { glossary: { terms: string[]; source: string } }
+			const putBody = (await putOk.json()) as {
+				glossary: { terms: string[]; source: string }
+			}
 			expect(putBody.glossary.terms).toEqual(['OneDrive', 'Han-Yi', 'MSAI'])
 			expect(putBody.glossary.source).toBe('manual')
 
 			// Enriched catalog returns glossary
 			const catalogRes = await router.fetch(new Request('http://localhost/api/stt/datasets'))
 			const catalogBody = (await catalogRes.json()) as {
-				datasets: Array<{ datasetId: string; glossary?: { terms: string[] } | null }>
+				datasets: Array<{
+					datasetId: string
+					glossary?: { terms: string[] } | null
+				}>
 			}
 			expect(catalogBody.datasets.find((d) => d.datasetId === datasetId)?.glossary?.terms).toEqual([
 				'OneDrive',
@@ -577,7 +585,9 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 				}),
 			)
 			expect(extOk.status).toBe(200)
-			const extBody = (await extOk.json()) as { glossary: { source: string; terms: string[] } }
+			const extBody = (await extOk.json()) as {
+				glossary: { source: string; terms: string[] }
+			}
 			expect(extBody.glossary.source).toBe('ai')
 			expect(extBody.glossary.terms.length).toBeGreaterThan(0)
 
@@ -623,7 +633,9 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 
 		// AI extract (mock mode)
 		const extOut = await execCli(['suite-glossary', datasetId, '--extract', '--json'])
-		const extJson = JSON.parse(extOut) as { glossary: { source: string; terms: string[] } }
+		const extJson = JSON.parse(extOut) as {
+			glossary: { source: string; terms: string[] }
+		}
 		expect(extJson.glossary.source).toBe('ai')
 		expect(extJson.glossary.terms.length).toBeGreaterThan(0)
 
@@ -641,7 +653,9 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			'Teams meeting nouns',
 			'--json',
 		])
-		const setJson = JSON.parse(setOut) as { glossary: { terms: string[]; summary: string } }
+		const setJson = JSON.parse(setOut) as {
+			glossary: { terms: string[]; summary: string }
+		}
 		expect(setJson.glossary.terms).toEqual(['OneDrive', 'Han-Yi', 'SRPV2'])
 
 		const textView = await execCli(['suite-glossary', datasetId])
@@ -706,5 +720,73 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 		}
 		expect(runNoGlossJson.run.invokeConfig.hotwords).toBeUndefined()
 		expect(runNoGlossJson.run.invokeConfig.hotwordSource).toBeUndefined()
+
+		// --hotwords-file supports {terms}, JSON array, and line-delimited text, and fails closed on capacity/capability
+		const hwJsonPath = join(dir, 'vocab_obj.json')
+		writeFileSync(hwJsonPath, JSON.stringify({ terms: ['CoWoS-L', 'NVLink72'] }))
+		const runHwFileOut = await execCli([
+			'run',
+			'--dataset',
+			datasetId,
+			'--provider',
+			'mock',
+			'--hotwords-file',
+			hwJsonPath,
+			'--json',
+		])
+		const runHwFileJson = JSON.parse(runHwFileOut) as {
+			run: { invokeConfig: { hotwords?: string[]; hotwordSource?: string } }
+		}
+		expect(runHwFileJson.run.invokeConfig.hotwords).toEqual(['CoWoS-L', 'NVLink72'])
+		expect(runHwFileJson.run.invokeConfig.hotwordSource).toBe('custom')
+
+		const hwTxtPath = join(dir, 'vocab.txt')
+		writeFileSync(hwTxtPath, '# comment\nSoIC-X\nHBM3E\n')
+		const runHwTxtOut = await execCli([
+			'run',
+			'--dataset',
+			datasetId,
+			'--provider',
+			'mock',
+			'--hotwords-file',
+			hwTxtPath,
+			'--json',
+		])
+		expect(
+			(
+				JSON.parse(runHwTxtOut) as {
+					run: { invokeConfig: { hotwords?: string[] } }
+				}
+			).run.invokeConfig.hotwords,
+		).toEqual(['SoIC-X', 'HBM3E'])
+
+		await expect(
+			execCli([
+				'run',
+				'--dataset',
+				datasetId,
+				'--provider',
+				'cohere-transcribe-2',
+				'--hotwords-file',
+				hwJsonPath,
+			]),
+		).rejects.toThrow(/does not support contextual hotword biasing/i)
+
+		const hw250Path = join(dir, 'vocab_250.json')
+		writeFileSync(hw250Path, JSON.stringify(Array.from({ length: 250 }, (_, i) => `Term_${i}`)))
+		await expect(
+			runSpeedoCli(
+				['run', '--dataset', datasetId, '--provider', 'azure-mai-2', '--hotwords-file', hw250Path],
+				{
+					dataDir: dir,
+					builtinSuitesDir: join(dir, 'datasets'),
+					env: {
+						LARKY_MAI_BASE_URL: 'https://larky.example.com/mai',
+						LARKY_API_KEY: 'lky_unit_key',
+					},
+					write: () => {},
+				},
+			),
+		).rejects.toThrow(/exceeds provider 'azure-mai-2' capacity \(200\)/i)
 	})
 })

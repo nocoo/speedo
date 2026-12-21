@@ -7,6 +7,7 @@ import type { BatchTraceFile, ManifestSample } from '@speedo/shared'
 
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
+import { isLanguageSupportedByQwen3Fa } from '../../src/dataset/aligner.ts'
 import { scoreRunFromTraces } from '../../src/scoring/engine.ts'
 import { alignMerUnits, computeCharEditDistance } from '../../src/scoring/mer.ts'
 import { NORMALIZER_VERSION, normalizeSpoken } from '../../src/scoring/normalizer.ts'
@@ -16,6 +17,8 @@ import {
 	computeMeetingCpWer,
 	computePunctuationF1,
 	computeWordTimestampAccuracy,
+	containsBoundedTerm,
+	evaluateProbeContract,
 } from '../../src/scoring/specialist-metrics.ts'
 
 describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpWER (TDD)', () => {
@@ -125,8 +128,18 @@ describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpW
 
 		// 5) Meeting cpWER & tcpWER with speaker label permutation
 		const refTurns = [
-			{ speaker: 'Alice', startMs: 0, endMs: 2000, text: 'Welcome everyone to the sprint review.' },
-			{ speaker: 'Bob', startMs: 2200, endMs: 4000, text: 'Thanks Alice let us ship phase three.' },
+			{
+				speaker: 'Alice',
+				startMs: 0,
+				endMs: 2000,
+				text: 'Welcome everyone to the sprint review.',
+			},
+			{
+				speaker: 'Bob',
+				startMs: 2200,
+				endMs: 4000,
+				text: 'Thanks Alice let us ship phase three.',
+			},
 		]
 		const hypTurnsPermuted = [
 			{
@@ -181,8 +194,16 @@ describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpW
 								durationMilliseconds: 800,
 								text: 'Hello Speedo $10.',
 								words: [
-									{ text: 'Hello', offsetMilliseconds: 100, durationMilliseconds: 250 },
-									{ text: 'Speedo', offsetMilliseconds: 400, durationMilliseconds: 300 },
+									{
+										text: 'Hello',
+										offsetMilliseconds: 100,
+										durationMilliseconds: 250,
+									},
+									{
+										text: 'Speedo',
+										offsetMilliseconds: 400,
+										durationMilliseconds: 300,
+									},
 								],
 							},
 						],
@@ -367,7 +388,11 @@ describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpW
 			const longSample: ManifestSample = {
 				...shortSample,
 				sampleId: 'long_1',
-				audio: { ...shortSample.audio, durationMs: 75_000, speechOffsetMs: 74_000 },
+				audio: {
+					...shortSample.audio,
+					durationMs: 75_000,
+					speechOffsetMs: 74_000,
+				},
 				groundTruth: {
 					...shortSample.groundTruth,
 					refFormatted: 'one two three four',
@@ -420,6 +445,164 @@ describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpW
 			expect(allAgg?.extMetrics?.longformMerDegradation).toBeCloseTo(0.25, 3)
 			expect(allAgg?.extMetrics?.cpWer).toBe(0)
 			expect(allAgg?.extMetrics?.tcpWer).toBe(0)
+		} finally {
+			rmSync(root, { recursive: true, force: true })
+		}
+	})
+
+	test('fixed B/U ruler invariance across adaptation arms, BCP-47 FA locale parsing, and raw ProbeContract evaluation', () => {
+		// 1) BCP-47 FA support covers all 9 EN locales including en-ZA/IE/NZ while rejecting unsupported scripts
+		expect(isLanguageSupportedByQwen3Fa('en-ZA')).toBe(true)
+		expect(isLanguageSupportedByQwen3Fa('en-IE')).toBe(true)
+		expect(isLanguageSupportedByQwen3Fa('en-NZ')).toBe(true)
+		expect(isLanguageSupportedByQwen3Fa('zh-Hant-TW')).toBe(true)
+		expect(isLanguageSupportedByQwen3Fa('de-de-en-us')).toBe(true)
+		expect(isLanguageSupportedByQwen3Fa('nl-NL')).toBe(false)
+		expect(isLanguageSupportedByQwen3Fa('th')).toBe(false)
+		expect(isLanguageSupportedByQwen3Fa('ar-SA')).toBe(false)
+
+		// 2) Bounded term matching avoids substring false hits like "AI" inside "paid"
+		expect(containsBoundedTerm('We paid the invoice', 'AI')).toBe(false)
+		expect(containsBoundedTerm('We deployed AI today', 'AI')).toBe(true)
+		expect(containsBoundedTerm('晶圓CoWoS-L良率穩定', 'CoWoS-L')).toBe(true)
+
+		// 3) Raw surface ProbeContract checks (Hant purity, shattered acronym, compounds, gap survival, Clean vs Verbatim)
+		const twGood = evaluateProbeContract(
+			'這次 CoWoS-L 晶圓代工良率達標，矽智財簽核通過。',
+			{
+				expectedScript: 'Hant',
+				noInternalScriptSpaces: true,
+				checkCjkLatinSpacing: true,
+				forbiddenTranslations: ['chip-on-wafer'],
+				bgForbiddenTerms: ['午餐外賣'],
+			},
+			'zh-TW',
+			['CoWoS-L'],
+		)
+		expect(twGood?.probePass).toBe(true)
+		expect(twGood?.scriptPurity).toBe(1)
+
+		const twBad = evaluateProbeContract(
+			'这次 Co WoS 晶圆  代工良率达标，午餐外賣到了。',
+			{
+				expectedScript: 'Hant',
+				noInternalScriptSpaces: true,
+				checkCjkLatinSpacing: true,
+				bgForbiddenTerms: ['午餐外賣'],
+			},
+			'zh-TW',
+			['CoWoS'],
+		)
+		expect(twBad?.probePass).toBe(false)
+		expect(twBad?.scriptPurity).toBeLessThan(0.75)
+		expect(twBad?.internalSpaceAnomalyCount).toBeGreaterThan(0)
+		expect(twBad?.cjkSpacingAnomalyCount).toBeGreaterThanOrEqual(2)
+		expect(twBad?.bgLeakageHits).toBe(1)
+
+		const deComp = evaluateProbeContract(
+			'Der Qualitätssicherungs prozess und die Fertigungssteuerung laufen.',
+			{
+				expectedScript: 'Latn',
+				compoundTargets: ['Qualitätssicherungsprozess', 'Fertigungssteuerung'],
+				postGapRequiredTerms: ['Fertigungssteuerung'],
+				refVerbatim: 'Äh der Qualitätssicherungsprozess und die Fertigungssteuerung laufen.',
+				refClean: 'Der Qualitätssicherungsprozess und die Fertigungssteuerung laufen.',
+			},
+			'de',
+		)
+		expect(deComp?.probePass).toBe(false)
+		expect(deComp?.compoundSplitCount).toBe(1)
+		expect(deComp?.postGapSurvived).toBe(true)
+		expect(deComp?.cleanErrorRate).toBeLessThan(deComp?.verbatimErrorRate ?? 1)
+
+		// 4) Fixed B-WER / U-WER ruler across 0-hotword vs 1k-distractor arms on identical hypothesis
+		const root = mkdtempSync(join(tmpdir(), 'speedo-fixed-ruler-'))
+		try {
+			const traceDir = join(root, 'traces')
+			mkdirSync(traceDir, { recursive: true })
+			const sample: ManifestSample = {
+				sampleId: 'tw_1',
+				tier: 'tier1_golden',
+				audio: {
+					relativePath: 'tw.wav',
+					sha256: 'sha_tw',
+					durationMs: 4000,
+					sampleRate: 16000,
+					speechOnsetMs: 0,
+					speechOffsetMs: 3800,
+				},
+				groundTruth: {
+					language: 'en',
+					refFormatted: 'Check CoWoS wafer allocation today.',
+					refSpoken: 'check cowos wafer allocation today',
+					entities: ['CoWoS'],
+					probeContract: {
+						expectedScript: 'Latn',
+						distractorTerms: ['cowork'],
+					},
+					isNonSpeechFixture: false,
+				},
+				wordAlignments: [],
+				tags: {
+					slice: 'tw_semicon',
+					subslice: 'en_tw',
+					domain: 'semiconductor',
+					acoustic: 'clean_dry',
+					phenomena: [],
+					speakerId: 'spk_tw',
+					source: 'synth',
+					hasWordAlignments: false,
+				},
+			}
+			writeFileSync(
+				join(traceDir, 'tw_1.batch.json'),
+				JSON.stringify({
+					kind: 'batch_trace',
+					sampleId: 'tw_1',
+					startedAtIso: '2026-01-01T00:00:00Z',
+					callStatus: 'ok',
+					wallElapsedMs: 120,
+					output: {
+						text: 'Check cowork wafer allocation today.',
+						rawPayload: {
+							body: {
+								combinedPhrases: [{ text: 'Check cowork wafer allocation today.' }],
+							},
+						},
+					},
+				} satisfies BatchTraceFile),
+			)
+			const caps = {
+				supportsBatch: true,
+				supportsStreaming: false,
+				supportsPartials: false,
+				supportsWordTimestamps: false,
+				supportsContextualBiasing: true,
+				outputsFormattedText: true,
+			}
+			const arm0 = scoreRunFromTraces({
+				runId: 'arm0',
+				mode: 'batch',
+				traceDir,
+				samples: [sample],
+				capabilities: caps,
+				batchWallMs: 120,
+			})
+			const arm1k = scoreRunFromTraces({
+				runId: 'arm1k',
+				mode: 'batch',
+				traceDir,
+				samples: [sample],
+				capabilities: caps,
+				batchWallMs: 120,
+				hotwords: ['CoWoS', 'cowork', 'allocation', 'wafer'],
+			})
+			expect(arm0.sampleScores[0]?.extMetrics?.bWer).toBe(arm1k.sampleScores[0]?.extMetrics?.bWer)
+			expect(arm0.sampleScores[0]?.extMetrics?.uWer).toBe(arm1k.sampleScores[0]?.extMetrics?.uWer)
+			expect(arm1k.sampleScores[0]?.extMetrics?.distractorFpCount).toBe(1)
+			const all1k = arm1k.sliceAggregates.find((s) => s.sliceKey === 'ALL')
+			expect(all1k?.extMetrics?.probePassRate).toBe(1)
+			expect(all1k?.extMetrics?.distractorFpSum).toBe(1)
 		} finally {
 			rmSync(root, { recursive: true, force: true })
 		}

@@ -126,11 +126,29 @@ export interface DatasetAlignmentSummary {
 	mfaWordAlignedSamples: number
 }
 
+const KNOWN_SCRIPT_SUBTAGS = new Set(['hans', 'hant', 'latn', 'cyrl', 'arab', 'jpan', 'kore'])
+
 export function isLanguageSupportedByQwen3Fa(language: string): boolean {
 	const cleaned = language.trim().toLowerCase()
 	if (!cleaned || cleaned === 'none') return false
 	const parts = cleaned.split(/[-_]+/).filter(Boolean)
-	const langParts = parts.filter((p) => !KNOWN_REGION_SUBTAGS.has(p))
+	if (parts.length === 0) return false
+
+	// Filter out explicit region subtags, 3-digit UN M49 codes, script subtags,
+	// and trailing 2-letter ISO-3166 country codes when not themselves a distinct FA language pair
+	const langParts: string[] = []
+	for (let i = 0; i < parts.length; i++) {
+		const p = parts[i] ?? ''
+		if (!p) continue
+		if (KNOWN_REGION_SUBTAGS.has(p) || KNOWN_SCRIPT_SUBTAGS.has(p) || /^\d{3}$/.test(p)) {
+			continue
+		}
+		if (i > 0 && p.length === 2 && !QWEN3_FA_SUPPORTED_LANGS.has(p)) {
+			// Standard BCP-47 region subtag (e.g. en-ZA, en-IE, en-NZ, es-AR, fr-MA)
+			continue
+		}
+		langParts.push(p)
+	}
 	if (langParts.length === 0) return false
 	return langParts.every((p) => QWEN3_FA_SUPPORTED_LANGS.has(p))
 }

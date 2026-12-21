@@ -319,6 +319,18 @@ export interface SampleExtMetrics {
 	audioArbOverrodeSemantic?: boolean | null
 	textSemanticJudgeSeverity?: SemanticJudgeSeverity | null
 	textSemErrorRate?: number | null
+	probePass?: boolean | null
+	scriptPurity?: number | null
+	internalSpaceAnomalyCount?: number | null
+	cjkSpacingAnomalyCount?: number | null
+	compoundTargetCount?: number | null
+	compoundSplitCount?: number | null
+	forbiddenTranslationHits?: number | null
+	bgLeakageHits?: number | null
+	distractorFpCount?: number | null
+	postGapSurvived?: boolean | null
+	verbatimErrorRate?: number | null
+	cleanErrorRate?: number | null
 }
 
 export interface SliceExtMetrics {
@@ -346,6 +358,17 @@ export interface SliceExtMetrics {
 	audioArbitratedCount?: number | null
 	audioArbWaivedCount?: number | null
 	audioArbConfirmedDirtyGtCount?: number | null
+	probeCheckedCount?: number | null
+	probePassRate?: number | null
+	scriptPurityMean?: number | null
+	cjkSpacingAnomalySum?: number | null
+	compoundSplitRate?: number | null
+	forbiddenTranslationHitSum?: number | null
+	bgLeakageHitSum?: number | null
+	distractorFpSum?: number | null
+	postGapSurvivalRate?: number | null
+	verbatimMerMean?: number | null
+	cleanMerMean?: number | null
 }
 
 export interface SampleScoreRecord {

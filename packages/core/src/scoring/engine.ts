@@ -44,6 +44,8 @@ import {
 	computeMeetingCpWer,
 	computePunctuationF1,
 	computeWordTimestampAccuracy,
+	containsBoundedTerm,
+	evaluateProbeContract,
 } from './specialist-metrics.ts'
 import { analyzeStreamTrace, quantile } from './stream-analyzer.ts'
 
@@ -197,11 +199,18 @@ function scoreSingleBatchSample(
 	}
 
 	const rawText = trace.output?.text ?? ''
+	const payloadBody = (
+		trace.output?.rawPayload as {
+			body?: { combinedPhrases?: Array<{ text?: string }> }
+		} | null
+	)?.body
+	const untouchedRawText = payloadBody?.combinedPhrases?.[0]?.text ?? rawText
 	return computeTextAndGuardrailMetrics({
 		runId,
 		datasetId,
 		sample,
 		rawText,
+		untouchedRawText,
 		wallElapsedMs: trace.wallElapsedMs,
 		engineDecodeMs: trace.output?.engineReportedDecodeMs ?? null,
 		streamMetrics: null,
@@ -256,11 +265,16 @@ function scoreSingleStreamSample(
 	}
 
 	const streamMetrics = analyzeStreamTrace(sample, records, supportsPartials)
+	const lastRecv = [...records]
+		.reverse()
+		.find((r): r is Extract<StreamTraceRecord, { kind: 'event_recv' }> => r.kind === 'event_recv')
+	const untouchedRawText = lastRecv?.cumulativeText ?? streamMetrics.finalText
 	return computeTextAndGuardrailMetrics({
 		runId,
 		datasetId,
 		sample,
 		rawText: streamMetrics.finalText,
+		untouchedRawText,
 		wallElapsedMs: null,
 		engineDecodeMs: null,
 		streamMetrics,
@@ -377,6 +391,7 @@ function computeTextAndGuardrailMetrics(params: {
 	datasetId?: string
 	sample: ManifestSample
 	rawText: string
+	untouchedRawText?: string
 	wallElapsedMs: number | null
 	engineDecodeMs: number | null
 	streamMetrics: ReturnType<typeof analyzeStreamTrace> | null
@@ -394,6 +409,7 @@ function computeTextAndGuardrailMetrics(params: {
 		datasetId,
 		sample,
 		rawText,
+		untouchedRawText,
 		wallElapsedMs,
 		engineDecodeMs,
 		streamMetrics,
@@ -534,8 +550,30 @@ function computeTextAndGuardrailMetrics(params: {
 			: { semanticPairHash: pairHash }
 	}
 
-	const biasList = [...sample.groundTruth.entities, ...(hotwords ?? [])]
+	// Fixed B-WER / U-WER ruler: when a sample declares authoritative ground-truth entities,
+	// never mutate B/U membership across adaptation arms by unioning requested hotwords.
+	const biasList =
+		sample.groundTruth.entities.length > 0 ? sample.groundTruth.entities : [...(hotwords ?? [])]
 	const bias = computeBiasingWer(normAlign.steps, biasList, lang)
+	const probeEval = evaluateProbeContract(
+		untouchedRawText ?? rawText,
+		sample.groundTruth.probeContract,
+		lang,
+		sample.groundTruth.entities,
+	)
+	let invokedDistractorFp = 0
+	if (hotwords && hotwords.length > 0 && !sample.groundTruth.probeContract?.distractorTerms) {
+		const refCheck = `${sample.groundTruth.refFormatted} ${sample.groundTruth.refSpoken}`
+		for (const hw of hotwords) {
+			if (
+				!containsBoundedTerm(refCheck, hw) &&
+				containsBoundedTerm(untouchedRawText ?? rawText, hw)
+			) {
+				invokedDistractorFp++
+			}
+		}
+	}
+	const totalDistractorFp = (probeEval?.distractorFpCount ?? 0) + invokedDistractorFp
 	const punct = computePunctuationF1(refFmt, hypFormatted)
 	const itn = computeItnFspr(refFmt, hypFormatted)
 	const tsAcc =
@@ -562,14 +600,55 @@ function computeTextAndGuardrailMetrics(params: {
 		...(alignmentSource ? { alignmentSource } : {}),
 		...(sample.alignmentMeta ? { alignmentHealthScore: sample.alignmentMeta.healthScore } : {}),
 		...(bias.bTotal > 0 ? { bWer: bias.bWer, biasedErr: bias.bErrors, biasedN: bias.bTotal } : {}),
-		...(bias.uTotal > 0 && bias.bTotal > 0
+		...(bias.uTotal > 0 && (bias.bTotal > 0 || biasList.length > 0)
 			? { uWer: bias.uWer, unbiasedErr: bias.uErrors, unbiasedN: bias.uTotal }
 			: {}),
+		...(totalDistractorFp > 0 ? { distractorFpCount: totalDistractorFp } : {}),
+		...(probeEval
+			? {
+					probePass: probeEval.probePass,
+					...(probeEval.scriptPurity !== null ? { scriptPurity: probeEval.scriptPurity } : {}),
+					...(probeEval.internalSpaceAnomalyCount > 0
+						? { internalSpaceAnomalyCount: probeEval.internalSpaceAnomalyCount }
+						: {}),
+					...(probeEval.cjkSpacingAnomalyCount > 0
+						? { cjkSpacingAnomalyCount: probeEval.cjkSpacingAnomalyCount }
+						: {}),
+					...(probeEval.compoundTargetCount > 0
+						? {
+								compoundTargetCount: probeEval.compoundTargetCount,
+								compoundSplitCount: probeEval.compoundSplitCount,
+							}
+						: {}),
+					...(probeEval.forbiddenTranslationHits > 0
+						? { forbiddenTranslationHits: probeEval.forbiddenTranslationHits }
+						: {}),
+					...(probeEval.bgLeakageHits > 0 ? { bgLeakageHits: probeEval.bgLeakageHits } : {}),
+					...(probeEval.postGapSurvived !== null
+						? { postGapSurvived: probeEval.postGapSurvived }
+						: {}),
+					...(probeEval.verbatimErrorRate !== null
+						? { verbatimErrorRate: probeEval.verbatimErrorRate }
+						: {}),
+					...(probeEval.cleanErrorRate !== null
+						? { cleanErrorRate: probeEval.cleanErrorRate }
+						: {}),
+				}
+			: {}),
 		...(punct.punctF1 !== null
-			? { punctF1: punct.punctF1, punctTp: punct.tp, punctFp: punct.fp, punctFn: punct.fn }
+			? {
+					punctF1: punct.punctF1,
+					punctTp: punct.tp,
+					punctFp: punct.fp,
+					punctFn: punct.fn,
+				}
 			: {}),
 		...(itn.total > 0
-			? { itnFspr: itn.itnFspr, itnForbidPreserved: itn.hits, itnForbidTotal: itn.total }
+			? {
+					itnFspr: itn.itnFspr,
+					itnForbidPreserved: itn.hits,
+					itnForbidTotal: itn.total,
+				}
 			: {}),
 		...(tsAcc && tsAcc.wbeCount > 0
 			? {
@@ -705,6 +784,19 @@ function aggregateSlice(
 	let wtsTp100Sum = 0
 	const cpWerVals: number[] = []
 	const tcpWerVals: number[] = []
+	let probeCheckedCount = 0
+	let probePassCount = 0
+	const scriptPurityVals: number[] = []
+	let cjkSpacingAnomalySum = 0
+	let compoundTargetSum = 0
+	let compoundSplitSum = 0
+	let forbiddenTransSum = 0
+	let bgLeakageSum = 0
+	let distractorFpSum = 0
+	let postGapTotal = 0
+	let postGapPass = 0
+	const verbatimVals: number[] = []
+	const cleanVals: number[] = []
 	let tradSimpDiffSum = 0
 	let semTotalEligible = 0
 	let semJudgedCount = 0
@@ -850,6 +942,31 @@ function aggregateSlice(
 			}
 			if (ext.cpWer !== undefined && ext.cpWer !== null) cpWerVals.push(ext.cpWer)
 			if (ext.tcpWer !== undefined && ext.tcpWer !== null) tcpWerVals.push(ext.tcpWer)
+			if (ext.probePass !== undefined && ext.probePass !== null) {
+				probeCheckedCount++
+				if (ext.probePass) probePassCount++
+			}
+			if (ext.scriptPurity !== undefined && ext.scriptPurity !== null) {
+				scriptPurityVals.push(ext.scriptPurity)
+			}
+			if (ext.cjkSpacingAnomalyCount) cjkSpacingAnomalySum += ext.cjkSpacingAnomalyCount
+			if (ext.compoundTargetCount) {
+				compoundTargetSum += ext.compoundTargetCount
+				compoundSplitSum += ext.compoundSplitCount ?? 0
+			}
+			if (ext.forbiddenTranslationHits) forbiddenTransSum += ext.forbiddenTranslationHits
+			if (ext.bgLeakageHits) bgLeakageSum += ext.bgLeakageHits
+			if (ext.distractorFpCount) distractorFpSum += ext.distractorFpCount
+			if (ext.postGapSurvived !== undefined && ext.postGapSurvived !== null) {
+				postGapTotal++
+				if (ext.postGapSurvived) postGapPass++
+			}
+			if (ext.verbatimErrorRate !== undefined && ext.verbatimErrorRate !== null) {
+				verbatimVals.push(ext.verbatimErrorRate)
+			}
+			if (ext.cleanErrorRate !== undefined && ext.cleanErrorRate !== null) {
+				cleanVals.push(ext.cleanErrorRate)
+			}
 		}
 	}
 
@@ -880,7 +997,9 @@ function aggregateSlice(
 					unifiedAccuracyPct,
 					criticalErrorRate: Number((semCriticalCount / semTotalEligible).toFixed(6)),
 					...(semNonzeroJudged > 0
-						? { semanticWaivedRate: Number((semWaivedCount / semNonzeroJudged).toFixed(6)) }
+						? {
+								semanticWaivedRate: Number((semWaivedCount / semNonzeroJudged).toFixed(6)),
+							}
 						: { semanticWaivedRate: 0 }),
 					...(semDirtyGtCount > 0 ? { suspectedDirtyGtCount: semDirtyGtCount } : {}),
 					semanticJudgeVersion: semanticPromptVersion ?? SEMANTIC_JUDGE_PROMPT_VERSION,
@@ -912,6 +1031,27 @@ function aggregateSlice(
 					audioArbConfirmedDirtyGtCount,
 				}
 			: {}),
+		...(probeCheckedCount > 0
+			? {
+					probeCheckedCount,
+					probePassRate: Number((probePassCount / probeCheckedCount).toFixed(4)),
+				}
+			: {}),
+		...(scriptPurityVals.length > 0 ? { scriptPurityMean: mean(scriptPurityVals) } : {}),
+		...(cjkSpacingAnomalySum > 0 ? { cjkSpacingAnomalySum } : {}),
+		...(compoundTargetSum > 0
+			? {
+					compoundSplitRate: Number((compoundSplitSum / compoundTargetSum).toFixed(4)),
+				}
+			: {}),
+		...(forbiddenTransSum > 0 ? { forbiddenTranslationHitSum: forbiddenTransSum } : {}),
+		...(bgLeakageSum > 0 ? { bgLeakageHitSum: bgLeakageSum } : {}),
+		...(distractorFpSum > 0 ? { distractorFpSum } : {}),
+		...(postGapTotal > 0
+			? { postGapSurvivalRate: Number((postGapPass / postGapTotal).toFixed(4)) }
+			: {}),
+		...(verbatimVals.length > 0 ? { verbatimMerMean: mean(verbatimVals) } : {}),
+		...(cleanVals.length > 0 ? { cleanMerMean: mean(cleanVals) } : {}),
 	}
 	const hasSliceExt = Object.keys(sliceExtMetrics).length > 0
 

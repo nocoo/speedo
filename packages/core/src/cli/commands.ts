@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -143,7 +143,11 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				write,
 			})
 		case 'datasets':
-			return handleDatasets(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
+			return handleDatasets(restArgs, {
+				suiteSources: loadSuiteSources(),
+				evalDbPath,
+				write,
+			})
 		case 'suite-note':
 			return handleSuiteNote(restArgs, { evalDbPath, write })
 		case 'suite-glossary':
@@ -157,7 +161,11 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				write,
 			})
 		case 'cases':
-			return handleCases(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
+			return handleCases(restArgs, {
+				suiteSources: loadSuiteSources(),
+				evalDbPath,
+				write,
+			})
 		case 'models':
 			return handleModels(restArgs, {
 				appDbPath,
@@ -261,9 +269,17 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		case 'exclude':
 			return handleExclude(restArgs, { evalDbPath, write })
 		case 'compare':
-			return handleCompare(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
+			return handleCompare(restArgs, {
+				suiteSources: loadSuiteSources(),
+				evalDbPath,
+				write,
+			})
 		case 'bad-cases':
-			return handleBadCases(restArgs, { suiteSources: loadSuiteSources(), evalDbPath, write })
+			return handleBadCases(restArgs, {
+				suiteSources: loadSuiteSources(),
+				evalDbPath,
+				write,
+			})
 		case 'audit':
 			return handleAudit(restArgs, { evalDbPath, write })
 		case 'groups':
@@ -331,7 +347,9 @@ function handleSources(
 			if (!ok) throw new Error(`Suite source '${target}' not found`)
 		} else if (action === 'enable' || action === 'disable') {
 			if (!target) throw new Error(`Usage: speedo sources ${action} <id>`)
-			const updated = store.updateSuiteSource(target, { enabled: action === 'enable' })
+			const updated = store.updateSuiteSource(target, {
+				enabled: action === 'enable',
+			})
 			if (!updated) throw new Error(`Suite source '${target}' not found`)
 		} else if (action !== 'list') {
 			throw new Error(
@@ -369,7 +387,11 @@ function handleSources(
 
 function handleDatasets(
 	args: string[],
-	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		evalDbPath: string
+		write: (s: string) => void
+	},
 ): void {
 	const { values } = parseArgs({
 		args,
@@ -453,7 +475,10 @@ function handleSuiteNote(
 		} else if (values.set !== undefined) {
 			evalDb.upsertDatasetNote(datasetId, values.set)
 		}
-		const saved = evalDb.listDatasetNotes()[datasetId] ?? { note: '', updatedAt: null }
+		const saved = evalDb.listDatasetNotes()[datasetId] ?? {
+			note: '',
+			updatedAt: null,
+		}
 		if (values.json) {
 			ctx.write(JSON.stringify({ datasetId, ...saved }, null, 2))
 		} else {
@@ -542,7 +567,11 @@ async function handleSuiteGlossary(
 
 function handleCases(
 	args: string[],
-	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		evalDbPath: string
+		write: (s: string) => void
+	},
 ): void {
 	const { values, positionals } = parseArgs({
 		args,
@@ -609,7 +638,12 @@ function handleCases(
 	if (values.json) {
 		ctx.write(
 			JSON.stringify(
-				{ datasetId, totalMatched: matched.length, returned: sliced.length, cases: sliced },
+				{
+					datasetId,
+					totalMatched: matched.length,
+					returned: sliced.length,
+					cases: sliced,
+				},
 				null,
 				2,
 			),
@@ -887,7 +921,10 @@ function handleStatus(
 					dataDir: ctx.dataDir,
 					normalizerVersion: NORMALIZER_VERSION,
 					schemaVersion: evalDb.getSchemaVersion(),
-					datasets: catalog.datasets.map((d) => ({ id: d.datasetId, samples: d.sampleCount })),
+					datasets: catalog.datasets.map((d) => ({
+						id: d.datasetId,
+						samples: d.sampleCount,
+					})),
 					providersConfigured: providers.filter((p) => p.configured).length,
 					providersTotal: providers.length,
 					azureMaiConfigured: Boolean(
@@ -946,6 +983,7 @@ async function handleRun(
 			'chunk-ms': { type: 'string', default: '100' },
 			'vad-mode': { type: 'string' },
 			hotwords: { type: 'string' },
+			'hotwords-file': { type: 'string' },
 			'use-suite-glossary': { type: 'boolean', default: false },
 			resume: { type: 'string' },
 			'no-warmup': { type: 'boolean', default: false },
@@ -1033,6 +1071,26 @@ async function handleRun(
 		const chunkMs =
 			resumeRecord?.invokeConfig.chunkMs ?? Number.parseInt(values['chunk-ms'] ?? '100', 10)
 		const customHotwords = values.hotwords ? splitCsv(values.hotwords) : []
+		if (values['hotwords-file']) {
+			const rawHwFile = readFileSync(values['hotwords-file'], 'utf8').trim()
+			if (rawHwFile.startsWith('[') || rawHwFile.startsWith('{')) {
+				const parsedHw = JSON.parse(rawHwFile) as unknown
+				const arr = Array.isArray(parsedHw)
+					? parsedHw
+					: Array.isArray((parsedHw as { terms?: unknown }).terms)
+						? ((parsedHw as { terms: unknown[] }).terms ?? [])
+						: []
+				for (const item of arr) {
+					const s = String(item ?? '').trim()
+					if (s) customHotwords.push(s)
+				}
+			} else {
+				for (const ln of rawHwFile.split(/\r?\n/)) {
+					const s = ln.trim()
+					if (s && !s.startsWith('#')) customHotwords.push(s)
+				}
+			}
+		}
 		const glossaryTerms = values['use-suite-glossary']
 			? (evalDb.getDatasetGlossary(effectiveSelector.datasetId)?.terms ?? [])
 			: []
@@ -1043,6 +1101,19 @@ async function handleRun(
 			if (!mergedSeen.has(key)) {
 				mergedSeen.add(key)
 				mergedHotwords.push(term)
+			}
+		}
+		if (values['hotwords-file'] && mergedHotwords.length > 0) {
+			if (!adapter.capabilities.supportsContextualBiasing) {
+				throw new Error(
+					`Provider '${effectiveProviderId}' (${effectiveMode}) does not support contextual hotword biasing.`,
+				)
+			}
+			const cap = adapter.capabilities.hotwordMaxTerms
+			if (typeof cap === 'number' && cap > 0 && mergedHotwords.length > cap) {
+				throw new Error(
+					`Hotwords count (${mergedHotwords.length}) exceeds provider '${effectiveProviderId}' capacity (${cap}).`,
+				)
 			}
 		}
 		const hotwords = resumeRecord
@@ -1716,7 +1787,11 @@ function handleExclude(
 
 function handleCompare(
 	args: string[],
-	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		evalDbPath: string
+		write: (s: string) => void
+	},
 ): void {
 	const { values, positionals } = parseArgs({
 		args,
@@ -1848,7 +1923,11 @@ function handleCompare(
 
 function handleBadCases(
 	args: string[],
-	ctx: { suiteSources: SuiteSourceInput[]; evalDbPath: string; write: (s: string) => void },
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		evalDbPath: string
+		write: (s: string) => void
+	},
 ): void {
 	const { values, positionals } = parseArgs({
 		args,
