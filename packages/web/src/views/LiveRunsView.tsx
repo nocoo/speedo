@@ -894,7 +894,7 @@ export function LiveRunsView({
 													<div className="flex items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/50 px-2.5 py-1.5">
 														<div className="min-w-0">
 															<div className="flex items-center gap-1.5">
-																<BookOpen className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
+																<BookOpen className="size-3.5 shrink-0 text-basalt-tag-violet-foreground" />
 																<span className="text-basalt-xs font-medium text-basalt-foreground whitespace-nowrap">
 																	{t('runs.builder.useSuiteGlossary', {
 																		count: activeGlossaryTerms.length,

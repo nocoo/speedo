@@ -7,6 +7,7 @@ import {
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
+import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { ArrowRight, BookOpen } from '@nocoo/basalt/icons'
 import { type EvalRunRecord, resolvePrimarySliceMer, type RunSummaryItem } from '@speedo/shared'
@@ -149,7 +150,15 @@ export function MetricPill({
 			variant={variant}
 			className="shrink-0 whitespace-nowrap tabular-nums"
 		>
-			{label ? <span className="text-basalt-muted-foreground">{label}</span> : null}
+			{label ? (
+				<span
+					className={
+						tone !== 'neutral' && variant === 'soft' ? 'opacity-85' : 'text-basalt-muted-foreground'
+					}
+				>
+					{label}
+				</span>
+			) : null}
 			<span>{value}</span>
 		</InfoBadge>
 	)
@@ -202,10 +211,10 @@ export function VocabBadge({
 	}
 	return (
 		<InfoBadge
-			tone="info"
-			variant="soft"
+			tone="neutral"
+			variant="outline"
 			tooltip={describeHotwordsTooltip(info, locale)}
-			className="shrink-0 whitespace-nowrap border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:border-violet-400/35 dark:bg-violet-500/20 dark:text-violet-300 tabular-nums"
+			className={`shrink-0 whitespace-nowrap tabular-nums ${TAG_COLORS.violet.className}`}
 		>
 			<BookOpen className="size-3 shrink-0" />
 			<span>{info.shortLabel}</span>
@@ -265,7 +274,7 @@ function RunIdPill({
 			{hasVocab ? (
 				<span
 					aria-hidden="true"
-					className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-basalt-card bg-violet-500"
+					className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-basalt-card bg-basalt-tag-violet-foreground"
 				/>
 			) : null}
 		</span>
@@ -287,16 +296,16 @@ function RunIdPill({
 
 function getRunMerToneClass(pct: number | null | undefined): string {
 	if (pct === null || pct === undefined) return 'text-basalt-muted-foreground'
-	if (pct <= 5) return 'text-emerald-600 dark:text-emerald-400'
-	if (pct <= 15) return 'text-amber-600 dark:text-amber-400'
-	return 'text-rose-600 dark:text-rose-400'
+	if (pct <= 5) return 'text-basalt-success'
+	if (pct <= 15) return 'text-basalt-warning'
+	return 'text-basalt-danger'
 }
 
 function getRunScoreToneClass(score5: number | null | undefined): string {
 	if (score5 === null || score5 === undefined) return 'text-basalt-muted-foreground'
-	if (score5 >= 4.2) return 'text-emerald-600 dark:text-emerald-400'
-	if (score5 >= 3.2) return 'text-amber-600 dark:text-amber-400'
-	return 'text-rose-600 dark:text-rose-400'
+	if (score5 >= 4.2) return 'text-basalt-success'
+	if (score5 >= 3.2) return 'text-basalt-warning'
+	return 'text-basalt-danger'
 }
 
 function formatRunSelectorSummary(summary: RunSummaryItem, t: I18nContextValue['t']): string {
@@ -448,7 +457,7 @@ export function RunBadge({
 
 						<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
 							<div className="px-2.5 py-2 text-center">
-								<div className="text-basalt-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+								<div className="text-basalt-sm font-semibold text-basalt-success tabular-nums">
 									{autoScore !== null ? autoScore.toFixed(1) : '—'}
 								</div>
 								<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
@@ -485,7 +494,9 @@ export function RunBadge({
 								</span>
 							) : null}
 							{isExcluded ? (
-								<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-amber-600 dark:text-amber-400">
+								<span
+									className={`rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.warning.className}`}
+								>
 									{t('badge.run.excluded')}
 								</span>
 							) : null}
@@ -731,13 +742,17 @@ export function RunBadge({
 							</span>
 						) : null}
 						{hasHw ? (
-							<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-basalt-xs font-medium text-violet-700 dark:text-violet-300 tabular-nums">
+							<span
+								className={`inline-flex items-center gap-1 rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium tabular-nums ${TAG_COLORS.violet.className}`}
+							>
 								<BookOpen className="size-3" />
 								{vocabInfo.shortLabel}
 							</span>
 						) : null}
 						{isExcluded ? (
-							<span className="rounded-basalt-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-amber-600 dark:text-amber-400">
+							<span
+								className={`rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.warning.className}`}
+							>
 								{t('badge.run.excluded')}
 							</span>
 						) : null}
@@ -788,7 +803,9 @@ export function RunSelectOption({
 				{formatEvalModeLabel(run.mode, locale)}
 			</span>
 			{vocabInfo.hasVocab ? (
-				<span className="shrink-0 rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1 py-0 text-basalt-xs font-medium leading-tight text-violet-700 dark:text-violet-300 tabular-nums">
+				<span
+					className={`shrink-0 rounded-basalt-sm border px-1 py-0 text-basalt-xs font-medium leading-tight tabular-nums ${TAG_COLORS.violet.className}`}
+				>
 					{vocabInfo.shortLabel}
 				</span>
 			) : null}

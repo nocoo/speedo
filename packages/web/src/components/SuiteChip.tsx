@@ -1,5 +1,6 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
+import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import {
 	ArrowRight,
 	Building2,
@@ -32,9 +33,9 @@ function isSttSuite(entry: AnySuiteCatalogEntry): entry is DatasetCatalogEntry {
 
 function getMerToneClass(pct: number | null | undefined): string {
 	if (pct === null || pct === undefined) return 'text-basalt-muted-foreground'
-	if (pct <= 5) return 'text-emerald-600 dark:text-emerald-400'
-	if (pct <= 15) return 'text-amber-600 dark:text-amber-400'
-	return 'text-rose-600 dark:text-rose-400'
+	if (pct <= 5) return 'text-basalt-success'
+	if (pct <= 15) return 'text-basalt-warning'
+	return 'text-basalt-danger'
 }
 
 function SuiteGlyphIcon({
@@ -342,7 +343,7 @@ export function SuiteChip({
 						<div className="px-2.5 py-2 text-center">
 							{isTtsSuite ? (
 								<>
-									<div className="text-basalt-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+									<div className="text-basalt-sm font-semibold text-basalt-success tabular-nums">
 										{ttsStats?.bestAutoScore !== null && ttsStats?.bestAutoScore !== undefined
 											? ttsStats.bestAutoScore.toFixed(1)
 											: '—'}
@@ -382,12 +383,14 @@ export function SuiteChip({
 								</span>
 							) : null}
 							{nonSpeechCount > 0 ? (
-								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-rose-600 dark:text-rose-400 tabular-nums">
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-danger tabular-nums">
 									{t('suites.chip.nonSpeech', { count: nonSpeechCount })}
 								</span>
 							) : null}
 							{glossaryCount > 0 ? (
-								<span className="rounded-basalt-sm border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-basalt-xs font-medium text-violet-700 dark:text-violet-300 tabular-nums">
+								<span
+									className={`rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium tabular-nums ${TAG_COLORS.violet.className}`}
+								>
 									{t('suites.chip.glossary', { count: glossaryCount })}
 								</span>
 							) : null}

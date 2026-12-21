@@ -14,11 +14,11 @@ const BAR_SLOT_IDS = Array.from({ length: BAR_COUNT }, (_, n) => `wf_slot_${n}`)
 function markerBgClass(tone: TtsWaveformMarker['tone']): string {
 	switch (tone) {
 		case 'warning':
-			return 'bg-amber-500/22 border-amber-500/50'
+			return 'bg-basalt-tag-warning/65 border-basalt-tag-warning-border'
 		case 'danger':
-			return 'bg-rose-500/25 border-rose-500/55'
+			return 'bg-basalt-tag-danger/65 border-basalt-tag-danger-border'
 		case 'info':
-			return 'bg-violet-500/22 border-violet-500/50'
+			return 'bg-basalt-tag-violet/65 border-basalt-tag-violet-border'
 	}
 }
 

@@ -239,7 +239,7 @@ export function AiInsightCard({
 				</LayerCard.Body>
 			) : latest?.status === 'failed' ? (
 				<LayerCard.Body>
-					<p className="text-basalt-sm text-rose-600 dark:text-rose-400">
+					<p className="text-basalt-sm text-basalt-danger">
 						{latest.errorMessage || t('ai.card.failedFallback')}
 					</p>
 				</LayerCard.Body>

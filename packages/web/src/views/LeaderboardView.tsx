@@ -623,7 +623,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 							variant="ghost"
 							size="sm"
 							onClick={() => onScaleModeChange('full')}
-							className="h-6 px-2 text-basalt-xs text-basalt-destructive hover:text-basalt-destructive"
+							className="h-6 px-2 text-basalt-xs text-basalt-danger hover:text-basalt-danger"
 						>
 							{t(
 								paretoStats.clippedCount === 1

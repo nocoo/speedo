@@ -25,7 +25,7 @@ import {
 import { Field } from '@nocoo/basalt/components/field'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
-import { TagBadge } from '@nocoo/basalt/components/tag-badge'
+import { TAG_COLORS, TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { Textarea } from '@nocoo/basalt/components/textarea'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
@@ -125,9 +125,9 @@ type SuiteHistoryTab = 'models' | 'runs'
 
 function scoreToneClass(score5: number | null): string {
 	if (score5 === null) return 'text-basalt-muted-foreground'
-	if (score5 >= 4.2) return 'text-emerald-600 dark:text-emerald-400'
-	if (score5 >= 3.2) return 'text-amber-600 dark:text-amber-400'
-	return 'text-rose-600 dark:text-rose-400'
+	if (score5 >= 4.2) return 'text-basalt-success'
+	if (score5 >= 3.2) return 'text-basalt-warning'
+	return 'text-basalt-danger'
 }
 
 interface CustomTooltipRenderArgs {
@@ -514,9 +514,9 @@ export function SuitesView({
 								) : null}
 								{glossaryTerms.length > 0 ? (
 									<InfoBadge
-										tone="info"
-										variant="soft"
-										className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:border-violet-400/35 dark:bg-violet-500/20 dark:text-violet-300 tabular-nums"
+										tone="neutral"
+										variant="outline"
+										className={`tabular-nums ${TAG_COLORS.violet.className}`}
 										tooltip={t('suites.glossary.badgeTooltip', {
 											count: glossaryTerms.length,
 											source: glossarySource,
@@ -695,9 +695,9 @@ export function SuitesView({
 							</InfoBadge>
 						) : r.vocabRunCount > 0 && r.baselineRunCount === 0 ? (
 							<InfoBadge
-								tone="info"
-								variant="soft"
-								className="shrink-0 border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300"
+								tone="neutral"
+								variant="outline"
+								className={`shrink-0 ${TAG_COLORS.violet.className}`}
 								tooltip={t('suites.tooltip.vocabOnly')}
 							>
 								{t('suites.badge.vocabOnly')}
@@ -1565,14 +1565,14 @@ export function SuitesView({
 									<div className="flex flex-wrap items-center justify-between gap-2">
 										<div className="flex flex-wrap items-center gap-1.5">
 											<span className="inline-flex items-center gap-1.5 whitespace-nowrap text-basalt-sm font-semibold text-basalt-foreground">
-												<BookOpen className="size-3.5 text-violet-600 dark:text-violet-400" />
+												<BookOpen className="size-3.5 text-basalt-tag-violet-foreground" />
 												<span>{t('suites.glossary.title')}</span>
 											</span>
 											{selectedSuite.glossary && selectedSuite.glossary.terms.length > 0 ? (
 												<InfoBadge
-													tone="info"
-													variant="soft"
-													className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300 tabular-nums"
+													tone="neutral"
+													variant="outline"
+													className={`tabular-nums ${TAG_COLORS.violet.className}`}
 													tooltip={
 														selectedSuite.glossary.summary || t('suites.glossary.tooltipDefault')
 													}

@@ -375,8 +375,8 @@ export function SuiteSourcesPanel({
 						</div>
 
 						{browserData && browserData.detectedSuites > 0 ? (
-							<div className="flex items-center justify-between rounded-basalt-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-basalt-sm">
-								<span className="font-medium text-emerald-700 dark:text-emerald-300">
+							<div className="flex items-center justify-between rounded-basalt-md border border-basalt-tag-success-border bg-basalt-tag-success px-3 py-2 text-basalt-sm text-basalt-tag-success-foreground">
+								<span className="font-medium">
 									{t('suites.sources.browserDetected', { count: browserData.detectedSuites })}
 								</span>
 								<Code className="text-basalt-xs">
@@ -405,7 +405,7 @@ export function SuiteSourcesPanel({
 											}}
 										>
 											<Folder
-												className={`size-4 shrink-0 ${entry.isSuiteRoot ? 'text-emerald-500' : 'text-basalt-muted-foreground'}`}
+												className={`size-4 shrink-0 ${entry.isSuiteRoot ? 'text-basalt-success' : 'text-basalt-muted-foreground'}`}
 											/>
 											<span className="truncate text-basalt-sm text-basalt-foreground">
 												{entry.name}

@@ -121,8 +121,8 @@ function ScorecardRadarTooltip({
 									<span
 										className={`rounded-basalt-sm px-1 py-0.5 text-basalt-xs font-semibold ${
 											delta > 0
-												? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-												: 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+												? 'bg-basalt-success-tint text-basalt-success'
+												: 'bg-basalt-danger-tint text-basalt-danger'
 										}`}
 									>
 										{delta > 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2)}
@@ -146,16 +146,16 @@ function ScorecardRadarTooltip({
 
 function scoreToneClass(score5: number | null): string {
 	if (score5 === null) return 'text-basalt-muted-foreground'
-	if (score5 >= 4.2) return 'text-emerald-600 dark:text-emerald-400'
-	if (score5 >= 3.2) return 'text-amber-600 dark:text-amber-400'
-	return 'text-rose-600 dark:text-rose-400'
+	if (score5 >= 4.2) return 'text-basalt-success'
+	if (score5 >= 3.2) return 'text-basalt-warning'
+	return 'text-basalt-danger'
 }
 
 function behaviorBarClass(ratePct: number, measured: boolean): string {
 	if (!measured) return 'bg-basalt-muted-foreground/30'
-	if (ratePct <= 0) return 'bg-emerald-500'
-	if (ratePct <= 2) return 'bg-amber-500'
-	return 'bg-rose-500'
+	if (ratePct <= 0) return 'bg-basalt-success-solid'
+	if (ratePct <= 2) return 'bg-basalt-warning-solid'
+	return 'bg-basalt-danger-solid'
 }
 
 export function ModelScorecardSection({

@@ -340,7 +340,7 @@ export function TtsPlaygroundView({
 												lufsIntegrated={out.acoustic?.lufsIntegrated}
 											/>
 										) : (
-											<div className="text-xs text-rose-500">
+											<div className="text-xs text-basalt-danger">
 												{out.errorMessage || out.callStatus}
 											</div>
 										)}

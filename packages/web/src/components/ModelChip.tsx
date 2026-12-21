@@ -45,16 +45,16 @@ function getVendorAccentStyle(vendorId: string): string {
 
 function getScoreToneClass(score5: number | null | undefined): string {
 	if (score5 === null || score5 === undefined) return 'text-basalt-muted-foreground'
-	if (score5 >= 4.2) return 'text-emerald-600 dark:text-emerald-400'
-	if (score5 >= 3.2) return 'text-amber-600 dark:text-amber-400'
-	return 'text-rose-600 dark:text-rose-400'
+	if (score5 >= 4.2) return 'text-basalt-success'
+	if (score5 >= 3.2) return 'text-basalt-warning'
+	return 'text-basalt-danger'
 }
 
 function getMerToneClass(pct: number | null | undefined): string {
 	if (pct === null || pct === undefined) return 'text-basalt-muted-foreground'
-	if (pct <= 5) return 'text-emerald-600 dark:text-emerald-400'
-	if (pct <= 15) return 'text-amber-600 dark:text-amber-400'
-	return 'text-rose-600 dark:text-rose-400'
+	if (pct <= 5) return 'text-basalt-success'
+	if (pct <= 15) return 'text-basalt-warning'
+	return 'text-basalt-danger'
 }
 
 export function ModelLabel({
@@ -243,7 +243,7 @@ export function ModelChip({
 						<div className="px-2.5 py-2 text-center">
 							{isTts ? (
 								<>
-									<div className="text-basalt-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+									<div className="text-basalt-sm font-semibold text-basalt-success tabular-nums">
 										{ttsStats?.bestAutoScore !== null && ttsStats?.bestAutoScore !== undefined
 											? ttsStats.bestAutoScore.toFixed(1)
 											: '—'}

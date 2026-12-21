@@ -37,22 +37,22 @@ const SPECTRUM_PLACEHOLDERS = [
 
 function statusDotClass(telemetry: SidebarTelemetrySnapshot): string {
 	if (telemetry.status === 'running') {
-		if (telemetry.lagHealth === 'saturated') return 'bg-rose-500'
-		if (telemetry.lagHealth === 'elevated') return 'bg-amber-500'
-		return 'bg-emerald-500'
+		if (telemetry.lagHealth === 'saturated') return 'bg-basalt-danger-solid'
+		if (telemetry.lagHealth === 'elevated') return 'bg-basalt-warning-solid'
+		return 'bg-basalt-success-solid'
 	}
-	if (telemetry.status === 'setup') return 'bg-amber-500'
-	return 'bg-emerald-500'
+	if (telemetry.status === 'setup') return 'bg-basalt-warning-solid'
+	return 'bg-basalt-success-solid'
 }
 
 function barToneClass(tone: SidebarTelemetryBar['tone']): string {
 	switch (tone) {
 		case 'success':
-			return 'bg-emerald-500/80 group-hover:bg-emerald-500'
+			return 'bg-basalt-success-solid/85 group-hover:bg-basalt-success-solid'
 		case 'warning':
-			return 'bg-amber-500/80 group-hover:bg-amber-500'
+			return 'bg-basalt-warning-solid/85 group-hover:bg-basalt-warning-solid'
 		case 'danger':
-			return 'bg-rose-500/80 group-hover:bg-rose-500'
+			return 'bg-basalt-danger-solid/85 group-hover:bg-basalt-danger-solid'
 		default:
 			return 'bg-basalt-muted-foreground/50 group-hover:bg-basalt-foreground/70'
 	}
@@ -210,7 +210,7 @@ export function SidebarTelemetryPanel({
 								<button
 									type="button"
 									onClick={() => onNavigate('run-progress')}
-									className="cursor-pointer font-mono text-basalt-xs font-medium text-emerald-600 tabular-nums transition-colors hover:underline dark:text-emerald-400"
+									className="cursor-pointer font-mono text-basalt-xs font-medium text-basalt-success tabular-nums transition-colors hover:underline"
 								>
 									{telemetry.activeCompleted}/{telemetry.activeTotal}
 									{telemetry.lagP99Ms !== null ? ` · ${telemetry.lagP99Ms.toFixed(1)}ms` : ''}

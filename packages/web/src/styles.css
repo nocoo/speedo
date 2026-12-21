@@ -2,6 +2,8 @@
 @import '@nocoo/basalt/styles';
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *, [data-mode='dark'], [data-mode='dark'] *));
+
 @layer base {
 	html,
 	body,

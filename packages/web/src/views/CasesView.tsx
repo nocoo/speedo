@@ -2,7 +2,7 @@ import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
-import { TagBadge } from '@nocoo/basalt/components/tag-badge'
+import { TAG_COLORS, TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import {
 	ChevronLeft,
@@ -614,7 +614,7 @@ export function CasesView({
 												alignment: prev.alignment === 'low_health' ? 'all' : 'low_health',
 											}))
 										}
-										className="h-6 border-amber-500/40 bg-amber-500/10 px-2 text-basalt-xs font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 tabular-nums"
+										className={`h-6 px-2 text-basalt-xs font-medium tabular-nums hover:border-basalt-warning ${TAG_COLORS.warning.className}`}
 									>
 										{t('cases.filter.lowHealthPill', {
 											count: corpusAlignmentStats.lowHealthCount,

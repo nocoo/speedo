@@ -1,4 +1,5 @@
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import {
 	AlertTriangle,
@@ -28,17 +29,17 @@ import { VendorLogo } from './VendorLogo.tsx'
 function accentBadgeClasses(accent: ScenarioChampionCard['accent']): string {
 	switch (accent) {
 		case 'emerald':
-			return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+			return TAG_COLORS.success.className
 		case 'violet':
-			return 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300'
+			return TAG_COLORS.violet.className
 		case 'teal':
-			return 'border-teal-500/30 bg-teal-500/10 text-teal-700 dark:text-teal-300'
+			return TAG_COLORS.teal.className
 		case 'sky':
-			return 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+			return TAG_COLORS.info.className
 		case 'rose':
-			return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+			return TAG_COLORS.rose.className
 		case 'amber':
-			return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+			return TAG_COLORS.amber.className
 	}
 }
 
@@ -106,7 +107,9 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 										<span>{card.title}</span>
 									</span>
 									{card.vocabBoosted ? (
-										<span className="inline-flex items-center whitespace-nowrap rounded-basalt-sm border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-basalt-xs font-medium text-violet-700 dark:text-violet-300">
+										<span
+											className={`inline-flex items-center whitespace-nowrap rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.violet.className}`}
+										>
 											{t('leaderboard.vocab.plusVocab')}
 										</span>
 									) : null}
@@ -153,13 +156,13 @@ function rankBadgeClass(rank: number, hasData: boolean): string {
 		return 'border-basalt-border/60 bg-basalt-muted/40 text-basalt-muted-foreground'
 	}
 	if (rank === 1) {
-		return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+		return TAG_COLORS.success.className
 	}
 	if (rank === 2) {
-		return 'border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300'
+		return TAG_COLORS.info.className
 	}
 	if (rank === 3) {
-		return 'border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+		return TAG_COLORS.amber.className
 	}
 	return 'border-basalt-border/70 bg-basalt-muted/50 text-basalt-muted-foreground'
 }
@@ -295,7 +298,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 															<MerBadge pct={row.avgUnifiedMerPct} />
 														</button>
 														{vocabMode === 'vocab' && row.pairedBaselineAvgMerPct !== null ? (
-															<span className="text-basalt-xs font-medium text-violet-700 dark:text-violet-300">
+															<span className="text-basalt-xs font-medium text-basalt-tag-violet-foreground">
 																{t('leaderboard.standings.vsBasePaired', {
 																	pct: row.pairedBaselineAvgMerPct.toFixed(2),
 																	count: row.vocabPairedSuites,
@@ -318,7 +321,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 															<span
 																className={`text-basalt-xs ${
 																	row.avgCerPct >= 30
-																		? 'font-medium text-rose-600 dark:text-rose-400'
+																		? 'font-medium text-basalt-danger'
 																		: 'text-basalt-muted-foreground'
 																}`}
 															>
@@ -355,9 +358,9 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														<span
 															className={`inline-flex items-center gap-0.5 rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-semibold ${
 																row.avgVocabLiftPct <= -0.3
-																	? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+																	? TAG_COLORS.success.className
 																	: row.avgVocabLiftPct >= 0.3
-																		? 'border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300'
+																		? TAG_COLORS.danger.className
 																		: 'border-basalt-border/70 bg-basalt-muted/40 text-basalt-muted-foreground'
 															}`}
 														>
@@ -381,10 +384,10 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																	<span
 																		className={`inline-flex rounded-basalt-sm border px-1 py-0 text-[11px] font-semibold ${
 																			row.medianRevisionLagP50Ms <= 150
-																				? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+																				? TAG_COLORS.success.className
 																				: row.medianRevisionLagP50Ms >= 800
-																					? 'border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300'
-																					: 'border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+																					? TAG_COLORS.danger.className
+																					: TAG_COLORS.warning.className
 																		}`}
 																	>
 																		Δ+{row.medianRevisionLagP50Ms}ms
@@ -421,7 +424,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														<div
 															className={
 																row.redlinePassRatePct !== null && row.redlinePassRatePct < 75
-																	? 'font-medium text-amber-600 dark:text-amber-400'
+																	? 'font-medium text-basalt-warning'
 																	: 'text-basalt-muted-foreground'
 															}
 														>
@@ -457,7 +460,9 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													<div className="flex flex-wrap gap-1.5">
 														{row.strengths.map((item) => (
 															<InfoTooltip key={item.label} tooltip={item.detail}>
-																<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-basalt-xs font-medium text-emerald-700 dark:text-emerald-300">
+																<span
+																	className={`inline-flex items-center gap-1 rounded-basalt-sm border px-2 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.success.className}`}
+																>
 																	<CheckCircle2 className="size-3 shrink-0" />
 																	<span>{item.label}</span>
 																</span>
@@ -473,7 +478,9 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													<div className="flex flex-wrap gap-1.5">
 														{row.weaknesses.map((item) => (
 															<InfoTooltip key={item.label} tooltip={item.detail}>
-																<span className="inline-flex items-center gap-1 rounded-basalt-sm border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-basalt-xs font-medium text-amber-800 dark:text-amber-300">
+																<span
+																	className={`inline-flex items-center gap-1 rounded-basalt-sm border px-2 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.warning.className}`}
+																>
 																	<AlertTriangle className="size-3 shrink-0" />
 																	<span>{item.label}</span>
 																</span>
@@ -481,7 +488,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														))}
 													</div>
 												) : hasData ? (
-													<span className="text-basalt-xs text-emerald-700 dark:text-emerald-400">
+													<span className="text-basalt-xs text-basalt-success">
 														{t('leaderboard.standings.noTradeoffs')}
 													</span>
 												) : (
@@ -507,17 +514,17 @@ function regimeHeatClass(cell: OperatingRegimeCell): string {
 	if (cell.status === 'missing' || cell.heat === null) {
 		return 'border-basalt-border/40 bg-basalt-background/40 text-basalt-muted-foreground/60'
 	}
-	const ring = cell.isBest ? ' ring-1 ring-emerald-500/70' : ''
+	const ring = cell.isBest ? ' ring-1 ring-basalt-success' : ''
 	if (cell.heat <= 0.25) {
-		return `border-emerald-500/35 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300${ring}`
+		return `${TAG_COLORS.success.className} hover:border-basalt-success${ring}`
 	}
 	if (cell.heat <= 0.55) {
-		return `border-sky-500/30 bg-sky-500/12 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300${ring}`
+		return `${TAG_COLORS.info.className} hover:border-basalt-info${ring}`
 	}
 	if (cell.heat <= 0.8) {
-		return `border-amber-500/35 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300${ring}`
+		return `${TAG_COLORS.amber.className} hover:border-basalt-warning${ring}`
 	}
-	return `border-rose-500/35 bg-rose-500/15 text-rose-700 hover:bg-rose-500/25 dark:text-rose-300${ring}`
+	return `${TAG_COLORS.rose.className} hover:border-basalt-danger${ring}`
 }
 
 export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTable({
@@ -555,7 +562,7 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 									<div className="inline-flex cursor-help flex-col items-center gap-0.5">
 										<span className="inline-flex items-center gap-1 text-basalt-xs font-semibold text-basalt-foreground">
 											{reg.vocabMode === 'vocab' ? (
-												<span className="size-1.5 rounded-full bg-violet-500" />
+												<span className="size-1.5 rounded-full bg-basalt-tag-violet-foreground" />
 											) : null}
 											<span>{reg.shortLabel}</span>
 										</span>
@@ -617,7 +624,7 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 													{cell.hasVocab ? (
 														<span
 															aria-hidden="true"
-															className="absolute left-1.5 top-1.5 size-1.5 rounded-full bg-violet-500"
+															className="absolute left-1.5 top-1.5 size-1.5 rounded-full bg-basalt-tag-violet-foreground"
 														/>
 													) : null}
 													{cell.isBest ? (

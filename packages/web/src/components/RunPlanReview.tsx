@@ -3,7 +3,7 @@ import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
-import { TagBadge } from '@nocoo/basalt/components/tag-badge'
+import { TAG_COLORS, TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { AlertTriangle, CheckCircle2, Info, Play } from '@nocoo/basalt/icons'
 import { useMemo, useState } from 'react'
@@ -99,9 +99,17 @@ export function RunPlanReview({
 						</InfoBadge>
 						{s.hotwordsCount > 0 ? (
 							<InfoBadge
-								tone={s.hotwordMaxTerms && s.hotwordsCount > s.hotwordMaxTerms ? 'warning' : 'info'}
-								variant="soft"
-								className="border border-violet-500/30 bg-violet-500/12 text-violet-700 dark:text-violet-300 tabular-nums"
+								tone={
+									s.hotwordMaxTerms && s.hotwordsCount > s.hotwordMaxTerms ? 'warning' : 'neutral'
+								}
+								variant={
+									s.hotwordMaxTerms && s.hotwordsCount > s.hotwordMaxTerms ? 'soft' : 'outline'
+								}
+								className={`tabular-nums ${
+									s.hotwordMaxTerms && s.hotwordsCount > s.hotwordMaxTerms
+										? TAG_COLORS.warning.className
+										: TAG_COLORS.violet.className
+								}`}
 							>
 								{s.hotwordSource === 'suite_glossary'
 									? t('runs.planReview.vocabGlossary', { count: s.hotwordsCount })

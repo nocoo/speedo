@@ -1,6 +1,7 @@
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import {
 	AlertTriangle,
 	CheckCircle2,
@@ -66,12 +67,12 @@ function audioArbOutcomeTone(outcome: string | null) {
 
 function opToneClass(op: 'sub' | 'del' | 'ins'): string {
 	if (op === 'sub') {
-		return 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
+		return TAG_COLORS.danger.className
 	}
 	if (op === 'del') {
-		return 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+		return TAG_COLORS.warning.className
 	}
-	return 'border-purple-500/35 bg-purple-500/10 text-purple-700 dark:text-purple-300'
+	return TAG_COLORS.violet.className
 }
 
 export function MerDerivationCard({
@@ -171,15 +172,15 @@ export function MerDerivationCard({
 						<div
 							className={`rounded-basalt-md border p-3.5 ${
 								signals.falseEmission
-									? 'border-red-500/40 bg-red-500/5'
-									: 'border-emerald-500/40 bg-emerald-500/5'
+									? 'border-basalt-tag-danger-border bg-basalt-danger-tint/60'
+									: 'border-basalt-tag-success-border bg-basalt-success-tint/60'
 							}`}
 						>
 							<div className="flex items-center gap-2 text-basalt-md font-semibold">
 								{signals.falseEmission ? (
-									<AlertTriangle className="size-4 text-red-500" />
+									<AlertTriangle className="size-4 text-basalt-danger" />
 								) : (
-									<CheckCircle2 className="size-4 text-emerald-500" />
+									<CheckCircle2 className="size-4 text-basalt-success" />
 								)}
 								<span>
 									{signals.falseEmission
@@ -194,8 +195,8 @@ export function MerDerivationCard({
 							</p>
 						</div>
 					) : derivation.regime === 'call_failed' ? (
-						<div className="rounded-basalt-md border border-red-500/40 bg-red-500/5 p-3.5">
-							<div className="flex items-center gap-2 text-basalt-md font-semibold text-red-600 dark:text-red-400">
+						<div className="rounded-basalt-md border border-basalt-tag-danger-border bg-basalt-danger-tint/60 p-3.5">
+							<div className="flex items-center gap-2 text-basalt-md font-semibold text-basalt-danger">
 								<AlertTriangle className="size-4" />
 								<span>
 									{t('replay.derivation.callFailedTitle', { status: derivation.callStatus })}
@@ -206,9 +207,9 @@ export function MerDerivationCard({
 							</p>
 						</div>
 					) : derivation.regime === 'empty_speech' ? (
-						<div className="space-y-3 rounded-basalt-md border border-red-500/40 bg-red-500/5 p-3.5">
+						<div className="space-y-3 rounded-basalt-md border border-basalt-tag-danger-border bg-basalt-danger-tint/60 p-3.5">
 							<div className="flex items-center justify-between gap-2">
-								<div className="flex items-center gap-2 text-basalt-md font-semibold text-red-600 dark:text-red-400">
+								<div className="flex items-center gap-2 text-basalt-md font-semibold text-basalt-danger">
 									<AlertTriangle className="size-4" />
 									<span>{t('replay.derivation.emptySpeechTitle')}</span>
 								</div>
@@ -260,19 +261,19 @@ export function MerDerivationCard({
 											{rule.s > 0 ? (
 												<div
 													style={{ width: `${rule.subSharePct}%` }}
-													className="h-full bg-red-500/80"
+													className="h-full bg-basalt-danger-solid"
 												/>
 											) : null}
 											{rule.d > 0 ? (
 												<div
 													style={{ width: `${rule.delSharePct}%` }}
-													className="h-full bg-amber-500/85"
+													className="h-full bg-basalt-warning-solid"
 												/>
 											) : null}
 											{rule.i > 0 ? (
 												<div
 													style={{ width: `${rule.insSharePct}%` }}
-													className="h-full bg-purple-500/80"
+													className="h-full bg-basalt-chart-4"
 												/>
 											) : null}
 										</div>
@@ -305,7 +306,9 @@ export function MerDerivationCard({
 								</div>
 
 								{formatted.isFormatOnlyDiff ? (
-									<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border border-sky-500/30 bg-sky-500/5 px-2.5 py-1.5 text-basalt-xs text-basalt-foreground">
+									<div
+										className={`flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border px-2.5 py-1.5 text-basalt-xs ${TAG_COLORS.info.className}`}
+									>
 										<span>{t('replay.derivation.formatOnlyHint')}</span>
 										{derivation.activeTrack === 'normalized' && onSwitchTrack ? (
 											<Button
@@ -348,11 +351,15 @@ export function MerDerivationCard({
 								</div>
 
 								{semantic.formulaKind === 'zero_exact' ? (
-									<div className="rounded-basalt-sm border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 font-mono text-basalt-sm tabular-nums">
+									<div
+										className={`rounded-basalt-sm border px-3 py-2 font-mono text-basalt-sm tabular-nums ${TAG_COLORS.success.className}`}
+									>
 										{t('replay.derivation.formulaZeroExact')}
 									</div>
 								) : semantic.formulaKind === 'waived' ? (
-									<div className="rounded-basalt-sm border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 font-mono text-basalt-sm tabular-nums">
+									<div
+										className={`rounded-basalt-sm border px-3 py-2 font-mono text-basalt-sm tabular-nums ${TAG_COLORS.success.className}`}
+									>
 										{t('replay.derivation.formulaWaived', {
 											rule: fmtPct(rule.merPct),
 										})}
@@ -366,7 +373,9 @@ export function MerDerivationCard({
 										})}
 									</div>
 								) : semantic.formulaKind === 'critical_bonus' ? (
-									<div className="rounded-basalt-sm border border-red-500/30 bg-red-500/5 px-3 py-2 font-mono text-basalt-sm tabular-nums">
+									<div
+										className={`rounded-basalt-sm border px-3 py-2 font-mono text-basalt-sm tabular-nums ${TAG_COLORS.danger.className}`}
+									>
 										{t('replay.derivation.formulaCriticalBonus', {
 											rule: fmtPct(rule.merPct),
 											n: rule.n,
@@ -375,7 +384,9 @@ export function MerDerivationCard({
 										})}
 									</div>
 								) : semantic.formulaKind === 'critical_floor' ? (
-									<div className="rounded-basalt-sm border border-red-500/30 bg-red-500/5 px-3 py-2 font-mono text-basalt-sm tabular-nums">
+									<div
+										className={`rounded-basalt-sm border px-3 py-2 font-mono text-basalt-sm tabular-nums ${TAG_COLORS.danger.className}`}
+									>
 										{t('replay.derivation.formulaCriticalFloor', {
 											rule: fmtPct(rule.merPct),
 											sem: fmtPct(semantic.semMerPct),
@@ -518,30 +529,32 @@ export function MerDerivationCard({
 															style={{
 																width: `${audioArbitration.severityProbs.equivalent * 100}%`,
 															}}
-															className="h-full bg-emerald-500/80"
+															className="h-full bg-basalt-success-solid"
 														/>
 														<div
 															style={{ width: `${audioArbitration.severityProbs.minor * 100}%` }}
-															className="h-full bg-sky-500/80"
+															className="h-full bg-basalt-info-solid"
 														/>
 														<div
 															style={{
 																width: `${audioArbitration.severityProbs.moderate * 100}%`,
 															}}
-															className="h-full bg-amber-500/80"
+															className="h-full bg-basalt-warning-solid"
 														/>
 														<div
 															style={{
 																width: `${audioArbitration.severityProbs.critical * 100}%`,
 															}}
-															className="h-full bg-red-500/80"
+															className="h-full bg-basalt-danger-solid"
 														/>
 													</div>
 												</div>
 											) : null}
 
 											{audioArbitration.overrodeSemantic ? (
-												<div className="flex items-center gap-2 rounded-basalt-sm border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-basalt-xs text-emerald-700 dark:text-emerald-300">
+												<div
+													className={`flex items-center gap-2 rounded-basalt-sm border px-3 py-1.5 text-basalt-xs ${TAG_COLORS.success.className}`}
+												>
 													<CheckCircle2 className="size-3.5 shrink-0" />
 													<span>
 														{t('replay.derivation.audioArb.overrideBanner', {
@@ -697,7 +710,9 @@ export function MerDerivationCard({
 							{activeErrorCount > 0 ? <span>{t('replay.derivation.hoverToSyncHint')}</span> : null}
 						</div>
 						{activeTrackSummary.errorContributors.length === 0 ? (
-							<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-basalt-sm text-emerald-700 dark:text-emerald-300">
+							<div
+								className={`flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border px-3 py-2.5 text-basalt-sm ${TAG_COLORS.success.className}`}
+							>
 								<span className="flex items-center gap-1.5">
 									<CheckCircle2 className="size-4 shrink-0" />
 									{t('replay.derivation.zeroEditsInTrack', {

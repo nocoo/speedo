@@ -1,4 +1,5 @@
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import type {
 	DatasetCatalogEntry,
@@ -28,20 +29,20 @@ function heatCellClass(cell: HeatmapCell): string {
 	if (cell.status === 'missing') {
 		return 'border-basalt-border/40 bg-basalt-background/40 text-basalt-muted-foreground/60'
 	}
-	const ring = !cell.redlinePassed ? ' ring-1 ring-rose-500/70' : ''
+	const ring = !cell.redlinePassed ? ' ring-1 ring-basalt-danger' : ''
 	if (cell.heat === null) {
 		return `border-basalt-border/60 bg-basalt-muted/40 text-basalt-muted-foreground${ring}`
 	}
 	if (cell.heat <= 0.25) {
-		return `border-emerald-500/35 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300${ring}`
+		return `${TAG_COLORS.success.className} hover:border-basalt-success${ring}`
 	}
 	if (cell.heat <= 0.55) {
-		return `border-sky-500/30 bg-sky-500/12 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300${ring}`
+		return `${TAG_COLORS.info.className} hover:border-basalt-info${ring}`
 	}
 	if (cell.heat <= 0.8) {
-		return `border-amber-500/35 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300${ring}`
+		return `${TAG_COLORS.amber.className} hover:border-basalt-warning${ring}`
 	}
-	return `border-rose-500/35 bg-rose-500/15 text-rose-700 hover:bg-rose-500/25 dark:text-rose-300${ring}`
+	return `${TAG_COLORS.rose.className} hover:border-basalt-danger${ring}`
 }
 
 function describeCellTooltip(
@@ -192,9 +193,9 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 									className={`text-basalt-sm font-bold ${
 										vocabFilter === 'vocab_delta' && row.avgRawValue !== null
 											? row.avgRawValue < 0
-												? 'text-emerald-700 dark:text-emerald-300'
+												? 'text-basalt-success'
 												: row.avgRawValue > 0
-													? 'text-rose-600 dark:text-rose-400'
+													? 'text-basalt-danger'
 													: 'text-basalt-muted-foreground'
 											: 'text-basalt-foreground'
 									}`}
@@ -220,13 +221,13 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 													{cell.hasVocab && vocabFilter !== 'vocab_delta' ? (
 														<span
 															aria-hidden="true"
-															className="absolute left-1.5 top-1.5 size-1.5 rounded-full bg-violet-500"
+															className="absolute left-1.5 top-1.5 size-1.5 rounded-full bg-basalt-tag-violet-foreground"
 														/>
 													) : null}
 													{!cell.redlinePassed && vocabFilter !== 'vocab_delta' ? (
 														<span
 															aria-hidden="true"
-															className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-rose-500"
+															className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-basalt-danger"
 														/>
 													) : null}
 													<span className="text-basalt-sm font-semibold tabular-nums">

@@ -1,4 +1,5 @@
 import { Button } from '@nocoo/basalt/components/button'
+import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { Volume2 } from '@nocoo/basalt/icons'
 import type { AlignmentStep, ManifestSample, WordAlignment } from '@speedo/shared'
 import { Fragment } from 'react'
@@ -14,13 +15,13 @@ import { InfoBadge } from './MetricBadges.tsx'
 function markToneClasses(op: AlignmentStep['op'], mode: 'hover' | 'play' | null): string {
 	const ringWeight = mode === 'play' ? 'ring-1' : 'ring-2'
 	if (op === 'sub') {
-		return `rounded-basalt-sm bg-red-500/20 px-0.5 font-medium text-red-950 ${ringWeight} ring-red-500/60 transition-colors dark:bg-red-500/30 dark:text-red-100`
+		return `rounded-basalt-sm bg-basalt-tag-danger px-0.5 font-medium text-basalt-tag-danger-foreground ${ringWeight} ring-basalt-tag-danger-border transition-colors`
 	}
 	if (op === 'del') {
-		return `rounded-basalt-sm bg-amber-500/25 px-0.5 font-medium text-amber-950 ${ringWeight} ring-amber-500/60 transition-colors dark:bg-amber-500/30 dark:text-amber-100`
+		return `rounded-basalt-sm bg-basalt-tag-warning px-0.5 font-medium text-basalt-tag-warning-foreground ${ringWeight} ring-basalt-tag-warning-border transition-colors`
 	}
 	if (op === 'ins') {
-		return `rounded-basalt-sm bg-purple-500/20 px-0.5 font-medium text-purple-950 ${ringWeight} ring-purple-500/60 transition-colors dark:bg-purple-500/30 dark:text-purple-100`
+		return `rounded-basalt-sm bg-basalt-tag-violet px-0.5 font-medium text-basalt-tag-violet-foreground ${ringWeight} ring-basalt-tag-violet-border transition-colors`
 	}
 	return mode === 'play'
 		? 'rounded-basalt-sm bg-basalt-primary/15 px-0.5 text-basalt-foreground ring-1 ring-basalt-primary/45 transition-colors'
@@ -29,12 +30,12 @@ function markToneClasses(op: AlignmentStep['op'], mode: 'hover' | 'play' | null)
 
 function caretToneClasses(op: AlignmentStep['op']): string {
 	if (op === 'del') {
-		return 'bg-amber-500 shadow-[0_0_0_2px_rgba(245,158,11,0.28)]'
+		return 'bg-basalt-warning ring-2 ring-basalt-warning/30'
 	}
 	if (op === 'ins') {
-		return 'bg-purple-500 shadow-[0_0_0_2px_rgba(168,85,247,0.28)]'
+		return 'bg-basalt-tag-violet-foreground ring-2 ring-basalt-tag-violet-border/40'
 	}
-	return 'bg-basalt-primary shadow-[0_0_0_2px_rgba(59,130,246,0.25)]'
+	return 'bg-basalt-primary ring-2 ring-basalt-primary/30'
 }
 
 export function HighlightedTranscript({
@@ -195,11 +196,11 @@ export function AlignmentTokenList({
 
 						const toneClass =
 							tok.op === 'sub'
-								? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+								? TAG_COLORS.danger.className
 								: tok.op === 'del'
-									? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 line-through'
+									? `${TAG_COLORS.warning.className} line-through`
 									: tok.op === 'ins'
-										? 'border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-300'
+										? TAG_COLORS.violet.className
 										: 'border-basalt-border/70 bg-basalt-secondary/60 text-basalt-foreground'
 
 						const stateClass = isPlaying

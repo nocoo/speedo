@@ -166,9 +166,9 @@ export function TtsModelsView({
 									{probeRes ? (
 										<div className="flex items-center gap-1.5 text-xs">
 											{probeRes.ok ? (
-												<CheckCircle2 className="size-3.5 text-emerald-500" />
+												<CheckCircle2 className="size-3.5 text-basalt-success" />
 											) : (
-												<XCircle className="size-3.5 text-rose-500" />
+												<XCircle className="size-3.5 text-basalt-danger" />
 											)}
 											<span className="truncate text-basalt-muted-foreground">
 												{probeRes.detail}
