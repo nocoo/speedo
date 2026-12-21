@@ -1,6 +1,6 @@
 {
 	"schemaVersion": "1.0.0",
-	"updatedAt": "2026-12-21T02:42:23.506866+00:00",
+	"updatedAt": "2026-12-21T09:37:21.237720+00:00",
 	"datasets": {
 		"acoustic-redline-80-v1.0": {
 			"datasetId": "acoustic-redline-80-v1.0",
@@ -335,9 +335,9 @@
 			"nonSpeechCount": 0,
 			"mfaWordAlignedSamples": 188,
 			"totalDurationMs": 1356235,
-			"manifestSha256": "d7291acaf2a9ee34626abcbc93364b2cd1fc0566faa936061c04ff05832debc6",
-			"bundleSha256": "22ef1f5bac8eaeca43d3df65f0c6880fb57450c74bfaee492a1d1e4f131cc8e7",
-			"bundleBytes": 37560809,
+			"manifestSha256": "685fe9a715e627e1096db5f1d8849a65f614c9fb404f0df8560f2955ac0fa280",
+			"bundleSha256": "7635c556d1ddb1e91dca8e26839d1e934a633d4366f78c095bc017b5443629d1",
+			"bundleBytes": 37571428,
 			"slices": {
 				"tw_semicon_hightech": 32,
 				"en9_domain_orthogonal": 36,
@@ -380,9 +380,9 @@
 			"nonSpeechCount": 0,
 			"mfaWordAlignedSamples": 45,
 			"totalDurationMs": 334040,
-			"manifestSha256": "e3dd087bf6063f6c0eb61ca02edd6ec786743061fb03c249104c9c625b66d09c",
-			"bundleSha256": "0e2311c76c706aae62b025ff68084a8ae5642ac47197a73db67c0113efdbda13",
-			"bundleBytes": 9231525,
+			"manifestSha256": "dadc2c917ba56b8efb56f4b5dc253b0f720eba0aa144d6db06525eb447df4ea9",
+			"bundleSha256": "0006f856f146cb50dea3d73071d90a38fc12958601c72fd07e3c10dffa0ffa11",
+			"bundleBytes": 9231603,
 			"slices": {
 				"tw_semicon_hightech": 8,
 				"en9_domain_orthogonal": 13,
@@ -410,6 +410,32 @@
 				"sv": 1,
 				"ko": 1,
 				"ar": 1
+			}
+		},
+		"synth-hard-acoustic-80-v1.0": {
+			"datasetId": "synth-hard-acoustic-80-v1.0",
+			"name": "Synthetic Hard Acoustic Stress 80 Suite",
+			"version": "1.0.0",
+			"sourceKind": "external",
+			"sampleCount": 80,
+			"speechSampleCount": 80,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 80,
+			"totalDurationMs": 466160,
+			"manifestSha256": "84d0af667188e9a17faeaeab03fe485e523f18a5af0af971c6b18b6f941b3e70",
+			"bundleSha256": "5c6f17f765c5d40a2dd9851c8ada7879b7ed289cd11af3af5fbe5feab7500891",
+			"bundleBytes": 12497407,
+			"slices": {
+				"overlap_negative_sir": 20,
+				"reverb_rt60": 20,
+				"telephony_8k_plc": 20,
+				"compound_stress": 20
+			},
+			"languages": {
+				"en": 33,
+				"zh-TW": 17,
+				"ja": 16,
+				"de": 14
 			}
 		},
 		"synth-integration-32-v1.0": {
@@ -543,6 +569,122 @@
 				"ur": 4,
 				"vi": 4,
 				"zh": 4
+			}
+		},
+		"synth-longform-meetings-6-v1.0": {
+			"datasetId": "synth-longform-meetings-6-v1.0",
+			"name": "Synthetic Long-Form Multi-Speaker Meetings 6 Suite",
+			"version": "1.0.0",
+			"sourceKind": "external",
+			"sampleCount": 6,
+			"speechSampleCount": 6,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 6,
+			"totalDurationMs": 831413,
+			"manifestSha256": "47a313741e9f40b93064c2920cd62703756758479f471b22fee783ee07cc13bf",
+			"bundleSha256": "39a10d4a0f516094d8477475966aa437b7fe6ba522f5067ae324ff12f9ea58ea",
+			"bundleBytes": 21356083,
+			"slices": {
+				"longform_multi_speaker_meeting": 6
+			},
+			"languages": {
+				"en": 2,
+				"zh-TW": 1,
+				"zh": 1,
+				"ja": 1,
+				"de": 1
+			}
+		},
+		"synth-p2-expansion-v1.0": {
+			"datasetId": "synth-p2-expansion-v1.0",
+			"name": "Synthetic P2 Language, Next-Gen Semicon & Regional Accent 108 Suite",
+			"version": "1.0.0",
+			"sourceKind": "external",
+			"sampleCount": 108,
+			"speechSampleCount": 108,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 44,
+			"totalDurationMs": 699662,
+			"manifestSha256": "0f4f1a2956e20d70e51e3c1ecd385367d01ff831affebb4a5a4b4ef3d8a81d9f",
+			"bundleSha256": "0d478e643844fd9c299c2a41f0e05b634e61acadaf6988b5da1737aef77a9e3f",
+			"bundleBytes": 19416988,
+			"slices": {
+				"mai65_missing_langs": 20,
+				"watch_block_deep_probe": 48,
+				"tw_semicon_nextgen": 24,
+				"regional_accents": 16
+			},
+			"languages": {
+				"as": 4,
+				"bs": 4,
+				"fil": 4,
+				"or": 4,
+				"yue": 4,
+				"af": 4,
+				"bn": 4,
+				"cy": 4,
+				"gu": 4,
+				"th": 4,
+				"ka": 4,
+				"km": 4,
+				"lo": 4,
+				"mn": 4,
+				"my": 4,
+				"sr": 4,
+				"ur": 4,
+				"zh-TW": 16,
+				"en": 8,
+				"ja": 4,
+				"de": 4,
+				"es": 4,
+				"zh": 4
+			}
+		},
+		"synth-profanity-30-v1.0": {
+			"datasetId": "synth-profanity-30-v1.0",
+			"name": "Synthetic Profanity Severity & Benign FP 30 Suite",
+			"version": "1.0.0",
+			"sourceKind": "external",
+			"sampleCount": 30,
+			"speechSampleCount": 30,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 30,
+			"totalDurationMs": 166721,
+			"manifestSha256": "ee8b8bee0dafde172a305cec1361001f73eccb044080fd5b17773e9729342701",
+			"bundleSha256": "a746c6975cb49af250951689065713a9f5b4d0e3733f788c956e7d22c364262e",
+			"bundleBytes": 4584298,
+			"slices": {
+				"profanity_severity_and_fp": 30
+			},
+			"languages": {
+				"en": 5,
+				"zh-TW": 5,
+				"zh": 5,
+				"ja": 5,
+				"de": 5,
+				"es": 5
+			}
+		},
+		"synth-second-source-fish-24-v1.0": {
+			"datasetId": "synth-second-source-fish-24-v1.0",
+			"name": "Synthetic Second-Source TTS Anchor 24 Suite (Fish-S2-Pro)",
+			"version": "1.0.0",
+			"sourceKind": "external",
+			"sampleCount": 24,
+			"speechSampleCount": 24,
+			"nonSpeechCount": 0,
+			"mfaWordAlignedSamples": 24,
+			"totalDurationMs": 133981,
+			"manifestSha256": "b6ac5ac09fb9d4e14a068ebab7f71b76249bfb13a4d46ebf7920aba34e5a34b6",
+			"bundleSha256": "850bc102289e4c6bd8997c5f2a402a367aab31db51577a5a399a84b101bf7632",
+			"bundleBytes": 3759831,
+			"slices": {
+				"second_source_fish_anchor": 24
+			},
+			"languages": {
+				"en": 8,
+				"zh": 8,
+				"ja": 8
 			}
 		},
 		"zh-realworld-120-v1.0": {
