@@ -138,7 +138,7 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 		if (this.enableDiarization) {
 			definition.diarization = { enabled: true }
 		}
-		if (config.language && !config.language.includes('-')) {
+		if (config.language && config.language !== 'multi' && config.language !== 'zh-en') {
 			const singleLocale = mapSingleLocale(config.language)
 			if (singleLocale) {
 				definition.locales = [singleLocale]
@@ -227,13 +227,106 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 	}
 }
 
+const MAI_LOCALE_MAP: Readonly<Record<string, string>> = {
+	af: 'af-ZA',
+	ar: 'ar-SA',
+	as: 'as-IN',
+	az: 'az-AZ',
+	bg: 'bg-BG',
+	bn: 'bn-IN',
+	bs: 'bs-BA',
+	ca: 'ca-ES',
+	cs: 'cs-CZ',
+	cy: 'cy-GB',
+	da: 'da-DK',
+	de: 'de-DE',
+	el: 'el-GR',
+	en: 'en-US',
+	es: 'es-ES',
+	et: 'et-EE',
+	fa: 'fa-IR',
+	fi: 'fi-FI',
+	fil: 'fil-PH',
+	fr: 'fr-FR',
+	gl: 'gl-ES',
+	gu: 'gu-IN',
+	he: 'he-IL',
+	hi: 'hi-IN',
+	hr: 'hr-HR',
+	hu: 'hu-HU',
+	hy: 'hy-AM',
+	id: 'id-ID',
+	is: 'is-IS',
+	it: 'it-IT',
+	ja: 'ja-JP',
+	jv: 'jv-ID',
+	kk: 'kk-KZ',
+	kn: 'kn-IN',
+	ko: 'ko-KR',
+	lt: 'lt-LT',
+	lv: 'lv-LV',
+	mk: 'mk-MK',
+	ml: 'ml-IN',
+	mr: 'mr-IN',
+	ms: 'ms-MY',
+	my: 'my-MM',
+	nb: 'nb-NO',
+	ne: 'ne-NP',
+	nl: 'nl-NL',
+	or: 'or-IN',
+	pa: 'pa-IN',
+	pl: 'pl-PL',
+	pt: 'pt-BR',
+	ro: 'ro-RO',
+	ru: 'ru-RU',
+	sk: 'sk-SK',
+	sl: 'sl-SI',
+	sr: 'sr-RS',
+	sv: 'sv-SE',
+	sw: 'sw-KE',
+	ta: 'ta-IN',
+	te: 'te-IN',
+	th: 'th-TH',
+	tr: 'tr-TR',
+	uk: 'uk-UA',
+	ur: 'ur-PK',
+	vi: 'vi-VN',
+	yue: 'yue-CN',
+	zh: 'zh-CN',
+	'zh-tw': 'zh-TW',
+	'zh-hant': 'zh-TW',
+	'zh-hant-tw': 'zh-TW',
+	'zh-hk': 'zh-HK',
+	'zh-hant-hk': 'zh-HK',
+	'zh-cn': 'zh-CN',
+	'en-us': 'en-US',
+	'en-gb': 'en-GB',
+	'en-in': 'en-IN',
+	'en-au': 'en-AU',
+	'en-sg': 'en-SG',
+	'en-za': 'en-ZA',
+	'en-ie': 'en-IE',
+	'en-ca': 'en-CA',
+	'en-nz': 'en-NZ',
+	'sr-cyrl': 'sr-RS',
+	'sr-latn': 'sr-Latn-RS',
+}
+
 function mapSingleLocale(lang: string): string | null {
-	const table: Record<string, string> = {
-		en: 'en-US',
-		zh: 'zh-CN',
-		ja: 'ja-JP',
-		fr: 'fr-FR',
-		es: 'es-ES',
+	const cleaned = lang.trim().toLowerCase()
+	if (!cleaned) return null
+	const direct = MAI_LOCALE_MAP[cleaned]
+	if (direct) return direct
+	// Allow explicit BCP-47 region tags only when their base language is supported by MAI-2.5.
+	const parts = cleaned.split('-')
+	if (
+		parts.length === 2 &&
+		parts[0] &&
+		parts[1] &&
+		parts[1].length === 2 &&
+		parts[0] in MAI_LOCALE_MAP
+	) {
+		return `${parts[0]}-${parts[1].toUpperCase()}`
 	}
-	return table[lang.toLowerCase()] ?? null
+	return null
 }

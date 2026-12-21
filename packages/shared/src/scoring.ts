@@ -329,6 +329,7 @@ export interface SampleExtMetrics {
 	bgLeakageHits?: number | null
 	distractorFpCount?: number | null
 	postGapSurvived?: boolean | null
+	scriptFoldedErrorRate?: number | null
 	verbatimErrorRate?: number | null
 	cleanErrorRate?: number | null
 }
@@ -367,6 +368,7 @@ export interface SliceExtMetrics {
 	bgLeakageHitSum?: number | null
 	distractorFpSum?: number | null
 	postGapSurvivalRate?: number | null
+	scriptFoldedMer?: number | null
 	verbatimMerMean?: number | null
 	cleanMerMean?: number | null
 }

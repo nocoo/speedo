@@ -335,9 +335,17 @@ def collect_dry_requests_for_suite(
                 if hint and len(hint) > 10 and hint.lower() in txt.lower():
                     errors.append(f"[{did}:{sid}] Pronunciation hint leaked into text: '{hint}'")
 
+        probe_cfg = sp.get("probeContract") or {}
+        for ft in probe_cfg.get("forbiddenTranslations") or []:
+            ft_clean = str(ft).strip()
+            if ft_clean and ft_clean.lower() in txt.lower():
+                errors.append(
+                    f"[{did}:{sid}] forbiddenTranslations term '{ft_clean}' appears verbatim in sample text"
+                )
+
         recipe = sp.get("recipe") or {"kind": "clean_dry"}
         rkind = recipe.get("kind", "clean_dry")
-        if rkind in ("clean_dry", "meeting_bandpass", "bg_speech_sir"):
+        if rkind in ("clean_dry", "meeting_bandpass", "bg_speech_sir", "hard_acoustic"):
             fg_stem_id = recipe.get("fgStemId")
             if fg_stem_id:
                 if fg_stem_id not in declared_stems:
@@ -360,7 +368,7 @@ def collect_dry_requests_for_suite(
                     sp["_inlineDigest"] = digest
                     stem_specs.setdefault(digest, {**req_payload, "digest": digest, "label": f"{did}:{sid}"})
 
-            if rkind == "bg_speech_sir":
+            if rkind == "bg_speech_sir" or (rkind == "hard_acoustic" and recipe.get("bgStemId")):
                 bg_id = recipe.get("bgStemId", "")
                 if bg_id not in declared_stems:
                     errors.append(f"[{did}:{sid}] Missing bgStemId '{bg_id}'")
@@ -500,18 +508,20 @@ def apply_meeting_bandpass(mono: np.ndarray) -> np.ndarray:
     return out
 
 
-def mix_bg_speech_sir(fg: np.ndarray, bg: np.ndarray, sir_db: float) -> np.ndarray:
-    # Align background inside [10% .. 95%] of foreground without tiling loops
+def mix_bg_speech_sir(
+    fg: np.ndarray,
+    bg: np.ndarray,
+    sir_db: float,
+    offset_ratio: float = 0.08,
+) -> np.ndarray:
     fg_len = len(fg)
-    offset = min(int(TARGET_SR * 0.25), fg_len // 6)
+    offset = min(int(TARGET_SR * 0.25), int(fg_len * max(0.0, min(0.5, offset_ratio))))
     avail = max(1, fg_len - offset)
     bg_seg = bg[:avail].copy()
     if len(bg_seg) < avail and len(bg) > 0:
-        # Pad remainder with -65 dBFS room tone rather than repeating background words
         pad = make_room_tone((avail - len(bg_seg)) / TARGET_SR, f"bgpad:{sir_db}", -65.0)
         bg_seg = np.concatenate([bg_seg, pad])
 
-    # Apply mild distant-room coloration to background talker so spatial cues are realistic
     b, a = signal.butter(2, [220.0 / (TARGET_SR / 2.0), 5200.0 / (TARGET_SR / 2.0)], btype="band")
     bg_colored = signal.lfilter(b, a, bg_seg).astype(np.float32)
 
@@ -523,6 +533,72 @@ def mix_bg_speech_sir(fg: np.ndarray, bg: np.ndarray, sir_db: float) -> np.ndarr
     mixed = fg.copy()
     mixed[offset : offset + len(bg_colored)] += bg_colored * gain_bg
     return mixed
+
+
+def apply_room_reverb(mono: np.ndarray, rt60_sec: float, seed_key: str) -> np.ndarray:
+    if rt60_sec <= 0.05:
+        return mono
+    seed_int = int(hashlib.sha256(seed_key.encode("utf-8")).hexdigest()[:8], 16)
+    rng = np.random.default_rng(seed_int)
+    rir_len = max(64, int(round(rt60_sec * TARGET_SR)))
+    t = np.arange(rir_len, dtype=np.float32) / float(TARGET_SR)
+    decay = np.exp(-6.907755 * t / float(rt60_sec)).astype(np.float32)
+    rir = rng.normal(0.0, 1.0, size=rir_len).astype(np.float32) * decay
+    b, a = signal.butter(2, [180.0 / (TARGET_SR / 2.0), 5800.0 / (TARGET_SR / 2.0)], btype="band")
+    rir = signal.lfilter(b, a, rir).astype(np.float32)
+    rir[0] = 1.0
+    wet = signal.fftconvolve(mono, rir, mode="full")[: len(mono)].astype(np.float32)
+    in_rms = active_speech_rms(mono)
+    wet_rms = active_speech_rms(wet)
+    if wet_rms > 1e-6:
+        wet = wet * (in_rms / wet_rms)
+    return (0.65 * mono + 0.35 * wet).astype(np.float32)
+
+
+def apply_telephony_8k(mono: np.ndarray) -> np.ndarray:
+    down = signal.resample_poly(mono, 1, 2).astype(np.float32)
+    b, a = signal.butter(4, [300.0 / 4000.0, 3400.0 / 4000.0], btype="band")
+    band = signal.lfilter(b, a, down).astype(np.float32)
+    return signal.resample_poly(band, 2, 1)[: len(mono)].astype(np.float32)
+
+
+def apply_plc_dropout(mono: np.ndarray, loss_pct: float, seed_key: str) -> np.ndarray:
+    if loss_pct <= 0.0:
+        return mono
+    seed_int = int(hashlib.sha256(seed_key.encode("utf-8")).hexdigest()[:8], 16)
+    rng = np.random.default_rng(seed_int)
+    out = mono.copy()
+    frame_n = int(TARGET_SR * 0.025)
+    fade_n = min(48, frame_n // 4)
+    p = min(0.45, max(0.0, float(loss_pct) / 100.0))
+    for start in range(frame_n * 2, len(out) - frame_n, frame_n):
+        if rng.random() < p:
+            end = min(len(out), start + frame_n)
+            out[start:end] *= 0.05
+            if fade_n > 2:
+                out[start : start + fade_n] *= np.linspace(1.0, 0.2, fade_n, dtype=np.float32)
+                out[end - fade_n : end] *= np.linspace(0.2, 1.0, fade_n, dtype=np.float32)
+    return out
+
+
+def invoke_kiwy_tts_http(base_url: str, model_id: str, voice: str, text: str) -> bytes:
+    payload = {
+        "model": model_id,
+        "input": text,
+        "voice": voice,
+        "response_format": "wav",
+    }
+    url = f"{base_url.rstrip('/')}/audio/speech"
+    timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
+    with httpx.Client(timeout=timeout) as client:
+        resp = client.post(
+            url,
+            json=payload,
+            headers={"Content-Type": "application/json", "X-Kiwy-Caller": "speedo"},
+        )
+    if resp.status_code >= 400:
+        raise httpx.HTTPStatusError(f"Kiwy TTS HTTP {resp.status_code}", request=resp.request, response=resp)
+    return resp.content
 
 
 class GeminiModelBucket:
@@ -945,13 +1021,19 @@ def build_adaptation_glossaries(
         push_unique(vocab_10000, cand)
         idx += 1
 
+    vocab_200 = vocab_1000[:200]
+    vocab_500 = vocab_1000[:500]
     atomic_write_json(gloss_dir / "vocab_0.json", [])
     atomic_write_json(gloss_dir / "vocab_50.json", vocab_50)
+    atomic_write_json(gloss_dir / "vocab_200.json", vocab_200)
+    atomic_write_json(gloss_dir / "vocab_500.json", vocab_500)
     atomic_write_json(gloss_dir / "vocab_1000.json", vocab_1000)
     atomic_write_json(gloss_dir / "vocab_10000.json", vocab_10000)
     return {
         "vocab_0": 0,
         "vocab_50": len(vocab_50),
+        "vocab_200": len(vocab_200),
+        "vocab_500": len(vocab_500),
         "vocab_1000": len(vocab_1000),
         "vocab_10000": len(vocab_10000),
     }
@@ -1058,6 +1140,7 @@ def materialize_suite_entries(
     entries_with_wav: list[tuple[dict[str, Any], bytes]],
     suites_root: Path,
     created_at_iso: str,
+    aligner_info: str = "Gemini 3.8 TTS deterministic stem synthesis + active speech VAD (ready for Kiwy Qwen3-ForcedAligner-0.6B)",
 ) -> dict[str, Any]:
     out_dir = (suites_root / dataset_id).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1101,7 +1184,7 @@ def materialize_suite_entries(
         "mfaWordAlignedSamples": aligned_cnt,
         "totalDurationMs": total_dur_ms,
         "audioFormat": "16000Hz_16bit_mono_pcm_wav",
-        "alignerInfo": "Gemini 3.8 TTS deterministic stem synthesis + active speech VAD (ready for Kiwy Qwen3-ForcedAligner-0.6B)",
+        "alignerInfo": aligner_info,
         "tierBreakdown": taxonomy["counts"]["byTier"],
         "sliceBreakdown": taxonomy["counts"]["bySlice"],
         "subsliceBreakdown": taxonomy["counts"]["bySubslice"],
@@ -1213,39 +1296,63 @@ def cmd_build(args: argparse.Namespace) -> None:
 
     if pending_specs:
         done_cnt = 0
-        endpoints = load_gemini_api_endpoints()
-        pool_models = (
-            tuple(m.strip() for m in args.model_pool.split(",") if m.strip())
-            if args.model_pool
-            else GEMINI_TTS_MODEL_POOL
-        )
-        tts_pool = GeminiTtsPool(endpoints=endpoints, models=pool_models, initial_interval_s=args.min_interval)
-        pool = ThreadPoolExecutor(max_workers=max(1, args.workers))
-        try:
-            fut_map = {
-                pool.submit(synthesize_single_dry_take, sp, tts_pool, cache_dir): sp
-                for sp in pending_specs
-            }
-            for fut in as_completed(fut_map):
-                res = fut.result()
-                with lock_mutex:
-                    takes_map[res["digest"]] = {
-                        "wavSha256": res["wavSha256"],
-                        "durationMs": res["durationMs"],
-                        "model": res["model"],
-                        "voice": res["voice"],
-                    }
-                    done_cnt += 1
-                    takes_lock["updatedAt"] = datetime.now(timezone.utc).isoformat()
-                    atomic_write_json(lock_path, takes_lock)
-                    if done_cnt % 10 == 0 or done_cnt == len(pending_specs):
-                        counts_str = ", ".join(f"{b.slot_label}={b.success_count}" for b in tts_pool.buckets if b.success_count > 0)
-                        log(f"  -> Synthesized {done_cnt}/{len(pending_specs)} dry stems ({counts_str})...")
-        except Exception:
-            pool.shutdown(wait=False, cancel_futures=True)
-            raise
+        if args.tts_backend.startswith("kiwy:"):
+            kiwy_model = args.tts_backend.split(":", 1)[1].strip() or "fish-s2-pro"
+            for sp in pending_specs:
+                raw_bytes = invoke_kiwy_tts_http(args.kiwy_url, kiwy_model, sp["voice"], sp["text"])
+                mono_16k = decode_and_normalize_stem_16k(raw_bytes)
+                ok, reason = acoustic_gate_check(mono_16k)
+                if not ok:
+                    raise RuntimeError(f"Kiwy TTS gate failed for {sp['label']}: {reason}")
+                canon_bytes, wav_sha, dur_ms = float_to_canonical_wav(mono_16k)
+                stem_dest = cache_dir / "stems" / wav_sha[:2] / f"{wav_sha}.wav"
+                if not stem_dest.is_file():
+                    atomic_write_bytes(stem_dest, canon_bytes)
+                takes_map[sp["digest"]] = {
+                    "wavSha256": wav_sha,
+                    "durationMs": dur_ms,
+                    "model": f"kiwy:{kiwy_model}",
+                    "voice": sp["voice"],
+                }
+                done_cnt += 1
+                takes_lock["updatedAt"] = datetime.now(timezone.utc).isoformat()
+                atomic_write_json(lock_path, takes_lock)
+                if done_cnt % 10 == 0 or done_cnt == len(pending_specs):
+                    log(f"  -> Synthesized {done_cnt}/{len(pending_specs)} dry stems (kiwy:{kiwy_model})...")
         else:
-            pool.shutdown(wait=True)
+            endpoints = load_gemini_api_endpoints()
+            pool_models = (
+                tuple(m.strip() for m in args.model_pool.split(",") if m.strip())
+                if args.model_pool
+                else GEMINI_TTS_MODEL_POOL
+            )
+            tts_pool = GeminiTtsPool(endpoints=endpoints, models=pool_models, initial_interval_s=args.min_interval)
+            pool = ThreadPoolExecutor(max_workers=max(1, args.workers))
+            try:
+                fut_map = {
+                    pool.submit(synthesize_single_dry_take, sp, tts_pool, cache_dir): sp
+                    for sp in pending_specs
+                }
+                for fut in as_completed(fut_map):
+                    res = fut.result()
+                    with lock_mutex:
+                        takes_map[res["digest"]] = {
+                            "wavSha256": res["wavSha256"],
+                            "durationMs": res["durationMs"],
+                            "model": res["model"],
+                            "voice": res["voice"],
+                        }
+                        done_cnt += 1
+                        takes_lock["updatedAt"] = datetime.now(timezone.utc).isoformat()
+                        atomic_write_json(lock_path, takes_lock)
+                        if done_cnt % 10 == 0 or done_cnt == len(pending_specs):
+                            counts_str = ", ".join(f"{b.slot_label}={b.success_count}" for b in tts_pool.buckets if b.success_count > 0)
+                            log(f"  -> Synthesized {done_cnt}/{len(pending_specs)} dry stems ({counts_str})...")
+            except Exception:
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
+            else:
+                pool.shutdown(wait=True)
 
     def load_stem_float(digest: str) -> np.ndarray:
         sha = takes_map[digest]["wavSha256"]
@@ -1274,7 +1381,7 @@ def cmd_build(args: argparse.Namespace) -> None:
             onset_ms: int | None = 0
             offset_ms: int | None = None
 
-            if rkind in ("clean_dry", "meeting_bandpass", "bg_speech_sir"):
+            if rkind in ("clean_dry", "meeting_bandpass", "bg_speech_sir", "hard_acoustic"):
                 fg_digest = (
                     declared_stems[recipe["fgStemId"]]["digest"]
                     if recipe.get("fgStemId")
@@ -1285,11 +1392,36 @@ def cmd_build(args: argparse.Namespace) -> None:
                     final_mono = fg_mono
                 elif rkind == "meeting_bandpass":
                     final_mono = apply_meeting_bandpass(fg_mono)
-                else:
+                elif rkind == "bg_speech_sir":
                     sir_db = float(recipe["sirDb"])
                     bg_mono = load_stem_float(declared_stems[recipe["bgStemId"]]["digest"])
                     final_mono = mix_bg_speech_sir(fg_mono, bg_mono, sir_db)
                     acoustic_tag = f"bg_speech_sir_{int(sir_db)}db"
+                else:
+                    final_mono = fg_mono.copy()
+                    tags_parts: list[str] = []
+                    if recipe.get("bgStemId") is not None and recipe.get("sirDb") is not None:
+                        sir_db = float(recipe["sirDb"])
+                        bg_mono = load_stem_float(declared_stems[recipe["bgStemId"]]["digest"])
+                        final_mono = mix_bg_speech_sir(
+                            final_mono,
+                            bg_mono,
+                            sir_db,
+                            offset_ratio=float(recipe.get("bgOffsetRatio", 0.04)),
+                        )
+                        tags_parts.append(f"sir{int(sir_db)}db")
+                    if float(recipe.get("rt60Sec") or 0) > 0:
+                        rt60 = float(recipe["rt60Sec"])
+                        final_mono = apply_room_reverb(final_mono, rt60, f"{did}:{sid}:rir")
+                        tags_parts.append(f"rt60_{int(round(rt60 * 1000))}ms")
+                    if recipe.get("telephony8k"):
+                        final_mono = apply_telephony_8k(final_mono)
+                        tags_parts.append("tel8k")
+                    if float(recipe.get("plcLossPct") or 0) > 0:
+                        loss = float(recipe["plcLossPct"])
+                        final_mono = apply_plc_dropout(final_mono, loss, f"{did}:{sid}:plc")
+                        tags_parts.append(f"plc{int(round(loss))}pct")
+                    acoustic_tag = "_".join(tags_parts) if tags_parts else "hard_acoustic"
                 offset_ms = round(len(final_mono) / TARGET_SR * 1000.0)
 
             elif rkind == "silence_keepalive":
@@ -1387,6 +1519,11 @@ def cmd_build(args: argparse.Namespace) -> None:
             entries_with_wav.append(pair)
             by_sample_id[sid] = pair
 
+        aligner_label = (
+            f"{args.tts_backend} deterministic stem synthesis + active speech VAD (ready for Kiwy Qwen3-ForcedAligner-0.6B)"
+            if args.tts_backend.startswith("kiwy:")
+            else f"{args.model} deterministic stem synthesis + active speech VAD (ready for Kiwy Qwen3-ForcedAligner-0.6B)"
+        )
         res = materialize_suite_entries(
             dataset_id=did,
             name=suite["name"],
@@ -1395,6 +1532,7 @@ def cmd_build(args: argparse.Namespace) -> None:
             entries_with_wav=entries_with_wav,
             suites_root=suites_root,
             created_at_iso=created_at,
+            aligner_info=aligner_label,
         )
         if suite.get("generateAdaptationGlossaries"):
             gloss_counts = build_adaptation_glossaries(suite, data["domains"], suites_root / did)
@@ -1458,6 +1596,8 @@ def main() -> None:
             p.add_argument("--workers", type=int, default=4)
             p.add_argument("--min-interval", type=float, default=4.2, help="Per-model pacing interval in seconds.")
             p.add_argument("--model-pool", type=str, default=None, help="Optional comma-separated Gemini TTS model IDs.")
+            p.add_argument("--tts-backend", type=str, default="gemini", help="gemini (default) or kiwy:<model_id>.")
+            p.add_argument("--kiwy-url", type=str, default="http://127.0.0.1:37070/v1")
 
     args = parser.parse_args()
     if args.command == "validate":

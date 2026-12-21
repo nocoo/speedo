@@ -21,6 +21,7 @@ export interface ProviderCapabilities {
 
 export interface EvalInvokeConfig {
 	language?: string
+	forceSampleLocale?: boolean
 	hotwords?: string[]
 	hotwordSource?: HotwordSource
 	enableItn?: boolean

@@ -982,6 +982,7 @@ async function handleRun(
 			concurrency: { type: 'string' },
 			'chunk-ms': { type: 'string', default: '100' },
 			'vad-mode': { type: 'string' },
+			'force-sample-locale': { type: 'boolean', default: false },
 			hotwords: { type: 'string' },
 			'hotwords-file': { type: 'string' },
 			'use-suite-glossary': { type: 'boolean', default: false },
@@ -1156,6 +1157,9 @@ async function handleRun(
 				concurrency,
 				chunkMs,
 				...(vadMode ? { vadMode } : {}),
+				...(values['force-sample-locale'] || resumeRecord?.invokeConfig.forceSampleLocale
+					? { forceSampleLocale: true }
+					: {}),
 				...(hotwords ? { hotwords } : {}),
 				...(hotwordSource ? { hotwordSource } : {}),
 			},

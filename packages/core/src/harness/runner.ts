@@ -163,6 +163,7 @@ export async function executeEvaluationRun(
 			: {}),
 		timeoutMs: options.invokeConfig?.timeoutMs ?? 90_000,
 		...(options.invokeConfig?.language ? { language: options.invokeConfig.language } : {}),
+		...(options.invokeConfig?.forceSampleLocale ? { forceSampleLocale: true } : {}),
 		...(options.invokeConfig?.hotwords ? { hotwords: options.invokeConfig.hotwords } : {}),
 		...(options.invokeConfig?.hotwordSource
 			? { hotwordSource: options.invokeConfig.hotwordSource }
@@ -526,8 +527,16 @@ async function runBatchTrack(params: {
 
 			let trace: BatchTraceFile
 			try {
+				const sampleLang =
+					params.invokeConfig.forceSampleLocale &&
+					!sample.groundTruth.isNonSpeechFixture &&
+					sample.groundTruth.language &&
+					sample.groundTruth.language !== 'none'
+						? sample.groundTruth.language
+						: params.invokeConfig.language
 				const sampleConfig: EvalInvokeConfig = {
 					...params.invokeConfig,
+					...(sampleLang ? { language: sampleLang } : {}),
 					timeoutMs: sampleTimeoutMs,
 					...(params.invokeConfig.hotwords ? { hotwords: params.invokeConfig.hotwords } : {}),
 				}
@@ -717,6 +726,13 @@ async function runStreamingTrack(params: {
 			let sampleLate = 0
 
 			try {
+				const streamLang =
+					params.invokeConfig.forceSampleLocale &&
+					!sample.groundTruth.isNonSpeechFixture &&
+					sample.groundTruth.language &&
+					sample.groundTruth.language !== 'none'
+						? sample.groundTruth.language
+						: params.invokeConfig.language
 				const session = await openStreamFn.call(
 					params.adapter,
 					{
@@ -724,7 +740,7 @@ async function runStreamingTrack(params: {
 						durationMs: parsed.durationMs,
 						sampleRate: parsed.sampleRate,
 					},
-					params.invokeConfig,
+					streamLang ? { ...params.invokeConfig, language: streamLang } : params.invokeConfig,
 					controller.signal,
 				)
 

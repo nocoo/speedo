@@ -43,6 +43,7 @@ import {
 	computeLongformMerDegradation,
 	computeMeetingCpWer,
 	computePunctuationF1,
+	computeScriptFoldedErrorRate,
 	computeWordTimestampAccuracy,
 	containsBoundedTerm,
 	evaluateProbeContract,
@@ -561,6 +562,18 @@ function computeTextAndGuardrailMetrics(params: {
 		lang,
 		sample.groundTruth.entities,
 	)
+	const shouldComputeFolded =
+		tradSimpDiffCount > 0 ||
+		/^zh[-_]?(tw|hk|hant)/i.test(lang) ||
+		Boolean(sample.groundTruth.probeContract?.acceptedEquivalents?.length)
+	const scriptFoldedErrorRate = shouldComputeFolded
+		? computeScriptFoldedErrorRate(
+				sample.groundTruth.refSpoken,
+				rawText,
+				lang,
+				sample.groundTruth.probeContract?.acceptedEquivalents,
+			)
+		: null
 	let invokedDistractorFp = 0
 	if (hotwords && hotwords.length > 0 && !sample.groundTruth.probeContract?.distractorTerms) {
 		const refCheck = `${sample.groundTruth.refFormatted} ${sample.groundTruth.refSpoken}`
@@ -596,6 +609,7 @@ function computeTextAndGuardrailMetrics(params: {
 
 	let extMetrics: SampleExtMetrics = {
 		...(tradSimpDiffCount > 0 ? { tradSimpDiffCount } : {}),
+		...(scriptFoldedErrorRate !== null ? { scriptFoldedErrorRate } : {}),
 		...semanticExt,
 		...(alignmentSource ? { alignmentSource } : {}),
 		...(sample.alignmentMeta ? { alignmentHealthScore: sample.alignmentMeta.healthScore } : {}),
@@ -795,6 +809,8 @@ function aggregateSlice(
 	let distractorFpSum = 0
 	let postGapTotal = 0
 	let postGapPass = 0
+	let foldedWeightedErr = 0
+	let foldedWeightedN = 0
 	const verbatimVals: number[] = []
 	const cleanVals: number[] = []
 	let tradSimpDiffSum = 0
@@ -961,6 +977,15 @@ function aggregateSlice(
 				postGapTotal++
 				if (ext.postGapSurvived) postGapPass++
 			}
+			if (
+				ext.scriptFoldedErrorRate !== undefined &&
+				ext.scriptFoldedErrorRate !== null &&
+				s.normN &&
+				s.normN > 0
+			) {
+				foldedWeightedErr += ext.scriptFoldedErrorRate * s.normN
+				foldedWeightedN += s.normN
+			}
 			if (ext.verbatimErrorRate !== undefined && ext.verbatimErrorRate !== null) {
 				verbatimVals.push(ext.verbatimErrorRate)
 			}
@@ -1049,6 +1074,9 @@ function aggregateSlice(
 		...(distractorFpSum > 0 ? { distractorFpSum } : {}),
 		...(postGapTotal > 0
 			? { postGapSurvivalRate: Number((postGapPass / postGapTotal).toFixed(4)) }
+			: {}),
+		...(foldedWeightedN > 0
+			? { scriptFoldedMer: Number((foldedWeightedErr / foldedWeightedN).toFixed(6)) }
 			: {}),
 		...(verbatimVals.length > 0 ? { verbatimMerMean: mean(verbatimVals) } : {}),
 		...(cleanVals.length > 0 ? { cleanMerMean: mean(cleanVals) } : {}),

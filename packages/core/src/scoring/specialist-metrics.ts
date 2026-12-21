@@ -11,6 +11,7 @@ import type {
 
 import { alignMerUnits } from './mer.ts'
 import { normalizeFormatted, normalizeSpoken, tokenizeMerUnits } from './normalizer.ts'
+import { foldTradToSimpText, TRAD_TO_SIMP_MAP } from './normalizer/zh-speechio.ts'
 
 export interface BiasingWerResult {
 	bWer: number | null
@@ -487,10 +488,29 @@ const SCRIPT_CHAR_REGEX: Readonly<Record<ProbeScriptFamily, RegExp>> = {
 	Armn: /\p{Script=Armenian}/u,
 }
 
-const DISTINCT_TRAD_HAN_RE =
-	/[體國灣為經與開關無現區學實總這麼這說會對點時間機產製圓矽財簽優確認進階網際連線軟硬設]/u
-const DISTINCT_SIMP_HAN_RE =
-	/[体国湾为经与开关无现区学实总这么这说会对点时间机产制圆硅财签优确认进阶网际连线软硬设]/u
+const AMBIGUOUS_HAN_CHARS = new Set([
+	'后',
+	'台',
+	'干',
+	'里',
+	'松',
+	'面',
+	'表',
+	'范',
+	'只',
+	'复',
+	'谷',
+	'了',
+	'于',
+])
+const DISTINCT_TRAD_HAN_SET: ReadonlySet<string> = new Set(
+	[...TRAD_TO_SIMP_MAP.keys()].filter((ch) => !AMBIGUOUS_HAN_CHARS.has(ch)),
+)
+const DISTINCT_SIMP_HAN_SET: ReadonlySet<string> = new Set(
+	[...TRAD_TO_SIMP_MAP.values()].filter(
+		(ch) => !AMBIGUOUS_HAN_CHARS.has(ch) && !TRAD_TO_SIMP_MAP.has(ch),
+	),
+)
 
 function escapeRegExp(s: string): string {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -505,6 +525,33 @@ export function containsBoundedTerm(haystack: string, term: string): boolean {
 		return re.test(haystack)
 	}
 	return haystack.toLowerCase().includes(cleanTerm.toLowerCase())
+}
+
+export function computeScriptFoldedErrorRate(
+	refSpoken: string,
+	rawHyp: string,
+	language: string,
+	acceptedEquivalents?: ReadonlyArray<{ source: string; variants: readonly string[] }>,
+): number | null {
+	const applyEquivalents = (txt: string): string => {
+		let out = foldTradToSimpText(txt)
+		if (acceptedEquivalents && acceptedEquivalents.length > 0) {
+			for (const eq of acceptedEquivalents) {
+				const target = eq.source.trim()
+				if (!target) continue
+				for (const variant of eq.variants) {
+					const v = variant.trim()
+					if (!v) continue
+					out = out.replace(new RegExp(escapeRegExp(v), 'giu'), ` ${target} `)
+				}
+			}
+		}
+		return out
+	}
+	const refUnits = tokenizeMerUnits(normalizeSpoken(applyEquivalents(refSpoken), language), false)
+	if (refUnits.length === 0) return null
+	const hypUnits = tokenizeMerUnits(normalizeSpoken(applyEquivalents(rawHyp), language), false)
+	return alignMerUnits(refUnits, hypUnits).errorRate
 }
 
 export interface ProbeContractEvaluation {
@@ -550,8 +597,8 @@ export function evaluateProbeContract(
 			let valid = 0
 			for (const ch of letters) {
 				if (!targetRe.test(ch)) continue
-				if (contract.expectedScript === 'Hant' && DISTINCT_SIMP_HAN_RE.test(ch)) continue
-				if (contract.expectedScript === 'Hans' && DISTINCT_TRAD_HAN_RE.test(ch)) continue
+				if (contract.expectedScript === 'Hant' && DISTINCT_SIMP_HAN_SET.has(ch)) continue
+				if (contract.expectedScript === 'Hans' && DISTINCT_TRAD_HAN_SET.has(ch)) continue
 				valid++
 			}
 			scriptPurity = Number((valid / letters.length).toFixed(4))
@@ -626,10 +673,31 @@ export function evaluateProbeContract(
 		if (containsBoundedTerm(raw, dist)) distractorFpCount++
 	}
 
-	// 6. Post-gap survival check for silence keep-alive probes
+	// 6. Post-gap survival check for silence keep-alive probes.
+	// Matches across raw, Traditional->Simplified folded, and spoken-normalized text,
+	// and supports "|"-separated equivalent aliases so script/numeral style does not cause false drops.
 	let postGapSurvived: boolean | null = null
 	if (contract.postGapRequiredTerms && contract.postGapRequiredTerms.length > 0) {
-		postGapSurvived = contract.postGapRequiredTerms.every((t) => containsBoundedTerm(raw, t))
+		const rawFolded = foldTradToSimpText(raw)
+		const hypSpokenFolded = foldTradToSimpText(
+			normalizeSpoken(raw, language, { stripFillers: false }),
+		)
+		const matchesVariant = (term: string): boolean => {
+			const clean = term.trim()
+			if (!clean) return false
+			const folded = foldTradToSimpText(clean)
+			const termSpokenFolded = foldTradToSimpText(
+				normalizeSpoken(clean, language, { stripFillers: false }),
+			)
+			return (
+				containsBoundedTerm(raw, clean) ||
+				containsBoundedTerm(rawFolded, folded) ||
+				(termSpokenFolded.length > 0 && containsBoundedTerm(hypSpokenFolded, termSpokenFolded))
+			)
+		}
+		postGapSurvived = contract.postGapRequiredTerms.every((group) =>
+			group.split('|').some((alt) => matchesVariant(alt)),
+		)
 		if (!postGapSurvived) pass = false
 	}
 

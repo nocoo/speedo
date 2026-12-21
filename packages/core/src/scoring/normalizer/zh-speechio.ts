@@ -73,6 +73,14 @@ export function toSimplifiedDiagnosticChar(ch: string): string {
 	return TRAD_TO_SIMP_MAP.get(ch) ?? ch
 }
 
+export function foldTradToSimpText(text: string): string {
+	let out = ''
+	for (const ch of text) {
+		out += TRAD_TO_SIMP_MAP.get(ch) ?? ch
+	}
+	return out
+}
+
 /**
  * Counts substitution steps in an alignment that differ solely by Traditional vs Simplified Chinese script.
  */

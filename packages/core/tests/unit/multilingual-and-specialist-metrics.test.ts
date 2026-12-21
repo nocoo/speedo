@@ -16,6 +16,7 @@ import {
 	computeItnFspr,
 	computeMeetingCpWer,
 	computePunctuationF1,
+	computeScriptFoldedErrorRate,
 	computeWordTimestampAccuracy,
 	containsBoundedTerm,
 	evaluateProbeContract,
@@ -606,5 +607,117 @@ describe('Phase 3: Multilingual Normalizer v2, Specialist Metrics & Meeting tcpW
 		} finally {
 			rmSync(root, { recursive: true, force: true })
 		}
+	})
+
+	test('P0 probe fixes: postGap T->S/numeral/alias matching, scriptFoldedErrorRate, acceptedEquivalents, and MAI BCP-47 locale hints', async () => {
+		// 1) zh-TW Simplified output survives post-gap check (still flags scriptPurity < 0.85 separately)
+		const zhTwGap = evaluateProbeContract(
+			'现在画面上看到的是南科厂最新的麒麟专案数据。',
+			{
+				expectedScript: 'Hant',
+				postGapRequiredTerms: ['南科廠', '麒麟'],
+			},
+			'zh-TW',
+		)
+		expect(zhTwGap?.postGapSurvived).toBe(true)
+		expect(zhTwGap?.scriptPurity).toBeLessThan(0.85)
+		expect(zhTwGap?.probePass).toBe(false)
+
+		// 2) Japanese Arabic numeral output matches Kanji required term; "|" aliases also work
+		const jaGap = evaluateProbeContract(
+			'第12条の免責事項が正式に承認されました。',
+			{
+				postGapRequiredTerms: ['第十二条', '免責事項'],
+			},
+			'ja',
+		)
+		expect(jaGap?.postGapSurvived).toBe(true)
+
+		const aliasGap = evaluateProbeContract(
+			'Updated Phoenix-East cluster metrics.',
+			{
+				postGapRequiredTerms: ['Phoenix|Phoenix-East'],
+			},
+			'en',
+		)
+		expect(aliasGap?.postGapSurvived).toBe(true)
+
+		// 3) scriptFoldedErrorRate decouples T->S folding & accepted Katakana loanword variants
+		expect(
+			computeScriptFoldedErrorRate(
+				'這批晶圓良率穩定超過百分之九十五',
+				'这批晶圆良率稳定超过95%',
+				'zh-TW',
+			),
+		).toBe(0)
+		expect(
+			computeScriptFoldedErrorRate(
+				'本日の architecture review では latency を議論します',
+				'本日のアーキテクチャレビューではレイテンシーを議論します',
+				'ja',
+				[
+					{ source: 'architecture review', variants: ['アーキテクチャレビュー'] },
+					{ source: 'latency', variants: ['レイテンシー'] },
+				],
+			),
+		).toBe(0)
+
+		// 4) AzureMaiBatchAdapter maps hyphenated & 65-language BCP-47 locales only when explicitly passed
+		const seenLocales: Array<string[] | undefined> = []
+		const adapter = new AzureMaiBatchAdapter({
+			baseUrl: 'https://larky.example.com/mai',
+			apiKey: 'lky_test_secret',
+			fetchImpl: (async (_url: URL | RequestInfo, init?: RequestInit) => {
+				const fd = init?.body as FormData
+				const def = JSON.parse(String(fd.get('definition') ?? '{}')) as { locales?: string[] }
+				seenLocales.push(def.locales)
+				return new Response(JSON.stringify({ combinedPhrases: [{ text: 'ok' }] }), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				})
+			}) as unknown as typeof globalThis.fetch,
+		})
+		const wav = buildCanonicalPcm16MonoWav(new Uint8Array(3200), 16000)
+		for (const lang of [
+			undefined,
+			'zh-TW',
+			'as',
+			'bs',
+			'fil',
+			'or',
+			'yue',
+			'ur',
+			'sr',
+			'ka',
+			'km',
+			'lo',
+			'mn',
+			'si',
+			'de-de-en-us',
+		]) {
+			await adapter.transcribeBatch(
+				wav,
+				{ sampleId: 'loc', durationMs: 100, sampleRate: 16000 },
+				lang ? { language: lang } : {},
+				new AbortController().signal,
+			)
+		}
+		expect(seenLocales).toEqual([
+			undefined,
+			['zh-TW'],
+			['as-IN'],
+			['bs-BA'],
+			['fil-PH'],
+			['or-IN'],
+			['yue-CN'],
+			['ur-PK'],
+			['sr-RS'],
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+		])
 	})
 })

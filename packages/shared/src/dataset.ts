@@ -40,6 +40,7 @@ export interface ProbeContractSpec {
 	bgForbiddenTerms?: string[]
 	distractorTerms?: string[]
 	postGapRequiredTerms?: string[]
+	acceptedEquivalents?: Array<{ source: string; variants: string[] }>
 	refVerbatim?: string
 	refClean?: string
 	fillerTerms?: string[]
