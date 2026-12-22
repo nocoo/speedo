@@ -14,6 +14,7 @@ import type {
 	SliceAggregateRecord,
 	SpeedoAppSettings,
 	StreamingVadMode,
+	TranscribeStyle,
 } from '@speedo/shared'
 import { AUDIO_ARBITRATION_PROMPT_VERSION, type AudioArbitrationScope } from '@speedo/shared'
 
@@ -982,6 +983,7 @@ async function handleRun(
 			concurrency: { type: 'string' },
 			'chunk-ms': { type: 'string', default: '100' },
 			'vad-mode': { type: 'string' },
+			'transcribe-style': { type: 'string' },
 			'force-sample-locale': { type: 'boolean', default: false },
 			hotwords: { type: 'string' },
 			'hotwords-file': { type: 'string' },
@@ -1137,10 +1139,21 @@ async function handleRun(
 				  (values['vad-mode'] === 'server_vad' || values['vad-mode'] === 'client_rms')
 				? (values['vad-mode'] as StreamingVadMode)
 				: undefined
+		const rawTranscribeStyle = values['transcribe-style']?.trim().toLowerCase()
+		if (rawTranscribeStyle && rawTranscribeStyle !== 'verbatim' && rawTranscribeStyle !== 'clean') {
+			throw new Error(
+				`Invalid --transcribe-style '${values['transcribe-style']}'. Expected 'verbatim' or 'clean'.`,
+			)
+		}
+		const transcribeStyle: TranscribeStyle | undefined = resumeRecord
+			? resumeRecord.invokeConfig.transcribeStyle
+			: rawTranscribeStyle
+				? (rawTranscribeStyle as TranscribeStyle)
+				: undefined
 
 		if (!values.json) {
 			ctx.write(
-				`${resumeRecord ? `Resuming ${effectiveMode.toUpperCase()} EvalRun ${resumeRecord.runId}` : `Starting ${effectiveMode.toUpperCase()} EvalRun`} | provider=${adapter.providerId} (${adapter.modelVersion}) | dataset=${effectiveSelector.datasetId} | concurrency=${concurrency}${hotwords ? ` | vocab=${hotwords.length}(${hotwordSource})` : ''}`,
+				`${resumeRecord ? `Resuming ${effectiveMode.toUpperCase()} EvalRun ${resumeRecord.runId}` : `Starting ${effectiveMode.toUpperCase()} EvalRun`} | provider=${adapter.providerId} (${adapter.modelVersion}) | dataset=${effectiveSelector.datasetId} | concurrency=${concurrency}${transcribeStyle ? ` | style=${transcribeStyle}` : ''}${hotwords ? ` | vocab=${hotwords.length}(${hotwordSource})` : ''}`,
 			)
 		}
 
@@ -1157,6 +1170,7 @@ async function handleRun(
 				concurrency,
 				chunkMs,
 				...(vadMode ? { vadMode } : {}),
+				...(transcribeStyle ? { transcribeStyle } : {}),
 				...(values['force-sample-locale'] || resumeRecord?.invokeConfig.forceSampleLocale
 					? { forceSampleLocale: true }
 					: {}),
@@ -2231,7 +2245,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   probe <providerId | --all>      Live connectivity & auth check for one or all models
   settings [--set k=v ...]        Inspect redacted settings or update config via dot-paths
   sync-roso                       Import Larky MAI gateway config from ~/.roso/app.sqlite
-  run [options]                   Execute or resume Batch/Streaming evaluation (--provider, --dataset, --mode, --resume <runId>, --concurrency, --dry-run)
+  run [options]                   Execute or resume Batch/Streaming evaluation (--provider, --dataset, --mode, --transcribe-style <verbatim|clean>, --resume <runId>, --concurrency, --dry-run)
   runs [filters]                  List runs (--dataset, --provider, --mode, --status, --limit)
   show <runId>                    Inspect slice aggregates, specialist extMetrics, and per-sample scores (--worst <n>)
   rescore [--run-id <id> | --all] Zero-cost offline rescore from immutable traces

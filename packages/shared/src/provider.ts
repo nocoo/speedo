@@ -3,6 +3,7 @@ import type { SuiteSourceConfig } from './dataset.ts'
 export type DeploymentLocation = 'cloud' | 'local'
 export type EvalMode = 'batch' | 'streaming'
 export type StreamingVadMode = 'server_vad' | 'client_rms'
+export type TranscribeStyle = 'verbatim' | 'clean'
 export type HotwordMechanism =
 	'phrase_list' | 'custom_vocabulary' | 'prompt' | 'initial_prompt' | 'none'
 export type HotwordSource = 'none' | 'suite_glossary' | 'custom' | 'suite_glossary+custom'
@@ -25,6 +26,7 @@ export interface EvalInvokeConfig {
 	hotwords?: string[]
 	hotwordSource?: HotwordSource
 	enableItn?: boolean
+	transcribeStyle?: TranscribeStyle
 	concurrency?: number
 	chunkMs?: number
 	timeoutMs?: number

@@ -129,11 +129,17 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 		// Verified MAI-Transcribe-2.5 contract:
 		// 1. Omit `locales` by default to activate native 65-language LID + code-switching.
 		// 2. Never pass `diarization.maxSpeakers` (rejected with HTTP 400).
+		const enhancedMode: Record<string, unknown> = {
+			enabled: true,
+			model: this.modelName,
+		}
+		if (config.transcribeStyle) {
+			enhancedMode.modelOptions = {
+				transcribeStyle: config.transcribeStyle,
+			}
+		}
 		const definition: Record<string, unknown> = {
-			enhancedMode: {
-				enabled: true,
-				model: this.modelName,
-			},
+			enhancedMode,
 		}
 		if (this.enableDiarization) {
 			definition.diarization = { enabled: true }

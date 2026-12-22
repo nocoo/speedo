@@ -6,7 +6,7 @@ You can inspect all data and control every capability of this local Speedo ASR e
 - **Entrypoint**: \`bun run speedo -- <command> [args] [options]\`
 - **Machine-readable output**: Pass \`--json\` to any read/write command for clean JSON on stdout.
 - **State & Suites**: Runtime state defaults to \`~/.speedo\` (override \`SPEEDO_DATA_DIR\` or \`SPEEDO_HOME\`). Built-in suites (\`smoke-v1.0\`, \`baseline-100-v1.0\`) load from repo \`suites/\` (override \`SPEEDO_BUILTIN_SUITES_DIR\`); external suite folders load from \`app.sqlite\` (\`sources add <path>\`) or \`SPEEDO_SUITE_PATHS\`. Set \`SPEEDO_MOCK_PROVIDERS=1\` for deterministic offline testing.
-- **Web UI**: \`https://speedo.dev.hexly.ai\` (local dev daemon on \`:37069\`).
+- **Web UI**: \`https://speedo.dev.hexly.ai\` (\`bun run start\` serves API + SPA in one prod process on \`:7069\`; \`bun run dev\` runs Vite on \`:7069\` + dev daemon on \`:37069\`).
 
 ---
 
@@ -46,9 +46,10 @@ bun run speedo -- suite-glossary golden-meetings-v1.0 --clear --json
 # Preview matched samples without calling any provider
 bun run speedo -- run --dataset baseline-100-v1.0 --slice entity_and_itn --dry-run
 
-# Execute a Batch evaluation (optionally injecting the Suite's curated glossary)
+# Execute a Batch evaluation (optionally injecting the Suite's curated glossary or MAI transcribeStyle)
 bun run speedo -- run --provider gemini-transcribe-1 --dataset baseline-100-v1.0 --mode batch --concurrency 4 --json
 bun run speedo -- run --provider azure-mai-2.5 --dataset golden-meetings-v1.0 --use-suite-glossary --concurrency 4 --json
+bun run speedo -- run --provider azure-mai-2.5 --dataset enterprise-core-150-v1.0 --transcribe-style clean --concurrency 4 --json
 
 # Execute a Streaming evaluation (server_vad | client_rms, concurrency 1..8)
 bun run speedo -- run --provider gemini-transcribe-live-1 --dataset smoke-v1.0 --mode streaming --vad-mode server_vad --concurrency 2 --json

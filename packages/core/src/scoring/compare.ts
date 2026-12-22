@@ -50,6 +50,12 @@ export function evaluateComparabilityGuard(params: {
 		disclosures.push('ITN configuration differs between baseline and candidate')
 	}
 
+	if (baseline.invokeConfig.transcribeStyle !== candidate.invokeConfig.transcribeStyle) {
+		disclosures.push(
+			`Transcribe style differs between baseline (${baseline.invokeConfig.transcribeStyle ?? 'default'}) and candidate (${candidate.invokeConfig.transcribeStyle ?? 'default'})`,
+		)
+	}
+
 	if (
 		params.baselineCapabilities &&
 		params.candidateCapabilities &&

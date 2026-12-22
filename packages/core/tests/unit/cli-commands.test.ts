@@ -344,6 +344,32 @@ describe('Speedo Agent CLI (runSpeedoCli) Unit Tests', () => {
 		)
 		expect(streamJson.run.mode).toBe('streaming')
 
+		const cleanBatchJson = JSON.parse(
+			await execCli(
+				[
+					'run',
+					'--provider',
+					'mock',
+					'--dataset',
+					datasetId,
+					'--mode',
+					'batch',
+					'--transcribe-style',
+					'clean',
+					'--no-warmup',
+					'--json',
+				],
+				dataDir,
+			),
+		)
+		expect(cleanBatchJson.run.invokeConfig.transcribeStyle).toBe('clean')
+		await expect(
+			execCli(
+				['run', '--provider', 'mock', '--dataset', datasetId, '--transcribe-style', 'bogus'],
+				dataDir,
+			),
+		).rejects.toThrow(/Invalid --transcribe-style/)
+
 		// Runs filtering (text & json)
 		const runsFiltered = JSON.parse(
 			await execCli(
@@ -351,7 +377,7 @@ describe('Speedo Agent CLI (runSpeedoCli) Unit Tests', () => {
 				dataDir,
 			),
 		)
-		expect(runsFiltered.count).toBe(2)
+		expect(runsFiltered.count).toBe(3)
 		expect(await execCli(['runs', '--provider', 'mock'], dataDir)).toContain(run1Id)
 
 		// Show (text & json with --worst & --slice)

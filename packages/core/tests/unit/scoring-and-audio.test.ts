@@ -493,6 +493,21 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 			locales: ['zh-CN'],
 		})
 
+		await adapter.transcribeBatch(
+			wav,
+			{ sampleId: 's2b', durationMs: 100, sampleRate: 16000 },
+			{ transcribeStyle: 'clean' },
+			ac.signal,
+		)
+		expect(capturedDefinition).toEqual({
+			enhancedMode: {
+				enabled: true,
+				model: 'MAI-Transcribe-2.5',
+				modelOptions: { transcribeStyle: 'clean' },
+			},
+			diarization: { enabled: true },
+		})
+
 		await adapter.warmup(wav, {})
 
 		const badAdapter = new AzureMaiBatchAdapter({
@@ -640,7 +655,7 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 				...baseRun,
 				runId: 'run_cand',
 				mode: 'streaming',
-				invokeConfig: { hotwords: ['Beta'], enableItn: false },
+				invokeConfig: { hotwords: ['Beta'], enableItn: false, transcribeStyle: 'clean' },
 			},
 			baselineScores: baseScores,
 			candidateScores: candScores,
@@ -664,7 +679,8 @@ describe('Clustered Paired Bootstrap & Azure MAI Adapter Contract', () => {
 			},
 		})
 		expect(okCompare.guard.comparable).toBe(true)
-		expect(okCompare.guard.disclosures.length).toBe(4)
+		expect(okCompare.guard.disclosures.length).toBe(5)
+		expect(okCompare.guard.disclosures.some((d) => d.includes('Transcribe style'))).toBe(true)
 		expect(okCompare.summary).toEqual({ wins: 4, ties: 2, losses: 0 })
 		expect(okCompare.bySlice.length).toBe(2)
 	})

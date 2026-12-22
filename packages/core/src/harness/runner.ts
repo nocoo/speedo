@@ -171,6 +171,9 @@ export async function executeEvaluationRun(
 		...(options.invokeConfig?.enableItn !== undefined
 			? { enableItn: options.invokeConfig.enableItn }
 			: {}),
+		...(options.invokeConfig?.transcribeStyle
+			? { transcribeStyle: options.invokeConfig.transcribeStyle }
+			: {}),
 		...(options.invokeConfig?.extraParams ? { extraParams: options.invokeConfig.extraParams } : {}),
 	}
 
