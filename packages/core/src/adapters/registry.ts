@@ -10,12 +10,14 @@ import type {
 
 import {
 	DEFAULT_KIWY_BASE_URL,
+	resolveDashScopeCredentials,
 	resolveGeminiCredentials,
 	resolveLarkyMaiCredentials,
 	resolveSperoCredentials,
 } from '../db/app-settings.ts'
 import { AzureMaiBatchAdapter } from './azure-mai-batch.ts'
 import { AzureMaiStreamAdapter, type StreamSocketLike } from './azure-mai-stream.ts'
+import { DASHSCOPE_FUN_ASR_MAX_HOTWORDS, DashScopeFunAsrAdapter } from './dashscope-fun-asr.ts'
 import { GeminiSttAdapter } from './gemini-stt.ts'
 import { GeminiTranscribeBatchAdapter } from './gemini-transcribe-batch.ts'
 import { GeminiTranscribeLiveAdapter } from './gemini-transcribe-live.ts'
@@ -830,6 +832,116 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			} catch (err) {
 				return {
 					providerId: 'odesa-1-pro',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: err instanceof Error ? err.message : String(err),
+				}
+			}
+		},
+	},
+	{
+		providerId: 'fun-asr-realtime',
+		describe: (settings) => {
+			const creds = resolveDashScopeCredentials(settings, process.env)
+			const configured = Boolean(creds.apiKey)
+			return {
+				providerId: 'fun-asr-realtime',
+				adapterKind: 'dashscope-fun-asr',
+				displayName:
+					creds.model === 'fun-asr-realtime' ? 'Fun-ASR Realtime' : `Fun-ASR (${creds.model})`,
+				modelName: creds.model,
+				modelVersion: creds.model,
+				location: 'cloud',
+				capabilities: {
+					supportsBatch: true,
+					supportsStreaming: true,
+					supportsPartials: true,
+					supportsWordTimestamps: true,
+					supportsContextualBiasing: true,
+					hotwordMaxTerms: DASHSCOPE_FUN_ASR_MAX_HOTWORDS,
+					hotwordLimitLabel: `Up to ${DASHSCOPE_FUN_ASR_MAX_HOTWORDS} terms`,
+					hotwordMechanism: 'custom_vocabulary',
+					outputsFormattedText: true,
+				},
+				configured,
+				statusNote: configured
+					? `DashScope API key (${creds.source})`
+					: 'DashScope API key missing (Settings / DASHSCOPE_API_KEY)',
+				description:
+					'Alibaba Tongyi Lab Fun-ASR Realtime (Fun-Realtime-ASR-preview) end-to-end streaming ASR via Bailian duplex WebSocket with word timestamps, 8k/16kHz PCM, ITN, and speech-biasing hotwords.',
+				tags: [
+					'batch',
+					'streaming',
+					'partials',
+					'word-timestamps',
+					'multilingual',
+					'hotwords',
+					'cloud',
+				],
+				supportedLanguages: ['zh', 'en', 'zh-en', 'ja', 'ko', 'fr', 'es', 'de', 'ar'],
+				pricing: {
+					ratePerHourUsd: 0.165,
+					unitLabel: '¥1.19 (~$0.17) / hr',
+					billingModel: 'per_hour',
+					notes: 'Alibaba Cloud Bailian Fun-ASR Realtime (¥0.00033/s)',
+				},
+				integration: {
+					vendorId: 'qwen',
+					vendorName: 'Alibaba Tongyi',
+					family: 'Fun-ASR',
+					protocol: 'DashScope Duplex WebSocket',
+					authMethod: `Bearer Token (sk-* · ${creds.source})`,
+					configGroup: 'dashscope',
+					endpointSummary: `${creds.baseUrl.replace(/^http/, 'ws').replace(/\/api\/v1$/, '')}/api-ws/v1/inference`,
+					docsUrl: 'https://help.aliyun.com/zh/model-studio/fun-asr-realtime-websocket-api',
+				},
+			}
+		},
+		create: (settings, options) => {
+			const creds = resolveDashScopeCredentials(settings, process.env)
+			return new DashScopeFunAsrAdapter({
+				providerId: 'fun-asr-realtime',
+				baseUrl: creds.baseUrl,
+				model: creds.model,
+				apiKey: creds.apiKey,
+				keySource: creds.source,
+				fetchImpl: options?.fetchImpl,
+			})
+		},
+		probe: async (settings, _mockEnabled, fetchImpl) => {
+			const t0 = performance.now()
+			const creds = resolveDashScopeCredentials(settings, process.env)
+			if (!creds.apiKey) {
+				return {
+					providerId: 'fun-asr-realtime',
+					ok: false,
+					latencyMs: Number((performance.now() - t0).toFixed(1)),
+					detail: 'DashScope API key is missing',
+				}
+			}
+			try {
+				const res = await fetchImpl(`${creds.baseUrl}/models?page_no=1&page_size=1`, {
+					headers: { Authorization: `Bearer ${creds.apiKey}` },
+					signal: AbortSignal.timeout(4000),
+				})
+				const latencyMs = Number((performance.now() - t0).toFixed(1))
+				if (!res.ok) {
+					return {
+						providerId: 'fun-asr-realtime',
+						ok: false,
+						latencyMs,
+						detail: `HTTP ${res.status} at ${creds.baseUrl}/models (${creds.source})`,
+					}
+				}
+				return {
+					providerId: 'fun-asr-realtime',
+					ok: true,
+					latencyMs,
+					detail: `DashScope ${creds.model} reachable (key=${creds.source})`,
+				}
+			} catch (err) {
+				return {
+					providerId: 'fun-asr-realtime',
 					ok: false,
 					latencyMs: Number((performance.now() - t0).toFixed(1)),
 					detail: err instanceof Error ? err.message : String(err),

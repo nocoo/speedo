@@ -423,6 +423,11 @@ export type SettingsUpdatePatch = {
 		model: string
 		apiKey: string
 	}>
+	dashscope?: Partial<{
+		baseUrl: string
+		model: string
+		apiKey: string
+	}>
 	localWhisper?: Partial<{ baseUrl: string; model: string }>
 	localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
 	magpie?: Partial<{ baseUrl: string; model: string; decisionModel: string; apiKey: string }>

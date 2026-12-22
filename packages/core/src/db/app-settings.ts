@@ -94,15 +94,24 @@ export interface ResolvedGeminiCredentials {
 
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 const DEFAULT_SPERO_BASE_URL = 'https://api.spero.audio/v1'
+const DEFAULT_DASHSCOPE_BASE_URL = 'https://dashscope.aliyuncs.com/api/v1'
 export const DEFAULT_KIWY_BASE_URL = 'http://127.0.0.1:37070/v1'
 
 export type SperoKeySource = 'settings' | 'env' | 'none'
+export type DashScopeKeySource = 'settings' | 'env' | 'none'
 
 export interface ResolvedSperoCredentials {
 	apiKey: string
 	baseUrl: string
 	model: string
 	source: SperoKeySource
+}
+
+export interface ResolvedDashScopeCredentials {
+	apiKey: string
+	baseUrl: string
+	model: string
+	source: DashScopeKeySource
 }
 
 export interface ResolvedLarkyMaiCredentials {
@@ -301,6 +310,29 @@ export function resolveSperoCredentials(
 	return { apiKey: '', baseUrl, model, source: 'none' }
 }
 
+export function resolveDashScopeCredentials(
+	settings: SpeedoAppSettings,
+	env: Record<string, string | undefined> = process.env,
+): ResolvedDashScopeCredentials {
+	const baseUrl = (
+		settings.dashscope?.baseUrl?.trim() ||
+		env.DASHSCOPE_BASE_URL?.trim() ||
+		DEFAULT_DASHSCOPE_BASE_URL
+	).replace(/\/+$/, '')
+	const model =
+		settings.dashscope?.model?.trim() || env.DASHSCOPE_MODEL?.trim() || 'fun-asr-realtime'
+
+	const savedKey = settings.dashscope?.apiKey?.trim() || ''
+	if (savedKey) {
+		return { apiKey: savedKey, baseUrl, model, source: 'settings' }
+	}
+	const envKey = env.DASHSCOPE_API_KEY?.trim() || ''
+	if (envKey) {
+		return { apiKey: envKey, baseUrl, model, source: 'env' }
+	}
+	return { apiKey: '', baseUrl, model, source: 'none' }
+}
+
 function mergeLocalEngines(
 	base: Record<string, LocalEngineSettings>,
 	patch?: Record<string, Partial<LocalEngineSettings>>,
@@ -349,6 +381,11 @@ export function defaultSpeedoSettings(
 			model: env.SPERO_MODEL?.trim() || 'odesa-1-pro',
 			apiKey: env.SPERO_API_KEY?.trim() || '',
 		},
+		dashscope: {
+			baseUrl: (env.DASHSCOPE_BASE_URL?.trim() || DEFAULT_DASHSCOPE_BASE_URL).replace(/\/+$/, ''),
+			model: env.DASHSCOPE_MODEL?.trim() || 'fun-asr-realtime',
+			apiKey: env.DASHSCOPE_API_KEY?.trim() || '',
+		},
 		localWhisper: {
 			baseUrl: (env.LOCAL_WHISPER_BASE_URL?.trim() || DEFAULT_KIWY_BASE_URL).replace(/\/+$/, ''),
 			model: env.LOCAL_WHISPER_MODEL?.trim() || 'whisper-large-v3-turbo',
@@ -394,6 +431,7 @@ export function redactSpeedoSettings(
 	const resolvedLarky = resolveLarkyMaiCredentials(settings, env, larkyConfigPath)
 	const resolvedGemini = resolveGeminiCredentials(settings, env, magpieProvidersPath)
 	const resolvedSpero = resolveSperoCredentials(settings, env)
+	const resolvedDashScope = resolveDashScopeCredentials(settings, env)
 	return {
 		azureMai: {
 			baseUrl: resolvedLarky.baseUrl,
@@ -418,6 +456,12 @@ export function redactSpeedoSettings(
 			model: resolvedSpero.model,
 			hasApiKey: Boolean(resolvedSpero.apiKey),
 			keySource: resolvedSpero.source,
+		},
+		dashscope: {
+			baseUrl: resolvedDashScope.baseUrl,
+			model: resolvedDashScope.model,
+			hasApiKey: Boolean(resolvedDashScope.apiKey),
+			keySource: resolvedDashScope.source,
 		},
 		localWhisper: { ...settings.localWhisper },
 		localEngines: mergeLocalEngines(settings.localEngines),
@@ -511,6 +555,7 @@ export class AppSettingsStore {
 				},
 				gemini: { ...defaults.gemini, ...saved.gemini },
 				spero: { ...defaults.spero, ...saved.spero },
+				dashscope: { ...defaults.dashscope, ...saved.dashscope },
 				localWhisper: { ...defaults.localWhisper, ...saved.localWhisper },
 				localEngines: mergeLocalEngines(defaults.localEngines, saved.localEngines),
 				magpie: { ...defaults.magpie, ...saved.magpie },
@@ -544,6 +589,7 @@ export class AppSettingsStore {
 		azureMai?: Partial<SpeedoAppSettings['azureMai']>
 		gemini?: Partial<SpeedoAppSettings['gemini']>
 		spero?: Partial<SpeedoAppSettings['spero']>
+		dashscope?: Partial<SpeedoAppSettings['dashscope']>
 		localWhisper?: Partial<SpeedoAppSettings['localWhisper']>
 		localEngines?: Record<string, Partial<LocalEngineSettings>>
 		magpie?: Partial<SpeedoAppSettings['magpie']>
@@ -567,6 +613,7 @@ export class AppSettingsStore {
 			!rawAzureKey || shouldKeepMaskedAzureKey ? this.current.azureMai.apiKey : rawAzureKey
 		const nextGeminiKey = patch.gemini?.apiKey?.trim()
 		const nextSperoKey = patch.spero?.apiKey?.trim()
+		const nextDashScopeKey = patch.dashscope?.apiKey?.trim()
 		const nextMagpieKey = patch.magpie?.apiKey?.trim()
 		this.current = {
 			azureMai: {
@@ -595,6 +642,16 @@ export class AppSettingsStore {
 				baseUrl: (patch.spero?.baseUrl?.trim() || this.current.spero.baseUrl).replace(/\/+$/, ''),
 				model: patch.spero?.model?.trim() || this.current.spero.model,
 				apiKey: nextSperoKey || this.current.spero.apiKey,
+			},
+			dashscope: {
+				...this.current.dashscope,
+				...patch.dashscope,
+				baseUrl: (patch.dashscope?.baseUrl?.trim() || this.current.dashscope.baseUrl).replace(
+					/\/+$/,
+					'',
+				),
+				model: patch.dashscope?.model?.trim() || this.current.dashscope.model,
+				apiKey: nextDashScopeKey || this.current.dashscope.apiKey,
 			},
 			localWhisper: {
 				...this.current.localWhisper,

@@ -139,6 +139,11 @@ export interface SpeedoAppSettings {
 		model: string
 		apiKey: string
 	}
+	dashscope: {
+		baseUrl: string
+		model: string
+		apiKey: string
+	}
 	localWhisper: {
 		baseUrl: string
 		model: string
@@ -179,6 +184,12 @@ export interface RedactedAppSettings {
 		hasApiKey: boolean
 		keySource: 'settings' | 'env' | 'none'
 	}
+	dashscope: {
+		baseUrl: string
+		model: string
+		hasApiKey: boolean
+		keySource: 'settings' | 'env' | 'none'
+	}
 	localWhisper: {
 		baseUrl: string
 		model: string
@@ -202,7 +213,7 @@ export interface ProviderPricingInfo {
 }
 
 export type ProviderConfigGroup =
-	'azureMai' | 'gemini' | 'spero' | 'localWhisper' | 'localEngine' | 'none'
+	'azureMai' | 'gemini' | 'spero' | 'dashscope' | 'localWhisper' | 'localEngine' | 'none'
 
 export interface ProviderIntegrationSpec {
 	vendorId: string

@@ -117,6 +117,11 @@ export function ModelDetailView({
 			model: string
 			apiKey: string
 		}>
+		dashscope?: Partial<{
+			baseUrl: string
+			model: string
+			apiKey: string
+		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>
 		localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
 	}) => Promise<void>

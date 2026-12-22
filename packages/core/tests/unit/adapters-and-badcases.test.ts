@@ -936,6 +936,7 @@ describe('WAV Resampler, Redaction, BadCase Analyzer & Magpie Parser', () => {
 				'gemini-2.5-flash',
 				'gemini-3.8-flash',
 				'odesa-1-pro',
+				'fun-asr-realtime',
 				'local-whisper-http',
 				'qwen3-asr',
 				'cohere-transcribe-2',

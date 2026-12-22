@@ -18,6 +18,7 @@ const CANONICAL_FALLBACK_NAMES: Record<string, string> = {
 	'gemini-2.5-flash': 'Gemini 2.5 Flash',
 	'gemini-3.8-flash': 'Gemini 3.8 Flash',
 	'odesa-1-pro': 'Odesa-1 Pro',
+	'fun-asr-realtime': 'Fun-ASR Realtime',
 	'local-whisper-http': 'Whisper Large v3 Turbo',
 	'qwen3-asr': 'Qwen3-ASR 1.7B',
 	'cohere-transcribe-2': 'Cohere Transcribe 2',
@@ -100,6 +101,14 @@ export function inferVendorFromProviderId(providerId: string): {
 			vendorId: 'elevenlabs',
 			vendorName: 'ElevenLabs',
 			family: 'Scribe',
+			location: 'cloud',
+		}
+	}
+	if (id.includes('fun-asr') || id.includes('dashscope')) {
+		return {
+			vendorId: 'qwen',
+			vendorName: 'Alibaba Tongyi',
+			family: 'Fun-ASR',
 			location: 'cloud',
 		}
 	}

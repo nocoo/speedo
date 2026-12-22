@@ -249,6 +249,12 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		expect(inferVendorFromProviderId('assemblyai-universal').vendorId).toBe('assemblyai')
 		expect(inferVendorFromProviderId('elevenlabs-scribe').vendorId).toBe('elevenlabs')
 		expect(inferVendorFromProviderId('qwen-audio').vendorId).toBe('qwen')
+		expect(inferVendorFromProviderId('fun-asr-realtime')).toEqual({
+			vendorId: 'qwen',
+			vendorName: 'Alibaba Tongyi',
+			family: 'Fun-ASR',
+			location: 'cloud',
+		})
 		expect(inferVendorFromProviderId('qwen3-asr')).toEqual({
 			vendorId: 'qwen',
 			vendorName: 'Qwen',

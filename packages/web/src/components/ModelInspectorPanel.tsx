@@ -91,6 +91,11 @@ export function ModelInspectorPanel({
 			model: string
 			apiKey: string
 		}>
+		dashscope?: Partial<{
+			baseUrl: string
+			model: string
+			apiKey: string
+		}>
 		localWhisper?: Partial<{ baseUrl: string; model: string }>
 		localEngines?: Record<string, Partial<{ baseUrl: string; model: string }>>
 	}) => Promise<void>
@@ -137,6 +142,14 @@ export function ModelInspectorPanel({
 	const [speroModel, setSperoModel] = useState(settings?.spero?.model ?? 'odesa-1-pro')
 	const [speroApiKey, setSperoApiKey] = useState('')
 
+	const [dashscopeUrl, setDashscopeUrl] = useState(
+		settings?.dashscope?.baseUrl ?? 'https://dashscope.aliyuncs.com/api/v1',
+	)
+	const [dashscopeModel, setDashscopeModel] = useState(
+		settings?.dashscope?.model ?? 'fun-asr-realtime',
+	)
+	const [dashscopeApiKey, setDashscopeApiKey] = useState('')
+
 	const [whisperUrl, setWhisperUrl] = useState(
 		settings?.localWhisper.baseUrl ?? 'http://127.0.0.1:37070/v1',
 	)
@@ -175,6 +188,11 @@ export function ModelInspectorPanel({
 			setSperoModel(settings.spero.model)
 		}
 		setSperoApiKey('')
+		if (settings.dashscope) {
+			setDashscopeUrl(settings.dashscope.baseUrl)
+			setDashscopeModel(settings.dashscope.model)
+		}
+		setDashscopeApiKey('')
 		setWhisperUrl(settings.localWhisper.baseUrl)
 		setWhisperModel(settings.localWhisper.model)
 	}, [settings])
@@ -257,6 +275,15 @@ export function ModelInspectorPanel({
 						...(speroApiKey.trim() ? { apiKey: speroApiKey.trim() } : {}),
 					},
 				})
+			} else if (integration.configGroup === 'dashscope') {
+				await onSaveIntegration({
+					dashscope: {
+						baseUrl: dashscopeUrl,
+						model: dashscopeModel,
+						...(dashscopeApiKey.trim() ? { apiKey: dashscopeApiKey.trim() } : {}),
+					},
+				})
+				setDashscopeApiKey('')
 			} else if (integration.configGroup === 'localWhisper') {
 				await onSaveIntegration({
 					localWhisper: {
@@ -520,6 +547,52 @@ export function ModelInspectorPanel({
 												source: settings.spero.keySource,
 											})
 										: t('models.inspector.form.speroKeyPlaceholderUnset')
+								}
+							/>
+						</Field>
+						<div className="pt-1">
+							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
+								<Save className="mr-1.5 size-3.5" />
+								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
+							</Button>
+						</div>
+					</>
+				) : integration.configGroup === 'dashscope' ? (
+					<>
+						<Field label={t('models.inspector.form.dashscopeBaseUrl')}>
+							<Input value={dashscopeUrl} onChange={(e) => setDashscopeUrl(e.target.value)} />
+						</Field>
+						<Field label={t('models.inspector.form.dashscopeModel')}>
+							<Input value={dashscopeModel} onChange={(e) => setDashscopeModel(e.target.value)} />
+						</Field>
+						<Field
+							label={
+								<span className="inline-flex items-center gap-2">
+									<span>{t('models.inspector.form.dashscopeApiKey')}</span>
+									<InfoBadge
+										tone={settings?.dashscope?.hasApiKey ? 'success' : 'neutral'}
+										variant="soft"
+										dot
+									>
+										{settings?.dashscope?.hasApiKey
+											? t('models.inspector.form.sourcePrefix', {
+													source: settings.dashscope.keySource,
+												})
+											: t('models.inspector.form.notSet')}
+									</InfoBadge>
+								</span>
+							}
+						>
+							<Input
+								type="password"
+								value={dashscopeApiKey}
+								onChange={(e) => setDashscopeApiKey(e.target.value)}
+								placeholder={
+									settings?.dashscope?.hasApiKey
+										? t('models.inspector.form.keyPlaceholderSet', {
+												source: settings.dashscope.keySource,
+											})
+										: t('models.inspector.form.dashscopeKeyPlaceholderUnset')
 								}
 							/>
 						</Field>
