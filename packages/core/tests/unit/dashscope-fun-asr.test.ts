@@ -11,6 +11,7 @@ import {
 	DashScopeFunAsrAdapter,
 	mergeDashScopeWords,
 	resolveDashScopeLanguageHints,
+	sanitizeDashScopeHotword,
 } from '../../src/adapters/dashscope-fun-asr.ts'
 import {
 	listProviderDescriptors,
@@ -169,6 +170,9 @@ describe('DashScopeFunAsrAdapter & Integration', () => {
 		expect(resolveDashScopeLanguageHints('multi')).toBeUndefined()
 		expect(resolveDashScopeLanguageHints('en-US')).toEqual(['en'])
 		expect(resolveDashScopeLanguageHints('zh-CN')).toEqual(['zh'])
+		expect(sanitizeDashScopeHotword('  Solange Rodríguez   Pappe ')).toBe('Solange Rodriguez Pappe')
+		expect(sanitizeDashScopeHotword('Kermack-McKendrick')).toBe('Kermack-McKendrick')
+		expect(sanitizeDashScopeHotword('极速借呗')).toBe('极速借呗')
 
 		expect(mergeDashScopeWords([])).toEqual([])
 		expect(
@@ -416,6 +420,38 @@ describe('DashScopeFunAsrAdapter & Integration', () => {
 			new AbortController().signal,
 		)
 		await abortSession.abort()
+
+		// Idle drain timer resets on incoming result-generated events instead of truncating long clips
+		const slowDrainFake = createFakeDashScopeSocket({ skipTaskFinished: true })
+		const slowDrainAdapter = new DashScopeFunAsrAdapter({
+			apiKey: 'sk-drain',
+			finishTimeoutMs: 40,
+			wsFactory: () => slowDrainFake.socket,
+		})
+		const drainSession = await slowDrainAdapter.openStreamSession(
+			{ sampleId: 's_long', durationMs: 5000, sampleRate: 16000 },
+			{},
+			new AbortController().signal,
+		)
+		const drainEvents: StreamNormalizedEvent[] = []
+		const drainConsumer = (async () => {
+			for await (const ev of drainSession.events()) drainEvents.push(ev)
+		})()
+		const finishPromise = drainSession.finishAudio()
+		await Bun.sleep(25)
+		slowDrainFake.emit('message', {
+			data: JSON.stringify({
+				header: { event: 'result-generated' },
+				payload: { output: { sentence: { text: 'part two.', sentence_end: true } } },
+			}),
+		})
+		await Bun.sleep(25)
+		slowDrainFake.emit('message', {
+			data: JSON.stringify({ header: { event: 'task-finished' } }),
+		})
+		await finishPromise
+		await drainConsumer
+		expect(drainEvents.some((e) => e.type === 'final' && e.segmentText === 'part two.')).toBe(true)
 
 		// Vocabulary creation error propagates cleanly
 		const vocabErrAdapter = new DashScopeFunAsrAdapter({

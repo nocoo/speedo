@@ -96,6 +96,14 @@ export function resolveDashScopeLanguageHints(lang?: string): string[] | undefin
 
 const CJK_CHAR_RE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/
 
+/**
+ * Normalize hotword text for DashScope `speech-biasing`, which rejects combining
+ * Latin diacritics (e.g. `í`, `é`, `ü`) with HTTP 400 `vocabulary format invalid`.
+ */
+export function sanitizeDashScopeHotword(raw: string): string {
+	return raw.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim()
+}
+
 export function mergeDashScopeWords(rawWords?: readonly DashScopeWordItem[]): ReportedWordTiming[] {
 	if (!rawWords || rawWords.length === 0) return []
 	const out: ReportedWordTiming[] = []
@@ -174,7 +182,7 @@ export class DashScopeFunAsrAdapter implements AsrModelAdapter {
 			((url, headers) =>
 				new WebSocket(url, { headers } as unknown as string) as unknown as StreamSocketLike)
 		this.handshakeTimeoutMs = options.handshakeTimeoutMs ?? 15_000
-		this.finishTimeoutMs = options.finishTimeoutMs ?? 15_000
+		this.finishTimeoutMs = options.finishTimeoutMs ?? 20_000
 	}
 
 	async warmup(sampleWavBuffer: Uint8Array, config: EvalInvokeConfig): Promise<void> {
@@ -200,7 +208,7 @@ export class DashScopeFunAsrAdapter implements AsrModelAdapter {
 		const deduped: string[] = []
 		const seen = new Set<string>()
 		for (const raw of hotwords) {
-			const cleaned = raw.trim()
+			const cleaned = sanitizeDashScopeHotword(raw)
 			if (!cleaned) continue
 			const key = cleaned.toLowerCase()
 			if (seen.has(key)) continue
@@ -440,6 +448,7 @@ export class DashScopeFunAsrAdapter implements AsrModelAdapter {
 		let activeText = ''
 		let taskFinished = false
 		let resolveFinishWaiter: (() => void) | null = null
+		let onDrainProgress: (() => void) | null = null
 
 		const buildCumulative = (interim = ''): string => {
 			const parts = interim.trim() ? [...committedSegments, interim.trim()] : committedSegments
@@ -566,6 +575,7 @@ export class DashScopeFunAsrAdapter implements AsrModelAdapter {
 					return
 				}
 				if (eventName === 'result-generated') {
+					onDrainProgress?.()
 					const sentence = msg.payload?.output?.sentence
 					if (!sentence || sentence.heartbeat) return
 					const segText = (sentence.text ?? '').trim()
@@ -628,15 +638,28 @@ export class DashScopeFunAsrAdapter implements AsrModelAdapter {
 							resolveWait()
 							return
 						}
-						const timer = setTimeout(() => {
-							resolveFinishWaiter = null
-							resolveWait()
-						}, finishTimeoutMs)
-						resolveFinishWaiter = () => {
-							clearTimeout(timer)
+						const maxWaitMs = Math.max(
+							finishTimeoutMs * 4,
+							Math.round(sampleMeta.durationMs * 1.5) + 30_000,
+						)
+						let done = false
+						const finish = () => {
+							if (done) return
+							done = true
+							clearTimeout(idleTimer)
+							clearTimeout(maxTimer)
+							onDrainProgress = null
 							resolveFinishWaiter = null
 							resolveWait()
 						}
+						let idleTimer = setTimeout(finish, finishTimeoutMs)
+						const maxTimer = setTimeout(finish, maxWaitMs)
+						onDrainProgress = () => {
+							if (done) return
+							clearTimeout(idleTimer)
+							idleTimer = setTimeout(finish, finishTimeoutMs)
+						}
+						resolveFinishWaiter = finish
 					})
 				}
 				pushEvent({
