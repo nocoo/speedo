@@ -60,7 +60,7 @@ import {
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { computePageBounds } from '../viewmodels/pagination.state.ts'
 
-const CARDS_PER_PAGE = 12
+const CARDS_PER_PAGE = 18
 
 export function ModelsView({
 	entries,
