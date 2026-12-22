@@ -505,9 +505,19 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			expect((await call('/api/settings/sync-roso', { method: 'POST' })).status).toBe(200)
 			expect((await call('/api/stt/providers/mock/probe', { method: 'POST' })).status).toBe(200)
 			expect((await call('/api/does-not-exist')).status).toBe(404)
-			expect((await call('/')).status).toBe(200)
-			expect((await call('/assets/app.js')).status).toBe(200)
-			expect((await call('/unknown-spa-route')).status).toBe(200)
+			const rootRes = await call('/')
+			expect(rootRes.status).toBe(200)
+			expect(rootRes.headers.get('cache-control')).toBe('no-cache')
+			expect((await call('/', { method: 'HEAD' })).status).toBe(200)
+
+			const assetRes = await call('/assets/app.js')
+			expect(assetRes.status).toBe(200)
+			expect(assetRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+			expect((await call('/assets/missing.js')).status).toBe(404)
+
+			const spaRes = await call('/unknown-spa-route')
+			expect(spaRes.status).toBe(200)
+			expect(spaRes.headers.get('cache-control')).toBe('no-cache')
 		} finally {
 			router.close()
 		}

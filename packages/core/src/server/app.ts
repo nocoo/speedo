@@ -1556,7 +1556,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				return errorResponse('API endpoint not found', 404)
 			}
 
-			if (staticDir && req.method === 'GET') {
+			if (staticDir && (req.method === 'GET' || req.method === 'HEAD')) {
 				const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '')
 				const candidate = resolve(staticDir, relPath)
 				if (
@@ -1564,12 +1564,29 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					existsSync(candidate) &&
 					statSync(candidate).isFile()
 				) {
-					return new Response(Bun.file(candidate))
+					const file = Bun.file(candidate)
+					const headers: Record<string, string> = {
+						'Cache-Control': pathname.startsWith('/assets/')
+							? 'public, max-age=31536000, immutable'
+							: 'no-cache',
+					}
+					if (relPath === 'index.html') {
+						headers['Content-Type'] = 'text/html; charset=utf-8'
+					} else if (file.type) {
+						headers['Content-Type'] = file.type
+					}
+					return new Response(req.method === 'HEAD' ? null : file, { headers })
+				}
+				if (pathname.startsWith('/assets/')) {
+					return errorResponse('Asset not found', 404)
 				}
 				const indexHtml = join(staticDir, 'index.html')
 				if (existsSync(indexHtml)) {
-					return new Response(Bun.file(indexHtml), {
-						headers: { 'Content-Type': 'text/html; charset=utf-8' },
+					return new Response(req.method === 'HEAD' ? null : Bun.file(indexHtml), {
+						headers: {
+							'Content-Type': 'text/html; charset=utf-8',
+							'Cache-Control': 'no-cache',
+						},
 					})
 				}
 			}

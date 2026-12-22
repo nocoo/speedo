@@ -39,7 +39,8 @@ bun run speedo -- sources add /path/to/teams-eval-cases --label "Teams Eval Case
 
 # 3. 同步 roso 的 Larky MAI / Magpie 配置（存入 ~/.speedo/app.sqlite），启动本地 Web 工作台 (https://speedo.dev.hexly.ai)
 bun run speedo -- sync-roso
-bun run dev
+bun run start   # 单进程生产模式（低内存，直接监听 :7069 托管静态产物 + API）
+# bun run dev   # 开发热更新模式（Vite :7069 + watch daemon :37069）
 
 # 4. 或通过 CLI 直接运行 Batch / Streaming 评测与离线重算
 bun run speedo -- run --provider azure-mai-2-stream --dataset smoke-v1.0 --mode streaming

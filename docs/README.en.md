@@ -39,7 +39,8 @@ bun run speedo -- sources add /path/to/teams-eval-cases --label "Teams Eval Case
 
 # 3. Sync Larky MAI / Magpie settings into ~/.speedo/app.sqlite and launch the local Web Dashboard (https://speedo.dev.hexly.ai)
 bun run speedo -- sync-roso
-bun run dev
+bun run start   # Single-process production mode (low memory, serves built SPA + API on :7069)
+# bun run dev   # Dev HMR mode (Vite :7069 + watch daemon :37069)
 
 # 4. Or invoke Batch / Streaming CLI evaluations and offline rescore directly
 bun run speedo -- run --provider azure-mai-2-stream --dataset smoke-v1.0 --mode streaming

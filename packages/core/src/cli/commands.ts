@@ -2154,6 +2154,7 @@ async function handleServe(
 	})
 	const port = Number.parseInt(values.port ?? '37069', 10)
 	const hostname = values.host ?? '127.0.0.1'
+	const staticDir = values['static-dir'] ? resolve(values['static-dir']) : undefined
 	const handle = createSpeedoServer({
 		port,
 		hostname,
@@ -2162,9 +2163,11 @@ async function handleServe(
 		extraSuitePaths: ctx.extraSuitePaths,
 		builtinTtsSuitesDir: ctx.builtinTtsSuitesDir,
 		extraTtsSuitePaths: ctx.extraTtsSuitePaths,
-		...(values['static-dir'] ? { staticDir: resolve(values['static-dir']) } : {}),
+		...(staticDir ? { staticDir } : {}),
 	})
-	ctx.write(`Speedo daemon listening on ${handle.url} (dataDir=${ctx.dataDir})`)
+	ctx.write(
+		`Speedo daemon listening on ${handle.url} (dataDir=${ctx.dataDir}${staticDir ? `, staticDir=${staticDir}` : ''})`,
+	)
 	const shutdown = () => {
 		handle.stop()
 		process.exit(0)
@@ -2243,6 +2246,6 @@ Commands (append --json on read/write commands for machine-readable JSON):
   groups [create]                 List eval groups or create one (--name <n> --runs <id1,id2>)
   ai <list | show <evalId>>       List or inspect saved AI diagnostic evaluations
   tts <subcommand>                TTS eval suites, models, voices, run, runs, show, rescore
-  serve [--port 37069]            Start local HTTP/SSE/Range Audio API server
+  serve [--port 37069] [--static-dir <dir>] Start local HTTP/SSE/Range Audio API (+ optional SPA) server
 `
 }

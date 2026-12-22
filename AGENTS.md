@@ -5,7 +5,7 @@ Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Provide
 
 ## Commands & Pitfalls
 
-- Dev: `bun run dev` starts daemon (`127.0.0.1:37069`) + Vite UI (`127.0.0.1:7069` -> `https://speedo.dev.hexly.ai`); MAI Transcribe routes exclusively through Larky Gateway (`LARKY_MAI_BASE_URL` / `LARKY_API_KEY`, falling back to `~/.config/larky/keys/speedo.env` outside tests).
+- Dev / Prod: `bun run dev` starts daemon (`127.0.0.1:37069`) + Vite UI (`127.0.0.1:7069` -> `https://speedo.dev.hexly.ai`); `bun run start` builds `packages/web/dist` and serves API + SPA in a single low-memory Bun process on `127.0.0.1:7069` (same Caddy route). MAI Transcribe routes exclusively through Larky Gateway (`LARKY_MAI_BASE_URL` / `LARKY_API_KEY`, falling back to `~/.config/larky/keys/speedo.env` outside tests).
 - CLI: `bun run speedo -- <sources|datasets|sync-roso|run|align|rescore --all>` (`sync-roso` imports Larky MAI gateway config from `~/.roso/app.sqlite` into `~/.speedo/app.sqlite`; `sources add <path>` mounts external suite repos).
 - Seeding: `uv run scripts/seed_dataset.py --preset <baseline-100|all-extended> --datasets-root <dir>`; seed env names live in `.env.example`.
 - Tests: `bun run test:e2e` runs Chromium on `127.0.0.1:27069` against prebuilt `packages/web/dist` (`bun run build` first; `SPEEDO_MOCK_PROVIDERS=1`).
@@ -42,6 +42,6 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 
 | Lane | Endpoint / State | Boundary |
 | --- | --- | --- |
-| Dev | `https://speedo.dev.hexly.ai` (`:7069`), daemon `:37069`, `~/.speedo/` | Runtime DBs & traces (`~/.speedo/`), built-in `suites/`, external mounted repos |
+| Dev / Prod | `https://speedo.dev.hexly.ai` (`:7069`), dev daemon `:37069`, `~/.speedo/` | Runtime DBs & traces (`~/.speedo/`), built-in `suites/`, external mounted repos |
 | Local ASR / Align | Kiwy (`127.0.0.1:37070/v1`, `kiwy.dev.hexly.ai`) | Unified local ASR & `Qwen3-ForcedAligner-0.6B` gateway |
 | Tests | Unit/L3: port `0` + `mkdtempSync` + explicit `builtinSuitesDir`; L4: `127.0.0.1:27069` | Synthetic WAV fixtures & deterministic mock adapter only |
