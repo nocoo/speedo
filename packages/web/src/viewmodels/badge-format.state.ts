@@ -1,4 +1,10 @@
-import type { HotwordMechanism, ProviderCapabilities } from '@speedo/shared'
+import type {
+	CapabilityExclusionTarget,
+	DiarizationMode,
+	HotwordMechanism,
+	ProviderCapabilities,
+	VadModeCapability,
+} from '@speedo/shared'
 
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
 
@@ -63,6 +69,123 @@ export function formatHotwordCapacityFull(
 	return mech
 		? translate(locale, 'badge.hotword.supportedWithMech', { limit, mech })
 		: translate(locale, 'badge.hotword.supported', { limit })
+}
+
+const DIARIZATION_MODE_KEYS: Record<DiarizationMode, MessageKey> = {
+	none: 'badge.diarization.none',
+	native_batch: 'badge.diarization.nativeBatch',
+	native_streaming: 'badge.diarization.nativeStreaming',
+	native_both: 'badge.diarization.nativeBoth',
+	paired_local: 'badge.diarization.pairedLocal',
+}
+
+export function formatDiarizationModeLabel(
+	capabilities: ProviderCapabilities,
+	locale: Locale = 'en',
+): string {
+	const mode: DiarizationMode =
+		capabilities.diarization?.mode ?? (capabilities.supportsDiarization ? 'native_batch' : 'none')
+	return translate(locale, DIARIZATION_MODE_KEYS[mode])
+}
+
+export function formatDiarizationBadge(
+	capabilities: ProviderCapabilities,
+	locale: Locale = 'en',
+): string | null {
+	const mode = capabilities.diarization?.mode
+	if (mode === 'paired_local') {
+		return translate(locale, 'badge.diarization.pillPaired')
+	}
+	if (!capabilities.supportsDiarization) return null
+	const max = capabilities.diarization?.maxSpeakers
+	if (max && max > 0) {
+		return translate(locale, 'badge.diarization.pillMax', { max })
+	}
+	return translate(locale, 'badge.diarization.pill')
+}
+
+export function formatDurationLimitSec(sec: number): string {
+	if (sec >= 3600 && sec % 3600 === 0) return `${sec / 3600}h`
+	if (sec >= 60 && sec % 60 === 0) return `${sec / 60}m`
+	return `${sec}s`
+}
+
+export function formatDiarizationFull(
+	capabilities: ProviderCapabilities,
+	locale: Locale = 'en',
+): string {
+	const modeLabel = formatDiarizationModeLabel(capabilities, locale)
+	const spec = capabilities.diarization
+	if (!capabilities.supportsDiarization && spec?.mode !== 'paired_local') {
+		return modeLabel
+	}
+	const sep = locale === 'zh' ? ' · ' : ' · '
+	const parts: string[] = [modeLabel]
+	if (spec?.granularity === 'word') {
+		parts.push(translate(locale, 'badge.diarization.word'))
+	} else if (spec?.granularity === 'turn') {
+		parts.push(translate(locale, 'badge.diarization.turn'))
+	}
+	if (spec?.maxSpeakers && spec.maxSpeakers > 0) {
+		parts.push(translate(locale, 'badge.diarization.maxSpeakers', { max: spec.maxSpeakers }))
+	}
+	if (spec?.maxDurationSec && spec.maxDurationSec > 0) {
+		parts.push(`≤${formatDurationLimitSec(spec.maxDurationSec)}`)
+	}
+	return parts.join(sep)
+}
+
+export function formatSampleRates(rates: readonly number[]): string {
+	if (rates.length === 0) return '16kHz'
+	return [...rates]
+		.sort((a, b) => a - b)
+		.map((hz) => `${(hz / 1000).toFixed(1).replace(/\.0$/, '')}kHz`)
+		.join(' / ')
+}
+
+export function formatMemoryFootprint(memoryFootprintMb: number): string {
+	if (memoryFootprintMb >= 1000) {
+		return `${(memoryFootprintMb / 1000).toFixed(1)} GB`
+	}
+	return `${Math.round(memoryFootprintMb)} MB`
+}
+
+const VAD_MODE_KEYS: Record<VadModeCapability, MessageKey> = {
+	server_vad: 'badge.vad.serverVad',
+	client_rms: 'badge.vad.clientRms',
+	server_eot: 'badge.vad.serverEot',
+}
+
+export function formatVadModes(
+	modes: readonly VadModeCapability[] | undefined,
+	locale: Locale = 'en',
+): string {
+	if (!modes || modes.length === 0) return '—'
+	return modes.map((m) => translate(locale, VAD_MODE_KEYS[m])).join(' / ')
+}
+
+const EXCLUSION_TARGET_KEYS: Record<CapabilityExclusionTarget, MessageKey> = {
+	hotwords: 'badge.exclusion.hotwords',
+	wordTimestamps: 'badge.exclusion.wordTimestamps',
+	diarization: 'badge.exclusion.diarization',
+}
+
+export function formatExclusionTargets(
+	targets: readonly CapabilityExclusionTarget[] | undefined,
+	locale: Locale = 'en',
+): string | null {
+	if (!targets || targets.length === 0) return null
+	const sep = locale === 'zh' ? '、' : ', '
+	return targets.map((t) => translate(locale, EXCLUSION_TARGET_KEYS[t])).join(sep)
+}
+
+export function formatExclusionsLabel(
+	targets: readonly CapabilityExclusionTarget[] | undefined,
+	locale: Locale = 'en',
+): string | null {
+	const list = formatExclusionTargets(targets, locale)
+	if (!list) return null
+	return translate(locale, 'badge.exclusion.excludes', { targets: list })
 }
 
 const ACRONYMS = new Set([

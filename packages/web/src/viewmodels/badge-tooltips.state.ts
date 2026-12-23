@@ -1,6 +1,11 @@
 import type { ProviderCapabilities } from '@speedo/shared'
 
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
+import {
+	formatDiarizationFull,
+	formatExclusionsLabel,
+	formatSampleRates,
+} from './badge-format.state.ts'
 import type { RunVocabInfo } from './run-identity.state.ts'
 
 const METRIC_LABEL_KEYS: Record<string, MessageKey> = {
@@ -288,6 +293,65 @@ export function describeProviderCapabilityTooltip(
 		name: translate(locale, item.name),
 		desc: translate(locale, supported ? item.yes : item.no),
 	})
+}
+
+export function describeDiarizationTooltip(
+	capabilities: ProviderCapabilities,
+	locale: Locale = 'en',
+): string {
+	if (capabilities.diarization?.mode === 'paired_local') {
+		return translate(locale, 'tooltip.cap.diarizationPaired', {
+			id: capabilities.diarization.pairedDiarizerId ?? 'external',
+		})
+	}
+	if (!capabilities.supportsDiarization) {
+		return translate(locale, 'tooltip.cap.summary', {
+			name: translate(locale, 'tooltip.cap.diarizationName'),
+			desc: translate(locale, 'tooltip.cap.diarizationNo'),
+		})
+	}
+	const excl = formatExclusionsLabel(capabilities.diarization?.mutuallyExclusiveWith, locale)
+	const extra = excl ? ` · ${excl}` : ''
+	return translate(locale, 'tooltip.cap.diarizationYes', {
+		mode: formatDiarizationFull(capabilities, locale),
+		extra,
+	})
+}
+
+export function describeWordTimestampsTooltip(
+	capabilities: ProviderCapabilities,
+	locale: Locale = 'en',
+): string {
+	if (!capabilities.supportsWordTimestamps) {
+		return translate(locale, 'tooltip.cap.summary', {
+			name: translate(locale, 'tooltip.cap.wordTimestampsName'),
+			desc: translate(locale, 'tooltip.cap.wordTimestampsNo'),
+		})
+	}
+	const excl = formatExclusionsLabel(capabilities.wordTimestampsExclusions, locale)
+	const extra = excl ? ` (${excl})` : ''
+	return translate(locale, 'tooltip.cap.wordTimestampsYes', { extra })
+}
+
+export function describeSampleRatesTooltip(
+	rates: readonly number[],
+	locale: Locale = 'en',
+): string {
+	return translate(locale, 'tooltip.cap.sampleRates', {
+		rates: formatSampleRates(rates),
+	})
+}
+
+export function describeFeatureFlagTooltip(
+	feature: 'codeSwitching' | 'cleanMode' | 'itnToggleable',
+	locale: Locale = 'en',
+): string {
+	const keyMap: Record<typeof feature, MessageKey> = {
+		codeSwitching: 'tooltip.cap.codeSwitching',
+		cleanMode: 'tooltip.cap.cleanMode',
+		itnToggleable: 'tooltip.cap.itnToggleable',
+	}
+	return translate(locale, keyMap[feature])
 }
 
 export function describeLarkyKeySourceTooltip(

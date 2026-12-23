@@ -25,21 +25,27 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useDatasetDetail, usePlaygroundActions } from '../services/use-speedo-hooks.ts'
 import {
 	formatCallStatusLabel,
+	formatDiarizationModeLabel,
 	formatHotwordCapacityFull,
 	formatHotwordCapacityShort,
 	formatKeySourceLabel,
 	formatLanguageBadgeLabel,
 	formatLocationLabel,
 	formatModelTagLabel,
+	formatSampleRates,
 	getCallStatusTone,
 } from '../viewmodels/badge-format.state.ts'
 import {
 	describeCallStatusTooltip,
+	describeDiarizationTooltip,
+	describeFeatureFlagTooltip,
 	describeKeySourceTooltip,
 	describeLanguageTooltip,
 	describeLarkyKeySourceTooltip,
 	describeLocationTooltip,
 	describeProviderCapabilityTooltip,
+	describeSampleRatesTooltip,
+	describeWordTimestampsTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
@@ -930,8 +936,18 @@ export function ModelInspectorPanel({
 							{formatHotwordCapacityShort(capabilities, locale)}
 						</InfoBadge>
 						<InfoBadge
+							tone={capabilities.supportsDiarization ? 'info' : 'neutral'}
+							variant="soft"
+							tooltip={describeDiarizationTooltip(capabilities, locale)}
+						>
+							{t('models.inspector.overview.capDiarization', {
+								mode: formatDiarizationModeLabel(capabilities, locale),
+							})}
+						</InfoBadge>
+						<InfoBadge
 							tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
 							variant="outline"
+							tooltip={describeWordTimestampsTooltip(capabilities, locale)}
 						>
 							{t('models.inspector.overview.capWordTimestamps', {
 								yn: capabilities.supportsWordTimestamps
@@ -949,6 +965,40 @@ export function ModelInspectorPanel({
 									: t('models.inspector.overview.no'),
 							})}
 						</InfoBadge>
+						<InfoBadge
+							tone={capabilities.supportedSampleRates.includes(8000) ? 'info' : 'neutral'}
+							variant="outline"
+							tooltip={describeSampleRatesTooltip(capabilities.supportedSampleRates, locale)}
+						>
+							{formatSampleRates(capabilities.supportedSampleRates)}
+						</InfoBadge>
+						{capabilities.supportsCodeSwitching ? (
+							<InfoBadge
+								tone="neutral"
+								variant="outline"
+								tooltip={describeFeatureFlagTooltip('codeSwitching', locale)}
+							>
+								{t('models.catalog.card.codeSwitchPill')}
+							</InfoBadge>
+						) : null}
+						{capabilities.supportsCleanMode ? (
+							<InfoBadge
+								tone="neutral"
+								variant="outline"
+								tooltip={describeFeatureFlagTooltip('cleanMode', locale)}
+							>
+								{t('models.catalog.card.cleanPill')}
+							</InfoBadge>
+						) : null}
+						{capabilities.itnToggleable ? (
+							<InfoBadge
+								tone="info"
+								variant="outline"
+								tooltip={describeFeatureFlagTooltip('itnToggleable', locale)}
+							>
+								ITN Toggle
+							</InfoBadge>
+						) : null}
 					</div>
 					<div className="text-basalt-xs text-basalt-muted-foreground">
 						{t('models.inspector.overview.vocabulary')}{' '}

@@ -14,11 +14,17 @@ import {
 	type ModelScorecard,
 } from './model-scorecard.state.ts'
 
-export type ModelCapabilityFilter = 'all' | 'batch' | 'streaming' | 'hotwords' | 'local' | 'cloud'
+export type ModelLocationFilter = 'all' | 'cloud' | 'local'
+
+export type ModelTrackFilter = 'all' | 'batch' | 'streaming'
+
+export type ModelFeatureFilter =
+	'diarization' | 'wordTimestamps' | 'hotwords' | 'codeSwitching' | 'cleanMode' | 'telephony8k'
 
 export type ModelStatusFilter = 'all' | 'ready' | 'setup' | 'evaluated'
 
-export type ModelCatalogSort = 'vendor' | 'best-mer' | 'fastest' | 'cheapest' | 'most-runs'
+export type ModelCatalogSort =
+	'vendor' | 'best-mer' | 'fastest' | 'lowest-ttft' | 'cheapest' | 'most-runs'
 
 export interface ModelSuitePerfRow {
 	suiteId: string
@@ -62,7 +68,10 @@ export interface ModelCatalogEntry {
 export interface ModelCatalogFilter {
 	query: string
 	vendorId: string
-	capability: ModelCapabilityFilter
+	location: ModelLocationFilter
+	track: ModelTrackFilter
+	features: ModelFeatureFilter[]
+	language: string
 	status: ModelStatusFilter
 	sortBy: ModelCatalogSort
 }
@@ -74,6 +83,11 @@ export interface VendorFacet {
 	readyCount: number
 }
 
+export interface LanguageFacet {
+	language: string
+	count: number
+}
+
 export interface ModelCatalogStats {
 	totalModels: number
 	vendorCount: number
@@ -83,6 +97,10 @@ export interface ModelCatalogStats {
 	streamingCount: number
 	localCount: number
 	cloudCount: number
+	diarizationCount: number
+	wordTimestampsCount: number
+	codeSwitchingCount: number
+	telephony8kCount: number
 	evaluatedCount: number
 	totalRuns: number
 	freeCount: number
@@ -94,10 +112,32 @@ export function defaultModelCatalogFilter(): ModelCatalogFilter {
 	return {
 		query: '',
 		vendorId: 'all',
-		capability: 'all',
+		location: 'all',
+		track: 'all',
+		features: [],
+		language: 'all',
 		status: 'all',
 		sortBy: 'vendor',
 	}
+}
+
+export function toggleModelFeatureFilter(
+	current: readonly ModelFeatureFilter[],
+	feature: ModelFeatureFilter,
+): ModelFeatureFilter[] {
+	return current.includes(feature) ? current.filter((f) => f !== feature) : [...current, feature]
+}
+
+export function hasActiveModelCatalogFilter(filter: ModelCatalogFilter): boolean {
+	return (
+		filter.query.trim().length > 0 ||
+		filter.vendorId !== 'all' ||
+		filter.location !== 'all' ||
+		filter.track !== 'all' ||
+		filter.features.length > 0 ||
+		filter.language !== 'all' ||
+		filter.status !== 'all'
+	)
 }
 
 function medianNumber(values: number[]): number | null {
@@ -326,6 +366,20 @@ export function buildVendorFacets(entries: readonly ModelCatalogEntry[]): Vendor
 	)
 }
 
+export function buildLanguageFacets(entries: readonly ModelCatalogEntry[]): LanguageFacet[] {
+	const counts = new Map<string, number>()
+	for (const entry of entries) {
+		for (const raw of entry.provider.supportedLanguages) {
+			const lang = raw.trim()
+			if (!lang || lang === 'none') continue
+			counts.set(lang, (counts.get(lang) ?? 0) + 1)
+		}
+	}
+	return [...counts.entries()]
+		.map(([language, count]) => ({ language, count }))
+		.sort((a, b) => b.count - a.count || a.language.localeCompare(b.language))
+}
+
 export function computeModelCatalogStats(entries: readonly ModelCatalogEntry[]): ModelCatalogStats {
 	const vendors = new Set<string>()
 	let readyCount = 0
@@ -333,6 +387,10 @@ export function computeModelCatalogStats(entries: readonly ModelCatalogEntry[]):
 	let streamingCount = 0
 	let localCount = 0
 	let cloudCount = 0
+	let diarizationCount = 0
+	let wordTimestampsCount = 0
+	let codeSwitchingCount = 0
+	let telephony8kCount = 0
 	let evaluatedCount = 0
 	let totalRuns = 0
 	let freeCount = 0
@@ -346,6 +404,10 @@ export function computeModelCatalogStats(entries: readonly ModelCatalogEntry[]):
 		if (provider.capabilities.supportsStreaming) streamingCount++
 		if (provider.location === 'local') localCount++
 		else cloudCount++
+		if (provider.capabilities.supportsDiarization) diarizationCount++
+		if (provider.capabilities.supportsWordTimestamps) wordTimestampsCount++
+		if (provider.capabilities.supportsCodeSwitching) codeSwitchingCount++
+		if (provider.capabilities.supportedSampleRates.includes(8000)) telephony8kCount++
 		if (entry.includedRunCount > 0) evaluatedCount++
 		totalRuns += entry.includedRunCount
 		if (provider.pricing.ratePerHourUsd <= 0) {
@@ -364,11 +426,33 @@ export function computeModelCatalogStats(entries: readonly ModelCatalogEntry[]):
 		streamingCount,
 		localCount,
 		cloudCount,
+		diarizationCount,
+		wordTimestampsCount,
+		codeSwitchingCount,
+		telephony8kCount,
 		evaluatedCount,
 		totalRuns,
 		freeCount,
 		minCloudRatePerHour: cloudRates.length > 0 ? Math.min(...cloudRates) : null,
 		maxCloudRatePerHour: cloudRates.length > 0 ? Math.max(...cloudRates) : null,
+	}
+}
+
+function matchesFeatureFilter(provider: ProviderDescriptor, feature: ModelFeatureFilter): boolean {
+	const caps = provider.capabilities
+	switch (feature) {
+		case 'diarization':
+			return caps.supportsDiarization
+		case 'wordTimestamps':
+			return caps.supportsWordTimestamps
+		case 'hotwords':
+			return caps.supportsContextualBiasing
+		case 'codeSwitching':
+			return caps.supportsCodeSwitching
+		case 'cleanMode':
+			return caps.supportsCleanMode
+		case 'telephony8k':
+			return caps.supportedSampleRates.includes(8000)
 	}
 }
 
@@ -382,13 +466,17 @@ export function filterAndSortModels(
 		if (filter.vendorId !== 'all' && provider.integration.vendorId !== filter.vendorId) {
 			return false
 		}
-		if (filter.capability === 'batch' && !provider.capabilities.supportsBatch) return false
-		if (filter.capability === 'streaming' && !provider.capabilities.supportsStreaming) return false
-		if (filter.capability === 'hotwords' && !provider.capabilities.supportsContextualBiasing) {
+		if (filter.location !== 'all' && provider.location !== filter.location) return false
+		if (filter.track === 'batch' && !provider.capabilities.supportsBatch) return false
+		if (filter.track === 'streaming' && !provider.capabilities.supportsStreaming) return false
+
+		for (const feat of filter.features) {
+			if (!matchesFeatureFilter(provider, feat)) return false
+		}
+
+		if (filter.language !== 'all' && !provider.supportedLanguages.includes(filter.language)) {
 			return false
 		}
-		if (filter.capability === 'local' && provider.location !== 'local') return false
-		if (filter.capability === 'cloud' && provider.location !== 'cloud') return false
 
 		if (filter.status === 'ready' && !provider.configured) return false
 		if (filter.status === 'setup' && provider.configured) return false
@@ -423,6 +511,12 @@ export function filterAndSortModels(
 				const av = a.medianRtfx ?? -1
 				const bv = b.medianRtfx ?? -1
 				if (av !== bv) return bv - av
+				return a.provider.displayName.localeCompare(b.provider.displayName)
+			}
+			case 'lowest-ttft': {
+				const av = a.bestTtftP50Ms ?? Number.POSITIVE_INFINITY
+				const bv = b.bestTtftP50Ms ?? Number.POSITIVE_INFINITY
+				if (av !== bv) return av - bv
 				return a.provider.displayName.localeCompare(b.provider.displayName)
 			}
 			case 'cheapest': {

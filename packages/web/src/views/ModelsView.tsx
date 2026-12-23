@@ -1,5 +1,4 @@
 import { Button } from '@nocoo/basalt/components/button'
-import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import {
@@ -10,10 +9,9 @@ import {
 	SheetTitle,
 } from '@nocoo/basalt/components/sheet'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
-import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { Activity, Play, RefreshCw } from '@nocoo/basalt/icons'
+import { Activity, Check, Play, RefreshCw } from '@nocoo/basalt/icons'
 import type { DatasetCatalogEntry, EvalMode, ProviderProbeResult } from '@speedo/shared'
 import { useMemo, useRef, useState } from 'react'
 
@@ -37,25 +35,34 @@ import {
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { type SettingsUpdatePatch, useSettingsController } from '../services/use-speedo-hooks.ts'
 import {
+	formatDiarizationBadge,
 	formatHotwordCapacityShort,
 	formatLocationLabel,
-	formatModelTagLabel,
+	formatMemoryFootprint,
 } from '../viewmodels/badge-format.state.ts'
 import {
+	describeDiarizationTooltip,
+	describeFeatureFlagTooltip,
 	describeLocationTooltip,
 	describeProviderCapabilityTooltip,
+	describeSampleRatesTooltip,
+	describeWordTimestampsTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import {
+	buildLanguageFacets,
 	buildVendorFacets,
 	computeModelCatalogStats,
 	defaultModeForProvider,
 	defaultModelCatalogFilter,
 	filterAndSortModels,
-	type ModelCapabilityFilter,
+	hasActiveModelCatalogFilter,
 	type ModelCatalogEntry,
 	type ModelCatalogFilter,
 	type ModelCatalogSort,
+	type ModelFeatureFilter,
+	type ModelLocationFilter,
 	type ModelStatusFilter,
+	type ModelTrackFilter,
 } from '../viewmodels/models.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import { computePageBounds } from '../viewmodels/pagination.state.ts'
@@ -110,6 +117,7 @@ export function ModelsView({
 	const [probingAll, setProbingAll] = useState(false)
 
 	const vendors = useMemo(() => buildVendorFacets(entries), [entries])
+	const languageFacets = useMemo(() => buildLanguageFacets(entries), [entries])
 	const stats = useMemo(() => computeModelCatalogStats(entries), [entries])
 	const filteredEntries = useMemo(() => filterAndSortModels(entries, filter), [entries, filter])
 
@@ -140,11 +148,7 @@ export function ModelsView({
 		[filteredEntries, cardBounds.startIndex, cardBounds.endIndex],
 	)
 
-	const hasActiveFilter =
-		filter.query.trim().length > 0 ||
-		filter.vendorId !== 'all' ||
-		filter.capability !== 'all' ||
-		filter.status !== 'all'
+	const hasActiveFilter = hasActiveModelCatalogFilter(filter)
 
 	const handleProbe = async (providerId: string) => {
 		setProbingId(providerId)
@@ -215,41 +219,40 @@ export function ModelsView({
 		{
 			id: 'model',
 			header: t('models.catalog.table.colModel'),
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => (
-				<div className="flex items-center gap-2.5">
+				<div className="flex max-w-[142px] items-center gap-1.5">
 					<VendorLogo
 						vendorId={e.provider.integration.vendorId}
 						vendorName={e.provider.integration.vendorName}
-						size={22}
+						size={18}
 					/>
 					<div className="min-w-0 flex flex-col gap-0.5">
-						<div className="flex flex-wrap items-center gap-1.5">
-							<Button
-								type="button"
-								size="sm"
-								variant="link"
-								className="h-auto min-h-0 p-0 font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
-								onClick={() => onSelectModelPage(e.provider.providerId)}
-							>
-								{e.provider.displayName}
-							</Button>
-						</div>
-						<div className="flex flex-wrap items-center gap-1.5">
-							<Code className="text-basalt-xs">{e.provider.providerId}</Code>
-							<span className="text-basalt-xs text-basalt-muted-foreground">
-								{e.provider.integration.vendorName}
-							</span>
-						</div>
+						<Button
+							type="button"
+							size="sm"
+							variant="link"
+							className="h-auto min-h-0 max-w-full justify-start p-0 text-left font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
+							onClick={() => onSelectModelPage(e.provider.providerId)}
+						>
+							<span className="truncate">{e.provider.displayName}</span>
+						</Button>
+						<span className="truncate text-basalt-xs text-basalt-muted-foreground">
+							{e.provider.integration.vendorName}
+						</span>
 					</div>
 				</div>
 			),
 			sortValue: (e) => e.provider.displayName,
 		},
 		{
-			id: 'caps',
+			id: 'track',
 			header: t('models.catalog.table.colTrack'),
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
 			accessor: (e) => (
-				<div className="flex flex-wrap gap-1">
+				<div className="flex flex-col items-start gap-1">
 					{e.provider.capabilities.supportsBatch ? (
 						<InfoBadge tone="success" variant="soft">
 							Batch
@@ -257,25 +260,126 @@ export function ModelsView({
 					) : null}
 					{e.provider.capabilities.supportsStreaming ? (
 						<InfoBadge tone="info" variant="soft">
-							Streaming
-						</InfoBadge>
-					) : null}
-					{e.provider.capabilities.supportsContextualBiasing ? (
-						<InfoBadge tone="neutral" variant="outline">
-							+HW
+							Stream
 						</InfoBadge>
 					) : null}
 				</div>
 			),
 		},
 		{
+			id: 'diarization',
+			header: t('models.catalog.table.colDiarization'),
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
+			accessor: (e) => {
+				const pill = formatDiarizationBadge(e.provider.capabilities, locale)
+				if (!pill) {
+					return <span className="text-basalt-xs text-basalt-muted-foreground">—</span>
+				}
+				return (
+					<InfoBadge
+						tone={e.provider.capabilities.supportsDiarization ? 'info' : 'neutral'}
+						variant="soft"
+						tooltip={describeDiarizationTooltip(e.provider.capabilities, locale)}
+					>
+						{pill}
+					</InfoBadge>
+				)
+			},
+			sortValue: (e) => (e.provider.capabilities.supportsDiarization ? 0 : 1),
+		},
+		{
+			id: 'wordTs',
+			header: t('models.catalog.table.colWordTs'),
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
+			accessor: (e) =>
+				e.provider.capabilities.supportsWordTimestamps ? (
+					<InfoBadge
+						tone="success"
+						variant="outline"
+						tooltip={describeWordTimestampsTooltip(e.provider.capabilities, locale)}
+					>
+						<Check className="size-3" />
+					</InfoBadge>
+				) : (
+					<span className="text-basalt-xs text-basalt-muted-foreground">—</span>
+				),
+			sortValue: (e) => (e.provider.capabilities.supportsWordTimestamps ? 0 : 1),
+		},
+		{
+			id: 'hotwords',
+			header: t('models.catalog.table.colHotwords'),
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
+			accessor: (e) => {
+				const caps = e.provider.capabilities
+				if (!caps.supportsContextualBiasing) {
+					return <span className="text-basalt-xs text-basalt-muted-foreground">—</span>
+				}
+				const shortLabel = caps.hotwordMaxTerms
+					? caps.hotwordMaxTerms >= 1000 && caps.hotwordMaxTerms % 1000 === 0
+						? `${caps.hotwordMaxTerms / 1000}k`
+						: String(caps.hotwordMaxTerms)
+					: caps.hotwordMechanism === 'initial_prompt'
+						? '224t'
+						: 'Prompt'
+				return (
+					<InfoBadge
+						tone="success"
+						variant="outline"
+						tooltip={describeProviderCapabilityTooltip('hotwords', true, caps, locale)}
+					>
+						{shortLabel}
+					</InfoBadge>
+				)
+			},
+			sortValue: (e) => (e.provider.capabilities.supportsContextualBiasing ? 0 : 1),
+		},
+		{
+			id: 'langs',
+			header: t('models.catalog.table.colLangs'),
+			textAlign: 'end',
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
+			accessor: (e) => (
+				<div className="flex flex-col items-end gap-0.5 tabular-nums">
+					<span className="text-basalt-xs font-medium text-basalt-foreground">
+						{e.provider.supportedLanguages.filter((l) => l !== 'none').length}
+					</span>
+					{e.provider.capabilities.supportsCodeSwitching ? (
+						<InfoBadge
+							tone="neutral"
+							variant="outline"
+							tooltip={describeFeatureFlagTooltip('codeSwitching', locale)}
+						>
+							{t('models.catalog.card.codeSwitchPill')}
+						</InfoBadge>
+					) : null}
+				</div>
+			),
+			sortValue: (e) => e.provider.supportedLanguages.length,
+		},
+		{
 			id: 'price',
 			header: t('models.catalog.table.colPrice'),
 			textAlign: 'end',
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
 			accessor: (e) => (
-				<span className="text-basalt-sm font-medium tabular-nums">
-					{e.provider.pricing.unitLabel}
-				</span>
+				<div className="flex max-w-[96px] flex-col items-end gap-0.5 tabular-nums">
+					<span
+						className="max-w-full truncate text-basalt-xs font-medium text-basalt-foreground"
+						title={e.provider.pricing.unitLabel}
+					>
+						{e.provider.pricing.unitLabel}
+					</span>
+					{e.provider.runtime?.memoryFootprintMb ? (
+						<span className="text-basalt-xs text-basalt-muted-foreground">
+							{formatMemoryFootprint(e.provider.runtime.memoryFootprintMb)}
+						</span>
+					) : null}
+				</div>
 			),
 			sortValue: (e) => e.provider.pricing.ratePerHourUsd,
 		},
@@ -283,22 +387,49 @@ export function ModelsView({
 			id: 'mer',
 			header: t('models.catalog.table.colAvgMer'),
 			textAlign: 'end',
-			accessor: (e) => (
-				<div className="flex flex-col items-end gap-0.5">
-					<MerBadge pct={e.avgNormMerPct} />
-					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-						{t('models.catalog.card.includedRunsCount', {
-							included: e.includedRunCount,
-							total: e.runCount,
-						})}
-					</span>
-				</div>
-			),
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
+			accessor: (e) => {
+				const speedStr =
+					e.medianRtfx !== null
+						? `${e.medianRtfx.toFixed(1)}x`
+						: e.bestTtftP50Ms !== null
+							? `${e.bestTtftP50Ms}ms`
+							: null
+				return (
+					<div className="flex flex-col items-end gap-0.5">
+						<MerBadge pct={e.avgNormMerPct} />
+						<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground tabular-nums">
+							{e.includedRunCount}
+							{speedStr ? <span className="2xl:hidden"> · {speedStr}</span> : null}
+						</span>
+					</div>
+				)
+			},
 			sortValue: (e) => e.avgNormMerPct ?? 999,
+		},
+		{
+			id: 'speed',
+			header: t('models.catalog.table.colSpeed'),
+			textAlign: 'end',
+			headerClassName: 'hidden px-2 2xl:table-cell',
+			cellClassName: 'hidden px-2 2xl:table-cell',
+			accessor: (e) => (
+				<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground tabular-nums">
+					{e.medianRtfx !== null
+						? `${e.medianRtfx.toFixed(1)}x`
+						: e.bestTtftP50Ms !== null
+							? `${e.bestTtftP50Ms}ms`
+							: '—'}
+				</span>
+			),
+			sortValue: (e) => e.medianRtfx ?? -1,
 		},
 		{
 			id: 'status',
 			header: t('models.catalog.table.colStatus'),
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
 			accessor: (e) => {
 				const pr = probes[e.provider.providerId]
 				if (pr) {
@@ -323,12 +454,15 @@ export function ModelsView({
 			id: 'actions',
 			header: t('models.catalog.table.colActions'),
 			sortable: false,
+			headerClassName: 'px-1.5',
+			cellClassName: 'px-1.5',
 			accessor: (e) => (
 				<div className="flex items-center gap-1">
 					<Button
 						type="button"
 						size="sm"
 						variant="ghost"
+						className="px-2"
 						onClick={() => setInspectedProviderId(e.provider.providerId)}
 					>
 						{t('models.catalog.actions.inspect')}
@@ -337,6 +471,7 @@ export function ModelsView({
 						type="button"
 						size="sm"
 						variant="outline"
+						className="px-2"
 						disabled={probingId === e.provider.providerId}
 						onClick={() => {
 							void handleProbe(e.provider.providerId)
@@ -422,8 +557,12 @@ export function ModelsView({
 				/>
 				<StatCard
 					label={t('models.catalog.stats.trackSupport')}
-					value={`${stats.batchCount} / ${stats.streamingCount}`}
-					subtitle={t('models.catalog.stats.trackSubtitle')}
+					value={`${stats.diarizationCount} / ${stats.wordTimestampsCount}`}
+					subtitle={t('models.catalog.stats.trackSubtitle', {
+						batch: stats.batchCount,
+						stream: stats.streamingCount,
+						ts: stats.wordTimestampsCount,
+					})}
 					trendContent={
 						<MetricPill
 							value={t('models.catalog.stats.evaluatedCount', { count: stats.evaluatedCount })}
@@ -458,7 +597,7 @@ export function ModelsView({
 								setPage(1)
 							}}
 							placeholder={t('models.catalog.filter.searchPlaceholder')}
-							className="min-w-[240px] flex-1"
+							className="min-w-[210px] flex-1"
 						/>
 						<Select
 							value={filter.vendorId}
@@ -467,7 +606,7 @@ export function ModelsView({
 								setPage(1)
 							}}
 						>
-							<SelectTrigger className="w-[210px]">
+							<SelectTrigger className="w-[180px]">
 								<SelectValue placeholder={t('models.catalog.filter.allVendorsPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -482,19 +621,44 @@ export function ModelsView({
 							</SelectContent>
 						</Select>
 						<Select
+							value={filter.language}
+							onValueChange={(language) => {
+								setFilter((prev) => ({ ...prev, language }))
+								setPage(1)
+							}}
+						>
+							<SelectTrigger className="w-[150px]">
+								<SelectValue placeholder={t('models.catalog.filter.allLanguagesOption')} />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">{t('models.catalog.filter.allLanguagesOption')}</SelectItem>
+								{languageFacets.map((lf) => (
+									<SelectItem key={lf.language} value={lf.language}>
+										{t('models.catalog.filter.langOption', {
+											lang: lf.language,
+											count: lf.count,
+										})}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select
 							value={filter.sortBy}
 							onValueChange={(sortBy) => {
 								setFilter((prev) => ({ ...prev, sortBy: sortBy as ModelCatalogSort }))
 								setPage(1)
 							}}
 						>
-							<SelectTrigger className="w-[180px]">
+							<SelectTrigger className="w-[185px]">
 								<SelectValue placeholder={t('models.catalog.filter.sortByPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="vendor">{t('models.catalog.filter.sortVendor')}</SelectItem>
 								<SelectItem value="best-mer">{t('models.catalog.filter.sortBestMer')}</SelectItem>
 								<SelectItem value="fastest">{t('models.catalog.filter.sortFastest')}</SelectItem>
+								<SelectItem value="lowest-ttft">
+									{t('models.catalog.filter.sortLowestTtft')}
+								</SelectItem>
 								<SelectItem value="cheapest">{t('models.catalog.filter.sortCheapest')}</SelectItem>
 								<SelectItem value="most-runs">{t('models.catalog.filter.sortMostRuns')}</SelectItem>
 							</SelectContent>
@@ -519,10 +683,30 @@ export function ModelsView({
 						<div className="flex flex-wrap items-center gap-2">
 							<ToggleGroup
 								type="single"
-								value={filter.capability}
+								value={filter.location}
 								onValueChange={(v) => {
 									if (v) {
-										setFilter((prev) => ({ ...prev, capability: v as ModelCapabilityFilter }))
+										setFilter((prev) => ({ ...prev, location: v as ModelLocationFilter }))
+										setPage(1)
+									}
+								}}
+							>
+								<ToggleGroupItem value="all">
+									{t('models.catalog.filter.locationAll')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="cloud">
+									{t('models.catalog.filter.locationCloud')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="local">
+									{t('models.catalog.filter.locationLocal')}
+								</ToggleGroupItem>
+							</ToggleGroup>
+							<ToggleGroup
+								type="single"
+								value={filter.track}
+								onValueChange={(v) => {
+									if (v) {
+										setFilter((prev) => ({ ...prev, track: v as ModelTrackFilter }))
 										setPage(1)
 									}
 								}}
@@ -534,14 +718,32 @@ export function ModelsView({
 								<ToggleGroupItem value="streaming">
 									{t('models.catalog.filter.trackStreaming')}
 								</ToggleGroupItem>
+							</ToggleGroup>
+							<ToggleGroup
+								type="multiple"
+								value={filter.features}
+								onValueChange={(next) => {
+									setFilter((prev) => ({ ...prev, features: next as ModelFeatureFilter[] }))
+									setPage(1)
+								}}
+							>
+								<ToggleGroupItem value="diarization">
+									{t('models.catalog.filter.featureDiarization')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="wordTimestamps">
+									{t('models.catalog.filter.featureWordTs')}
+								</ToggleGroupItem>
 								<ToggleGroupItem value="hotwords">
-									{t('models.catalog.filter.trackHotwords')}
+									{t('models.catalog.filter.featureHotwords')}
 								</ToggleGroupItem>
-								<ToggleGroupItem value="local">
-									{t('models.catalog.filter.trackLocal')}
+								<ToggleGroupItem value="codeSwitching">
+									{t('models.catalog.filter.featureCodeSwitch')}
 								</ToggleGroupItem>
-								<ToggleGroupItem value="cloud">
-									{t('models.catalog.filter.trackCloud')}
+								<ToggleGroupItem value="cleanMode">
+									{t('models.catalog.filter.featureClean')}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="telephony8k">
+									{t('models.catalog.filter.feature8k')}
 								</ToggleGroupItem>
 							</ToggleGroup>
 							<ToggleGroup
@@ -701,9 +903,8 @@ export function ModelsView({
 											</div>
 										</LayerCard.Header>
 
-										<LayerCard.Body className="space-y-3">
+										<LayerCard.Body className="space-y-2.5">
 											<div className="flex flex-wrap items-center gap-1.5">
-												<Code className="text-basalt-xs">{provider.providerId}</Code>
 												<InfoBadge
 													tone={provider.location === 'local' ? 'neutral' : 'info'}
 													variant="outline"
@@ -711,8 +912,40 @@ export function ModelsView({
 												>
 													{formatLocationLabel(provider.location, locale)}
 												</InfoBadge>
+												{provider.capabilities.supportsBatch ? (
+													<InfoBadge
+														tone="success"
+														variant="soft"
+														tooltip={describeProviderCapabilityTooltip(
+															'batch',
+															true,
+															undefined,
+															locale,
+														)}
+													>
+														Batch
+													</InfoBadge>
+												) : null}
+												{provider.capabilities.supportsStreaming ? (
+													<InfoBadge
+														tone="info"
+														variant="soft"
+														tooltip={describeProviderCapabilityTooltip(
+															'streaming',
+															true,
+															undefined,
+															locale,
+														)}
+													>
+														Streaming
+													</InfoBadge>
+												) : null}
 												<MetricPill
-													value={provider.pricing.unitLabel}
+													value={
+														provider.location === 'local' && provider.runtime?.memoryFootprintMb
+															? `${provider.pricing.unitLabel} · ${formatMemoryFootprint(provider.runtime.memoryFootprintMb)}`
+															: provider.pricing.unitLabel
+													}
 													tone={provider.pricing.ratePerHourUsd <= 0 ? 'success' : 'neutral'}
 													tooltip={provider.pricing.notes}
 												/>
@@ -723,61 +956,88 @@ export function ModelsView({
 											</p>
 
 											<div className="flex flex-wrap gap-1.5">
-												<InfoBadge
-													tone={provider.capabilities.supportsBatch ? 'success' : 'neutral'}
-													variant="soft"
-													tooltip={describeProviderCapabilityTooltip(
-														'batch',
-														provider.capabilities.supportsBatch,
-														undefined,
-														locale,
-													)}
-												>
-													Batch
-												</InfoBadge>
-												<InfoBadge
-													tone={provider.capabilities.supportsStreaming ? 'info' : 'neutral'}
-													variant="soft"
-													tooltip={describeProviderCapabilityTooltip(
-														'streaming',
-														provider.capabilities.supportsStreaming,
-														undefined,
-														locale,
-													)}
-												>
-													Streaming
-												</InfoBadge>
-												<InfoBadge
-													tone={
-														provider.capabilities.supportsContextualBiasing ? 'success' : 'neutral'
+												{(() => {
+													const pills: Array<{
+														key: string
+														label: string
+														tone: 'info' | 'success' | 'neutral'
+														variant: 'soft' | 'outline'
+														tooltip: string
+													}> = []
+													const diarPill = formatDiarizationBadge(provider.capabilities, locale)
+													if (diarPill) {
+														pills.push({
+															key: 'diar',
+															label: diarPill,
+															tone: provider.capabilities.supportsDiarization ? 'info' : 'neutral',
+															variant: 'soft',
+															tooltip: describeDiarizationTooltip(provider.capabilities, locale),
+														})
 													}
-													variant="outline"
-													tooltip={describeProviderCapabilityTooltip(
-														'hotwords',
-														provider.capabilities.supportsContextualBiasing,
-														provider.capabilities,
-														locale,
-													)}
-												>
-													{formatHotwordCapacityShort(provider.capabilities, locale)}
-												</InfoBadge>
-												{provider.capabilities.supportsPartials ? (
-													<InfoBadge
-														tone="info"
-														variant="outline"
-														tooltip={describeProviderCapabilityTooltip(
-															'partials',
-															true,
-															undefined,
-															locale,
-														)}
-													>
-														{t('models.catalog.card.partials')}
-													</InfoBadge>
-												) : null}
-												{provider.tags.slice(0, 2).map((tag) => (
-													<TagBadge key={tag} name={formatModelTagLabel(tag)} size="sm" />
-												))}
+													if (provider.capabilities.supportsWordTimestamps) {
+														pills.push({
+															key: 'wts',
+															label: t('models.catalog.card.wordTsPill'),
+															tone: 'success',
+															variant: 'outline',
+															tooltip: describeWordTimestampsTooltip(provider.capabilities, locale),
+														})
+													}
+													if (provider.capabilities.supportsContextualBiasing) {
+														pills.push({
+															key: 'hw',
+															label: formatHotwordCapacityShort(provider.capabilities, locale),
+															tone: 'success',
+															variant: 'outline',
+															tooltip: describeProviderCapabilityTooltip(
+																'hotwords',
+																true,
+																provider.capabilities,
+																locale,
+															),
+														})
+													}
+													if (provider.capabilities.supportedSampleRates.includes(8000)) {
+														pills.push({
+															key: '8k',
+															label: t('models.catalog.card.rate8kPill'),
+															tone: 'info',
+															variant: 'outline',
+															tooltip: describeSampleRatesTooltip(
+																provider.capabilities.supportedSampleRates,
+																locale,
+															),
+														})
+													}
+													if (provider.capabilities.supportsCleanMode) {
+														pills.push({
+															key: 'clean',
+															label: t('models.catalog.card.cleanPill'),
+															tone: 'neutral',
+															variant: 'outline',
+															tooltip: describeFeatureFlagTooltip('cleanMode', locale),
+														})
+													}
+													if (provider.capabilities.supportsCodeSwitching) {
+														pills.push({
+															key: 'cs',
+															label: t('models.catalog.card.codeSwitchPill'),
+															tone: 'neutral',
+															variant: 'outline',
+															tooltip: describeFeatureFlagTooltip('codeSwitching', locale),
+														})
+													}
+													return pills.slice(0, 4).map((p) => (
+														<InfoBadge
+															key={p.key}
+															tone={p.tone}
+															variant={p.variant}
+															tooltip={p.tooltip}
+														>
+															{p.label}
+														</InfoBadge>
+													))
+												})()}
 											</div>
 
 											<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs">

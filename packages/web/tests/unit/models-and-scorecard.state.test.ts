@@ -3,6 +3,22 @@ import { describe, expect, test } from 'bun:test'
 import type { ProviderDescriptor } from '@speedo/shared'
 
 import {
+	formatDiarizationBadge,
+	formatDiarizationFull,
+	formatDiarizationModeLabel,
+	formatDurationLimitSec,
+	formatExclusionsLabel,
+	formatMemoryFootprint,
+	formatSampleRates,
+	formatVadModes,
+} from '../../src/viewmodels/badge-format.state.ts'
+import {
+	describeDiarizationTooltip,
+	describeFeatureFlagTooltip,
+	describeSampleRatesTooltip,
+	describeWordTimestampsTooltip,
+} from '../../src/viewmodels/badge-tooltips.state.ts'
+import {
 	inferVendorFromProviderId,
 	resolveCanonicalModelName,
 	resolveModelIdentity,
@@ -18,6 +34,7 @@ import {
 	getScoreDimensionsForMode,
 } from '../../src/viewmodels/model-scorecard.state.ts'
 import {
+	buildLanguageFacets,
 	buildModelCatalogEntries,
 	buildVendorFacets,
 	computeModelCatalogStats,
@@ -25,13 +42,15 @@ import {
 	defaultModeForProvider,
 	defaultModelCatalogFilter,
 	filterAndSortModels,
+	hasActiveModelCatalogFilter,
+	toggleModelFeatureFilter,
 } from '../../src/viewmodels/models.state.ts'
 import {
 	parseNavigationLocation,
 	serializeNavigationUrl,
 	WORKSPACE_LABELS,
 } from '../../src/viewmodels/navigation.state.ts'
-import { runSummaryFixture } from './_fixtures.ts'
+import { capabilitiesFixture, runSummaryFixture } from './_fixtures.ts'
 
 describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 	test('aggregates multi-vendor model catalog, benchmarks, facets, filters, and sort orders', () => {
@@ -134,16 +153,21 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		expect(stats.maxCloudRatePerHour).toBe(1.0)
 
 		const baseFilter = defaultModelCatalogFilter()
+		expect(hasActiveModelCatalogFilter(baseFilter)).toBe(false)
 		expect(filterAndSortModels(entries, { ...baseFilter, vendorId: 'google' }).length).toBe(1)
-		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'batch' }).length).toBe(3)
-		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'streaming' }).length).toBe(1)
-		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'hotwords' }).length).toBe(2)
-		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'local' }).length).toBe(1)
-		expect(filterAndSortModels(entries, { ...baseFilter, capability: 'cloud' }).length).toBe(3)
+		expect(filterAndSortModels(entries, { ...baseFilter, track: 'batch' }).length).toBe(3)
+		expect(filterAndSortModels(entries, { ...baseFilter, track: 'streaming' }).length).toBe(1)
+		expect(filterAndSortModels(entries, { ...baseFilter, features: ['hotwords'] }).length).toBe(2)
+		expect(filterAndSortModels(entries, { ...baseFilter, location: 'local' }).length).toBe(1)
+		expect(filterAndSortModels(entries, { ...baseFilter, location: 'cloud' }).length).toBe(3)
 		expect(filterAndSortModels(entries, { ...baseFilter, status: 'ready' }).length).toBe(3)
 		expect(filterAndSortModels(entries, { ...baseFilter, status: 'setup' }).length).toBe(1)
 		expect(filterAndSortModels(entries, { ...baseFilter, status: 'evaluated' }).length).toBe(3)
 		expect(filterAndSortModels(entries, { ...baseFilter, query: 'deepmind' }).length).toBe(1)
+		expect(
+			filterAndSortModels(entries, { ...baseFilter, sortBy: 'lowest-ttft' })[0]?.provider
+				.providerId,
+		).toBe('azure-mai-2-stream')
 
 		expect(
 			filterAndSortModels(entries, { ...baseFilter, sortBy: 'best-mer' })[0]?.provider.providerId,
@@ -188,6 +212,168 @@ describe('Models Catalog, Identity & Scorecard ViewModels', () => {
 		noOverallRun.overall = null
 		expect(computeRunQualityScore5(noOverallRun)).toBeNull()
 		expect(computeRunQualityScore5(r1)).toBeGreaterThan(4)
+	})
+
+	test('supports multi-facet AND filters, language facets, diarization profiles, and spec formatters', () => {
+		const mkCustom = (
+			id: string,
+			location: 'cloud' | 'local',
+			langs: string[],
+			caps: Parameters<typeof capabilitiesFixture>[0],
+			ttftMs?: number,
+		) => {
+			const provider: ProviderDescriptor = {
+				providerId: id,
+				adapterKind: location === 'local' ? 'openai-whisper-http' : 'azure-mai-fast',
+				displayName: id,
+				modelName: id,
+				modelVersion: '1',
+				location,
+				capabilities: capabilitiesFixture(caps),
+				configured: true,
+				statusNote: 'Ready',
+				description: id,
+				tags: [],
+				supportedLanguages: langs,
+				pricing: {
+					ratePerHourUsd: location === 'local' ? 0 : 0.2,
+					unitLabel: '$0.20',
+					billingModel: 'per_hour',
+					notes: '',
+				},
+				integration: {
+					vendorId: 'test',
+					vendorName: 'Test',
+					family: 'Test',
+					protocol: 'REST',
+					authMethod: 'None',
+					configGroup: 'none',
+					endpointSummary: 'http://test',
+				},
+			}
+			const runs: ReturnType<typeof runSummaryFixture>[] = []
+			if (ttftMs !== undefined) {
+				const run = runSummaryFixture(`run-${id}`, 0.05, 2)
+				run.run.providerId = id
+				if (run.overall) run.overall.ttftP50Ms = ttftMs
+				runs.push(run)
+			}
+			return { provider, runs }
+		}
+
+		const pA = mkCustom('gemini-transcribe-1', 'cloud', ['en', 'zh', 'zh-en', 'none'], {
+			supportsDiarization: true,
+			diarization: {
+				mode: 'native_batch',
+				maxSpeakers: 8,
+				maxDurationSec: 900,
+				granularity: 'turn',
+				mutuallyExclusiveWith: ['hotwords'],
+			},
+			supportsWordTimestamps: true,
+			wordTimestampsExclusions: ['hotwords'],
+			supportsContextualBiasing: true,
+			supportsCodeSwitching: true,
+		})
+		const pB = mkCustom(
+			'fun-asr-realtime',
+			'cloud',
+			['zh', 'en', 'ja'],
+			{
+				supportsStreaming: true,
+				supportsPartials: true,
+				vadModes: ['server_vad'],
+				supportsDiarization: false,
+				diarization: { mode: 'none' },
+				supportsWordTimestamps: true,
+				supportsContextualBiasing: true,
+				supportsCleanMode: true,
+				supportsCodeSwitching: true,
+				supportedSampleRates: [8000, 16000],
+			},
+			140,
+		)
+		const pC = mkCustom(
+			'paired-whisper',
+			'local',
+			['en', 'ja'],
+			{
+				supportsDiarization: false,
+				diarization: { mode: 'paired_local', pairedDiarizerId: 'nemotron-3-diarization-8bit' },
+				supportsWordTimestamps: true,
+				supportsCodeSwitching: false,
+				supportedSampleRates: [16000],
+			},
+			320,
+		)
+
+		const entries = buildModelCatalogEntries(
+			[pA.provider, pB.provider, pC.provider],
+			[...pA.runs, ...pB.runs, ...pC.runs],
+		)
+		const stats = computeModelCatalogStats(entries)
+		expect(stats.diarizationCount).toBe(1)
+		expect(stats.wordTimestampsCount).toBe(3)
+		expect(stats.codeSwitchingCount).toBe(2)
+		expect(stats.telephony8kCount).toBe(1)
+
+		const langFacets = buildLanguageFacets(entries)
+		expect(langFacets.find((l) => l.language === 'none')).toBeUndefined()
+		expect(langFacets.find((l) => l.language === 'en')?.count).toBe(3)
+		expect(langFacets.find((l) => l.language === 'ja')?.count).toBe(2)
+
+		let feats = toggleModelFeatureFilter([], 'diarization')
+		expect(feats).toEqual(['diarization'])
+		feats = toggleModelFeatureFilter(feats, 'wordTimestamps')
+		expect(feats).toEqual(['diarization', 'wordTimestamps'])
+		expect(toggleModelFeatureFilter(feats, 'diarization')).toEqual(['wordTimestamps'])
+
+		const base = defaultModelCatalogFilter()
+		expect(
+			filterAndSortModels(entries, { ...base, features: ['diarization', 'wordTimestamps'] }).map(
+				(e) => e.provider.providerId,
+			),
+		).toEqual(['gemini-transcribe-1'])
+		expect(
+			filterAndSortModels(entries, {
+				...base,
+				location: 'cloud',
+				track: 'streaming',
+				features: ['telephony8k', 'cleanMode'],
+			}).map((e) => e.provider.providerId),
+		).toEqual(['fun-asr-realtime'])
+		expect(
+			filterAndSortModels(entries, { ...base, language: 'ja' }).map((e) => e.provider.providerId),
+		).toEqual(['fun-asr-realtime', 'paired-whisper'])
+		expect(
+			filterAndSortModels(entries, { ...base, sortBy: 'lowest-ttft' }).map(
+				(e) => e.provider.providerId,
+			),
+		).toEqual(['fun-asr-realtime', 'paired-whisper', 'gemini-transcribe-1'])
+		expect(hasActiveModelCatalogFilter({ ...base, features: ['cleanMode'] })).toBe(true)
+		expect(hasActiveModelCatalogFilter({ ...base, language: 'ja' })).toBe(true)
+
+		expect(formatDiarizationModeLabel(pA.provider.capabilities)).toBe('Native (Batch)')
+		expect(formatDiarizationModeLabel(pC.provider.capabilities, 'zh')).toBe('组合外挂')
+		expect(formatDiarizationBadge(pA.provider.capabilities)).toBe('Spk ≤8')
+		expect(formatDiarizationBadge(pC.provider.capabilities, 'zh')).toBe('组合说话人')
+		expect(formatDiarizationBadge(pB.provider.capabilities)).toBeNull()
+		expect(formatDiarizationFull(pA.provider.capabilities)).toContain('≤15m')
+		expect(formatDurationLimitSec(28800)).toBe('8h')
+		expect(formatDurationLimitSec(45)).toBe('45s')
+		expect(formatSampleRates([16000, 8000])).toBe('8kHz / 16kHz')
+		expect(formatMemoryFootprint(933)).toBe('933 MB')
+		expect(formatMemoryFootprint(4600)).toBe('4.6 GB')
+		expect(formatVadModes(['server_vad', 'server_eot'], 'zh')).toContain('服务端 VAD')
+		expect(formatExclusionsLabel(['hotwords'], 'zh')).toContain('热词')
+
+		expect(describeDiarizationTooltip(pA.provider.capabilities)).toContain('Excludes Hotwords')
+		expect(describeDiarizationTooltip(pC.provider.capabilities)).toContain('nemotron-3')
+		expect(describeDiarizationTooltip(pB.provider.capabilities)).toContain('speaker')
+		expect(describeWordTimestampsTooltip(pA.provider.capabilities)).toContain('Excludes Hotwords')
+		expect(describeWordTimestampsTooltip(capabilitiesFixture())).toContain('Does not emit')
+		expect(describeSampleRatesTooltip([8000, 16000])).toContain('8kHz / 16kHz')
+		expect(describeFeatureFlagTooltip('itnToggleable', 'zh')).toContain('ITN')
 	})
 
 	test('model-identity resolves canonical names, vendor inference, and navigation modelId', () => {

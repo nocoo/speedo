@@ -83,7 +83,19 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 
 		await page.getByRole('radio', { name: 'Table', exact: true }).click()
 		await expect(page.locator('table[aria-label="Models catalog table"]')).toBeVisible()
+		await expect(
+			page.locator('table[aria-label="Models catalog table"] th', { hasText: 'Diarization' }),
+		).toBeVisible()
 		await page.getByRole('radio', { name: 'Cards', exact: true }).click()
+
+		// Multi-facet AND filter: Cloud + Batch + Diarization
+		await page.getByRole('radio', { name: 'Cloud', exact: true }).click()
+		await page.getByRole('radio', { name: 'Batch', exact: true }).click()
+		await page.getByRole('button', { name: 'Diarization', exact: true }).click()
+		await expect(page.getByText('Gemini Transcribe 1', { exact: true }).first()).toBeVisible()
+		await expect(page.getByText('Speedo Mock ASR', { exact: true })).toHaveCount(0)
+		await page.getByRole('button', { name: 'Reset', exact: true }).click()
+		await expect(page.getByText('Speedo Mock ASR', { exact: true }).first()).toBeVisible()
 
 		// Open Inspect slide-over Sheet drawer
 		await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -162,6 +174,16 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 			.click()
 		await expect(page).toHaveURL(/\/stt\/models$/)
 		await expect(page.getByRole('heading', { name: 'Models', exact: true }).first()).toBeVisible()
+
+		// Navigate to Gemini Transcribe 1 Specs tab and verify 4 structured cards + mutual-exclusion banner
+		await page.getByRole('button', { name: 'Gemini Transcribe 1', exact: true }).first().click()
+		await expect(page).toHaveURL(/\/stt\/models\/gemini-transcribe-1$/)
+		await page.getByRole('tab', { name: 'Model Card & Specs', exact: true }).click()
+		await expect(page.getByText('Execution & Streaming').first()).toBeVisible()
+		await expect(page.getByText('Transcript & Speaker Features').first()).toBeVisible()
+		await expect(page.getByText('Languages & Audio Inputs').first()).toBeVisible()
+		await expect(page.getByText('Runtime, Cost & Governance').first()).toBeVisible()
+		await expect(page.getByText('Feature Mutual Exclusion').first()).toBeVisible()
 
 		expect(consoleErrors).toEqual([])
 	})

@@ -1,3 +1,4 @@
+import { Banner } from '@nocoo/basalt/components/banner'
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
@@ -8,7 +9,7 @@ import { Switch } from '@nocoo/basalt/components/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@nocoo/basalt/components/tabs'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { Activity, Play } from '@nocoo/basalt/icons'
+import { Activity, AlertTriangle, Play } from '@nocoo/basalt/icons'
 import {
 	type DatasetCatalogEntry,
 	type EvalMode,
@@ -21,18 +22,23 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import {
+	formatDiarizationFull,
+	formatDurationLimitSec,
 	formatEvalModeLabel,
+	formatExclusionsLabel,
+	formatExclusionTargets,
 	formatHotwordCapacityFull,
-	formatHotwordCapacityShort,
 	formatLanguageBadgeLabel,
 	formatLocationLabel,
+	formatMemoryFootprint,
 	formatModelTagLabel,
+	formatSampleRates,
+	formatVadModes,
 } from '../viewmodels/badge-format.state.ts'
 import {
 	describeLanguageTooltip,
 	describeLocationTooltip,
 	describeModeTooltip,
-	describeProviderCapabilityTooltip,
 	describeRedlineGuardTooltip,
 	describeRtfxTooltip,
 	describeScore5Tooltip,
@@ -681,8 +687,9 @@ export function ModelDetailView({
 				</TabsContent>
 
 				<TabsContent value="specs" className="space-y-basalt-layout pt-3">
-					<div className="grid grid-cols-1 items-start gap-basalt-layout lg:grid-cols-12">
-						<LayerCard className="lg:col-span-7">
+					<div className="grid grid-cols-1 items-start gap-basalt-layout lg:grid-cols-2">
+						{/* Card 1: Execution & Streaming */}
+						<LayerCard>
 							<LayerCard.Header divided>
 								<div className="flex items-center gap-2">
 									<VendorLogo
@@ -690,7 +697,7 @@ export function ModelDetailView({
 										vendorName={integration.vendorName}
 										size={20}
 									/>
-									<LayerCard.Title>{provider.displayName}</LayerCard.Title>
+									<LayerCard.Title>{t('models.detail.specs.execStreamingTitle')}</LayerCard.Title>
 								</div>
 								<InfoBadge
 									tone={provider.location === 'local' ? 'neutral' : 'info'}
@@ -701,149 +708,229 @@ export function ModelDetailView({
 								</InfoBadge>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
-								<p className="text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground">
+								<p className="text-basalt-sm leading-basalt-relaxed text-basalt-muted-foreground">
 									{provider.description}
 								</p>
+								<DescriptionList columns={1}>
+									<DescriptionList.Item term="Batch">
+										{capabilities.supportsBatch
+											? t('models.inspector.overview.yes')
+											: t('models.inspector.overview.no')}
+									</DescriptionList.Item>
+									<DescriptionList.Item term="Streaming">
+										{capabilities.supportsStreaming
+											? t('models.inspector.overview.yes')
+											: t('models.inspector.overview.no')}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.catalog.card.partials')}>
+										{capabilities.supportsPartials
+											? t('models.inspector.overview.yes')
+											: t('models.inspector.overview.no')}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.vadModes')}>
+										{formatVadModes(capabilities.vadModes, locale)}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.audioLimits')}>
+										{(() => {
+											const limits: string[] = []
+											if (capabilities.maxAudioDurationSec) {
+												limits.push(`≤${formatDurationLimitSec(capabilities.maxAudioDurationSec)}`)
+											}
+											if (capabilities.maxFileSizeMb) {
+												limits.push(`≤${capabilities.maxFileSizeMb} MB`)
+											}
+											return limits.length > 0
+												? limits.join(' · ')
+												: t('models.detail.specs.noExplicitLimit')
+										})()}
+									</DescriptionList.Item>
+								</DescriptionList>
+							</LayerCard.Body>
+						</LayerCard>
+
+						{/* Card 2: Transcript & Speaker Features */}
+						<LayerCard>
+							<LayerCard.Header divided>
+								<LayerCard.Title>
+									{t('models.detail.specs.transcriptFeaturesTitle')}
+								</LayerCard.Title>
+							</LayerCard.Header>
+							<LayerCard.Body className="space-y-4">
+								{(() => {
+									const exclusionSet = new Set([
+										...(capabilities.diarization?.mutuallyExclusiveWith ?? []),
+										...(capabilities.wordTimestampsExclusions ?? []),
+									])
+									if (exclusionSet.has('hotwords')) {
+										const affected: Array<'diarization' | 'wordTimestamps'> = []
+										if (capabilities.diarization?.mutuallyExclusiveWith?.includes('hotwords')) {
+											affected.push('diarization')
+										}
+										if (capabilities.wordTimestampsExclusions?.includes('hotwords')) {
+											affected.push('wordTimestamps')
+										}
+										const targetsText = formatExclusionTargets(affected, locale)
+										if (targetsText) {
+											return (
+												<Banner
+													tone="warning"
+													size="sm"
+													icon={<AlertTriangle className="size-4" />}
+													title={t('models.detail.specs.exclusionBannerTitle')}
+													description={t('models.detail.specs.exclusionBannerDesc', {
+														targets: targetsText,
+													})}
+												/>
+											)
+										}
+									}
+									return null
+								})()}
+								<DescriptionList columns={1}>
+									<DescriptionList.Item term={t('models.detail.specs.diarization')}>
+										<span>{formatDiarizationFull(capabilities, locale)}</span>
+										{(() => {
+											const excl = formatExclusionsLabel(
+												capabilities.diarization?.mutuallyExclusiveWith,
+												locale,
+											)
+											return excl ? (
+												<span className="ml-2 text-basalt-xs text-basalt-warning">({excl})</span>
+											) : null
+										})()}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.wordTimestamps')}>
+										<span>
+											{capabilities.supportsWordTimestamps
+												? t('models.inspector.overview.yes')
+												: t('models.inspector.overview.no')}
+										</span>
+										{(() => {
+											const excl = formatExclusionsLabel(
+												capabilities.wordTimestampsExclusions,
+												locale,
+											)
+											return excl ? (
+												<span className="ml-2 text-basalt-xs text-basalt-warning">({excl})</span>
+											) : null
+										})()}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.vocabulary')}>
+										{formatHotwordCapacityFull(capabilities, locale)}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.itnControl')}>
+										{capabilities.itnToggleable
+											? t('models.detail.specs.itnToggleableYes')
+											: capabilities.outputsFormattedText
+												? t('models.detail.specs.itnFixedOn')
+												: t('models.detail.specs.itnFixedOff')}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.cleanMode')}>
+										{capabilities.supportsCleanMode
+											? t('models.inspector.overview.yes')
+											: t('models.inspector.overview.no')}
+									</DescriptionList.Item>
+								</DescriptionList>
+							</LayerCard.Body>
+						</LayerCard>
+
+						{/* Card 3: Languages & Audio Inputs */}
+						<LayerCard>
+							<LayerCard.Header divided>
+								<LayerCard.Title>{t('models.detail.specs.langAudioTitle')}</LayerCard.Title>
+								<InfoBadge tone="neutral" variant="outline">
+									{formatSampleRates(capabilities.supportedSampleRates)}
+								</InfoBadge>
+							</LayerCard.Header>
+							<LayerCard.Body className="space-y-4">
+								<DescriptionList columns={1}>
+									<DescriptionList.Item term={t('models.detail.specs.codeSwitching')}>
+										{capabilities.supportsCodeSwitching
+											? t('models.inspector.overview.yes')
+											: t('models.inspector.overview.no')}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.autoLid')}>
+										{capabilities.supportsAutoLid
+											? t('models.inspector.overview.yes')
+											: t('models.inspector.overview.no')}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.sampleRates')}>
+										{formatSampleRates(capabilities.supportedSampleRates)}
+									</DescriptionList.Item>
+								</DescriptionList>
 
 								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-										{t('models.inspector.overview.capabilities')}
+										{t('models.detail.specs.supportedLanguages', {
+											count: provider.supportedLanguages.length,
+										})}
 									</div>
-									<div className="flex flex-wrap gap-1.5">
-										<InfoBadge
-											tone={capabilities.supportsBatch ? 'success' : 'neutral'}
-											variant="soft"
-											tooltip={describeProviderCapabilityTooltip(
-												'batch',
-												capabilities.supportsBatch,
-												undefined,
-												locale,
-											)}
-										>
-											{t('models.inspector.overview.capBatch', {
-												yn: capabilities.supportsBatch
-													? t('models.inspector.overview.yes')
-													: t('models.inspector.overview.no'),
-											})}
-										</InfoBadge>
-										<InfoBadge
-											tone={capabilities.supportsStreaming ? 'info' : 'neutral'}
-											variant="soft"
-											tooltip={describeProviderCapabilityTooltip(
-												'streaming',
-												capabilities.supportsStreaming,
-												undefined,
-												locale,
-											)}
-										>
-											{t('models.inspector.overview.capStreaming', {
-												yn: capabilities.supportsStreaming
-													? t('models.inspector.overview.yes')
-													: t('models.inspector.overview.no'),
-											})}
-										</InfoBadge>
-										<InfoBadge
-											tone={capabilities.supportsPartials ? 'info' : 'neutral'}
-											variant="soft"
-											tooltip={describeProviderCapabilityTooltip(
-												'partials',
-												capabilities.supportsPartials,
-												undefined,
-												locale,
-											)}
-										>
-											{t('models.inspector.overview.capPartials', {
-												yn: capabilities.supportsPartials
-													? t('models.inspector.overview.yes')
-													: t('models.inspector.overview.no'),
-											})}
-										</InfoBadge>
-										<InfoBadge
-											tone={capabilities.supportsContextualBiasing ? 'success' : 'neutral'}
-											variant="soft"
-											tooltip={describeProviderCapabilityTooltip(
-												'hotwords',
-												capabilities.supportsContextualBiasing,
-												capabilities,
-												locale,
-											)}
-										>
-											{formatHotwordCapacityShort(capabilities, locale)}
-										</InfoBadge>
-										<InfoBadge
-											tone={capabilities.supportsWordTimestamps ? 'success' : 'neutral'}
-											variant="outline"
-										>
-											{t('models.inspector.overview.capWordTimestamps', {
-												yn: capabilities.supportsWordTimestamps
-													? t('models.inspector.overview.yes')
-													: t('models.inspector.overview.no'),
-											})}
-										</InfoBadge>
-										<InfoBadge
-											tone={capabilities.outputsFormattedText ? 'success' : 'neutral'}
-											variant="outline"
-										>
-											{t('models.inspector.overview.capItnPunct', {
-												yn: capabilities.outputsFormattedText
-													? t('models.inspector.overview.yes')
-													: t('models.inspector.overview.no'),
-											})}
-										</InfoBadge>
+									<div className="flex flex-wrap gap-1">
+										{provider.supportedLanguages.map((lang) => (
+											<InfoBadge
+												key={lang}
+												tone="neutral"
+												variant="outline"
+												tooltip={describeLanguageTooltip(lang, lang === 'none', locale)}
+											>
+												{formatLanguageBadgeLabel(lang, lang === 'none', locale)}
+											</InfoBadge>
+										))}
 									</div>
 								</div>
 
-								<div className="grid grid-cols-1 gap-3 border-t border-basalt-border/60 pt-3 sm:grid-cols-2">
-									<div className="space-y-1.5">
-										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											{t('models.detail.specs.supportedLanguages', {
-												count: provider.supportedLanguages.length,
-											})}
-										</div>
-										<div className="flex flex-wrap gap-1">
-											{provider.supportedLanguages.map((lang) => (
-												<InfoBadge
-													key={lang}
-													tone="neutral"
-													variant="outline"
-													tooltip={describeLanguageTooltip(lang, lang === 'none', locale)}
-												>
-													{formatLanguageBadgeLabel(lang, lang === 'none', locale)}
-												</InfoBadge>
-											))}
-										</div>
+								<div className="space-y-1.5 border-t border-basalt-border/60 pt-3">
+									<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+										{t('models.inspector.overview.tags')}
 									</div>
-									<div className="space-y-1.5">
-										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
-											{t('models.inspector.overview.tags')}
-										</div>
-										<div className="flex flex-wrap gap-1">
-											{provider.tags.map((tag) => (
-												<TagBadge key={tag} name={formatModelTagLabel(tag)} size="sm" />
-											))}
-										</div>
+									<div className="flex flex-wrap gap-1">
+										{provider.tags.map((tag) => (
+											<TagBadge key={tag} name={formatModelTagLabel(tag)} size="sm" />
+										))}
 									</div>
 								</div>
 							</LayerCard.Body>
 						</LayerCard>
 
-						<LayerCard className="lg:col-span-5">
+						{/* Card 4: Runtime, Cost & Governance */}
+						<LayerCard>
 							<LayerCard.Header divided>
-								<LayerCard.Title>{t('models.detail.specs.pricingProtocol')}</LayerCard.Title>
+								<LayerCard.Title>{t('models.detail.specs.runtimeGovTitle')}</LayerCard.Title>
 								<InfoBadge tone={pricing.ratePerHourUsd <= 0 ? 'success' : 'info'} variant="soft">
 									{pricing.unitLabel}
 								</InfoBadge>
 							</LayerCard.Header>
-							<LayerCard.Body className="space-y-4">
+							<LayerCard.Body>
 								<DescriptionList columns={1}>
-									<DescriptionList.Item term={t('models.detail.specs.vocabulary')}>
-										{formatHotwordCapacityFull(capabilities, locale)}
+									<DescriptionList.Item term={t('models.detail.specs.deployment')}>
+										{formatLocationLabel(provider.location, locale)}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.runnerFootprint')}>
+										{(() => {
+											const parts = [provider.runtime?.runner ?? integration.protocol]
+											if (provider.runtime?.memoryFootprintMb) {
+												parts.push(formatMemoryFootprint(provider.runtime.memoryFootprintMb))
+											}
+											if (provider.runtime?.quantization) {
+												parts.push(provider.runtime.quantization)
+											}
+											return parts.join(' · ')
+										})()}
 									</DescriptionList.Item>
 									<DescriptionList.Item term={t('models.detail.specs.billingModel')}>
 										{pricing.billingModel}
 									</DescriptionList.Item>
 									<DescriptionList.Item term={t('models.detail.specs.pricingNotes')}>
 										{pricing.notes}
+									</DescriptionList.Item>
+									<DescriptionList.Item term={t('models.detail.specs.governance')}>
+										{provider.governance
+											? `${provider.governance.license} · ${
+													provider.governance.zeroDataRetention
+														? t('models.detail.specs.zdrYes')
+														: t('models.detail.specs.zdrNo')
+												}`
+											: '—'}
 									</DescriptionList.Item>
 									<DescriptionList.Item term={t('models.inspector.desc.vendor')}>
 										{integration.vendorName}

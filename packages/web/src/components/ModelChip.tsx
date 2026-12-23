@@ -3,7 +3,10 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/com
 import { ArrowRight } from '@nocoo/basalt/icons'
 
 import { useI18n } from '../i18n/I18nProvider.tsx'
-import { formatHotwordCapacityShort } from '../viewmodels/badge-format.state.ts'
+import {
+	formatDiarizationBadge,
+	formatHotwordCapacityShort,
+} from '../viewmodels/badge-format.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import { InfoBadge } from './MetricBadges.tsx'
 import { useModelCatalog } from './ModelCatalogContext.tsx'
@@ -161,8 +164,14 @@ export function ModelChip({
 		? [
 				sttProvider.capabilities.supportsBatch ? 'Batch' : null,
 				sttProvider.capabilities.supportsStreaming ? 'Streaming' : null,
+				formatDiarizationBadge(sttProvider.capabilities, locale),
+				sttProvider.capabilities.supportsWordTimestamps
+					? t('models.catalog.card.wordTsPill')
+					: null,
 				formatHotwordCapacityShort(sttProvider.capabilities, locale),
-				sttProvider.capabilities.supportsPartials ? t('models.catalog.card.partials') : null,
+				sttProvider.capabilities.supportedSampleRates.includes(8000)
+					? t('models.catalog.card.rate8kPill')
+					: null,
 			].filter((x): x is string => x !== null)
 		: ttsProvider
 			? [
