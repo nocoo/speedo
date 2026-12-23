@@ -505,6 +505,11 @@ export async function alignDatasetSamples(options: {
 	}) => void
 }): Promise<DatasetAlignmentSummary> {
 	const bundle = loadDatasetBundle(options.datasetsRoot, options.datasetId)
+	if (bundle.samples.some((s) => Boolean(s.sourceRef))) {
+		throw new Error(
+			`Dataset '${options.datasetId}' is a zero-copy sourceRef suite; run alignment on its canonical source suites instead.`,
+		)
+	}
 	const owningRoot = dirname(bundle.datasetDir)
 	const samples = bundle.samples.map((s) => ({
 		...s,

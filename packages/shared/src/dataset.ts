@@ -64,8 +64,14 @@ export interface WordAlignment {
 	endMs: number
 }
 
+export interface SampleSourceRef {
+	datasetId: string
+	sampleId: string
+}
+
 export interface ManifestSample {
 	sampleId: string
+	sourceRef?: SampleSourceRef
 	tier: DatasetTier
 	audio: {
 		relativePath: string
@@ -121,6 +127,7 @@ export interface DatasetCard {
 	sliceBreakdown: Record<string, number>
 	subsliceBreakdown?: Record<string, number>
 	languageBreakdown: Record<string, number>
+	composedFrom?: string[]
 	createdAt: string
 }
 
@@ -195,6 +202,7 @@ export interface DatasetCatalogEntry {
 	tiers: Record<string, number>
 	slices: Record<string, number>
 	languages: Record<string, number>
+	composedFrom?: string[]
 	createdAt: string
 	note?: string
 	noteUpdatedAt?: string | null

@@ -548,6 +548,11 @@ export function SuitesView({
 									})}
 								</span>
 							</div>
+							{row.description?.trim() ? (
+								<p className="line-clamp-2 max-w-2xl text-basalt-xs leading-relaxed text-basalt-muted-foreground">
+									{row.description.trim()}
+								</p>
+							) : null}
 						</div>
 					</div>
 				)

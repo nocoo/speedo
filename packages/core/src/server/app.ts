@@ -275,7 +275,7 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				// Fall through to full reload when files changed or vanished
 			}
 		}
-		const fresh = loadDatasetBundleFromDir(datasetDir, datasetId)
+		const fresh = loadDatasetBundleFromDir(datasetDir, datasetId, catState.datasetDirs)
 		const cardStat = statSync(join(fresh.datasetDir, 'dataset.json'))
 		const manifestStat = statSync(
 			join(fresh.datasetDir, fresh.card.manifestFile || 'manifest.jsonl'),
@@ -1036,8 +1036,11 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					const sample = entry.samplesById.get(sampleId)
 					if (!sample) return errorResponse('Sample not found', 404)
 					const audioPath = resolve(entry.bundle.datasetDir, sample.audio.relativePath)
-					const safePrefix = `${resolve(entry.bundle.datasetDir)}${sep}`
-					if (!audioPath.startsWith(safePrefix)) {
+					const allowedRoots = [
+						`${resolve(entry.bundle.datasetDir)}${sep}`,
+						...getCatalogState().activeRoots.map((r) => `${resolve(r)}${sep}`),
+					]
+					if (!allowedRoots.some((prefix) => audioPath.startsWith(prefix))) {
 						return errorResponse('Forbidden audio path', 403)
 					}
 					return serveWavWithRange(req, audioPath)

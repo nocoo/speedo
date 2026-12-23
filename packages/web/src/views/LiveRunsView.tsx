@@ -673,6 +673,11 @@ export function LiveRunsView({
 										))}
 									</SelectContent>
 								</Select>
+								{activeDataset?.description?.trim() ? (
+									<p className="mt-1.5 line-clamp-2 text-basalt-xs leading-relaxed text-basalt-muted-foreground">
+										{activeDataset.description.trim()}
+									</p>
+								) : null}
 							</Field>
 							<Field
 								label={

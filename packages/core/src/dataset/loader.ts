@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 
 import type {
 	DatasetCard,
@@ -11,6 +11,7 @@ import type {
 	FolderBrowseEntry,
 	FolderBrowseResponse,
 	ManifestSample,
+	SampleSourceRef,
 	SuiteSourceConfig,
 	SuiteSourceKind,
 	SuiteSourceStatus,
@@ -146,6 +147,9 @@ function buildEntryFromCard(card: DatasetCard, relativeDir: string): DatasetCata
 		tiers: card.tierBreakdown ?? {},
 		slices: card.sliceBreakdown ?? {},
 		languages: card.languageBreakdown ?? {},
+		...(card.composedFrom && card.composedFrom.length > 0
+			? { composedFrom: card.composedFrom }
+			: {}),
 		createdAt: card.createdAt,
 	}
 }
@@ -173,7 +177,25 @@ export function loadDatasetCatalog(datasetsRoot: string): DatasetCatalog {
 
 	const catalogPath = join(inspected.resolvedPath, 'catalog.json')
 	if (existsSync(catalogPath)) {
-		return JSON.parse(readFileSync(catalogPath, 'utf8')) as DatasetCatalog
+		const catalog = JSON.parse(readFileSync(catalogPath, 'utf8')) as DatasetCatalog
+		const hydrated: DatasetCatalogEntry[] = catalog.datasets.map((entry) => {
+			if (entry.description && entry.composedFrom) return entry
+			const cardPath = join(inspected.resolvedPath as string, entry.relativeDir, 'dataset.json')
+			if (!existsSync(cardPath)) return entry
+			try {
+				const card = JSON.parse(readFileSync(cardPath, 'utf8')) as DatasetCard
+				return {
+					...entry,
+					...(!entry.description && card.description ? { description: card.description } : {}),
+					...(!entry.composedFrom && card.composedFrom?.length
+						? { composedFrom: card.composedFrom }
+						: {}),
+				}
+			} catch {
+				return entry
+			}
+		})
+		return { ...catalog, datasets: hydrated }
 	}
 
 	const entries: DatasetCatalogEntry[] = []
@@ -341,11 +363,34 @@ export function loadDatasetCatalogFromSources(
 	}
 }
 
+interface RawReferenceManifestLine {
+	sampleId?: string
+	sourceRef: SampleSourceRef
+	tier?: ManifestSample['tier']
+	tags?: Partial<ManifestSample['tags']>
+}
+
+function isReferenceManifestLine(raw: unknown): raw is RawReferenceManifestLine {
+	if (!raw || typeof raw !== 'object') return false
+	const ref = (raw as { sourceRef?: unknown }).sourceRef
+	return (
+		Boolean(ref) &&
+		typeof ref === 'object' &&
+		typeof (ref as SampleSourceRef).datasetId === 'string' &&
+		typeof (ref as SampleSourceRef).sampleId === 'string'
+	)
+}
+
 export function loadDatasetBundleFromDir(
 	datasetDir: string,
 	expectedDatasetId?: string,
+	datasetDirs?: ReadonlyMap<string, string>,
+	visited: ReadonlySet<string> = new Set(),
 ): LoadedDatasetBundle {
 	const resolvedDir = resolve(datasetDir)
+	if (visited.has(resolvedDir)) {
+		throw new Error(`Circular sourceRef detected involving '${resolvedDir}'`)
+	}
 	const cardPath = join(resolvedDir, 'dataset.json')
 	if (!existsSync(cardPath)) {
 		throw new Error(
@@ -367,12 +412,62 @@ export function loadDatasetBundleFromDir(
 		)
 	}
 
-	const samples: ManifestSample[] = rawBytes
+	const parsedLines = rawBytes
 		.toString('utf8')
 		.split('\n')
 		.map((ln) => ln.trim())
 		.filter(Boolean)
-		.map((ln) => JSON.parse(ln) as ManifestSample)
+		.map((ln) => JSON.parse(ln) as unknown)
+
+	const nextVisited = new Set(visited)
+	nextVisited.add(resolvedDir)
+	const sourceCache = new Map<string, { dir: string; samplesById: Map<string, ManifestSample> }>()
+
+	const loadSource = (sourceDatasetId: string) => {
+		const cached = sourceCache.get(sourceDatasetId)
+		if (cached) return cached
+		const candidateDir =
+			datasetDirs?.get(sourceDatasetId) ?? join(dirname(resolvedDir), sourceDatasetId)
+		const srcBundle = loadDatasetBundleFromDir(
+			candidateDir,
+			sourceDatasetId,
+			datasetDirs,
+			nextVisited,
+		)
+		const samplesById = new Map(srcBundle.samples.map((s) => [s.sampleId, s]))
+		const entry = { dir: srcBundle.datasetDir, samplesById }
+		sourceCache.set(sourceDatasetId, entry)
+		return entry
+	}
+
+	const samples: ManifestSample[] = parsedLines.map((raw) => {
+		if (!isReferenceManifestLine(raw)) {
+			return raw as ManifestSample
+		}
+		const src = loadSource(raw.sourceRef.datasetId)
+		const target = src.samplesById.get(raw.sourceRef.sampleId)
+		if (!target) {
+			throw new Error(
+				`Dataset '${card.datasetId}' references missing sample '${raw.sourceRef.datasetId}/${raw.sourceRef.sampleId}'`,
+			)
+		}
+		const absAudioPath = resolve(src.dir, target.audio.relativePath)
+		return {
+			...target,
+			sampleId: raw.sampleId?.trim() || target.sampleId,
+			sourceRef: raw.sourceRef,
+			tier: raw.tier ?? target.tier,
+			audio: {
+				...target.audio,
+				relativePath: relative(resolvedDir, absAudioPath),
+			},
+			tags: {
+				...target.tags,
+				...(raw.tags ?? {}),
+				phenomena: raw.tags?.phenomena ? [...raw.tags.phenomena] : [...target.tags.phenomena],
+			},
+		}
+	})
 
 	if (samples.length !== card.sampleCount) {
 		throw new Error(
@@ -400,9 +495,13 @@ export function loadDatasetBundle(
 		}
 		const baseRoot = inspected.resolvedPath ?? resolve(expandHomePath(datasetsRootOrSources))
 		const catalog = loadDatasetCatalog(baseRoot)
+		const siblingDirs = new Map<string, string>()
+		for (const d of catalog.datasets) {
+			siblingDirs.set(d.datasetId, join(baseRoot, d.relativeDir))
+		}
 		const matched = catalog.datasets.find((d) => d.datasetId === datasetId)
 		const datasetDir = join(baseRoot, matched ? matched.relativeDir : datasetId)
-		return loadDatasetBundleFromDir(datasetDir, datasetId)
+		return loadDatasetBundleFromDir(datasetDir, datasetId, siblingDirs)
 	}
 
 	const sources: readonly SuiteSourceInput[] =
@@ -427,7 +526,7 @@ export function loadDatasetBundle(
 			`Dataset '${datasetId}' not found across configured suite sources (${searched})`,
 		)
 	}
-	return loadDatasetBundleFromDir(matchedDir, datasetId)
+	return loadDatasetBundleFromDir(matchedDir, datasetId, datasetDirs)
 }
 
 export function browseLocalFolders(rawPath?: string, homeDir = homedir()): FolderBrowseResponse {
