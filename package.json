@@ -34,7 +34,7 @@
 		"state:restore": "uv run scripts/state_sync.py restore"
 	},
 	"devDependencies": {
-		"@playwright/test": "1.65.1",
+		"@playwright/test": "1.66.1",
 		"@types/bun": "^1.2.4"
 	}
 }
