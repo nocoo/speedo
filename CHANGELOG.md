@@ -5,6 +5,20 @@ All notable changes to Speedo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.3.0] - 2026-12-24
+
+### Added
+
+- **STT Model Profile Taxonomy & Multi-Facet Filtering**: Promoted speaker diarization (`supportsDiarization` + `DiarizationSpec`) and structured capability/runtime/governance metadata across all 13 providers, replaced single-select capability filters with orthogonal Location × Track × Multi-Select Features × Language × Status facets, fitted the 1280px comparison table with zero horizontal overflow, and upgraded Model Detail `Specs` into 4 structured cards with mutual-exclusion warnings (`2edd6b2`, `a28e5f8`, `2d7cde7`).
+- **Leaderboard Focus Lenses & Dimension Matrix**: Added per-dimension focus lenses (`Overall`, `English`, `Chinese`, `Japanese`, `Meetings`, `Hallucination Redline`) with false-emission-first redline ranking, clickable dimension matrix headers, capped Error Anatomy axes, and `Run Explorer` layout refinements (`5386cc2`).
+- **Zero-Copy `sourceRef` Suites & Suite Directory Filters**: Added composable `sourceRef` manifests and suite descriptions (`b985a36`), plus category/language/size/status filters and sortable columns in Suites (`6cd63e2`).
+- **Alibaba Fun-ASR Realtime & MAI `transcribeStyle`**: Onboarded DashScope `fun-asr-realtime` (`df5ba70`), added `transcribeStyle` (`clean` / `verbatim`) support for MAI-Transcribe (`0f3fad7`), and refreshed evaluation tooling (`c380175`, `8427bef`).
+- **Deterministic Synthetic Suite Compiler & Production Start**: Added synthetic TTS-to-ASR suite compiler and `speedo-synth-cases` skill (`4941032`, `4883fee`), and `bun run start` low-memory production entrypoint (`73ba63f`).
+
+### Fixed
+
+- **Fun-ASR Long-Clip Drain & UI Contrast**: Fixed idle drain timeout and DashScope diacritic hotwords (`e1d510d`), expanded Models catalog page size to 18 (`53ceb39`), and aligned badge label contrast with Basalt tokens (`18e24ba`).
+
 ## [v0.2.3] - 2026-12-20
 
 ### Changed
