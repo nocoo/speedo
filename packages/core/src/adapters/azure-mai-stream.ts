@@ -118,9 +118,17 @@ export class AzureMaiStreamAdapter implements AsrModelAdapter {
 		supportsBatch: false,
 		supportsStreaming: true,
 		supportsPartials: true,
+		vadModes: ['server_vad', 'client_rms'],
+		supportsDiarization: false,
+		diarization: { mode: 'none' },
 		supportsWordTimestamps: false,
 		supportsContextualBiasing: false,
 		outputsFormattedText: true,
+		itnToggleable: false,
+		supportsCleanMode: false,
+		supportsCodeSwitching: true,
+		supportsAutoLid: true,
+		supportedSampleRates: [16000],
 	}
 
 	private readonly baseUrl: string

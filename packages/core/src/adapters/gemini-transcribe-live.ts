@@ -93,9 +93,20 @@ export class GeminiTranscribeLiveAdapter implements AsrModelAdapter {
 		supportsBatch: false,
 		supportsStreaming: true,
 		supportsPartials: true,
+		vadModes: ['server_vad'],
+		supportsDiarization: false,
+		diarization: { mode: 'none' },
 		supportsWordTimestamps: false,
 		supportsContextualBiasing: true,
+		hotwordMaxTerms: 1000,
+		hotwordLimitLabel: 'Up to 1,000 terms',
+		hotwordMechanism: 'custom_vocabulary',
 		outputsFormattedText: true,
+		itnToggleable: false,
+		supportsCleanMode: false,
+		supportsCodeSwitching: true,
+		supportsAutoLid: false,
+		supportedSampleRates: [8000, 16000],
 	}
 
 	private readonly baseUrl: string

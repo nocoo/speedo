@@ -96,9 +96,22 @@ export class SperoOdesaAdapter implements AsrModelAdapter {
 		supportsBatch: true,
 		supportsStreaming: true,
 		supportsPartials: true,
+		vadModes: ['server_eot'],
+		maxAudioDurationSec: 3600,
+		maxFileSizeMb: 25,
+		supportsDiarization: false,
+		diarization: { mode: 'none' },
 		supportsWordTimestamps: false,
 		supportsContextualBiasing: true,
+		hotwordMaxTerms: null,
+		hotwordLimitLabel: '1,000 chars',
+		hotwordMechanism: 'prompt',
 		outputsFormattedText: true,
+		itnToggleable: true,
+		supportsCleanMode: false,
+		supportsCodeSwitching: true,
+		supportsAutoLid: true,
+		supportedSampleRates: [16000],
 	}
 
 	private readonly baseUrl: string

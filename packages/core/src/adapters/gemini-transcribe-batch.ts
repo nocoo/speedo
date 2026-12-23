@@ -113,9 +113,27 @@ export class GeminiTranscribeBatchAdapter implements AsrModelAdapter {
 		supportsBatch: true,
 		supportsStreaming: false,
 		supportsPartials: false,
+		maxAudioDurationSec: 28800,
+		supportsDiarization: true,
+		diarization: {
+			mode: 'native_batch',
+			maxSpeakers: 8,
+			maxDurationSec: 900,
+			granularity: 'turn',
+			mutuallyExclusiveWith: ['hotwords'],
+		},
 		supportsWordTimestamps: true,
+		wordTimestampsExclusions: ['hotwords'],
 		supportsContextualBiasing: true,
+		hotwordMaxTerms: 1000,
+		hotwordLimitLabel: 'Up to 1,000 terms',
+		hotwordMechanism: 'custom_vocabulary',
 		outputsFormattedText: true,
+		itnToggleable: false,
+		supportsCleanMode: false,
+		supportsCodeSwitching: true,
+		supportsAutoLid: false,
+		supportedSampleRates: [16000],
 	}
 
 	private readonly baseUrl: string

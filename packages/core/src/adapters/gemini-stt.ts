@@ -61,9 +61,19 @@ export class GeminiSttAdapter implements AsrModelAdapter {
 		supportsBatch: true,
 		supportsStreaming: false,
 		supportsPartials: false,
+		supportsDiarization: false,
+		diarization: { mode: 'none' },
 		supportsWordTimestamps: false,
 		supportsContextualBiasing: true,
+		hotwordMaxTerms: 500,
+		hotwordLimitLabel: 'Up to 500 terms (Prompt)',
+		hotwordMechanism: 'prompt',
 		outputsFormattedText: true,
+		itnToggleable: false,
+		supportsCleanMode: false,
+		supportsCodeSwitching: true,
+		supportsAutoLid: true,
+		supportedSampleRates: [16000],
 	}
 
 	private readonly baseUrl: string

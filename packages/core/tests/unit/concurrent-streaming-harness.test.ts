@@ -154,9 +154,15 @@ describe('Phase 4A: Concurrent Streaming Harness (TDD)', () => {
 					supportsBatch: false,
 					supportsStreaming: true,
 					supportsPartials: true,
+					supportsDiarization: false,
 					supportsWordTimestamps: false,
 					supportsContextualBiasing: false,
 					outputsFormattedText: true,
+					itnToggleable: false,
+					supportsCleanMode: false,
+					supportsCodeSwitching: true,
+					supportsAutoLid: true,
+					supportedSampleRates: [16000],
 				},
 				async openStreamSession(meta) {
 					activeSessions++
@@ -291,9 +297,15 @@ describe('Phase 4A: Concurrent Streaming Harness (TDD)', () => {
 					supportsBatch: false,
 					supportsStreaming: true,
 					supportsPartials: false,
+					supportsDiarization: false,
 					supportsWordTimestamps: false,
 					supportsContextualBiasing: false,
 					outputsFormattedText: true,
+					itnToggleable: false,
+					supportsCleanMode: false,
+					supportsCodeSwitching: true,
+					supportsAutoLid: true,
+					supportedSampleRates: [16000],
 				},
 				async openStreamSession() {
 					let done = false

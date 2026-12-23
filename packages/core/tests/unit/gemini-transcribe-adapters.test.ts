@@ -125,9 +125,27 @@ describe('Gemini Transcribe 1 & Gemini Transcribe Live 1 Adapters (TDD)', () => 
 			supportsBatch: true,
 			supportsStreaming: false,
 			supportsPartials: false,
+			maxAudioDurationSec: 28800,
+			supportsDiarization: true,
+			diarization: {
+				mode: 'native_batch',
+				maxSpeakers: 8,
+				maxDurationSec: 900,
+				granularity: 'turn',
+				mutuallyExclusiveWith: ['hotwords'],
+			},
 			supportsWordTimestamps: true,
+			wordTimestampsExclusions: ['hotwords'],
 			supportsContextualBiasing: true,
+			hotwordMaxTerms: 1000,
+			hotwordLimitLabel: 'Up to 1,000 terms',
+			hotwordMechanism: 'custom_vocabulary',
 			outputsFormattedText: true,
+			itnToggleable: false,
+			supportsCleanMode: false,
+			supportsCodeSwitching: true,
+			supportsAutoLid: false,
+			supportedSampleRates: [16000],
 		})
 
 		// 1. Short audio (<=15m), no hotwords -> wordTimestamp + diarization + languageCodes
@@ -247,9 +265,20 @@ describe('Gemini Transcribe 1 & Gemini Transcribe Live 1 Adapters (TDD)', () => 
 			supportsBatch: false,
 			supportsStreaming: true,
 			supportsPartials: true,
+			vadModes: ['server_vad'],
+			supportsDiarization: false,
+			diarization: { mode: 'none' },
 			supportsWordTimestamps: false,
 			supportsContextualBiasing: true,
+			hotwordMaxTerms: 1000,
+			hotwordLimitLabel: 'Up to 1,000 terms',
+			hotwordMechanism: 'custom_vocabulary',
 			outputsFormattedText: true,
+			itnToggleable: false,
+			supportsCleanMode: false,
+			supportsCodeSwitching: true,
+			supportsAutoLid: false,
+			supportedSampleRates: [8000, 16000],
 		})
 
 		const session = await adapter.openStreamSession(

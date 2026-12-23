@@ -265,9 +265,15 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 					supportsBatch: true,
 					supportsStreaming: false,
 					supportsPartials: false,
+					supportsDiarization: false,
 					supportsWordTimestamps: false,
 					supportsContextualBiasing: false,
 					outputsFormattedText: true,
+					itnToggleable: false,
+					supportsCleanMode: false,
+					supportsCodeSwitching: true,
+					supportsAutoLid: true,
+					supportedSampleRates: [16000],
 				},
 				async transcribeBatch(_wav, _meta, _cfg, signal) {
 					return new Promise((_resolve, reject) => {
@@ -289,9 +295,15 @@ describe('Phase 0C Core Adapters, Runner & Normalizer Hardening', () => {
 					supportsBatch: false,
 					supportsStreaming: true,
 					supportsPartials: true,
+					supportsDiarization: false,
 					supportsWordTimestamps: false,
 					supportsContextualBiasing: false,
 					outputsFormattedText: true,
+					itnToggleable: false,
+					supportsCleanMode: false,
+					supportsCodeSwitching: true,
+					supportsAutoLid: true,
+					supportedSampleRates: [16000],
 				},
 				async openStreamSession(_meta, _cfg, signal): Promise<StreamSessionHandle> {
 					return new Promise((_resolve, reject) => {

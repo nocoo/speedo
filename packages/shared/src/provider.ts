@@ -8,16 +8,61 @@ export type HotwordMechanism =
 	'phrase_list' | 'custom_vocabulary' | 'prompt' | 'initial_prompt' | 'none'
 export type HotwordSource = 'none' | 'suite_glossary' | 'custom' | 'suite_glossary+custom'
 
+export type DiarizationMode =
+	'none' | 'native_batch' | 'native_streaming' | 'native_both' | 'paired_local'
+
+export type DiarizationGranularity = 'turn' | 'word'
+export type VadModeCapability = 'server_vad' | 'client_rms' | 'server_eot'
+export type CapabilityExclusionTarget = 'hotwords' | 'wordTimestamps' | 'diarization'
+
+export interface DiarizationSpec {
+	mode: DiarizationMode
+	maxSpeakers?: number | null
+	maxDurationSec?: number | null
+	granularity?: DiarizationGranularity
+	mutuallyExclusiveWith?: CapabilityExclusionTarget[]
+	pairedDiarizerId?: string
+	note?: string
+}
+
 export interface ProviderCapabilities {
+	// Execution & Streaming
 	supportsBatch: boolean
 	supportsStreaming: boolean
 	supportsPartials: boolean
+	vadModes?: VadModeCapability[]
+	maxAudioDurationSec?: number | null
+	maxFileSizeMb?: number | null
+
+	// Transcript & Attribution Features
+	supportsDiarization: boolean
+	diarization?: DiarizationSpec
 	supportsWordTimestamps: boolean
+	wordTimestampsExclusions?: CapabilityExclusionTarget[]
 	supportsContextualBiasing: boolean
 	hotwordMaxTerms?: number | null
 	hotwordLimitLabel?: string
 	hotwordMechanism?: HotwordMechanism
 	outputsFormattedText: boolean
+	itnToggleable: boolean
+	supportsCleanMode: boolean
+
+	// Language & Audio Inputs
+	supportsCodeSwitching: boolean
+	supportsAutoLid: boolean
+	supportedSampleRates: number[]
+	supportsMultichannel?: boolean
+}
+
+export interface ProviderRuntimeProfile {
+	runner: string
+	memoryFootprintMb?: number
+	quantization?: string
+}
+
+export interface ProviderGovernanceProfile {
+	license: string
+	zeroDataRetention: boolean
 }
 
 export interface EvalInvokeConfig {
@@ -241,6 +286,8 @@ export interface ProviderDescriptor {
 	supportedLanguages: string[]
 	pricing: ProviderPricingInfo
 	integration: ProviderIntegrationSpec
+	runtime?: ProviderRuntimeProfile
+	governance?: ProviderGovernanceProfile
 }
 
 export interface ProviderProbeResult {

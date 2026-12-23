@@ -373,21 +373,54 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 
 			expect(byId.get('azure-mai-2.5')?.capabilities.hotwordMaxTerms).toBe(10_000)
 			expect(byId.get('azure-mai-2.5')?.capabilities.hotwordMechanism).toBe('phrase_list')
+			expect(byId.get('azure-mai-2.5')?.capabilities.supportsDiarization).toBe(true)
+			expect(byId.get('azure-mai-2.5')?.capabilities.diarization?.mode).toBe('native_batch')
+			expect(byId.get('azure-mai-2.5')?.capabilities.supportsCleanMode).toBe(true)
 			expect(byId.get('azure-mai-2')?.capabilities.hotwordMaxTerms).toBe(200)
+			expect(byId.get('azure-mai-2')?.capabilities.supportsDiarization).toBe(true)
 			expect(byId.get('azure-mai-2-stream')?.capabilities.supportsContextualBiasing).toBe(false)
 			expect(byId.get('azure-mai-2-stream')?.capabilities.hotwordMaxTerms).toBe(0)
+			expect(byId.get('azure-mai-2-stream')?.capabilities.supportsDiarization).toBe(false)
+			expect(byId.get('azure-mai-2-stream')?.capabilities.vadModes).toEqual([
+				'server_vad',
+				'client_rms',
+			])
 			expect(byId.get('gemini-transcribe-1')?.capabilities.hotwordMaxTerms).toBe(1_000)
 			expect(byId.get('gemini-transcribe-1')?.capabilities.hotwordMechanism).toBe(
 				'custom_vocabulary',
 			)
+			expect(byId.get('gemini-transcribe-1')?.capabilities.supportsDiarization).toBe(true)
+			expect(byId.get('gemini-transcribe-1')?.capabilities.diarization).toEqual({
+				mode: 'native_batch',
+				maxSpeakers: 8,
+				maxDurationSec: 900,
+				granularity: 'turn',
+				mutuallyExclusiveWith: ['hotwords'],
+			})
+			expect(byId.get('gemini-transcribe-1')?.capabilities.wordTimestampsExclusions).toEqual([
+				'hotwords',
+			])
+			expect(byId.get('gemini-transcribe-1')?.capabilities.maxAudioDurationSec).toBe(28_800)
 			expect(byId.get('gemini-transcribe-live-1')?.capabilities.hotwordMaxTerms).toBe(1_000)
+			expect(byId.get('gemini-transcribe-live-1')?.capabilities.supportedSampleRates).toEqual([
+				8000, 16000,
+			])
 			expect(byId.get('gemini-2.5-flash')?.capabilities.hotwordMaxTerms).toBe(500)
+			expect(byId.get('odesa-1-pro')?.capabilities.itnToggleable).toBe(true)
+			expect(byId.get('odesa-1-pro')?.capabilities.maxFileSizeMb).toBe(25)
+			expect(byId.get('odesa-1-pro')?.governance?.zeroDataRetention).toBe(true)
+			expect(byId.get('fun-asr-realtime')?.capabilities.supportsCleanMode).toBe(true)
+			expect(byId.get('fun-asr-realtime')?.capabilities.supportedSampleRates).toEqual([8000, 16000])
 			expect(byId.get('local-whisper-http')?.capabilities.hotwordLimitLabel).toContain('224')
+			expect(byId.get('local-whisper-http')?.runtime?.memoryFootprintMb).toBe(1800)
 			expect(byId.get('qwen3-asr')?.capabilities.hotwordMechanism).toBe('prompt')
+			expect(byId.get('qwen3-asr')?.runtime?.memoryFootprintMb).toBe(4200)
 			expect(byId.get('cohere-transcribe-2')?.displayName).toBe('Cohere Transcribe 2')
 			expect(byId.get('cohere-transcribe-2')?.capabilities.supportsWordTimestamps).toBe(true)
 			expect(byId.get('cohere-transcribe-2')?.capabilities.supportsContextualBiasing).toBe(false)
+			expect(byId.get('cohere-transcribe-2')?.capabilities.supportsCodeSwitching).toBe(false)
 			expect(byId.get('cohere-transcribe-2')?.capabilities.hotwordMaxTerms).toBe(0)
+			expect(byId.get('cohere-transcribe-2')?.runtime?.memoryFootprintMb).toBe(4600)
 			expect(byId.get('cohere-transcribe-2')?.supportedLanguages).toHaveLength(14)
 			expect(byId.get('cohere-transcribe-2-nano')?.displayName).toBe('Cohere Transcribe 2 Nano')
 			expect(byId.get('cohere-transcribe-2-nano')?.modelName).toBe('cohere-transcribe-2.0-nano')
@@ -395,6 +428,16 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			expect(byId.get('cohere-transcribe-2-nano')?.capabilities.supportsContextualBiasing).toBe(
 				false,
 			)
+			expect(byId.get('cohere-transcribe-2-nano')?.runtime?.memoryFootprintMb).toBe(933)
+			expect(byId.get('cohere-transcribe-2-nano')?.governance?.license).toBe('Apache-2.0')
+			for (const d of descs) {
+				if (
+					d.capabilities.diarization?.mode === 'none' ||
+					d.capabilities.diarization?.mode === 'paired_local'
+				) {
+					expect(d.capabilities.supportsDiarization).toBe(false)
+				}
+			}
 
 			// Exercise custom and blank Cohere model formatting + adapter hotword omission
 			const customSettings = settingsStore.get()

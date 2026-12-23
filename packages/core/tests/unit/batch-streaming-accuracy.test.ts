@@ -262,9 +262,15 @@ describe('Phase 1: Batch & Streaming Measurement Accuracy (TDD)', () => {
 				supportsBatch: false,
 				supportsStreaming: true,
 				supportsPartials: true,
+				supportsDiarization: false,
 				supportsWordTimestamps: false,
 				supportsContextualBiasing: false,
 				outputsFormattedText: true,
+				itnToggleable: false,
+				supportsCleanMode: false,
+				supportsCodeSwitching: true,
+				supportsAutoLid: true,
+				supportedSampleRates: [16000],
 			},
 			async openStreamSession(_meta, cfg): Promise<StreamSessionHandle> {
 				seenVadModes.push(cfg.vadMode)

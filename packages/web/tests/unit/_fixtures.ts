@@ -1,9 +1,31 @@
 import type {
 	EvalRunRecord,
 	ManifestSample,
+	ProviderCapabilities,
 	RunSummaryItem,
 	SliceAggregateRecord,
 } from '@speedo/shared'
+
+export function capabilitiesFixture(
+	overrides?: Partial<ProviderCapabilities>,
+): ProviderCapabilities {
+	return {
+		supportsBatch: true,
+		supportsStreaming: false,
+		supportsPartials: false,
+		supportsDiarization: false,
+		diarization: { mode: 'none' },
+		supportsWordTimestamps: false,
+		supportsContextualBiasing: false,
+		outputsFormattedText: true,
+		itnToggleable: false,
+		supportsCleanMode: false,
+		supportsCodeSwitching: true,
+		supportsAutoLid: true,
+		supportedSampleRates: [16000],
+		...overrides,
+	}
+}
 
 export function sampleFixture(overrides?: Partial<ManifestSample>): ManifestSample {
 	return {

@@ -750,9 +750,15 @@ describe('Qwen3-ForcedAligner Integration (Client, Chunker, Scoring Engine & CLI
 				supportsBatch: true,
 				supportsStreaming: false,
 				supportsPartials: false,
+				supportsDiarization: false,
 				supportsWordTimestamps: true,
 				supportsContextualBiasing: false,
 				outputsFormattedText: true,
+				itnToggleable: false,
+				supportsCleanMode: false,
+				supportsCodeSwitching: true,
+				supportsAutoLid: true,
+				supportedSampleRates: [16000],
 			}
 
 			const scored = scoreRunFromTraces({

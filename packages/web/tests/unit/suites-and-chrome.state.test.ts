@@ -109,7 +109,7 @@ import {
 	formatHoursCompact,
 	hasActiveSuiteDirectoryFilter,
 } from '../../src/viewmodels/suites.state.ts'
-import { runSummaryFixture } from './_fixtures.ts'
+import { capabilitiesFixture, runSummaryFixture } from './_fixtures.ts'
 
 describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 	test('explains all badge glossary tooltips cleanly in both en and zh', () => {
@@ -220,41 +220,33 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(describeProviderCapabilityTooltip('partials', true, undefined, 'zh')).toContain('中间')
 		expect(describeProviderCapabilityTooltip('hotwords', false, undefined, 'zh')).toContain('词表')
 		expect(
-			describeProviderCapabilityTooltip('hotwords', true, {
-				supportsBatch: true,
-				supportsStreaming: false,
-				supportsPartials: false,
-				supportsWordTimestamps: true,
-				supportsContextualBiasing: true,
-				outputsFormattedText: true,
-				hotwordMaxTerms: 10_000,
-				hotwordLimitLabel: 'Up to 10,000 phrases',
-				hotwordMechanism: 'phrase_list',
-			}),
+			describeProviderCapabilityTooltip(
+				'hotwords',
+				true,
+				capabilitiesFixture({
+					supportsWordTimestamps: true,
+					supportsContextualBiasing: true,
+					hotwordMaxTerms: 10_000,
+					hotwordLimitLabel: 'Up to 10,000 phrases',
+					hotwordMechanism: 'phrase_list',
+				}),
+			),
 		).toContain('10,000')
 		for (const mech of ['custom_vocabulary', 'initial_prompt', 'prompt'] as const) {
 			expect(
-				describeProviderCapabilityTooltip('hotwords', true, {
-					supportsBatch: true,
-					supportsStreaming: false,
-					supportsPartials: false,
-					supportsWordTimestamps: false,
-					supportsContextualBiasing: true,
-					outputsFormattedText: true,
-					hotwordMechanism: mech,
-				}).length,
+				describeProviderCapabilityTooltip(
+					'hotwords',
+					true,
+					capabilitiesFixture({
+						supportsContextualBiasing: true,
+						hotwordMechanism: mech,
+					}),
+				).length,
 			).toBeGreaterThan(10)
 		}
-		expect(
-			describeProviderCapabilityTooltip('hotwords', false, {
-				supportsBatch: true,
-				supportsStreaming: false,
-				supportsPartials: false,
-				supportsWordTimestamps: false,
-				supportsContextualBiasing: false,
-				outputsFormattedText: true,
-			}),
-		).toContain('does not support')
+		expect(describeProviderCapabilityTooltip('hotwords', false, capabilitiesFixture())).toContain(
+			'does not support',
+		)
 		expect(describeLarkyKeySourceTooltip('none', false)).toContain('LARKY_API_KEY')
 		expect(describeLarkyKeySourceTooltip('settings', true, 'lky_test****')).toContain(
 			'lky_test****',
@@ -846,14 +838,11 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 						endpointSummary: 'in-process',
 						configGroup: 'none',
 					},
-					capabilities: {
-						supportsBatch: true,
+					capabilities: capabilitiesFixture({
 						supportsStreaming: true,
 						supportsPartials: true,
 						supportsWordTimestamps: true,
-						supportsContextualBiasing: false,
-						outputsFormattedText: true,
-					},
+					}),
 					supportedLanguages: ['en'],
 					tags: ['mock'],
 				},
@@ -1008,14 +997,10 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(formatHotwordMechanismLabel('none')).toBe('Not Supported')
 		expect(formatHotwordMechanismLabel(undefined)).toBe('Not Supported')
 
-		const baseCaps = {
-			supportsBatch: true,
-			supportsStreaming: false,
-			supportsPartials: false,
+		const baseCaps = capabilitiesFixture({
 			supportsWordTimestamps: true,
 			supportsContextualBiasing: true,
-			outputsFormattedText: true,
-		}
+		})
 		expect(formatHotwordCapacityShort({ ...baseCaps, supportsContextualBiasing: false })).toBe(
 			'No Vocab',
 		)

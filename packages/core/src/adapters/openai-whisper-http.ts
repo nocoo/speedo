@@ -45,7 +45,19 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 			supportsBatch: options.capabilities?.supportsBatch ?? true,
 			supportsStreaming: false,
 			supportsPartials: false,
+			...(options.capabilities?.vadModes ? { vadModes: options.capabilities.vadModes } : {}),
+			...(options.capabilities?.maxAudioDurationSec !== undefined
+				? { maxAudioDurationSec: options.capabilities.maxAudioDurationSec }
+				: {}),
+			...(options.capabilities?.maxFileSizeMb !== undefined
+				? { maxFileSizeMb: options.capabilities.maxFileSizeMb }
+				: {}),
+			supportsDiarization: options.capabilities?.supportsDiarization ?? false,
+			diarization: options.capabilities?.diarization ?? { mode: 'none' },
 			supportsWordTimestamps: options.capabilities?.supportsWordTimestamps ?? true,
+			...(options.capabilities?.wordTimestampsExclusions
+				? { wordTimestampsExclusions: options.capabilities.wordTimestampsExclusions }
+				: {}),
 			supportsContextualBiasing: options.capabilities?.supportsContextualBiasing ?? true,
 			...(options.capabilities?.hotwordMaxTerms !== undefined
 				? { hotwordMaxTerms: options.capabilities.hotwordMaxTerms }
@@ -57,6 +69,14 @@ export class OpenAiWhisperHttpAdapter implements AsrModelAdapter {
 				? { hotwordMechanism: options.capabilities.hotwordMechanism }
 				: {}),
 			outputsFormattedText: options.capabilities?.outputsFormattedText ?? true,
+			itnToggleable: options.capabilities?.itnToggleable ?? false,
+			supportsCleanMode: options.capabilities?.supportsCleanMode ?? false,
+			supportsCodeSwitching: options.capabilities?.supportsCodeSwitching ?? true,
+			supportsAutoLid: options.capabilities?.supportsAutoLid ?? true,
+			supportedSampleRates: options.capabilities?.supportedSampleRates ?? [16000],
+			...(options.capabilities?.supportsMultichannel !== undefined
+				? { supportsMultichannel: options.capabilities.supportsMultichannel }
+				: {}),
 		}
 		this.fetchFn = options.fetchImpl ?? globalThis.fetch
 	}

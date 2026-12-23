@@ -82,12 +82,21 @@ export class AzureMaiBatchAdapter implements AsrModelAdapter {
 			supportsBatch: true,
 			supportsStreaming: false,
 			supportsPartials: false,
+			supportsDiarization: this.enableDiarization,
+			diarization: this.enableDiarization
+				? { mode: 'native_batch', granularity: 'turn' }
+				: { mode: 'none' },
 			supportsWordTimestamps: false,
 			supportsContextualBiasing: true,
 			hotwordMaxTerms: this.maxHotwords,
 			hotwordLimitLabel: `Up to ${this.maxHotwords.toLocaleString('en-US')} terms`,
 			hotwordMechanism: 'phrase_list',
 			outputsFormattedText: true,
+			itnToggleable: false,
+			supportsCleanMode: true,
+			supportsCodeSwitching: true,
+			supportsAutoLid: true,
+			supportedSampleRates: [16000],
 		}
 	}
 

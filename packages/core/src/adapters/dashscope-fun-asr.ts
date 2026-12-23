@@ -148,12 +148,20 @@ export class DashScopeFunAsrAdapter implements AsrModelAdapter {
 		supportsBatch: true,
 		supportsStreaming: true,
 		supportsPartials: true,
+		vadModes: ['server_vad'],
+		supportsDiarization: false,
+		diarization: { mode: 'none', note: 'Parses speaker_id if emitted' },
 		supportsWordTimestamps: true,
 		supportsContextualBiasing: true,
 		hotwordMaxTerms: DASHSCOPE_FUN_ASR_MAX_HOTWORDS,
 		hotwordLimitLabel: `Up to ${DASHSCOPE_FUN_ASR_MAX_HOTWORDS} terms`,
 		hotwordMechanism: 'custom_vocabulary',
 		outputsFormattedText: true,
+		itnToggleable: false,
+		supportsCleanMode: true,
+		supportsCodeSwitching: true,
+		supportsAutoLid: true,
+		supportedSampleRates: [8000, 16000],
 	}
 
 	private readonly baseUrl: string

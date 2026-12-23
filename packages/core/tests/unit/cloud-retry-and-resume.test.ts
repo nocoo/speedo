@@ -405,9 +405,15 @@ describe('P0 Cloud HTTP Retry, Token Refresh & Sample-Level Resume (TDD)', () =>
 					supportsBatch: true,
 					supportsStreaming: false,
 					supportsPartials: false,
+					supportsDiarization: false,
 					supportsWordTimestamps: false,
 					supportsContextualBiasing: false,
 					outputsFormattedText: true,
+					itnToggleable: false,
+					supportsCleanMode: false,
+					supportsCodeSwitching: true,
+					supportsAutoLid: true,
+					supportedSampleRates: [16000],
 				},
 				async transcribeBatch(_wav, meta) {
 					batchCalls.push(meta.sampleId)
