@@ -9,6 +9,7 @@ import {
 import { type Locale, translate } from '../i18n/index.ts'
 import { formatHotwordCapacityShort } from './badge-format.state.ts'
 import { computeRevisionLagMs, evaluateRedlines } from './leaderboard-compare.state.ts'
+import type { FocusLensId } from './leaderboard-lens.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import { computeModelScorecard } from './model-scorecard.state.ts'
 import {
@@ -79,6 +80,9 @@ export type OperatingRegimeId =
 	| 'meetings_baseline'
 	| 'meetings_vocab'
 	| 'noise_redline'
+	| `focus_${FocusLensId}`
+
+export type RegimePrimaryMetric = 'mer' | 'false_emission'
 
 export interface OperatingRegimeDefinition {
 	id: OperatingRegimeId
@@ -87,6 +91,8 @@ export interface OperatingRegimeDefinition {
 	description: string
 	vocabMode: VocabFilterMode
 	datasetIds: readonly string[]
+	primaryMetric?: RegimePrimaryMetric
+	lensId?: FocusLensId
 }
 
 export function getOperatingRegimes(locale: Locale = 'en'): readonly OperatingRegimeDefinition[] {
@@ -192,6 +198,7 @@ export interface ModelStandingRow {
 	bestStableP90Ms: number | null
 	bestTtftP50Ms: number | null
 	avgNePct: number | null
+	avgFalseEmissionPct: number | null
 	redlinePassRatePct: number | null
 	bestSuite: { datasetId: string; shortName: string; merPct: number; runId: string } | null
 	worstSuite: { datasetId: string; shortName: string; merPct: number; runId: string } | null
@@ -223,6 +230,7 @@ export interface OperatingRegimeCell {
 	providerId: string
 	status: 'measured' | 'missing' | 'unsupported'
 	merPct: number | null
+	falseEmissionPct: number | null
 	displayValue: string
 	subLabel: string | null
 	suiteCount: number
@@ -336,6 +344,7 @@ export function buildModelStandings(params: {
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
 	vocabFilter?: VocabFilterMode
+	rankBy?: RegimePrimaryMetric
 	locale?: Locale
 }): ModelStandingRow[] {
 	const {
@@ -345,6 +354,7 @@ export function buildModelStandings(params: {
 		excludedRunIds,
 		trackMode,
 		vocabFilter = 'baseline',
+		rankBy = 'mer',
 		locale = 'en',
 	} = params
 	const excluded = new Set(excludedRunIds)
@@ -433,6 +443,7 @@ export function buildModelStandings(params: {
 		const stableVals: number[] = []
 		const ttftVals: number[] = []
 		const neVals: number[] = []
+		const feVals: number[] = []
 		let redlinePassedCount = 0
 
 		let bestSuite: ModelStandingRow['bestSuite'] = null
@@ -508,6 +519,7 @@ export function buildModelStandings(params: {
 			}
 			if (ov.ttftP50Ms !== null && ov.ttftP50Ms > 0) ttftVals.push(ov.ttftP50Ms)
 			if (ov.neNormalizedMean !== null) neVals.push(ov.neNormalizedMean * 100)
+			if (ov.falseEmissionRate !== null) feVals.push(ov.falseEmissionRate * 100)
 			if (evaluateRedlines(item, ov, locale).passed) redlinePassedCount++
 		}
 
@@ -586,6 +598,7 @@ export function buildModelStandings(params: {
 			bestStableP90Ms: stableVals.length > 0 ? Math.round(Math.min(...stableVals)) : null,
 			bestTtftP50Ms: ttftVals.length > 0 ? Math.round(Math.min(...ttftVals)) : null,
 			avgNePct: meanOf(neVals),
+			avgFalseEmissionPct: meanOf(feVals),
 			redlinePassRatePct:
 				suiteItems.length > 0 ? Math.round((redlinePassedCount / suiteItems.length) * 100) : null,
 			bestSuite,
@@ -600,13 +613,21 @@ export function buildModelStandings(params: {
 		}
 		if (a.avgUnifiedMerPct === null) return 1
 		if (b.avgUnifiedMerPct === null) return -1
+		if (rankBy === 'false_emission') {
+			const aFe = a.avgFalseEmissionPct ?? Number.POSITIVE_INFINITY
+			const bFe = b.avgFalseEmissionPct ?? Number.POSITIVE_INFINITY
+			if (aFe !== bFe) return aFe - bFe
+		}
 		if (a.avgUnifiedMerPct !== b.avgUnifiedMerPct) return a.avgUnifiedMerPct - b.avgUnifiedMerPct
 		return b.evaluatedSuiteCount - a.evaluatedSuiteCount
 	})
 
 	const maxRtfx = Math.max(0, ...rawRows.map((r) => r.medianRtfx ?? 0))
 	const measuredRows = rawRows.filter((r) => r.avgUnifiedMerPct !== null)
-	const cohortBestMer = measuredRows[0]?.avgUnifiedMerPct ?? null
+	const measuredMers = measuredRows
+		.map((r) => r.avgUnifiedMerPct)
+		.filter((v): v is number => v !== null)
+	const cohortBestMer = measuredMers.length > 0 ? Math.min(...measuredMers) : null
 	const cerSamples = measuredRows.map((r) => r.avgCerPct).filter((v): v is number => v !== null)
 	const cohortBestCer = cerSamples.length > 0 ? Math.min(...cerSamples) : null
 
@@ -922,9 +943,18 @@ export function buildOperatingRegimeMatrix(params: {
 	runs: readonly RunSummaryItem[]
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
+	regimes?: readonly OperatingRegimeDefinition[]
 	locale?: Locale
 }): OperatingRegimeMatrix {
-	const { providers, datasets, runs, excludedRunIds, trackMode, locale = 'en' } = params
+	const {
+		providers,
+		datasets,
+		runs,
+		excludedRunIds,
+		trackMode,
+		regimes: regimeOverride,
+		locale = 'en',
+	} = params
 	const excluded = new Set(excludedRunIds)
 	const eligible = filterRunsByDatasets(runs, datasets).filter((r) =>
 		isValidCompletedRun(r, trackMode, excluded),
@@ -947,33 +977,34 @@ export function buildOperatingRegimeMatrix(params: {
 
 	// Keep regimes that have at least 1 dataset present in the catalog (or fallback to all)
 	const catalogIds = new Set(datasets.map((d) => d.datasetId))
-	const localizedRegimes = getOperatingRegimes(locale)
+	const localizedRegimes = regimeOverride ? [...regimeOverride] : getOperatingRegimes(locale)
 	const activeRegimes = localizedRegimes.filter((reg) =>
 		reg.datasetIds.some((id) => catalogIds.has(id)),
 	)
 	const regimes = activeRegimes.length > 0 ? activeRegimes : [...localizedRegimes]
 
-	// Pass 1: compute raw avg MER per (provider, regime)
-	const rawCellMap = new Map<
-		string,
-		Map<
-			OperatingRegimeId,
-			{ merPct: number; suiteCount: number; bestRunId: string; hasVocab: boolean }
-		>
-	>()
+	type RawCell = {
+		merPct: number
+		fePct: number | null
+		suiteCount: number
+		bestRunId: string
+		hasVocab: boolean
+	}
+	const rankValue = (reg: OperatingRegimeDefinition, entry: RawCell): number =>
+		reg.primaryMetric === 'false_emission' && entry.fePct !== null ? entry.fePct : entry.merPct
+
+	const rawCellMap = new Map<string, Map<OperatingRegimeId, RawCell>>()
 
 	for (const pid of providerIds) {
 		const modelRuns = eligibleByProvider.get(pid) ?? []
-		const map = new Map<
-			OperatingRegimeId,
-			{ merPct: number; suiteCount: number; bestRunId: string; hasVocab: boolean }
-		>()
+		const map = new Map<OperatingRegimeId, RawCell>()
 		for (const reg of regimes) {
 			const regRuns = modelRuns.filter(
 				(r) => reg.datasetIds.includes(r.run.datasetId) && matchesVocabFilter(r.run, reg.vocabMode),
 			)
 			const bestBySuite = pickBestRunPerSuite(regRuns, datasets)
 			const mers: number[] = []
+			const fes: number[] = []
 			let bestRunId = ''
 			let bestRunMer = Number.POSITIVE_INFINITY
 			let anyVocab = false
@@ -982,6 +1013,8 @@ export function buildOperatingRegimeMatrix(params: {
 				if (m === null) continue
 				const pct = m * 100
 				mers.push(pct)
+				const fe = item.overall?.falseEmissionRate ?? null
+				if (fe !== null) fes.push(fe * 100)
 				if (hasHotwordsConfig(item.run)) anyVocab = true
 				if (pct < bestRunMer) {
 					bestRunMer = pct
@@ -992,6 +1025,7 @@ export function buildOperatingRegimeMatrix(params: {
 			if (avg !== null && bestRunId) {
 				map.set(reg.id, {
 					merPct: avg,
+					fePct: meanOf(fes),
 					suiteCount: mers.length,
 					bestRunId,
 					hasVocab: anyVocab,
@@ -1001,13 +1035,12 @@ export function buildOperatingRegimeMatrix(params: {
 		rawCellMap.set(pid, map)
 	}
 
-	// Pass 2: compute min/max per regime
 	const regimeBounds = new Map<OperatingRegimeId, { min: number; max: number }>()
 	for (const reg of regimes) {
 		const vals: number[] = []
 		for (const m of rawCellMap.values()) {
 			const entry = m.get(reg.id)
-			if (entry) vals.push(entry.merPct)
+			if (entry) vals.push(rankValue(reg, entry))
 		}
 		if (vals.length > 0) {
 			regimeBounds.set(reg.id, { min: Math.min(...vals), max: Math.max(...vals) })
@@ -1034,6 +1067,7 @@ export function buildOperatingRegimeMatrix(params: {
 					providerId: pid,
 					status: unsupported ? 'unsupported' : 'missing',
 					merPct: null,
+					falseEmissionPct: null,
 					displayValue: unsupported ? 'N/A' : '—',
 					subLabel: unsupported ? translate(locale, 'leaderboard.vocab.noVocab') : null,
 					suiteCount: 0,
@@ -1046,22 +1080,27 @@ export function buildOperatingRegimeMatrix(params: {
 			}
 			measuredMers.push(entry.merPct)
 			const bounds = regimeBounds.get(reg.id)
+			const value = rankValue(reg, entry)
+			const feFirst = reg.primaryMetric === 'false_emission' && entry.fePct !== null
 			let heat: number | null = null
 			let isBest = false
 			if (bounds) {
 				const span = bounds.max - bounds.min
-				heat = span <= 0 ? 0.1 : Number(((entry.merPct - bounds.min) / span).toFixed(3))
-				isBest = Math.abs(entry.merPct - bounds.min) < 0.005
+				heat = span <= 0 ? 0.1 : Number(((value - bounds.min) / span).toFixed(3))
+				isBest = Math.abs(value - bounds.min) < 0.005
 			}
 			cells[reg.id] = {
 				regimeId: reg.id,
 				providerId: pid,
 				status: 'measured',
 				merPct: entry.merPct,
-				displayValue: `${entry.merPct.toFixed(1)}%`,
-				subLabel: translate(locale, 'leaderboard.matrix.suiteCountShort', {
-					count: entry.suiteCount,
-				}),
+				falseEmissionPct: entry.fePct,
+				displayValue: `${value.toFixed(1)}%`,
+				subLabel: feFirst
+					? translate(locale, 'leaderboard.matrix.merSub', { pct: entry.merPct.toFixed(1) })
+					: translate(locale, 'leaderboard.matrix.suiteCountShort', {
+							count: entry.suiteCount,
+						}),
 				suiteCount: entry.suiteCount,
 				heat,
 				isBest,

@@ -16,6 +16,7 @@ import {
 } from '@nocoo/basalt/components/chart'
 import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-table'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import { RotateCcw, ShieldCheck } from '@nocoo/basalt/icons'
 import type {
@@ -102,6 +103,15 @@ import {
 	type LeaderboardSuiteScope,
 	resolveDefaultLeaderboardScope,
 } from '../viewmodels/leaderboard-insights.state.ts'
+import {
+	buildFocusRegimes,
+	computeCappedAxisMax,
+	focusLensPrimaryMetric,
+	isFocusSuite,
+	type LeaderboardLensId,
+	LENS_LABEL_KEYS,
+	resolveFocusLensOptions,
+} from '../viewmodels/leaderboard-lens.state.ts'
 import { resolveModelIdentity } from '../viewmodels/model-identity.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
@@ -825,6 +835,20 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 	const animProps = breakdownData.length > 20 ? { isAnimationActive: false } : ANIMATION_PROPS
 	const tickInterval =
 		breakdownData.length > 24 ? Math.max(1, Math.ceil(breakdownData.length / 20) - 1) : 0
+	const anatomyYMax = useMemo(
+		() =>
+			computeCappedAxisMax(breakdownData.map((d) => d.subPct + d.delPct + d.insPct + d.fmtGapPct)),
+		[breakdownData],
+	)
+	const metricsYMax = useMemo(
+		() =>
+			computeCappedAxisMax(
+				breakdownData.map((d) =>
+					Math.max(d.unifiedMerPct, d.semMerPct, d.fmtMerPct, d.entityFnrPct),
+				),
+			),
+		[breakdownData],
+	)
 
 	return (
 		<LayerCard className="w-full">
@@ -949,7 +973,13 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 										tick={breakdownAxisTick}
 										tickLine={false}
 									/>
-									<YAxis tickFormatter={(v: number) => `${v}%`} {...cartesianAxisProps()} />
+									<YAxis
+										tickFormatter={(v: number) => `${v}%`}
+										{...cartesianAxisProps()}
+										{...(anatomyYMax !== null
+											? { domain: [0, anatomyYMax], allowDataOverflow: true }
+											: {})}
+									/>
 									<Tooltip
 										{...chartTooltipProps({
 											cursor: 'bar',
@@ -1050,7 +1080,13 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 										tick={breakdownAxisTick}
 										tickLine={false}
 									/>
-									<YAxis tickFormatter={(v: number) => `${v}%`} {...cartesianAxisProps()} />
+									<YAxis
+										tickFormatter={(v: number) => `${v}%`}
+										{...cartesianAxisProps()}
+										{...(metricsYMax !== null
+											? { domain: [0, metricsYMax], allowDataOverflow: true }
+											: {})}
+									/>
 									<Tooltip
 										{...chartTooltipProps({
 											cursor: 'bar',
@@ -1128,6 +1164,7 @@ export function LeaderboardView({
 	const [suiteMatrixMetric, setSuiteMatrixMetric] = useState<HeatmapMetricMode>('norm_mer')
 	const [suiteMatrixVocab, setSuiteMatrixVocab] = useState<HeatmapVocabMode>('baseline')
 	const [frontierScaleMode, setFrontierScaleMode] = useState<FrontierScaleMode>('focused')
+	const [lensChoice, setLensChoice] = useState<LeaderboardLensId>('overall')
 	const [chartsReady, setChartsReady] = useState(false)
 
 	useEffect(() => {
@@ -1148,26 +1185,48 @@ export function LeaderboardView({
 		}
 	}, [initialDatasetId])
 
-	const mixedSuiteSizes = useMemo(() => hasMixedSuiteSizes(datasets), [datasets])
+	const realDatasets = useMemo(() => datasets.filter((d) => !isFocusSuite(d)), [datasets])
+	const focusOptions = useMemo(() => resolveFocusLensOptions(datasets), [datasets])
+	const activeFocus = focusOptions.find((o) => o.id === lensChoice) ?? null
+	const lens: LeaderboardLensId = activeFocus ? activeFocus.id : 'overall'
+	const focusRegimes = useMemo(
+		() => buildFocusRegimes(focusOptions, locale),
+		[focusOptions, locale],
+	)
+	const focusDatasets = useMemo(
+		() => datasets.filter((d) => focusOptions.some((o) => o.datasetId === d.datasetId)),
+		[datasets, focusOptions],
+	)
+
+	const mixedSuiteSizes = useMemo(() => hasMixedSuiteSizes(realDatasets), [realDatasets])
 	const smallSuiteCount = useMemo(
-		() => datasets.filter((d) => d.sampleCount < LARGE_SUITE_THRESHOLD).length,
-		[datasets],
+		() => realDatasets.filter((d) => d.sampleCount < LARGE_SUITE_THRESHOLD).length,
+		[realDatasets],
 	)
 	const largeSuiteCount = useMemo(
-		() => datasets.filter((d) => d.sampleCount >= LARGE_SUITE_THRESHOLD).length,
-		[datasets],
+		() => realDatasets.filter((d) => d.sampleCount >= LARGE_SUITE_THRESHOLD).length,
+		[realDatasets],
 	)
 	const suiteScope: LeaderboardSuiteScope = useMemo(
-		() => suiteScopeOverride ?? resolveDefaultLeaderboardScope(datasets, leaderboardDataset),
-		[suiteScopeOverride, datasets, leaderboardDataset],
+		() => suiteScopeOverride ?? resolveDefaultLeaderboardScope(realDatasets, leaderboardDataset),
+		[suiteScopeOverride, realDatasets, leaderboardDataset],
+	)
+	const overallDatasets = useMemo(
+		() => filterDatasetsByScope(realDatasets, suiteScope),
+		[realDatasets, suiteScope],
+	)
+	const overallRuns = useMemo(
+		() => filterRunsByDatasets(runs, overallDatasets),
+		[runs, overallDatasets],
 	)
 	const scopedDatasets = useMemo(
-		() => filterDatasetsByScope(datasets, suiteScope),
-		[datasets, suiteScope],
+		() =>
+			activeFocus ? datasets.filter((d) => d.datasetId === activeFocus.datasetId) : overallDatasets,
+		[activeFocus, datasets, overallDatasets],
 	)
 	const scopedRuns = useMemo(
-		() => (mixedSuiteSizes ? filterRunsByDatasets(runs, scopedDatasets) : [...runs]),
-		[runs, scopedDatasets, mixedSuiteSizes],
+		() => (activeFocus ? filterRunsByDatasets(runs, scopedDatasets) : overallRuns),
+		[activeFocus, runs, scopedDatasets, overallRuns],
 	)
 
 	const syncLeaderboardUrl = (nextTrack: EvalMode, nextDataset: string) => {
@@ -1448,6 +1507,7 @@ export function LeaderboardView({
 			{
 				id: 'run',
 				header: t('leaderboard.table.col.runModel'),
+				width: 220,
 				wrap: true,
 				accessor: (row) => (
 					<div className="space-y-1">
@@ -1490,6 +1550,7 @@ export function LeaderboardView({
 			{
 				id: 'dataset',
 				header: t('leaderboard.triangle.suite'),
+				width: 180,
 				wrap: true,
 				accessor: (row) => (
 					<div className="flex flex-wrap items-center gap-1">
@@ -1710,17 +1771,20 @@ export function LeaderboardView({
 
 	const scenarioChampions = useMemo(
 		() =>
-			buildScenarioChampions({
-				providers,
-				datasets: scopedDatasets,
-				runs: scopedRuns,
-				excludedRunIds: effectiveExcluded,
-				trackMode,
-				locale,
-			}),
-		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode, locale],
+			lens === 'overall'
+				? buildScenarioChampions({
+						providers,
+						datasets: overallDatasets,
+						runs: overallRuns,
+						excludedRunIds: effectiveExcluded,
+						trackMode,
+						locale,
+					})
+				: [],
+		[lens, providers, overallDatasets, overallRuns, effectiveExcluded, trackMode, locale],
 	)
 
+	const standingsPrimaryMetric = activeFocus ? focusLensPrimaryMetric(activeFocus.id) : 'mer'
 	const modelStandings = useMemo(
 		() =>
 			buildModelStandings({
@@ -1730,6 +1794,7 @@ export function LeaderboardView({
 				excludedRunIds: effectiveExcluded,
 				trackMode,
 				vocabFilter: standingsVocabMode,
+				rankBy: standingsPrimaryMetric,
 				locale,
 			}),
 		[
@@ -1739,30 +1804,41 @@ export function LeaderboardView({
 			effectiveExcluded,
 			trackMode,
 			standingsVocabMode,
+			standingsPrimaryMetric,
 			locale,
 		],
 	)
 
-	const regimeMatrix = useMemo(
-		() =>
-			buildOperatingRegimeMatrix({
-				providers,
-				datasets: scopedDatasets,
-				runs: scopedRuns,
-				excludedRunIds: effectiveExcluded,
-				trackMode,
-				locale,
-			}),
-		[providers, scopedDatasets, scopedRuns, effectiveExcluded, trackMode, locale],
-	)
+	const regimeMatrix = useMemo(() => {
+		const useFocus = focusRegimes.length > 0
+		return buildOperatingRegimeMatrix({
+			providers,
+			datasets: useFocus ? focusDatasets : overallDatasets,
+			runs: useFocus ? filterRunsByDatasets(runs, focusDatasets) : overallRuns,
+			excludedRunIds: effectiveExcluded,
+			trackMode,
+			...(useFocus ? { regimes: focusRegimes } : {}),
+			locale,
+		})
+	}, [
+		providers,
+		focusRegimes,
+		focusDatasets,
+		overallDatasets,
+		runs,
+		overallRuns,
+		effectiveExcluded,
+		trackMode,
+		locale,
+	])
 
 	const suiteHeatmapMeta = useMemo(
 		() =>
 			matrixView === 'suites'
 				? buildModelSuiteHeatmap(
 						providers,
-						scopedDatasets,
-						scopedRuns,
+						overallDatasets,
+						overallRuns,
 						effectiveExcluded,
 						trackMode,
 						suiteMatrixMetric,
@@ -1773,8 +1849,8 @@ export function LeaderboardView({
 		[
 			matrixView,
 			providers,
-			scopedDatasets,
-			scopedRuns,
+			overallDatasets,
+			overallRuns,
 			effectiveExcluded,
 			trackMode,
 			suiteMatrixMetric,
@@ -1782,6 +1858,16 @@ export function LeaderboardView({
 			locale,
 		],
 	)
+
+	const selectLens = (next: LeaderboardLensId) => {
+		setLensChoice(next)
+		setSelectedProviders([])
+		if (leaderboardDataset !== 'all') {
+			setLeaderboardDataset('all')
+			syncLeaderboardUrl(trackMode, 'all')
+		}
+	}
+	const lensLabel = t(LENS_LABEL_KEYS[lens])
 
 	const frontierNodeShape = useMemo(() => renderVendorFrontierNode(), [])
 	const breakdownAxisTick = useMemo(() => renderRunAxisTick(breakdownData), [breakdownData])
@@ -1793,35 +1879,6 @@ export function LeaderboardView({
 				description={t('leaderboard.description')}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
-						{mixedSuiteSizes ? (
-							<ToggleGroup
-								type="single"
-								value={suiteScope}
-								onValueChange={(v) => {
-									if (v === 'core_small' || v === 'large' || v === 'all') {
-										setSuiteScopeOverride(v)
-										const nextDatasets = filterDatasetsByScope(datasets, v)
-										if (
-											leaderboardDataset !== 'all' &&
-											!nextDatasets.some((d) => d.datasetId === leaderboardDataset)
-										) {
-											setLeaderboardDataset('all')
-											syncLeaderboardUrl(trackMode, 'all')
-										}
-									}
-								}}
-							>
-								<ToggleGroupItem value="core_small">
-									{t('leaderboard.scope.coreSmall', { count: smallSuiteCount })}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="large">
-									{t('leaderboard.scope.large', { count: largeSuiteCount })}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="all">
-									{t('leaderboard.scope.all', { count: datasets.length })}
-								</ToggleGroupItem>
-							</ToggleGroup>
-						) : null}
 						<ToggleGroup
 							type="single"
 							value={trackMode}
@@ -1855,17 +1912,92 @@ export function LeaderboardView({
 				}
 			/>
 
-			<ScenarioChampionsStrip champions={scenarioChampions} onOpenRunDetail={onOpenRunDetail} />
+			{focusOptions.length > 0 || mixedSuiteSizes ? (
+				<LayerCard className="w-full">
+					<LayerCard.Body className="space-y-2 py-3">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							{focusOptions.length > 0 ? (
+								<ToggleGroup
+									type="single"
+									value={lens}
+									aria-label={t('leaderboard.lens.label')}
+									onValueChange={(v) => {
+										if (v === 'overall' || focusOptions.some((o) => o.id === v)) {
+											selectLens(v as LeaderboardLensId)
+										}
+									}}
+								>
+									<ToggleGroupItem value="overall">{t(LENS_LABEL_KEYS.overall)}</ToggleGroupItem>
+									{focusOptions.map((opt) => (
+										<ToggleGroupItem key={opt.id} value={opt.id} className="gap-1.5">
+											<span>{t(LENS_LABEL_KEYS[opt.id])}</span>
+											<span className="tabular-nums opacity-60">{opt.sampleCount}</span>
+										</ToggleGroupItem>
+									))}
+								</ToggleGroup>
+							) : (
+								<span />
+							)}
+							{lens === 'overall' && mixedSuiteSizes ? (
+								<ToggleGroup
+									type="single"
+									value={suiteScope}
+									onValueChange={(v) => {
+										if (v === 'core_small' || v === 'large' || v === 'all') {
+											setSuiteScopeOverride(v)
+											const nextDatasets = filterDatasetsByScope(realDatasets, v)
+											if (
+												leaderboardDataset !== 'all' &&
+												!nextDatasets.some((d) => d.datasetId === leaderboardDataset)
+											) {
+												setLeaderboardDataset('all')
+												syncLeaderboardUrl(trackMode, 'all')
+											}
+										}
+									}}
+								>
+									<ToggleGroupItem value="core_small">
+										{t('leaderboard.scope.coreSmall', { count: smallSuiteCount })}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="large">
+										{t('leaderboard.scope.large', { count: largeSuiteCount })}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="all">
+										{t('leaderboard.scope.all', { count: realDatasets.length })}
+									</ToggleGroupItem>
+								</ToggleGroup>
+							) : null}
+						</div>
+						<p className="text-basalt-xs text-basalt-muted-foreground">
+							{activeFocus
+								? activeFocus.description ||
+									t('leaderboard.matrix.suiteCases', { count: activeFocus.sampleCount })
+								: t('leaderboard.lens.overallDesc')}
+						</p>
+					</LayerCard.Body>
+				</LayerCard>
+			) : null}
+
+			{lens === 'overall' ? (
+				<ScenarioChampionsStrip champions={scenarioChampions} onOpenRunDetail={onOpenRunDetail} />
+			) : null}
 
 			<ModelStandingsCard
+				{...(activeFocus
+					? { title: t('leaderboard.standings.lensTitle', { lens: lensLabel }) }
+					: {})}
+				{...(standingsPrimaryMetric === 'false_emission'
+					? { note: t('leaderboard.lens.redlineRankNote') }
+					: {})}
 				standings={modelStandings}
 				trackMode={trackMode}
 				vocabMode={standingsVocabMode}
+				primaryMetric={standingsPrimaryMetric}
 				onVocabModeChange={setStandingsVocabMode}
 				onOpenRunDetail={onOpenRunDetail}
 			/>
 
-			{scopedDatasets.length > 0 ? (
+			{overallDatasets.length > 0 || focusDatasets.length > 0 ? (
 				<LayerCard className="w-full">
 					<LayerCard.Header divided>
 						<div className="flex flex-wrap items-center gap-2">
@@ -1971,12 +2103,13 @@ export function LeaderboardView({
 								matrix={regimeMatrix}
 								trackMode={trackMode}
 								onOpenRunDetail={onOpenRunDetail}
+								onSelectLens={selectLens}
 							/>
 						) : (
 							<ModelSuiteHeatmapTable
 								providers={providers}
-								datasets={scopedDatasets}
-								runs={scopedRuns}
+								datasets={overallDatasets}
+								runs={overallRuns}
 								excludedRunIds={effectiveExcluded}
 								trackMode={trackMode}
 								metric={suiteMatrixMetric}
@@ -1997,6 +2130,8 @@ export function LeaderboardView({
 					onOpenRunDetail={onOpenRunDetail}
 				/>
 			) : null}
+
+			<SectionRule title={t('leaderboard.explorer.title')} hint={t('leaderboard.explorer.hint')} />
 
 			<LayerCard className="w-full">
 				<LayerCard.Body className="space-y-3">

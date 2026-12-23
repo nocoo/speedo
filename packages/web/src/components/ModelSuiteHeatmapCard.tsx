@@ -154,7 +154,7 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 			<table className="w-full border-collapse text-left">
 				<thead>
 					<tr className="border-b border-basalt-border/70 bg-basalt-muted/30">
-						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
+						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 							{t('leaderboard.matrix.modelHeader', { mode: trackMode })}
 						</th>
 						<th className="min-w-[82px] px-2.5 py-2.5 text-center text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
@@ -180,7 +180,7 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 				<tbody className="divide-y divide-basalt-border/50">
 					{matrix.rows.map((row) => (
 						<tr key={row.providerId} className="transition-colors hover:bg-basalt-muted/20">
-							<td className="sticky left-0 z-10 bg-basalt-card/95 px-4 py-2.5 backdrop-blur">
+							<td className="sticky left-0 z-10 bg-basalt-card px-4 py-2.5">
 								<div className="flex items-center justify-between gap-2">
 									<ModelChip providerId={row.providerId} size="md" />
 									<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">

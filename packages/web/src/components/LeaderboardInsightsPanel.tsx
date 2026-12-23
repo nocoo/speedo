@@ -1,3 +1,4 @@
+import { Button } from '@nocoo/basalt/components/button'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
@@ -19,8 +20,10 @@ import type {
 	ModelStandingRow,
 	OperatingRegimeCell,
 	OperatingRegimeMatrix,
+	RegimePrimaryMetric,
 	ScenarioChampionCard,
 } from '../viewmodels/leaderboard-insights.state.ts'
+import type { FocusLensId } from '../viewmodels/leaderboard-lens.state.ts'
 import type { VocabFilterMode } from '../viewmodels/run-identity.state.ts'
 import { CountPill, InfoBadge, InfoTooltip, MerBadge } from './MetricBadges.tsx'
 import { ModelChip } from './ModelChip.tsx'
@@ -72,7 +75,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 	if (champions.length === 0) return null
 
 	return (
-		<div className="grid grid-cols-1 gap-basalt-layout sm:grid-cols-2 xl:grid-cols-3">
+		<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-basalt-layout">
 			{champions.map((card) => {
 				const clickable = Boolean(card.runId)
 				return (
@@ -91,7 +94,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 						}
 						role={clickable ? 'button' : undefined}
 						tabIndex={clickable ? 0 : undefined}
-						className={`group flex flex-col justify-between gap-3 rounded-basalt-lg border border-basalt-border/80 bg-basalt-card p-4 transition-colors ${
+						className={`group flex flex-col gap-2.5 rounded-basalt-lg border border-basalt-border/80 bg-basalt-card p-3.5 transition-colors ${
 							clickable
 								? 'cursor-pointer hover:border-basalt-primary/50 hover:bg-basalt-card/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary'
 								: ''
@@ -114,7 +117,10 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 										</span>
 									) : null}
 								</div>
-								<p className="truncate text-basalt-xs text-basalt-muted-foreground">
+								<p
+									className="line-clamp-2 text-basalt-xs text-basalt-muted-foreground"
+									title={card.subtitle}
+								>
 									{card.subtitle}
 								</p>
 							</div>
@@ -128,19 +134,26 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 							</div>
 						</div>
 
-						<div className="flex items-center justify-between gap-2 border-t border-basalt-border/50 pt-2.5">
-							<div className="flex min-w-0 flex-1 items-center gap-2">
+						<div className="mt-auto space-y-1 border-t border-basalt-border/50 pt-2.5">
+							<div className="flex min-w-0 items-center gap-2">
 								<span className="inline-flex size-6 shrink-0 items-center justify-center rounded-basalt-sm border border-basalt-border/70 bg-basalt-background/80">
 									<VendorLogo vendorId={card.vendorId} vendorName={card.vendorName} size={15} />
 								</span>
-								<span className="truncate text-basalt-sm font-semibold text-basalt-foreground">
+								<span
+									className="truncate text-basalt-sm font-semibold text-basalt-foreground"
+									title={card.canonicalName}
+								>
 									{card.canonicalName}
 								</span>
 							</div>
-							<div className="max-w-[54%] shrink-0 text-right text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								<div className="truncate">{card.secondaryNote}</div>
+							<div className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+								<div className="truncate" title={card.secondaryNote}>
+									{card.secondaryNote}
+								</div>
 								{card.runnerUpText ? (
-									<div className="truncate opacity-80">{card.runnerUpText}</div>
+									<div className="truncate opacity-80" title={card.runnerUpText}>
+										{card.runnerUpText}
+									</div>
 								) : null}
 							</div>
 						</div>
@@ -168,26 +181,33 @@ function rankBadgeClass(rank: number, hasData: boolean): string {
 }
 
 export const ModelStandingsCard = memo(function ModelStandingsCard({
+	title,
+	note,
 	standings,
 	trackMode,
 	vocabMode,
+	primaryMetric = 'mer',
 	onVocabModeChange,
 	onOpenRunDetail,
 }: {
+	title?: string
+	note?: string
 	standings: readonly ModelStandingRow[]
 	trackMode: EvalMode
 	vocabMode: VocabFilterMode
+	primaryMetric?: RegimePrimaryMetric
 	onVocabModeChange: (mode: VocabFilterMode) => void
 	onOpenRunDetail: (runId: string) => void
 }) {
 	const { t } = useI18n()
 	const measuredCount = standings.filter((s) => s.evaluatedSuiteCount > 0).length
+	const feFirst = primaryMetric === 'false_emission'
 
 	return (
 		<LayerCard className="w-full">
 			<LayerCard.Header divided>
-				<div className="flex flex-wrap items-center gap-2">
-					<LayerCard.Title>{t('leaderboard.standings.title')}</LayerCard.Title>
+				<div className="flex min-w-0 flex-wrap items-center gap-2">
+					<LayerCard.Title>{title ?? t('leaderboard.standings.title')}</LayerCard.Title>
 					<CountPill
 						count={t('leaderboard.standings.rankedCount', {
 							measured: measuredCount,
@@ -196,6 +216,9 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 						tone={measuredCount > 0 ? 'info' : 'neutral'}
 						tooltip={t('leaderboard.standings.tooltip')}
 					/>
+					{note ? (
+						<span className="text-basalt-xs text-basalt-muted-foreground">{note}</span>
+					) : null}
 				</div>
 				<ToggleGroup
 					type="single"
@@ -222,13 +245,15 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 							<thead>
 								<tr className="border-b border-basalt-border/70 bg-basalt-muted/30 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 									<th className="w-12 px-3 py-2.5 text-center">#</th>
-									<th className="min-w-[215px] px-3 py-2.5">
+									<th className="min-w-[200px] px-3 py-2.5">
 										{t('leaderboard.standings.col.modelProfile')}
 									</th>
-									<th className="min-w-[145px] px-3 py-2.5 text-right">
-										{t('leaderboard.standings.col.macroUnifiedMer')}
+									<th className="min-w-[130px] px-3 py-2.5 text-right">
+										{feFirst
+											? t('leaderboard.standings.col.falseEmission')
+											: t('leaderboard.standings.col.macroUnifiedMer')}
 									</th>
-									<th className="min-w-[96px] px-3 py-2.5 text-right">
+									<th className="min-w-[84px] px-3 py-2.5 text-right">
 										{t('leaderboard.standings.col.vocabDelta')}
 									</th>
 									<th className="min-w-[120px] px-3 py-2.5 text-right">
@@ -236,11 +261,8 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 											? t('leaderboard.standings.col.latencyAndNe')
 											: t('leaderboard.standings.col.speedAndGuard')}
 									</th>
-									<th className="min-w-[230px] px-3 py-2.5">
-										{t('leaderboard.standings.col.strengths')}
-									</th>
-									<th className="min-w-[230px] px-3 py-2.5">
-										{t('leaderboard.standings.col.weaknesses')}
+									<th className="min-w-[240px] px-3 py-2.5">
+										{t('leaderboard.standings.col.verdict')}
 									</th>
 								</tr>
 							</thead>
@@ -287,6 +309,13 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 											<td className="px-3 py-3 text-right align-top">
 												{row.avgUnifiedMerPct !== null ? (
 													<div className="flex flex-col items-end gap-0.5 tabular-nums">
+														{feFirst ? (
+															<span className="text-basalt-base font-bold text-basalt-foreground">
+																{row.avgFalseEmissionPct !== null
+																	? `${row.avgFalseEmissionPct.toFixed(1)}%`
+																	: '—'}
+															</span>
+														) : null}
 														<button
 															type="button"
 															disabled={!row.bestRunId}
@@ -305,7 +334,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																})}
 															</span>
 														) : null}
-														<span className="text-basalt-xs text-basalt-muted-foreground">
+														<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground">
 															{t('leaderboard.standings.ruleSemLine', {
 																rule:
 																	row.avgRuleMerPct !== null
@@ -319,7 +348,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														</span>
 														{row.avgCerPct !== null ? (
 															<span
-																className={`text-basalt-xs ${
+																className={`whitespace-nowrap text-basalt-xs ${
 																	row.avgCerPct >= 30
 																		? 'font-medium text-basalt-danger'
 																		: 'text-basalt-muted-foreground'
@@ -435,6 +464,19 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																		: '—',
 															})}
 														</div>
+														{row.avgFalseEmissionPct !== null && !feFirst ? (
+															<div
+																className={
+																	row.avgFalseEmissionPct >= 20
+																		? 'font-medium text-basalt-warning'
+																		: 'text-basalt-muted-foreground'
+																}
+															>
+																{t('leaderboard.standings.feLine', {
+																	pct: row.avgFalseEmissionPct.toFixed(1),
+																})}
+															</div>
+														) : null}
 														{row.avgWbeMaeMs !== null ? (
 															<div className="truncate text-basalt-muted-foreground">
 																{t('leaderboard.standings.wbeWtsLine', {
@@ -456,7 +498,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 												)}
 											</td>
 											<td className="px-3 py-3 align-top">
-												{row.strengths.length > 0 ? (
+												{row.strengths.length + row.weaknesses.length > 0 ? (
 													<div className="flex flex-wrap gap-1.5">
 														{row.strengths.map((item) => (
 															<InfoTooltip key={item.label} tooltip={item.detail}>
@@ -468,14 +510,6 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																</span>
 															</InfoTooltip>
 														))}
-													</div>
-												) : (
-													<span className="text-basalt-xs text-basalt-muted-foreground">—</span>
-												)}
-											</td>
-											<td className="px-3 py-3 align-top">
-												{row.weaknesses.length > 0 ? (
-													<div className="flex flex-wrap gap-1.5">
 														{row.weaknesses.map((item) => (
 															<InfoTooltip key={item.label} tooltip={item.detail}>
 																<span
@@ -487,10 +521,6 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 															</InfoTooltip>
 														))}
 													</div>
-												) : hasData ? (
-													<span className="text-basalt-xs text-basalt-success">
-														{t('leaderboard.standings.noTradeoffs')}
-													</span>
 												) : (
 													<span className="text-basalt-xs text-basalt-muted-foreground">—</span>
 												)}
@@ -531,10 +561,12 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 	matrix,
 	trackMode,
 	onOpenRunDetail,
+	onSelectLens,
 }: {
 	matrix: OperatingRegimeMatrix
 	trackMode: EvalMode
 	onOpenRunDetail: (runId: string) => void
+	onSelectLens?: (lens: FocusLensId) => void
 }) {
 	const { t } = useI18n()
 	if (matrix.rows.length === 0) {
@@ -550,37 +582,61 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 			<table className="w-full border-collapse text-left">
 				<thead>
 					<tr className="border-b border-basalt-border/70 bg-basalt-muted/30">
-						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card/95 px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground backdrop-blur">
+						<th className="sticky left-0 z-10 min-w-[180px] bg-basalt-card px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 							{t('leaderboard.matrix.modelHeader', { mode: trackMode })}
 						</th>
 						<th className="min-w-[84px] px-2.5 py-2.5 text-center text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 							{t('leaderboard.matrix.avgMerHeader')}
 						</th>
-						{matrix.regimes.map((reg) => (
-							<th key={reg.id} className="min-w-[126px] px-2.5 py-2.5 text-center">
-								<InfoTooltip tooltip={`${reg.label}：${reg.description}`}>
-									<div className="inline-flex cursor-help flex-col items-center gap-0.5">
-										<span className="inline-flex items-center gap-1 text-basalt-xs font-semibold text-basalt-foreground">
-											{reg.vocabMode === 'vocab' ? (
-												<span className="size-1.5 rounded-full bg-basalt-tag-violet-foreground" />
-											) : null}
-											<span>{reg.shortLabel}</span>
-										</span>
-										<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
-											{reg.vocabMode === 'vocab'
+						{matrix.regimes.map((reg) => {
+							const lensId = reg.lensId
+							const heading = (
+								<>
+									<span className="inline-flex items-center gap-1 text-basalt-xs font-semibold text-basalt-foreground">
+										{reg.vocabMode === 'vocab' ? (
+											<span className="size-1.5 rounded-full bg-basalt-tag-violet-foreground" />
+										) : null}
+										<span>{reg.shortLabel}</span>
+									</span>
+									<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
+										{reg.primaryMetric === 'false_emission'
+											? t('leaderboard.matrix.feColumnSub')
+											: reg.vocabMode === 'vocab'
 												? t('leaderboard.matrix.plusGlossary')
 												: t('leaderboard.vocab.baseline')}
-										</span>
-									</div>
-								</InfoTooltip>
-							</th>
-						))}
+									</span>
+								</>
+							)
+							return (
+								<th key={reg.id} className="min-w-[112px] px-2 py-2 text-center">
+									<InfoTooltip
+										tooltip={reg.description ? `${reg.label}: ${reg.description}` : reg.label}
+									>
+										{lensId && onSelectLens ? (
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												onClick={() => onSelectLens(lensId)}
+												className="h-auto flex-col gap-0.5 px-2 py-1"
+											>
+												{heading}
+											</Button>
+										) : (
+											<div className="inline-flex cursor-help flex-col items-center gap-0.5">
+												{heading}
+											</div>
+										)}
+									</InfoTooltip>
+								</th>
+							)
+						})}
 					</tr>
 				</thead>
 				<tbody className="divide-y divide-basalt-border/50">
 					{matrix.rows.map((row) => (
 						<tr key={row.providerId} className="transition-colors hover:bg-basalt-muted/20">
-							<td className="sticky left-0 z-10 bg-basalt-card/95 px-4 py-2.5 backdrop-blur">
+							<td className="sticky left-0 z-10 bg-basalt-card px-4 py-2.5">
 								<div className="flex items-center justify-between gap-2">
 									<ModelChip providerId={row.providerId} size="md" />
 									<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -619,7 +675,7 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 												<button
 													type="button"
 													onClick={() => onOpenRunDetail(cell.bestRunId as string)}
-													className={`relative flex w-full min-w-[96px] cursor-pointer flex-col items-center justify-center rounded-basalt-md border px-2.5 py-1.5 transition-colors ${regimeHeatClass(cell)}`}
+													className={`relative flex w-full min-w-[88px] cursor-pointer flex-col items-center justify-center rounded-basalt-md border px-2 py-1.5 transition-colors ${regimeHeatClass(cell)}`}
 												>
 													{cell.hasVocab ? (
 														<span
@@ -643,7 +699,7 @@ export const OperatingRegimeMatrixTable = memo(function OperatingRegimeMatrixTab
 												</button>
 											) : (
 												<div
-													className={`flex w-full min-w-[96px] flex-col items-center justify-center rounded-basalt-md border px-2.5 py-2 text-basalt-xs ${regimeHeatClass(cell)}`}
+													className={`flex w-full min-w-[88px] flex-col items-center justify-center rounded-basalt-md border px-2 py-2 text-basalt-xs ${regimeHeatClass(cell)}`}
 												>
 													<span>{cell.displayValue}</span>
 													{cell.subLabel ? (
