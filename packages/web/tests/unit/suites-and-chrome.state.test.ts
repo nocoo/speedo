@@ -101,8 +101,13 @@ import {
 	buildSuiteRows,
 	buildSuiteRunHistory,
 	buildSuiteVolumeChartData,
+	classifySuiteCategory,
+	collectSuiteLanguages,
+	computeSuiteCategoryCounts,
+	defaultSuiteDirectoryFilter,
 	filterSuiteRows,
 	formatHoursCompact,
+	hasActiveSuiteDirectoryFilter,
 } from '../../src/viewmodels/suites.state.ts'
 import { runSummaryFixture } from './_fixtures.ts'
 
@@ -1202,5 +1207,99 @@ describe('Suites, Badges, Formatters & Sidebar Telemetry ViewModels', () => {
 		expect(breakdown[0]?.wbeMaeMs).toBe(88.2)
 		expect(breakdown[0]?.wtsF1_100msPct).toBe(74)
 		expect(breakdown[0]?.wtsF1_50msPct).toBe(52)
+	})
+
+	test('classifies suite categories, computes facet counts, and filters directory by category/lang/size/status', () => {
+		const mkDs = (
+			datasetId: string,
+			sampleCount: number,
+			languages: Record<string, number>,
+			extra: Partial<DatasetCatalogEntry> = {},
+		): DatasetCatalogEntry => ({
+			datasetId,
+			name: datasetId,
+			version: '1.0.0',
+			relativeDir: datasetId,
+			manifestSha256: 'sha',
+			sampleCount,
+			speechSampleCount: sampleCount,
+			nonSpeechCount: 0,
+			mfaWordAlignedSamples: sampleCount,
+			totalDurationMs: sampleCount * 1000,
+			tiers: { tier1_golden: sampleCount },
+			slices: { main: sampleCount },
+			languages,
+			createdAt: '2026-12-23T00:00:00Z',
+			...extra,
+		})
+
+		const datasets: DatasetCatalogEntry[] = [
+			mkDs('focus-ja-100-v1.0', 100, { ja: 100 }, { composedFrom: ['golden-meetings-v1.0'] }),
+			mkDs('baseline-100-v1.0', 100, { en: 60, zh: 40 }, { sourceKind: 'builtin' }),
+			mkDs('enterprise-core-150-v1.0', 150, { en: 100, ja: 50 }),
+			mkDs(
+				'acs-teams-meetings-v1.0',
+				1760,
+				{ en: 1000, zh: 760 },
+				{
+					glossary: {
+						datasetId: 'acs-teams-meetings-v1.0',
+						terms: ['Teams'],
+						source: 'ai',
+						summary: '',
+						modelUsed: 'm',
+						updatedAt: '2026-12-23T00:00:00Z',
+					},
+				},
+			),
+			mkDs('synth-fast-48-v1.0', 48, { en: 48 }),
+		]
+		expect(classifySuiteCategory(datasets[0] as DatasetCatalogEntry)).toBe('focus')
+		expect(classifySuiteCategory(datasets[1] as DatasetCatalogEntry)).toBe('core')
+		expect(classifySuiteCategory(datasets[2] as DatasetCatalogEntry)).toBe('realworld')
+		expect(classifySuiteCategory(datasets[4] as DatasetCatalogEntry)).toBe('synthetic')
+
+		const runOnFocus = runSummaryFixture('r_focus', 0.05, 50)
+		runOnFocus.run.datasetId = 'focus-ja-100-v1.0'
+		const rows = buildSuiteRows(datasets, [runOnFocus])
+
+		expect(computeSuiteCategoryCounts(rows)).toEqual({
+			all: 5,
+			focus: 1,
+			core: 1,
+			realworld: 2,
+			synthetic: 1,
+		})
+		const langs = collectSuiteLanguages(rows)
+		expect(langs[0]).toEqual({ language: 'en', suiteCount: 4 })
+
+		const def = defaultSuiteDirectoryFilter()
+		expect(hasActiveSuiteDirectoryFilter(def)).toBe(false)
+		expect(filterSuiteRows(rows, { ...def, category: 'focus' }).map((r) => r.datasetId)).toEqual([
+			'focus-ja-100-v1.0',
+		])
+		expect(
+			filterSuiteRows(rows, { ...def, language: 'ja' })
+				.map((r) => r.datasetId)
+				.sort(),
+		).toEqual(['enterprise-core-150-v1.0', 'focus-ja-100-v1.0'])
+		expect(filterSuiteRows(rows, { ...def, size: 'compact' })).toHaveLength(3)
+		expect(filterSuiteRows(rows, { ...def, size: 'medium' }).map((r) => r.datasetId)).toEqual([
+			'enterprise-core-150-v1.0',
+		])
+		expect(filterSuiteRows(rows, { ...def, size: 'large' }).map((r) => r.datasetId)).toEqual([
+			'acs-teams-meetings-v1.0',
+		])
+		expect(filterSuiteRows(rows, { ...def, status: 'tested' }).map((r) => r.datasetId)).toEqual([
+			'focus-ja-100-v1.0',
+		])
+		expect(filterSuiteRows(rows, { ...def, status: 'untested' })).toHaveLength(4)
+		expect(filterSuiteRows(rows, { ...def, status: 'linked' }).map((r) => r.datasetId)).toEqual([
+			'focus-ja-100-v1.0',
+		])
+		expect(filterSuiteRows(rows, { ...def, status: 'glossary' }).map((r) => r.datasetId)).toEqual([
+			'acs-teams-meetings-v1.0',
+		])
+		expect(hasActiveSuiteDirectoryFilter({ ...def, status: 'linked' })).toBe(true)
 	})
 })

@@ -34,6 +34,7 @@ import {
 	BookOpen,
 	Database,
 	FolderOpen,
+	Link2,
 	Play,
 	Save,
 	Sparkles,
@@ -64,6 +65,13 @@ import {
 import { ModelChip } from '../components/ModelChip.tsx'
 import { SliceChartSkeleton } from '../components/PageSkeletons.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/Select.tsx'
 import { SuiteChip, SuiteLabel, SuiteLogo } from '../components/SuiteChip.tsx'
 import { SuiteSourcesPanel } from '../components/SuiteSourcesPanel.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
@@ -109,13 +117,22 @@ import {
 	buildSuiteRows,
 	buildSuiteRunHistory,
 	buildSuiteVolumeChartData,
+	collectSuiteLanguages,
+	computeSuiteCategoryCounts,
 	type CorpusLanguageDatum,
+	defaultSuiteDirectoryFilter,
 	filterSuiteRows,
 	formatHoursCompact,
+	hasActiveSuiteDirectoryFilter,
+	SUITE_CATEGORY_ORDER,
+	type SuiteCategory,
+	type SuiteDirectoryFilter,
 	type SuiteModelPerformanceRow,
 	type SuiteRowSummary,
 	type SuiteRunHistoryRow,
+	type SuiteSizeBucket,
 	type SuiteSliceDatum,
+	type SuiteStatusFilter,
 	type SuiteVolumeDatum,
 } from '../viewmodels/suites.state.ts'
 
@@ -315,8 +332,13 @@ export function SuitesView({
 	const { locale, t } = useI18n()
 	const suiteRows = useMemo(() => buildSuiteRows(datasets, runs), [datasets, runs])
 	const stats = useMemo(() => buildSuiteOverviewStats(suiteRows), [suiteRows])
-	const [query, setQuery] = useState('')
-	const filteredRows = useMemo(() => filterSuiteRows(suiteRows, query), [suiteRows, query])
+	const categoryCounts = useMemo(() => computeSuiteCategoryCounts(suiteRows), [suiteRows])
+	const languageOptions = useMemo(() => collectSuiteLanguages(suiteRows), [suiteRows])
+	const [dirFilter, setDirFilter] = useState<SuiteDirectoryFilter>(() =>
+		defaultSuiteDirectoryFilter(),
+	)
+	const filteredRows = useMemo(() => filterSuiteRows(suiteRows, dirFilter), [suiteRows, dirFilter])
+	const hasActiveFilter = hasActiveSuiteDirectoryFilter(dirFilter)
 
 	const [selectedDatasetId, setSelectedDatasetId] = useState<string>(
 		initialDatasetId ?? suiteRows[0]?.datasetId ?? '',
@@ -559,6 +581,75 @@ export function SuitesView({
 			},
 		},
 		{
+			id: 'category',
+			header: t('suites.table.category'),
+			sortValue: (row) => SUITE_CATEGORY_ORDER[row.category],
+			accessor: (row) => {
+				const toneClass =
+					row.category === 'focus'
+						? TAG_COLORS.violet.className
+						: row.category === 'core'
+							? TAG_COLORS.blue.className
+							: row.category === 'realworld'
+								? TAG_COLORS.teal.className
+								: TAG_COLORS.amber.className
+				const labelKey =
+					row.category === 'focus'
+						? 'suites.directory.cat.focus'
+						: row.category === 'core'
+							? 'suites.directory.cat.core'
+							: row.category === 'realworld'
+								? 'suites.directory.cat.realworld'
+								: 'suites.directory.cat.synthetic'
+				return (
+					<div className="flex flex-col items-start gap-1 whitespace-nowrap">
+						<InfoBadge tone="neutral" variant="soft" className={toneClass}>
+							{t(labelKey)}
+						</InfoBadge>
+						{row.isLinked ? (
+							<InfoBadge
+								tone="neutral"
+								variant="outline"
+								className="text-basalt-xs"
+								tooltip={t('suites.directory.badge.linkedTooltip', {
+									sources: (row.composedFrom ?? []).join(', '),
+								})}
+							>
+								<Link2 className="size-3 shrink-0" />
+								<span>{t('suites.directory.badge.linked')}</span>
+							</InfoBadge>
+						) : null}
+					</div>
+				)
+			},
+		},
+		{
+			id: 'languages',
+			header: t('suites.table.languages'),
+			sortValue: (row) => row.languageCount,
+			accessor: (row) => {
+				const langs = Object.entries(row.languages)
+					.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+					.map(([l]) => l)
+				const shown = langs.slice(0, 3)
+				const rest = langs.length - shown.length
+				return (
+					<div className="flex flex-wrap items-center gap-1 whitespace-nowrap">
+						{shown.map((lang) => (
+							<InfoBadge key={lang} tone="neutral" variant="soft" className="uppercase">
+								{lang}
+							</InfoBadge>
+						))}
+						{rest > 0 ? (
+							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+								+{rest}
+							</span>
+						) : null}
+					</div>
+				)
+			},
+		},
+		{
 			id: 'cases',
 			header: t('suites.metrics.cases'),
 			textAlign: 'end',
@@ -605,15 +696,7 @@ export function SuitesView({
 			accessor: (row) =>
 				row.runCount > 0 ? (
 					<div className="flex flex-col items-end gap-1">
-						<div className="flex flex-wrap items-center justify-end gap-1.5">
-							<MerBadge pct={row.bestNormMerPct} prefix={t('suites.merPrefix.best')} />
-							<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground tabular-nums">
-								{row.modelCount}{' '}
-								{t(row.modelCount === 1 ? 'suites.unit.modelOne' : 'suites.unit.modelMany')} ·{' '}
-								{row.runCount}{' '}
-								{t(row.runCount === 1 ? 'suites.unit.runOne' : 'suites.unit.runMany')}
-							</span>
-						</div>
+						<MerBadge pct={row.bestNormMerPct} prefix={t('suites.merPrefix.best')} />
 						{row.bestModelProviderId ? (
 							<div className="flex items-center justify-end gap-1">
 								<ModelChip providerId={row.bestModelProviderId} size="sm" />
@@ -631,6 +714,21 @@ export function SuitesView({
 						{t('suites.badge.untested')}
 					</InfoBadge>
 				),
+		},
+		{
+			id: 'runs',
+			header: t('suites.table.runs'),
+			textAlign: 'end',
+			sortValue: (row) => row.runCount,
+			accessor: (row) => (
+				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
+					<CountPill count={row.runCount} />
+					<span className="text-basalt-xs text-basalt-muted-foreground">
+						{row.modelCount}{' '}
+						{t(row.modelCount === 1 ? 'suites.unit.modelOne' : 'suites.unit.modelMany')}
+					</span>
+				</div>
+			),
 		},
 		{
 			id: 'actions',
@@ -1336,23 +1434,138 @@ export function SuitesView({
 			</div>
 
 			<LayerCard>
-				<LayerCard.Header divided>
-					<div className="flex items-center gap-2">
-						<LayerCard.Title>{t('suites.directory.title')}</LayerCard.Title>
-						<CountPill count={filteredRows.length} tooltip={t('suites.directory.countTooltip')} />
+				<LayerCard.Header divided className="flex-col items-stretch gap-3">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<div className="flex items-center gap-2">
+							<LayerCard.Title>{t('suites.directory.title')}</LayerCard.Title>
+							<CountPill
+								count={
+									hasActiveFilter
+										? `${filteredRows.length} / ${suiteRows.length}`
+										: suiteRows.length
+								}
+								tooltip={t('suites.directory.countTooltip')}
+							/>
+						</div>
+						<ToggleGroup
+							type="single"
+							value={dirFilter.category}
+							onValueChange={(v) => {
+								if (v) {
+									setDirFilter((prev) => ({
+										...prev,
+										category: v as 'all' | SuiteCategory,
+									}))
+								}
+							}}
+						>
+							<ToggleGroupItem value="all">
+								{t('suites.directory.cat.all')} ({categoryCounts.all})
+							</ToggleGroupItem>
+							<ToggleGroupItem value="focus">
+								{t('suites.directory.cat.focus')} ({categoryCounts.focus})
+							</ToggleGroupItem>
+							<ToggleGroupItem value="core">
+								{t('suites.directory.cat.core')} ({categoryCounts.core})
+							</ToggleGroupItem>
+							<ToggleGroupItem value="realworld">
+								{t('suites.directory.cat.realworld')} ({categoryCounts.realworld})
+							</ToggleGroupItem>
+							<ToggleGroupItem value="synthetic">
+								{t('suites.directory.cat.synthetic')} ({categoryCounts.synthetic})
+							</ToggleGroupItem>
+						</ToggleGroup>
 					</div>
-					<div className="w-72 max-w-full">
-						<SearchInput
-							value={query}
-							onValueChange={setQuery}
-							placeholder={t('suites.directory.searchPlaceholder')}
-						/>
+					<div className="flex flex-wrap items-center gap-2">
+						<div className="min-w-56 flex-1">
+							<SearchInput
+								value={dirFilter.query}
+								onValueChange={(q) => setDirFilter((prev) => ({ ...prev, query: q }))}
+								placeholder={t('suites.directory.searchPlaceholder')}
+							/>
+						</div>
+						<div className="w-40">
+							<Select
+								value={dirFilter.language}
+								onValueChange={(lang) => setDirFilter((prev) => ({ ...prev, language: lang }))}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">{t('suites.directory.filter.allLangs')}</SelectItem>
+									{languageOptions.map((opt) => (
+										<SelectItem key={opt.language} value={opt.language}>
+											{opt.language.toUpperCase()} ({opt.suiteCount})
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="w-40">
+							<Select
+								value={dirFilter.size}
+								onValueChange={(size) =>
+									setDirFilter((prev) => ({ ...prev, size: size as SuiteSizeBucket }))
+								}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">{t('suites.directory.filter.allSizes')}</SelectItem>
+									<SelectItem value="compact">
+										{t('suites.directory.filter.sizeCompact')}
+									</SelectItem>
+									<SelectItem value="medium">{t('suites.directory.filter.sizeMedium')}</SelectItem>
+									<SelectItem value="large">{t('suites.directory.filter.sizeLarge')}</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="w-40">
+							<Select
+								value={dirFilter.status}
+								onValueChange={(status) =>
+									setDirFilter((prev) => ({ ...prev, status: status as SuiteStatusFilter }))
+								}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">{t('suites.directory.filter.allStatus')}</SelectItem>
+									<SelectItem value="tested">
+										{t('suites.directory.filter.statusTested')}
+									</SelectItem>
+									<SelectItem value="untested">
+										{t('suites.directory.filter.statusUntested')}
+									</SelectItem>
+									<SelectItem value="linked">
+										{t('suites.directory.filter.statusLinked')}
+									</SelectItem>
+									<SelectItem value="glossary">
+										{t('suites.directory.filter.statusGlossary')}
+									</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+						{hasActiveFilter ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								onClick={() => setDirFilter(defaultSuiteDirectoryFilter())}
+							>
+								{t('suites.directory.filter.reset')}
+							</Button>
+						) : null}
 					</div>
 				</LayerCard.Header>
 				<DataTable
 					edge="attached"
 					data={filteredRows}
 					columns={columns}
+					defaultSort={{ id: 'category', dir: 'asc' }}
 					density="compact"
 					getRowId={(r) => r.datasetId}
 					aria-label={t('suites.directory.tableAria')}

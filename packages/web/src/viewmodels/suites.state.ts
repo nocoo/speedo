@@ -16,7 +16,58 @@ import {
 	type VocabFilterMode,
 } from './run-identity.state.ts'
 
+export type SuiteCategory = 'focus' | 'core' | 'realworld' | 'synthetic'
+export type SuiteSizeBucket = 'all' | 'compact' | 'medium' | 'large'
+export type SuiteStatusFilter = 'all' | 'tested' | 'untested' | 'linked' | 'glossary'
+
+export const SUITE_CATEGORY_ORDER: Record<SuiteCategory, number> = {
+	focus: 0,
+	core: 1,
+	realworld: 2,
+	synthetic: 3,
+}
+
+export interface SuiteDirectoryFilter {
+	query: string
+	category: 'all' | SuiteCategory
+	language: string
+	size: SuiteSizeBucket
+	status: SuiteStatusFilter
+}
+
+export function defaultSuiteDirectoryFilter(): SuiteDirectoryFilter {
+	return {
+		query: '',
+		category: 'all',
+		language: 'all',
+		size: 'all',
+		status: 'all',
+	}
+}
+
+export function hasActiveSuiteDirectoryFilter(filter: SuiteDirectoryFilter): boolean {
+	return (
+		filter.query.trim().length > 0 ||
+		filter.category !== 'all' ||
+		filter.language !== 'all' ||
+		filter.size !== 'all' ||
+		filter.status !== 'all'
+	)
+}
+
+export function classifySuiteCategory(ds: DatasetCatalogEntry): SuiteCategory {
+	const id = ds.datasetId.toLowerCase()
+	if (id.startsWith('focus-') || (ds.composedFrom?.length ?? 0) > 0) return 'focus'
+	if (id.startsWith('synth-')) return 'synthetic'
+	if (ds.sourceKind === 'builtin' || id.startsWith('smoke-') || id.startsWith('baseline-')) {
+		return 'core'
+	}
+	return 'realworld'
+}
+
 export interface SuiteRowSummary extends DatasetCatalogEntry {
+	category: SuiteCategory
+	isLinked: boolean
 	durationMinutes: number
 	avgSampleSec: number
 	mfaPct: number
@@ -199,8 +250,13 @@ export function buildSuiteRows(
 					? Number(((ds.mfaWordAlignedSamples / ds.sampleCount) * 100).toFixed(1))
 					: 0
 
+			const category = classifySuiteCategory(ds)
+			const isLinked = (ds.composedFrom?.length ?? 0) > 0
+
 			return {
 				...ds,
+				category,
+				isLinked,
 				durationMinutes,
 				avgSampleSec,
 				mfaPct,
@@ -217,13 +273,56 @@ export function buildSuiteRows(
 		.sort((a, b) => b.sampleCount - a.sampleCount || a.datasetId.localeCompare(b.datasetId))
 }
 
+export function computeSuiteCategoryCounts(
+	rows: readonly SuiteRowSummary[],
+): Record<'all' | SuiteCategory, number> {
+	const counts: Record<'all' | SuiteCategory, number> = {
+		all: rows.length,
+		focus: 0,
+		core: 0,
+		realworld: 0,
+		synthetic: 0,
+	}
+	for (const r of rows) {
+		counts[r.category]++
+	}
+	return counts
+}
+
+export function collectSuiteLanguages(
+	rows: readonly SuiteRowSummary[],
+): Array<{ language: string; suiteCount: number }> {
+	const counts = new Map<string, number>()
+	for (const r of rows) {
+		for (const lang of Object.keys(r.languages)) {
+			counts.set(lang, (counts.get(lang) ?? 0) + 1)
+		}
+	}
+	return [...counts.entries()]
+		.map(([language, suiteCount]) => ({ language, suiteCount }))
+		.sort((a, b) => b.suiteCount - a.suiteCount || a.language.localeCompare(b.language))
+}
+
 export function filterSuiteRows(
 	rows: readonly SuiteRowSummary[],
-	query: string,
+	queryOrFilter: string | SuiteDirectoryFilter,
 ): SuiteRowSummary[] {
-	const q = query.trim().toLowerCase()
-	if (!q) return [...rows]
+	const filter: SuiteDirectoryFilter =
+		typeof queryOrFilter === 'string'
+			? { ...defaultSuiteDirectoryFilter(), query: queryOrFilter }
+			: queryOrFilter
+	const q = filter.query.trim().toLowerCase()
 	return rows.filter((row) => {
+		if (filter.category !== 'all' && row.category !== filter.category) return false
+		if (filter.language !== 'all' && !(filter.language in row.languages)) return false
+		if (filter.size === 'compact' && row.sampleCount >= 150) return false
+		if (filter.size === 'medium' && (row.sampleCount < 150 || row.sampleCount > 300)) return false
+		if (filter.size === 'large' && row.sampleCount <= 300) return false
+		if (filter.status === 'tested' && row.runCount === 0) return false
+		if (filter.status === 'untested' && row.runCount > 0) return false
+		if (filter.status === 'linked' && !row.isLinked) return false
+		if (filter.status === 'glossary' && (row.glossary?.terms.length ?? 0) === 0) return false
+		if (!q) return true
 		if (row.datasetId.toLowerCase().includes(q)) return true
 		if (row.name.toLowerCase().includes(q)) return true
 		if ((row.description ?? '').toLowerCase().includes(q)) return true
