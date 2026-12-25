@@ -32,10 +32,14 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
+import subprocess
+import sys
 import tarfile
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -67,12 +71,117 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def is_cloud_storage_path(path: Path) -> bool:
+    return "CloudStorage" in path.expanduser().resolve().parts
+
+
+def write_bytes_in_place(target: Path, data: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def atomic_write_bytes(target: Path, data: bytes) -> None:
+    if is_cloud_storage_path(target):
+        # macOS FileProvider (FPFS) can miss FSEvents for temp-file + os.replace() inside CloudStorage.
+        write_bytes_in_place(target, data)
+        return
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
         tmp.write(data)
         tmp_path = Path(tmp.name)
     os.replace(tmp_path, target)
+
+
+def publish_staged_file(src: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if is_cloud_storage_path(target):
+        with src.open("rb") as fin, target.open("wb") as fout:
+            shutil.copyfileobj(fin, fout, 4 * 1024 * 1024)
+            fout.flush()
+            os.fsync(fout.fileno())
+        return
+    with tempfile.NamedTemporaryFile(
+        dir=target.parent, prefix=f".{target.name}.", delete=False
+    ) as tmp_out:
+        tmp_path = Path(tmp_out.name)
+    try:
+        with src.open("rb") as fin, tmp_path.open("wb") as fout:
+            shutil.copyfileobj(fin, fout, 4 * 1024 * 1024)
+            fout.flush()
+            os.fsync(fout.fileno())
+        os.replace(tmp_path, target)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def probe_fileprovider_upload(path: Path) -> dict[str, bool] | None:
+    if (
+        sys.platform != "darwin"
+        or not is_cloud_storage_path(path)
+        or not path.is_file()
+        or shutil.which("fileproviderctl") is None
+    ):
+        return None
+    try:
+        proc = subprocess.run(
+            ["fileproviderctl", "evaluate", str(path)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    m_up = re.search(r"\bisUploaded\s*=\s*([01])\b", proc.stdout)
+    if not m_up:
+        return None
+    m_ing = re.search(r"\bisUploading\s*=\s*([01])\b", proc.stdout)
+    m_paused = re.search(r"\bisSyncPaused\s*=\s*([01])\b", proc.stdout)
+    return {
+        "uploaded": m_up.group(1) == "1",
+        "uploading": bool(m_ing and m_ing.group(1) == "1"),
+        "paused": bool(m_paused and m_paused.group(1) == "1"),
+    }
+
+
+def wait_for_cloud_upload(path: Path, timeout_seconds: int) -> str:
+    status = probe_fileprovider_upload(path)
+    if status is None:
+        return "not-applicable"
+    if status["uploaded"]:
+        return "uploaded"
+    if status["paused"]:
+        log(f"[state] WARNING: Google Drive sync is paused; {path.name} is queued locally only.")
+        return "paused"
+    if timeout_seconds <= 0:
+        return "pending"
+
+    deadline = time.monotonic() + timeout_seconds
+    last_log = time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(3)
+        status = probe_fileprovider_upload(path)
+        if status is None:
+            return "not-applicable"
+        if status["uploaded"]:
+            return "uploaded"
+        if status["paused"]:
+            log(f"[state] WARNING: Google Drive sync paused while uploading {path.name}.")
+            return "paused"
+        if time.monotonic() - last_log >= 15:
+            state_lbl = "uploading" if status["uploading"] else "queued"
+            log(f"[state] Waiting for Google Drive cloud upload of {path.name} ({state_lbl})...")
+            last_log = time.monotonic()
+    log(
+        f"[state] WARNING: Timed out after {timeout_seconds}s waiting for {path.name} to upload to Google Drive."
+    )
+    return "pending"
 
 
 def atomic_write_json(target: Path, payload: Any) -> None:
@@ -247,7 +356,10 @@ def cmd_status(args: argparse.Namespace) -> None:
     remote_manifest = (
         load_json_if_exists(gdrive_dir / "manifest.json") if gdrive_dir is not None else None
     )
-    bundle_exists = bool(gdrive_dir and (gdrive_dir / "latest.tar.zst").is_file())
+    bundle_path = gdrive_dir / "latest.tar.zst" if gdrive_dir is not None else None
+    bundle_exists = bool(bundle_path and bundle_path.is_file())
+    fp_status = probe_fileprovider_upload(bundle_path) if bundle_path and bundle_exists else None
+    cloud_uploaded = None if fp_status is None else fp_status["uploaded"]
     log(
         json.dumps(
             {
@@ -256,6 +368,7 @@ def cmd_status(args: argparse.Namespace) -> None:
                 "local": collect_local_stats(data_root),
                 "remote": {
                     "present": bool(remote_manifest and bundle_exists),
+                    "cloudUploaded": cloud_uploaded,
                     "updatedAt": (remote_manifest or {}).get("updatedAt"),
                     "bundleBytes": (remote_manifest or {}).get("bundleBytes"),
                     "bundleSha256": (remote_manifest or {}).get("bundleSha256"),
@@ -299,30 +412,26 @@ def cmd_backup(args: argparse.Namespace) -> None:
             sqlite_snapshot_bytes = snap_path.read_bytes()
             stats["evalSqliteBytes"] = len(sqlite_snapshot_bytes)
 
-        with tempfile.NamedTemporaryFile(
-            dir=gdrive_dir, prefix=".latest.tar.zst.", delete=False
-        ) as tmp_out:
-            tmp_bundle = Path(tmp_out.name)
+        staged_bundle = tmp_dir / target_bundle.name
+        cctx = zstd.ZstdCompressor(level=6)
+        with staged_bundle.open("wb") as raw_out:
+            with cctx.stream_writer(raw_out, closefd=False) as zstream:
+                with tarfile.open(fileobj=zstream, mode="w|") as tf:
+                    if sqlite_snapshot_bytes is not None:
+                        add_tar_bytes(tf, "eval.sqlite", sqlite_snapshot_bytes)
+                    for sub_name in STATE_DIRS:
+                        sub_dir = data_root / sub_name
+                        for src_file in iter_state_files(sub_dir):
+                            rel = src_file.relative_to(data_root).as_posix()
+                            add_tar_bytes(tf, rel, src_file.read_bytes())
 
-        try:
-            cctx = zstd.ZstdCompressor(level=6)
-            with tmp_bundle.open("wb") as raw_out:
-                with cctx.stream_writer(raw_out, closefd=False) as zstream:
-                    with tarfile.open(fileobj=zstream, mode="w|") as tf:
-                        if sqlite_snapshot_bytes is not None:
-                            add_tar_bytes(tf, "eval.sqlite", sqlite_snapshot_bytes)
-                        for sub_name in STATE_DIRS:
-                            sub_dir = data_root / sub_name
-                            for src_file in iter_state_files(sub_dir):
-                                rel = src_file.relative_to(data_root).as_posix()
-                                add_tar_bytes(tf, rel, src_file.read_bytes())
-            os.replace(tmp_bundle, target_bundle)
-        except Exception:
-            tmp_bundle.unlink(missing_ok=True)
-            raise
+        bundle_sha = sha256_file(staged_bundle)
+        bundle_bytes = staged_bundle.stat().st_size
+        publish_staged_file(staged_bundle, target_bundle)
 
-    bundle_sha = sha256_file(target_bundle)
-    bundle_bytes = target_bundle.stat().st_size
+    wait_timeout = 0 if args.no_wait_upload else args.upload_wait_seconds
+    cloud_sync = wait_for_cloud_upload(target_bundle, wait_timeout)
+
     now_iso = datetime.now(timezone.utc).isoformat()
     manifest = {
         "schemaVersion": SCHEMA_VERSION,
@@ -343,12 +452,19 @@ def cmd_backup(args: argparse.Namespace) -> None:
                 "archivedPreviousTo": redact_drive_label(archived_to) if archived_to else None,
                 "bundleMiB": round(bundle_bytes / (1024 * 1024), 2),
                 "bundleSha256": bundle_sha,
+                "cloudSync": cloud_sync,
                 "stats": stats,
             },
             indent=2,
             ensure_ascii=False,
         )
     )
+    if cloud_sync in ("pending", "paused") and not args.no_wait_upload:
+        print(
+            f"[state] ERROR: {target_bundle.name} has not finished uploading to Google Drive (state={cloud_sync})",
+            file=sys.stderr,
+        )
+        sys.exit(2)
 
 
 def validate_state_tar_path(name: str) -> Path:
@@ -457,6 +573,17 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Archive existing remote state snapshot into <My Drive>/speedo/snapshots/<tag>/state before overwriting.",
             )
             p.add_argument("--archive-tag", type=str, default=None, help="Optional snapshot folder tag.")
+            p.add_argument(
+                "--upload-wait-seconds",
+                type=int,
+                default=300,
+                help="Seconds to wait for macOS FileProvider cloud upload confirmation (0 disables waiting).",
+            )
+            p.add_argument(
+                "--no-wait-upload",
+                action="store_true",
+                help="Skip waiting for macOS FileProvider cloud upload confirmation after writing latest.tar.zst.",
+            )
         if cmd_name == "restore":
             p.add_argument("--force", action="store_true", help="Overwrite existing local state under ~/.speedo/.")
     return parser
