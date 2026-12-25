@@ -1427,6 +1427,8 @@ function handleImportTraces(
 		allowPositionals: true,
 		options: {
 			'dry-run': { type: 'boolean', default: false },
+			'derive-composed': { type: 'boolean', default: false },
+			'skip-existing': { type: 'boolean', default: false },
 			'group-id': { type: 'string' },
 			json: { type: 'boolean', default: false },
 		},
@@ -1434,7 +1436,9 @@ function handleImportTraces(
 	})
 	const bundlePath = positionals[0]?.trim()
 	if (!bundlePath) {
-		throw new Error('Usage: speedo import-traces <bundle.tar.gz|.tar.zst|dir> [--dry-run] [--json]')
+		throw new Error(
+			'Usage: speedo import-traces <bundle.tar.gz|.tar.zst|dir> [--derive-composed] [--skip-existing] [--dry-run] [--json]',
+		)
 	}
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
@@ -1444,6 +1448,8 @@ function handleImportTraces(
 			runsRoot: ctx.runsRoot,
 			evalDb,
 			dryRun: values['dry-run'],
+			deriveComposed: values['derive-composed'],
+			skipExisting: values['skip-existing'],
 			groupId: values['group-id'] ?? null,
 		})
 		if (values.json) {
@@ -1460,8 +1466,12 @@ function handleImportTraces(
 			`${result.dryRun ? '[DRY-RUN] Validated' : 'Imported'} ${result.importedRuns.length} run(s) for ${result.providerId} (${result.displayName}):`,
 		)
 		for (const item of result.importedRuns) {
+			const tags = [item.derived ? 'DERIVED' : null, item.skipped ? 'SKIPPED' : null].filter(
+				Boolean,
+			)
+			const tagStr = tags.length > 0 ? ` [${tags.join(',')}]` : ''
 			ctx.write(
-				`- ${item.runId} | ${item.datasetId} (${item.sampleCount} samples) | normMER=${fmtPct(item.normMer)} | fmtMER=${fmtPct(item.fmtMer)} | RTFx=${fmtNum(item.rtfxThroughput)}x (engine ${fmtNum(item.rtfxEngine)}x)`,
+				`- ${item.runId} | ${item.datasetId} (${item.sampleCount} samples)${tagStr} | normMER=${fmtPct(item.normMer)} | fmtMER=${fmtPct(item.fmtMer)} | RTFx=${fmtNum(item.rtfxThroughput)}x (engine ${fmtNum(item.rtfxEngine)}x)`,
 			)
 		}
 	} finally {

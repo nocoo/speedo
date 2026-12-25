@@ -9,22 +9,26 @@
 # ]
 # ///
 """
-Speedo Colab GPU ASR Evaluation Orchestrator (MVP).
+Speedo Colab GPU ASR Evaluation Orchestrator.
 
 Dispatches open-source ASR model inference to Google Colab GPUs via the
 `colab-fleet` official remote MCP provisioner, stages Speedo suites via either
 direct upload (<75 MiB small suites) or short-lived least-privilege Google Drive
-Service Account tokens (for large/full suites up to all 21 suites / 2.97 GiB),
+Service Account tokens (for large/full suites up to all 21 canonical suites /
+3.0 GiB), enforces strict wall-clock and stall watchdogs to prevent quota burn,
 collects pure Speedo `BatchTraceFile` archives, and imports them locally via
-`bun run speedo -- import-traces`.
+`bun run speedo -- import-traces [--derive-composed]`.
 
 Usage:
   uv run scripts/colab_eval.py check-gdrive
   uv run scripts/colab_eval.py run \
     --model Systran/faster-whisper-large-v3 \
     --backend faster-whisper \
-    --suites smoke-v1.0 \
-    --accel g4,h100,a100
+    --suites all \
+    --accel g4,h100,a100,l4 \
+    --max-wall-minutes 55 \
+    --async
+  uv run scripts/colab_eval.py import --job-id 26 --derive-composed
 """
 
 from __future__ import annotations
@@ -41,7 +45,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +54,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 LOCK_FILE = REPO_ROOT / "scripts" / "datasets.lock.json"
 DEFAULT_GDRIVE_SA_KEY = Path.home() / ".config" / "speedo" / "colab-gdrive-reader.json"
 DEFAULT_GDRIVE_DATASETS_FOLDER_ID = "1AfbFFhmJMdbM2pdqYlNwExSiXR_I5XTe"
+DEFAULT_COLAB_FLEET_STATE = Path.home() / ".local" / "state" / "colab-fleet"
 DEFAULT_COLAB_FLEET_CANDIDATES = (
     Path.home()
     / "workspace"
@@ -65,6 +69,14 @@ DEFAULT_COLAB_FLEET_CANDIDATES = (
 )
 UPLOAD_MAX_BYTES = 75 * 1024 * 1024
 DRIVE_READONLY_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
+SUPPORTED_BACKENDS = (
+    "faster-whisper",
+    "hf-asr",
+    "vllm-audio",
+    "nemo",
+    "funasr",
+    "custom",
+)
 
 
 def resolve_default_speedo_home() -> Path:
@@ -81,7 +93,9 @@ def _list_suite_subdirs(directory: Path) -> list[Path]:
     return [
         child
         for child in sorted(directory.iterdir())
-        if child.is_dir() and not child.name.startswith((".", "_")) and (child / "dataset.json").is_file()
+        if child.is_dir()
+        and not child.name.startswith((".", "_"))
+        and (child / "dataset.json").is_file()
     ]
 
 
@@ -122,10 +136,16 @@ def discover_local_datasets(
     if app_db.is_file():
         conn = sqlite3.connect(f"file:{app_db}?mode=ro", uri=True)
         try:
-            row = conn.execute("SELECT value_json FROM app_settings WHERE key = 'primary'").fetchone()
+            row = conn.execute(
+                "SELECT value_json FROM app_settings WHERE key = 'primary'"
+            ).fetchone()
             if row:
-                for src in (json.loads(row[0]).get("suiteSources") or []):
-                    if isinstance(src, dict) and src.get("enabled", True) and str(src.get("path") or "").strip():
+                for src in json.loads(row[0]).get("suiteSources") or []:
+                    if (
+                        isinstance(src, dict)
+                        and src.get("enabled", True)
+                        and str(src.get("path") or "").strip()
+                    ):
                         push("external", Path(str(src["path"]).strip()))
         finally:
             conn.close()
@@ -142,6 +162,23 @@ def discover_local_datasets(
             card = json.loads((ds_dir / "dataset.json").read_text(encoding="utf-8"))
             discovered[card["datasetId"]] = (ds_dir, card, kind)
     return discovered
+
+
+def list_completed_suites_for_provider(data_root: Path, provider_id: str) -> set[str]:
+    eval_db = data_root / "eval.sqlite"
+    if not eval_db.is_file():
+        return set()
+    conn = sqlite3.connect(f"file:{eval_db}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT dataset_id FROM eval_runs WHERE provider_id = ? AND status = 'completed'",
+            (provider_id,),
+        ).fetchall()
+        return {str(r[0]) for r in rows}
+    except sqlite3.Error:
+        return set()
+    finally:
+        conn.close()
 
 
 def resolve_colab_fleet_script(explicit: str | None) -> Path:
@@ -298,6 +335,7 @@ def pack_local_upload_bundle(
                     "datasetId": did,
                     "manifestSha256": manifest_sha,
                     "sampleCount": card["sampleCount"],
+                    "totalDurationMs": card.get("totalDurationMs", 0),
                 }
             )
             for fname in ("dataset.json", "manifest.jsonl"):
@@ -334,16 +372,16 @@ def build_remote_worker_source(job_spec: dict[str, Any], custom_adapter_code: st
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import os
 import platform
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tarfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -357,6 +395,55 @@ SUITES_ROOT = WORK_ROOT / "suites"
 TRACES_ROOT = WORK_ROOT / "traces_out"
 OUT_TAR_GZ = Path("/content/traces_bundle.tar.gz")
 OUT_RESULT = Path("/content/result.json")
+
+
+class WatchdogState:
+    def __init__(self, phase_timeout_s: float, stall_timeout_s: float) -> None:
+        self._lock = threading.Lock()
+        self.phase = "init"
+        self.last_touch = time.monotonic()
+        self.done_tasks = 0
+        self.total_tasks = 0
+        self.phase_timeout_s = max(120.0, float(phase_timeout_s))
+        self.stall_timeout_s = max(60.0, float(stall_timeout_s))
+        self.stop_event = threading.Event()
+
+    def set_phase(self, phase: str) -> None:
+        with self._lock:
+            self.phase = phase
+            self.last_touch = time.monotonic()
+
+    def touch(self, done: int | None = None, total: int | None = None) -> None:
+        with self._lock:
+            self.last_touch = time.monotonic()
+            if done is not None:
+                self.done_tasks = done
+            if total is not None:
+                self.total_tasks = total
+
+    def start(self) -> None:
+        def _loop() -> None:
+            while not self.stop_event.wait(10.0):
+                with self._lock:
+                    phase = self.phase
+                    idle = time.monotonic() - self.last_touch
+                    done = self.done_tasks
+                    total = self.total_tasks
+                limit = self.stall_timeout_s if phase == "inference" else self.phase_timeout_s
+                if idle > limit:
+                    print(
+                        f"[WATCHDOG_STALL] phase={{phase}} idle={{idle:.1f}}s > limit={{limit:.1f}}s "
+                        f"(done={{done}}/{{total}}). Aborting immediately to protect Colab quota.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    os._exit(2)
+
+        t = threading.Thread(target=_loop, name="speedo-watchdog", daemon=True)
+        t.start()
+
+    def stop(self) -> None:
+        self.stop_event.set()
 
 
 def log(msg: str) -> None:
@@ -384,9 +471,16 @@ def ensure_deps(backend: str, transport: str) -> None:
         base_pkgs.extend(["faster-whisper>=1.1.0", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"])
     elif backend == "hf-asr":
         base_pkgs.extend(["transformers>=4.49.0", "accelerate>=1.0.0"])
+    elif backend == "vllm-audio":
+        base_pkgs.extend(["vllm>=0.8.0", "librosa"])
+    elif backend == "nemo":
+        base_pkgs.extend(["nemo_toolkit[asr]", "omegaconf"])
+    elif backend == "funasr":
+        base_pkgs.extend(["funasr>=1.1.0", "modelscope"])
     elif backend == "custom":
-        for pkg in JOB_SPEC.get("extraDeps") or []:
-            base_pkgs.append(pkg)
+        pass
+    for pkg in JOB_SPEC.get("extraDeps") or []:
+        base_pkgs.append(pkg)
     run_pip(base_pkgs)
 
 
@@ -431,6 +525,22 @@ def gpu_info() -> dict[str, Any]:
     }}
 
 
+def resolve_gpu_workers(backend: str, hw: dict[str, Any]) -> int:
+    req = JOB_SPEC.get("gpuWorkers")
+    if isinstance(req, int) and req >= 1:
+        return req
+    if backend != "faster-whisper" or not hw.get("cudaAvailable"):
+        return 1
+    vram = float(hw.get("vramGb") or 0.0)
+    if vram >= 40.0:
+        return 4
+    if vram >= 20.0:
+        return 3
+    if vram >= 12.0:
+        return 2
+    return 1
+
+
 def cuda_sync() -> None:
     import torch
 
@@ -465,7 +575,9 @@ def load_audio_16k_f32(wav_path: str) -> Any:
     return np.ascontiguousarray(audio, dtype=np.float32)
 
 
-def load_backend(backend: str, model_id: str, dtype: str) -> tuple[Any, dict[str, Any]]:
+def load_backend(
+    backend: str, model_id: str, dtype: str, gpu_workers: int
+) -> tuple[Any, dict[str, Any]]:
     import torch
 
     has_cuda = torch.cuda.is_available()
@@ -474,31 +586,50 @@ def load_backend(backend: str, model_id: str, dtype: str) -> tuple[Any, dict[str
     if backend == "faster-whisper":
         if has_cuda:
             preload_cuda12_libs()
-        from faster_whisper import WhisperModel
+        from faster_whisper import BatchedInferencePipeline, WhisperModel
 
         compute_type = dtype if has_cuda else "int8"
         if compute_type == "bfloat16":
             compute_type = "float16"
-        log(f"Loading faster-whisper model={{model_id}} device={{device}} compute_type={{compute_type}}")
-        model = WhisperModel(model_id, device=device, compute_type=compute_type)
+        batch_size = int(JOB_SPEC.get("batchSize") or 0)
+        log(
+            f"Loading faster-whisper model={{model_id}} device={{device}} "
+            f"compute_type={{compute_type}} num_workers={{gpu_workers}} batch_size={{batch_size}}"
+        )
+        base_model = WhisperModel(
+            model_id,
+            device=device,
+            compute_type=compute_type,
+            num_workers=max(1, gpu_workers),
+        )
+        runner_model = (
+            BatchedInferencePipeline(model=base_model) if batch_size > 1 else base_model
+        )
 
         def transcribe(wav_path: str, language: str | None) -> dict[str, Any]:
             audio_16k = load_audio_16k_f32(wav_path)
             kwargs: dict[str, Any] = {{
                 "word_timestamps": True,
-                "vad_filter": bool(JOB_SPEC.get("vadFilter", False)),
                 "beam_size": int(JOB_SPEC.get("beamSize", 5)),
             }}
+            if batch_size > 1:
+                kwargs["batch_size"] = batch_size
+            else:
+                kwargs["vad_filter"] = bool(JOB_SPEC.get("vadFilter", False))
             if language:
                 kwargs["language"] = language
-            cuda_sync()
+            if gpu_workers == 1:
+                cuda_sync()
             t0 = time.perf_counter()
-            segments_iter, info = model.transcribe(audio_16k, **kwargs)
+            segments_iter, info = runner_model.transcribe(audio_16k, **kwargs)
             segments = list(segments_iter)
-            cuda_sync()
+            if gpu_workers == 1:
+                cuda_sync()
             decode_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
-            text = " ".join((seg.text or "").strip() for seg in segments if (seg.text or "").strip()).strip()
+            text = " ".join(
+                (seg.text or "").strip() for seg in segments if (seg.text or "").strip()
+            ).strip()
             words = []
             for seg in segments:
                 for w in getattr(seg, "words", None) or []:
@@ -570,15 +701,17 @@ def load_backend(backend: str, model_id: str, dtype: str) -> tuple[Any, dict[str
             torch_dtype=torch_dtype,
             device=0 if has_cuda else -1,
             chunk_length_s=30,
+            batch_size=max(1, int(JOB_SPEC.get("batchSize") or 8)),
         )
 
         def transcribe(wav_path: str, language: str | None) -> dict[str, Any]:
+            audio_16k = load_audio_16k_f32(wav_path)
             gen_kwargs: dict[str, Any] = {{}}
             if language:
                 gen_kwargs["language"] = language
             cuda_sync()
             t0 = time.perf_counter()
-            out = asr_pipe(wav_path, generate_kwargs=gen_kwargs or None)
+            out = asr_pipe({{"array": audio_16k, "sampling_rate": 16000}}, generate_kwargs=gen_kwargs or None)
             cuda_sync()
             decode_ms = round((time.perf_counter() - t0) * 1000.0, 3)
             text = str(out.get("text") or "").strip() if isinstance(out, dict) else str(out).strip()
@@ -586,6 +719,153 @@ def load_backend(backend: str, model_id: str, dtype: str) -> tuple[Any, dict[str
                 "text": text,
                 "engineReportedDecodeMs": decode_ms,
                 "rawPayload": {{"backend": "hf-asr"}},
+            }}
+
+        caps = {{
+            "supportsBatch": True,
+            "supportsStreaming": False,
+            "supportsPartials": False,
+            "supportsDiarization": False,
+            "supportsWordTimestamps": False,
+            "supportsContextualBiasing": False,
+            "outputsFormattedText": True,
+            "itnToggleable": False,
+            "supportsCleanMode": False,
+            "supportsCodeSwitching": True,
+            "supportsAutoLid": True,
+            "supportedSampleRates": [16000],
+        }}
+        return transcribe, caps
+
+    if backend == "nemo":
+        import nemo.collections.asr as nemo_asr
+
+        log(f"Loading NeMo ASR model={{model_id}} device={{device}}")
+        model = nemo_asr.models.ASRModel.from_pretrained(model_name=model_id)
+        if has_cuda:
+            model = model.to(device)
+        model.eval()
+
+        def transcribe(wav_path: str, _language: str | None) -> dict[str, Any]:
+            cuda_sync()
+            t0 = time.perf_counter()
+            hyps = model.transcribe([wav_path], timestamps=True, verbose=False)
+            cuda_sync()
+            decode_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            first = hyps[0] if hyps else ""
+            text = str(getattr(first, "text", first) or "").strip()
+            words = []
+            ts = getattr(first, "timestamp", None) or {{}}
+            for w in ts.get("word") or []:
+                token = str(w.get("word") or "").strip()
+                if token:
+                    words.append(
+                        {{
+                            "word": token,
+                            "startMs": round(float(w.get("start", 0.0)) * 1000.0, 1),
+                            "endMs": round(float(w.get("end", 0.0)) * 1000.0, 1),
+                        }}
+                    )
+            return {{
+                "text": text,
+                **({{"words": words}} if words else {{}}),
+                "engineReportedDecodeMs": decode_ms,
+                "rawPayload": {{"backend": "nemo"}},
+            }}
+
+        caps = {{
+            "supportsBatch": True,
+            "supportsStreaming": False,
+            "supportsPartials": False,
+            "supportsDiarization": False,
+            "supportsWordTimestamps": True,
+            "supportsContextualBiasing": False,
+            "outputsFormattedText": True,
+            "itnToggleable": False,
+            "supportsCleanMode": False,
+            "supportsCodeSwitching": True,
+            "supportsAutoLid": True,
+            "supportedSampleRates": [16000],
+        }}
+        return transcribe, caps
+
+    if backend == "funasr":
+        from funasr import AutoModel
+
+        log(f"Loading FunASR model={{model_id}} device={{device}}")
+        model = AutoModel(
+            model=model_id,
+            device=device,
+            trust_remote_code=bool(JOB_SPEC.get("trustRemoteCode", True)),
+            disable_update=True,
+        )
+
+        def transcribe(wav_path: str, language: str | None) -> dict[str, Any]:
+            cuda_sync()
+            t0 = time.perf_counter()
+            res = model.generate(input=wav_path, language=language or "auto", use_itn=True)
+            cuda_sync()
+            decode_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            raw_text = str((res[0] or {{}}).get("text") or "") if res else ""
+            # Strip FunASR emotion/event special tokens like <|zh|><|NEUTRAL|><|Speech|>
+            import re as _re
+
+            clean_text = _re.sub(r"<\\|[^|]+\\|>", "", raw_text).strip()
+            return {{
+                "text": clean_text,
+                "engineReportedDecodeMs": decode_ms,
+                "rawPayload": {{"backend": "funasr", "rawText": raw_text}},
+            }}
+
+        caps = {{
+            "supportsBatch": True,
+            "supportsStreaming": False,
+            "supportsPartials": False,
+            "supportsDiarization": False,
+            "supportsWordTimestamps": False,
+            "supportsContextualBiasing": False,
+            "outputsFormattedText": True,
+            "itnToggleable": True,
+            "supportsCleanMode": False,
+            "supportsCodeSwitching": True,
+            "supportsAutoLid": True,
+            "supportedSampleRates": [16000],
+        }}
+        return transcribe, caps
+
+    if backend == "vllm-audio":
+        from vllm import LLM, SamplingParams
+
+        log(f"Loading vllm-audio model={{model_id}} dtype={{dtype}}")
+        llm = LLM(
+            model=model_id,
+            dtype=dtype,
+            trust_remote_code=bool(JOB_SPEC.get("trustRemoteCode", True)),
+            limit_mm_per_prompt={{"audio": 1}},
+        )
+        sampling = SamplingParams(temperature=0.0, max_tokens=2048)
+
+        def transcribe(wav_path: str, language: str | None) -> dict[str, Any]:
+            audio_16k = load_audio_16k_f32(wav_path)
+            prompt = (
+                f"Transcribe the audio accurately in {{language}}. Output only the transcript."
+                if language
+                else "Transcribe the audio accurately in its original spoken language(s). Output only the transcript."
+            )
+            cuda_sync()
+            t0 = time.perf_counter()
+            outputs = llm.generate(
+                [{{"prompt": prompt, "multi_modal_data": {{"audio": (audio_16k, 16000)}}}}],
+                sampling_params=sampling,
+                use_tqdm=False,
+            )
+            cuda_sync()
+            decode_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            text = str(outputs[0].outputs[0].text if outputs and outputs[0].outputs else "").strip()
+            return {{
+                "text": text,
+                "engineReportedDecodeMs": decode_ms,
+                "rawPayload": {{"backend": "vllm-audio"}},
             }}
 
         caps = {{
@@ -637,7 +917,9 @@ def stage_suites_from_upload() -> dict[str, tuple[dict[str, Any], list[dict[str,
     return loaded
 
 
-def stage_suites_from_gdrive() -> tuple[dict[str, tuple[dict[str, Any], list[dict[str, Any]]]], float]:
+def stage_suites_from_gdrive(
+    watchdog: WatchdogState,
+) -> tuple[dict[str, tuple[dict[str, Any], list[dict[str, Any]]]], float]:
     import requests
     import zstandard as zstd
 
@@ -645,68 +927,96 @@ def stage_suites_from_gdrive() -> tuple[dict[str, tuple[dict[str, Any], list[dic
     if not token:
         raise RuntimeError("GDRIVE_ACCESS_TOKEN missing in remote environment")
     headers = {{"Authorization": f"Bearer {{token}}"}}
+    pool_lock = threading.Lock()
     loaded: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]] = {{}}
     t_dl0 = time.perf_counter()
-    try:
-        for item in JOB_SPEC["suites"]:
-            did = item["datasetId"]
-            file_id = item["gdriveFileId"]
-            expected_bundle_sha = item["bundleSha256"]
-            url = f"https://www.googleapis.com/drive/v3/files/{{file_id}}?alt=media"
-            log(f"Downloading {{did}}.tar.zst from Google Drive (file_id={{file_id}})...")
-            tmp_bundle = WORK_ROOT / f"{{did}}.tar.zst"
-            tmp_bundle.parent.mkdir(parents=True, exist_ok=True)
+
+    def _download_and_extract_one(item: dict[str, Any]) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
+        did = item["datasetId"]
+        file_id = item["gdriveFileId"]
+        expected_bundle_sha = item["bundleSha256"]
+        url = f"https://www.googleapis.com/drive/v3/files/{{file_id}}?alt=media"
+        tmp_bundle = WORK_ROOT / f"{{did}}.tar.zst"
+        tmp_bundle.parent.mkdir(parents=True, exist_ok=True)
+
+        last_err: Exception | None = None
+        total_bytes = 0
+        dl_s = 0.0
+        for attempt in range(1, 4):
             h = hashlib.sha256()
             total_bytes = 0
             t0 = time.perf_counter()
-            with requests.get(url, headers=headers, stream=True, timeout=300) as resp:
-                if resp.status_code >= 400:
-                    raise RuntimeError(f"GDrive download failed for {{did}}: HTTP {{resp.status_code}}")
-                with tmp_bundle.open("wb") as out_f:
-                    for chunk in resp.iter_content(chunk_size=8 * 1024 * 1024):
-                        if chunk:
-                            out_f.write(chunk)
-                            h.update(chunk)
-                            total_bytes += len(chunk)
-            dl_s = time.perf_counter() - t0
-            got_sha = h.hexdigest()
-            if expected_bundle_sha and got_sha != expected_bundle_sha:
-                raise ValueError(f"Bundle SHA mismatch for {{did}}: {{got_sha}} != {{expected_bundle_sha}}")
-            mbps = (total_bytes / (1024 * 1024)) / max(dl_s, 0.001)
-            log(f"Downloaded {{did}}.tar.zst ({{total_bytes / (1024*1024):.1f}} MiB in {{dl_s:.2f}}s, {{mbps:.1f}} MiB/s)")
+            try:
+                with requests.get(url, headers=headers, stream=True, timeout=300) as resp:
+                    if resp.status_code >= 400:
+                        raise RuntimeError(f"HTTP {{resp.status_code}}")
+                    with tmp_bundle.open("wb") as out_f:
+                        for chunk in resp.iter_content(chunk_size=8 * 1024 * 1024):
+                            if chunk:
+                                out_f.write(chunk)
+                                h.update(chunk)
+                                total_bytes += len(chunk)
+                                watchdog.touch()
+                dl_s = time.perf_counter() - t0
+                got_sha = h.hexdigest()
+                if expected_bundle_sha and got_sha != expected_bundle_sha:
+                    raise ValueError(f"Bundle SHA mismatch: {{got_sha}} != {{expected_bundle_sha}}")
+                last_err = None
+                break
+            except Exception as exc:
+                last_err = exc
+                tmp_bundle.unlink(missing_ok=True)
+                if attempt < 3:
+                    time.sleep(2.0 * attempt)
+        if last_err is not None:
+            raise RuntimeError(f"GDrive download failed for {{did}} after 3 attempts: {{last_err}}")
 
-            ds_dir = SUITES_ROOT / did
-            ds_dir.mkdir(parents=True, exist_ok=True)
-            dctx = zstd.ZstdDecompressor()
-            with tmp_bundle.open("rb") as raw_in:
-                with dctx.stream_reader(raw_in) as zstream:
-                    with tarfile.open(fileobj=zstream, mode="r|") as tf:
-                        for member in tf:
-                            if not member.isfile():
-                                continue
-                            rel = member.name.lstrip("./")
-                            fobj = tf.extractfile(member)
-                            if fobj is None:
-                                continue
-                            data = fobj.read()
-                            if rel.startswith("meta/"):
-                                dst = ds_dir / rel[len("meta/"):]
-                                dst.parent.mkdir(parents=True, exist_ok=True)
-                                dst.write_bytes(data)
-                            elif rel.startswith("pool/"):
-                                dst = POOL_ROOT / rel[len("pool/"):]
-                                if not dst.exists():
-                                    dst.parent.mkdir(parents=True, exist_ok=True)
-                                    dst.write_bytes(data)
-            tmp_bundle.unlink(missing_ok=True)
+        mbps = (total_bytes / (1024 * 1024)) / max(dl_s, 0.001)
+        log(f"Downloaded {{did}}.tar.zst ({{total_bytes / (1024*1024):.1f}} MiB in {{dl_s:.2f}}s, {{mbps:.1f}} MiB/s)")
 
-            manifest_bytes = (ds_dir / "manifest.jsonl").read_bytes()
-            m_sha = hashlib.sha256(manifest_bytes).hexdigest()
-            if m_sha != item["manifestSha256"]:
-                raise ValueError(f"Manifest SHA mismatch for {{did}}: {{m_sha}} != {{item['manifestSha256']}}")
-            card = json.loads((ds_dir / "dataset.json").read_text(encoding="utf-8"))
-            samples = [json.loads(line) for line in manifest_bytes.decode("utf-8").splitlines() if line.strip()]
-            loaded[did] = (card, samples)
+        ds_dir = SUITES_ROOT / did
+        ds_dir.mkdir(parents=True, exist_ok=True)
+        dctx = zstd.ZstdDecompressor()
+        with tmp_bundle.open("rb") as raw_in:
+            with dctx.stream_reader(raw_in) as zstream:
+                with tarfile.open(fileobj=zstream, mode="r|") as tf:
+                    for member in tf:
+                        if not member.isfile():
+                            continue
+                        rel = member.name.lstrip("./")
+                        fobj = tf.extractfile(member)
+                        if fobj is None:
+                            continue
+                        data = fobj.read()
+                        if rel.startswith("meta/"):
+                            dst = ds_dir / rel[len("meta/"):]
+                            dst.parent.mkdir(parents=True, exist_ok=True)
+                            dst.write_bytes(data)
+                        elif rel.startswith("pool/"):
+                            dst = POOL_ROOT / rel[len("pool/"):]
+                            if not dst.exists():
+                                with pool_lock:
+                                    if not dst.exists():
+                                        dst.parent.mkdir(parents=True, exist_ok=True)
+                                        dst.write_bytes(data)
+        tmp_bundle.unlink(missing_ok=True)
+        watchdog.touch()
+
+        manifest_bytes = (ds_dir / "manifest.jsonl").read_bytes()
+        m_sha = hashlib.sha256(manifest_bytes).hexdigest()
+        if m_sha != item["manifestSha256"]:
+            raise ValueError(f"Manifest SHA mismatch for {{did}}: {{m_sha}} != {{item['manifestSha256']}}")
+        card = json.loads((ds_dir / "dataset.json").read_text(encoding="utf-8"))
+        samples = [json.loads(line) for line in manifest_bytes.decode("utf-8").splitlines() if line.strip()]
+        return did, card, samples
+
+    max_dl_workers = min(4, max(1, len(JOB_SPEC["suites"])))
+    try:
+        with ThreadPoolExecutor(max_workers=max_dl_workers) as pool:
+            futs = [pool.submit(_download_and_extract_one, item) for item in JOB_SPEC["suites"]]
+            for fut in as_completed(futs):
+                did, card, samples = fut.result()
+                loaded[did] = (card, samples)
     finally:
         # Discard short-lived Drive token immediately after staging completes
         os.environ.pop("GDRIVE_ACCESS_TOKEN", None)
@@ -725,232 +1035,379 @@ def normalize_lang_hint(raw_lang: str | None) -> str | None:
 
 def main() -> int:
     t_all0 = time.perf_counter()
-    if WORK_ROOT.exists():
-        shutil.rmtree(WORK_ROOT)
-    WORK_ROOT.mkdir(parents=True, exist_ok=True)
-    POOL_ROOT.mkdir(parents=True, exist_ok=True)
-    SUITES_ROOT.mkdir(parents=True, exist_ok=True)
-    TRACES_ROOT.mkdir(parents=True, exist_ok=True)
+    max_wall_sec = max(300.0, float(JOB_SPEC.get("maxWallMinutes", 55.0)) * 60.0)
+    # Reserve 150s for graceful tar packing & clean exit before hard deadline
+    soft_deadline = t_all0 + max(180.0, max_wall_sec - 150.0)
+    stall_timeout_s = float(JOB_SPEC.get("stallTimeoutSec", 240.0))
 
-    backend = JOB_SPEC["backend"]
-    transport = JOB_SPEC["transport"]
-    model_id = JOB_SPEC["model"]
-    dtype = JOB_SPEC["dtype"]
+    watchdog = WatchdogState(phase_timeout_s=600.0, stall_timeout_s=stall_timeout_s)
+    watchdog.start()
 
-    ensure_deps(backend, transport)
-    hw = gpu_info()
-    log(f"Hardware: {{json.dumps(hw)}}")
+    try:
+        if WORK_ROOT.exists():
+            shutil.rmtree(WORK_ROOT)
+        WORK_ROOT.mkdir(parents=True, exist_ok=True)
+        POOL_ROOT.mkdir(parents=True, exist_ok=True)
+        SUITES_ROOT.mkdir(parents=True, exist_ok=True)
+        TRACES_ROOT.mkdir(parents=True, exist_ok=True)
 
-    # 1. Pre-flight: download & load model + warmup BEFORE fetching datasets
-    t_load0 = time.perf_counter()
-    transcribe_fn, capabilities = load_backend(backend, model_id, dtype)
-    load_s = round(time.perf_counter() - t_load0, 2)
-    warmup_wav = WORK_ROOT / "warmup.wav"
-    make_silence_wav(warmup_wav)
-    _ = transcribe_fn(str(warmup_wav), None)
-    log(f"Model loaded & warmed up in {{load_s:.2f}}s")
+        backend = JOB_SPEC["backend"]
+        transport = JOB_SPEC["transport"]
+        model_id = JOB_SPEC["model"]
+        dtype = JOB_SPEC["dtype"]
 
-    # 2. Stage datasets
-    if transport == "upload":
-        t_st0 = time.perf_counter()
-        loaded_suites = stage_suites_from_upload()
-        stage_s = round(time.perf_counter() - t_st0, 2)
-    elif transport == "gdrive":
-        loaded_suites, stage_s = stage_suites_from_gdrive()
-    else:
-        raise ValueError(f"Unknown transport: {{transport}}")
-
-    # 3. Content-addressed deduplicated inference
-    force_locale = bool(JOB_SPEC.get("forceSampleLocale", False))
-    explicit_lang = JOB_SPEC.get("language") or None
-
-    def effective_lang_for(sample: dict[str, Any]) -> str | None:
-        if explicit_lang:
-            return explicit_lang
-        if not force_locale:
-            return None
-        gt = sample.get("groundTruth") or {{}}
-        if gt.get("isNonSpeechFixture"):
-            return None
-        return normalize_lang_hint(gt.get("language"))
-
-    unique_tasks: dict[tuple[str, str | None], Path] = {{}}
-    total_refs = 0
-    for did, (_card, samples) in loaded_suites.items():
-        for s in samples:
-            total_refs += 1
-            sha = s["audio"]["sha256"]
-            lang_key = effective_lang_for(s)
-            key = (sha, lang_key)
-            if key not in unique_tasks:
-                unique_tasks[key] = POOL_ROOT / sha[:2] / f"{{sha}}.wav"
-
-    log(
-        f"Prepared {{len(loaded_suites)}} suite(s), {{total_refs}} total samples -> "
-        f"{{len(unique_tasks)}} unique (audio_sha, lang) inference tasks"
-    )
-
-    cache_results: dict[tuple[str, str | None], dict[str, Any]] = {{}}
-    t_inf0 = time.perf_counter()
-    done_cnt = 0
-    err_cnt = 0
-    for key, wav_path in unique_tasks.items():
-        sha, lang_key = key
-        started_iso = datetime.now(timezone.utc).isoformat()
-        t0 = time.perf_counter()
-        try:
-            out = transcribe_fn(str(wav_path), lang_key)
-            wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
-            cache_results[key] = {{
-                "ok": True,
-                "startedAtIso": started_iso,
-                "wallElapsedMs": wall_ms,
-                "output": out,
-            }}
-        except Exception as exc:
-            err_cnt += 1
-            wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
-            cache_results[key] = {{
-                "ok": False,
-                "startedAtIso": started_iso,
-                "wallElapsedMs": wall_ms,
-                "errorMessage": f"{{type(exc).__name__}}: {{exc}}",
-            }}
-        done_cnt += 1
-        if done_cnt % 25 == 0 or done_cnt == len(unique_tasks):
-            elapsed = time.perf_counter() - t_inf0
-            log(f"Inference progress: {{done_cnt}}/{{len(unique_tasks)}} (errors={{err_cnt}}, elapsed={{elapsed:.1f}}s)")
-
-    total_inf_s = round(time.perf_counter() - t_inf0, 2)
-
-    # 4. Materialize per-suite Speedo BatchTraceFile artifacts + run_manifest.json
-    manifest_runs: list[dict[str, Any]] = []
-    now_iso = datetime.now(timezone.utc).isoformat()
-    for item in JOB_SPEC["suites"]:
-        did = item["datasetId"]
-        card, samples = loaded_suites[did]
-        suite_trace_dir = TRACES_ROOT / did / "traces"
-        suite_trace_dir.mkdir(parents=True, exist_ok=True)
-        suite_wall_ms = 0.0
-        for s in samples:
-            sid = s["sampleId"]
-            sha = s["audio"]["sha256"]
-            is_ns = bool((s.get("groundTruth") or {{}}).get("isNonSpeechFixture", False))
-            key = (sha, effective_lang_for(s))
-            res = cache_results[key]
-            suite_wall_ms += float(res["wallElapsedMs"])
-            if not res["ok"]:
-                trace = {{
-                    "kind": "batch_trace",
-                    "sampleId": sid,
-                    "startedAtIso": res["startedAtIso"],
-                    "wallElapsedMs": res["wallElapsedMs"],
-                    "callStatus": "error",
-                    "errorMessage": res["errorMessage"],
-                }}
-            else:
-                out = res["output"]
-                text = str(out.get("text") or "")
-                call_status = "empty" if (not is_ns and not text.strip()) else "ok"
-                trace = {{
-                    "kind": "batch_trace",
-                    "sampleId": sid,
-                    "startedAtIso": res["startedAtIso"],
-                    "wallElapsedMs": res["wallElapsedMs"],
-                    "callStatus": call_status,
-                    "output": {{
-                        "text": text,
-                        **({{"words": out["words"]}} if out.get("words") is not None else {{}}),
-                        "engineReportedDecodeMs": out.get("engineReportedDecodeMs"),
-                        "rawPayload": out.get("rawPayload"),
-                    }},
-                }}
-            (suite_trace_dir / f"{{sid}}.batch.json").write_text(
-                json.dumps(trace, ensure_ascii=False) + "\\n", encoding="utf-8"
-            )
-
-        manifest_runs.append(
-            {{
-                "datasetId": did,
-                "manifestSha256": item["manifestSha256"],
-                "batchWallMs": round(suite_wall_ms, 3),
-                "startedAt": now_iso,
-                "completedAt": datetime.now(timezone.utc).isoformat(),
-                "tracesDir": f"{{did}}/traces",
-            }}
+        watchdog.set_phase("deps")
+        ensure_deps(backend, transport)
+        hw = gpu_info()
+        gpu_workers = resolve_gpu_workers(backend, hw)
+        log(
+            f"Hardware: {{json.dumps(hw)}} | gpu_workers={{gpu_workers}} | "
+            f"max_wall={{max_wall_sec/60:.1f}}m | stall_limit={{stall_timeout_s:.0f}}s"
         )
 
-    run_manifest = {{
-        "schemaVersion": "1.0.0",
-        "provider": {{
-            "providerId": JOB_SPEC["providerId"],
-            "adapterKind": f"colab-{{backend}}",
-            "displayName": JOB_SPEC["displayName"],
-            "modelName": model_id,
-            "modelVersion": f"{{model_id}} ({{dtype}})",
-            "location": "local",
-            "capabilities": capabilities,
-        }},
-        "envSnapshot": {{
-            **hw,
-            "backend": backend,
-            "dtype": dtype,
-            "transport": transport,
-            "modelLoadSeconds": load_s,
-            "datasetStageSeconds": stage_s,
-            "inferenceSeconds": total_inf_s,
-            "uniqueInferenceTasks": len(unique_tasks),
-            "totalSuiteSamples": total_refs,
-            "inferenceErrors": err_cnt,
-        }},
-        "invokeConfig": {{
-            "concurrency": 1,
-            **({{"language": explicit_lang}} if explicit_lang else {{}}),
-            **({{"forceSampleLocale": True}} if force_locale else {{}}),
-            "extraParams": {{
+        # 1. Pre-flight: download & load model + warmup BEFORE fetching datasets
+        watchdog.set_phase("model_load")
+        t_load0 = time.perf_counter()
+        transcribe_fn, capabilities = load_backend(backend, model_id, dtype, gpu_workers)
+        warmup_wav = WORK_ROOT / "warmup.wav"
+        make_silence_wav(warmup_wav)
+        _ = transcribe_fn(str(warmup_wav), None)
+        load_s = round(time.perf_counter() - t_load0, 2)
+        log(f"Model loaded & warmed up in {{load_s:.2f}}s")
+
+        # 2. Stage datasets
+        watchdog.set_phase("stage_datasets")
+        if transport == "upload":
+            t_st0 = time.perf_counter()
+            loaded_suites = stage_suites_from_upload()
+            stage_s = round(time.perf_counter() - t_st0, 2)
+        elif transport == "gdrive":
+            loaded_suites, stage_s = stage_suites_from_gdrive(watchdog)
+        else:
+            raise ValueError(f"Unknown transport: {{transport}}")
+        log(f"Staged {{len(loaded_suites)}} suite(s) in {{stage_s:.2f}}s")
+
+        # 3. Suite-ordered, content-addressed deduplicated inference with strict deadline
+        force_locale = bool(JOB_SPEC.get("forceSampleLocale", False))
+        explicit_lang = JOB_SPEC.get("language") or None
+
+        def effective_lang_for(sample: dict[str, Any]) -> str | None:
+            if explicit_lang:
+                return explicit_lang
+            if not force_locale:
+                return None
+            gt = sample.get("groundTruth") or {{}}
+            if gt.get("isNonSpeechFixture"):
+                return None
+            return normalize_lang_hint(gt.get("language"))
+
+        # Order suites smallest duration first so partial deadline hits maximize completed suites
+        ordered_items = sorted(
+            JOB_SPEC["suites"],
+            key=lambda it: (
+                int(loaded_suites[it["datasetId"]][0].get("totalDurationMs") or 0),
+                it["datasetId"],
+            ),
+        )
+
+        all_unique_keys: set[tuple[str, str | None]] = set()
+        total_refs_planned = 0
+        for it in ordered_items:
+            for s in loaded_suites[it["datasetId"]][1]:
+                total_refs_planned += 1
+                all_unique_keys.add((s["audio"]["sha256"], effective_lang_for(s)))
+        log(
+            f"Execution plan: {{len(ordered_items)}} suite(s), {{total_refs_planned}} samples -> "
+            f"{{len(all_unique_keys)}} unique tasks (workers={{gpu_workers}})"
+        )
+
+        watchdog.set_phase("inference")
+        watchdog.touch(done=0, total=len(all_unique_keys))
+
+        cache_results: dict[tuple[str, str | None], dict[str, Any]] = {{}}
+        manifest_runs: list[dict[str, Any]] = []
+        skipped_due_to_budget: list[str] = []
+        t_inf0 = time.perf_counter()
+        global_done = 0
+        global_errors = 0
+        global_audio_s = 0.0
+        progress_lock = threading.Lock()
+        budget_exceeded = False
+
+        def _run_one(key: tuple[str, str | None], wav_path: Path, dur_ms: float) -> tuple[tuple[str, str | None], dict[str, Any], float]:
+            started_iso = datetime.now(timezone.utc).isoformat()
+            t0 = time.perf_counter()
+            try:
+                out = transcribe_fn(str(wav_path), key[1])
+                wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                return key, {{
+                    "ok": True,
+                    "startedAtIso": started_iso,
+                    "wallElapsedMs": wall_ms,
+                    "output": out,
+                }}, dur_ms / 1000.0
+            except Exception as exc:
+                wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                return key, {{
+                    "ok": False,
+                    "startedAtIso": started_iso,
+                    "wallElapsedMs": wall_ms,
+                    "errorMessage": f"{{type(exc).__name__}}: {{exc}}",
+                }}, dur_ms / 1000.0
+
+        for s_idx, item in enumerate(ordered_items, 1):
+            did = item["datasetId"]
+            card, samples = loaded_suites[did]
+            if time.perf_counter() >= soft_deadline:
+                budget_exceeded = True
+                skipped_due_to_budget.append(did)
+                continue
+
+            suite_started_iso = datetime.now(timezone.utc).isoformat()
+            t_suite0 = time.perf_counter()
+            pending_tasks: list[tuple[tuple[str, str | None], Path, float]] = []
+            seen_in_suite: set[tuple[str, str | None]] = set()
+            for s in samples:
+                sha = s["audio"]["sha256"]
+                key = (sha, effective_lang_for(s))
+                if key not in cache_results and key not in seen_in_suite:
+                    seen_in_suite.add(key)
+                    pending_tasks.append((key, POOL_ROOT / sha[:2] / f"{{sha}}.wav", float(s["audio"]["durationMs"])))
+
+            suite_aborted = False
+            if pending_tasks:
+                if gpu_workers <= 1:
+                    for key, wav_path, dur_ms in pending_tasks:
+                        if time.perf_counter() >= soft_deadline:
+                            suite_aborted = True
+                            budget_exceeded = True
+                            break
+                        k, res, a_s = _run_one(key, wav_path, dur_ms)
+                        cache_results[k] = res
+                        global_done += 1
+                        global_audio_s += a_s
+                        if not res["ok"]:
+                            global_errors += 1
+                        watchdog.touch(done=global_done)
+                        if global_done % 50 == 0 or global_done == len(all_unique_keys):
+                            el = time.perf_counter() - t_inf0
+                            rtfx = global_audio_s / max(el, 0.001)
+                            rem_s = (el / max(global_done, 1)) * (len(all_unique_keys) - global_done)
+                            log(
+                                f"Progress: {{global_done}}/{{len(all_unique_keys)}} "
+                                f"(suite={{did}}, err={{global_errors}}, RTFx={{rtfx:.1f}}x, "
+                                f"elapsed={{el/60:.1f}}m, eta={{rem_s/60:.1f}}m)"
+                            )
+                else:
+                    # Submit in small waves so deadline checks abort promptly without queuing thousands
+                    wave_size = max(gpu_workers * 8, 24)
+                    with ThreadPoolExecutor(max_workers=gpu_workers) as pool:
+                        for off in range(0, len(pending_tasks), wave_size):
+                            if time.perf_counter() >= soft_deadline:
+                                suite_aborted = True
+                                budget_exceeded = True
+                                break
+                            batch = pending_tasks[off : off + wave_size]
+                            futs = [pool.submit(_run_one, k, wp, dm) for k, wp, dm in batch]
+                            for fut in as_completed(futs):
+                                k, res, a_s = fut.result()
+                                with progress_lock:
+                                    cache_results[k] = res
+                                    global_done += 1
+                                    global_audio_s += a_s
+                                    if not res["ok"]:
+                                        global_errors += 1
+                                    done_now = global_done
+                                    err_now = global_errors
+                                    aud_now = global_audio_s
+                                watchdog.touch(done=done_now)
+                                if done_now % 50 == 0 or done_now == len(all_unique_keys):
+                                    el = time.perf_counter() - t_inf0
+                                    rtfx = aud_now / max(el, 0.001)
+                                    rem_s = (el / max(done_now, 1)) * (len(all_unique_keys) - done_now)
+                                    log(
+                                        f"Progress: {{done_now}}/{{len(all_unique_keys)}} "
+                                        f"(suite={{did}}, err={{err_now}}, RTFx={{rtfx:.1f}}x, "
+                                        f"elapsed={{el/60:.1f}}m, eta={{rem_s/60:.1f}}m)"
+                                    )
+
+            if suite_aborted:
+                log(f"Wall-clock budget reached mid-suite '{{did}}'; stopping cleanly to preserve completed suites.")
+                skipped_due_to_budget.append(did)
+                continue
+
+            suite_wall_ms = round((time.perf_counter() - t_suite0) * 1000.0, 3)
+            # If all samples in this suite were cache hits (0 new inference), estimate proportional wall time
+            if not pending_tasks:
+                sum_sample_ms = sum(float(cache_results[(s["audio"]["sha256"], effective_lang_for(s))]["wallElapsedMs"]) for s in samples)
+                suite_wall_ms = round(sum_sample_ms / max(gpu_workers, 1), 3)
+
+            suite_trace_dir = TRACES_ROOT / did / "traces"
+            suite_trace_dir.mkdir(parents=True, exist_ok=True)
+            for s in samples:
+                sid = s["sampleId"]
+                sha = s["audio"]["sha256"]
+                is_ns = bool((s.get("groundTruth") or {{}}).get("isNonSpeechFixture", False))
+                res = cache_results[(sha, effective_lang_for(s))]
+                if not res["ok"]:
+                    trace = {{
+                        "kind": "batch_trace",
+                        "sampleId": sid,
+                        "startedAtIso": res["startedAtIso"],
+                        "wallElapsedMs": res["wallElapsedMs"],
+                        "callStatus": "error",
+                        "errorMessage": res["errorMessage"],
+                    }}
+                else:
+                    out = res["output"]
+                    text = str(out.get("text") or "")
+                    call_status = "empty" if (not is_ns and not text.strip()) else "ok"
+                    trace = {{
+                        "kind": "batch_trace",
+                        "sampleId": sid,
+                        "startedAtIso": res["startedAtIso"],
+                        "wallElapsedMs": res["wallElapsedMs"],
+                        "callStatus": call_status,
+                        "output": {{
+                            "text": text,
+                            **({{"words": out["words"]}} if out.get("words") is not None else {{}}),
+                            "engineReportedDecodeMs": out.get("engineReportedDecodeMs"),
+                            "rawPayload": out.get("rawPayload"),
+                        }},
+                    }}
+                (suite_trace_dir / f"{{sid}}.batch.json").write_text(
+                    json.dumps(trace, ensure_ascii=False) + "\\n", encoding="utf-8"
+                )
+
+            manifest_runs.append(
+                {{
+                    "datasetId": did,
+                    "manifestSha256": item["manifestSha256"],
+                    "batchWallMs": suite_wall_ms,
+                    "startedAt": suite_started_iso,
+                    "completedAt": datetime.now(timezone.utc).isoformat(),
+                    "tracesDir": f"{{did}}/traces",
+                }}
+            )
+            dur_s = float(card.get("totalDurationMs") or 0) / 1000.0
+            suite_rtfx = dur_s / max(suite_wall_ms / 1000.0, 0.001)
+            log(
+                f"Completed suite {{s_idx}}/{{len(ordered_items)}}: {{did}} "
+                f"({{len(samples)}} samples, new={{len(pending_tasks)}}, wall={{suite_wall_ms/1000:.1f}}s, RTFx={{suite_rtfx:.1f}}x)"
+            )
+
+        total_inf_s = round(time.perf_counter() - t_inf0, 2)
+        if not manifest_runs:
+            raise RuntimeError("No suite completed within wall-clock budget")
+
+        watchdog.set_phase("pack")
+        run_manifest = {{
+            "schemaVersion": "1.0.0",
+            "provider": {{
+                "providerId": JOB_SPEC["providerId"],
+                "adapterKind": f"colab-{{backend}}",
+                "displayName": JOB_SPEC["displayName"],
+                "modelName": model_id,
+                "modelVersion": f"{{model_id}} ({{dtype}})",
+                "location": "local",
+                "capabilities": capabilities,
+            }},
+            "envSnapshot": {{
+                **hw,
                 "backend": backend,
                 "dtype": dtype,
-                "gpu": hw.get("gpu", "unknown"),
+                "gpuWorkers": gpu_workers,
+                "batchSize": int(JOB_SPEC.get("batchSize") or 0),
+                "transport": transport,
+                "modelLoadSeconds": load_s,
+                "datasetStageSeconds": stage_s,
+                "inferenceSeconds": total_inf_s,
+                "uniqueInferenceTasks": global_done,
+                "totalPlannedUniqueTasks": len(all_unique_keys),
+                "inferenceErrors": global_errors,
+                "budgetExceeded": budget_exceeded,
+                "skippedDueToBudget": skipped_due_to_budget,
             }},
-        }},
-        "runs": manifest_runs,
-    }}
-    (TRACES_ROOT / "run_manifest.json").write_text(
-        json.dumps(run_manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
-    )
+            "invokeConfig": {{
+                "concurrency": gpu_workers,
+                **({{"language": explicit_lang}} if explicit_lang else {{}}),
+                **({{"forceSampleLocale": True}} if force_locale else {{}}),
+                "extraParams": {{
+                    "backend": backend,
+                    "dtype": dtype,
+                    "gpu": hw.get("gpu", "unknown"),
+                    "gpuWorkers": gpu_workers,
+                    **({{"batchSize": int(JOB_SPEC["batchSize"])}} if JOB_SPEC.get("batchSize") else {{}}),
+                }},
+            }},
+            "runs": manifest_runs,
+        }}
+        (TRACES_ROOT / "run_manifest.json").write_text(
+            json.dumps(run_manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        )
 
-    with tarfile.open(OUT_TAR_GZ, "w:gz") as tf:
-        for fpath in sorted(TRACES_ROOT.rglob("*")):
-            if fpath.is_file():
-                tf.add(fpath, arcname=str(fpath.relative_to(TRACES_ROOT)))
+        with tarfile.open(OUT_TAR_GZ, "w:gz") as tf:
+            for fpath in sorted(TRACES_ROOT.rglob("*")):
+                if fpath.is_file():
+                    tf.add(fpath, arcname=str(fpath.relative_to(TRACES_ROOT)))
 
-    summary = {{
-        "ok": True,
-        "providerId": JOB_SPEC["providerId"],
-        "model": model_id,
-        "backend": backend,
-        "transport": transport,
-        "hardware": hw,
-        "suites": [r["datasetId"] for r in manifest_runs],
-        "totalSamples": total_refs,
-        "uniqueTasks": len(unique_tasks),
-        "errors": err_cnt,
-        "timingsSec": {{
-            "modelLoad": load_s,
-            "datasetStage": stage_s,
-            "inference": total_inf_s,
-            "total": round(time.perf_counter() - t_all0, 2),
-        }},
-        "tracesBundleBytes": OUT_TAR_GZ.stat().st_size,
-    }}
-    OUT_RESULT.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
-    log(f"Done! traces_bundle.tar.gz={{summary['tracesBundleBytes']}} bytes, total={{summary['timingsSec']['total']}}s")
-    return 0
+        summary = {{
+            "ok": True,
+            "partial": budget_exceeded,
+            "providerId": JOB_SPEC["providerId"],
+            "model": model_id,
+            "backend": backend,
+            "transport": transport,
+            "hardware": hw,
+            "gpuWorkers": gpu_workers,
+            "completedSuites": [r["datasetId"] for r in manifest_runs],
+            "skippedSuites": skipped_due_to_budget,
+            "uniqueTasksCompleted": global_done,
+            "uniqueTasksPlanned": len(all_unique_keys),
+            "errors": global_errors,
+            "overallRtfx": round(global_audio_s / max(total_inf_s, 0.001), 2),
+            "timingsSec": {{
+                "modelLoad": load_s,
+                "datasetStage": stage_s,
+                "inference": total_inf_s,
+                "total": round(time.perf_counter() - t_all0, 2),
+            }},
+            "tracesBundleBytes": OUT_TAR_GZ.stat().st_size,
+        }}
+        OUT_RESULT.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        log(
+            f"Done! completed={{len(manifest_runs)}}/{{len(ordered_items)}} suites, "
+            f"overallRTFx={{summary['overallRtfx']}}x, bundle={{summary['tracesBundleBytes']}} bytes, "
+            f"total={{summary['timingsSec']['total']}}s"
+        )
+        return 0
+    finally:
+        watchdog.stop()
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
 '''
+
+
+def run_speedo_import(
+    traces_bundle: Path,
+    *,
+    data_root: Path | None,
+    derive_composed: bool,
+    skip_existing: bool,
+) -> int:
+    import_env = dict(os.environ)
+    if data_root is not None:
+        import_env["SPEEDO_DATA_DIR"] = str(data_root)
+    cmd = ["bun", "run", "speedo", "--", "import-traces", str(traces_bundle)]
+    if derive_composed:
+        cmd.append("--derive-composed")
+    if skip_existing:
+        cmd.append("--skip-existing")
+    print(f"\n[colab_eval] Importing traces into Speedo ({' '.join(cmd)})...")
+    proc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=import_env, stdin=subprocess.DEVNULL)
+    return proc.returncode
 
 
 def cmd_check_gdrive(args: argparse.Namespace) -> int:
@@ -973,42 +1430,94 @@ def cmd_check_gdrive(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import(args: argparse.Namespace) -> int:
+    if args.bundle:
+        bundle_path = Path(args.bundle).expanduser().resolve()
+    elif args.job_id:
+        art_dir = DEFAULT_COLAB_FLEET_STATE / "jobs" / f"job-{args.job_id}"
+        bundle_path = art_dir / "traces_bundle.tar.gz"
+        result_json = art_dir / "result.json"
+        if result_json.is_file():
+            print("[colab_eval] Remote summary:")
+            print(result_json.read_text(encoding="utf-8").strip())
+    else:
+        raise ValueError("Pass --job-id <N> or --bundle <path>")
+    if not bundle_path.exists():
+        raise FileNotFoundError(f"Traces bundle not found: {bundle_path}")
+    data_root = Path(args.data_dir).expanduser().resolve() if args.data_dir else None
+    return run_speedo_import(
+        bundle_path,
+        data_root=data_root,
+        derive_composed=bool(args.derive_composed),
+        skip_existing=bool(args.skip_existing),
+    )
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     colab_fleet = resolve_colab_fleet_script(args.colab_fleet_script)
-    data_root = Path(args.data_dir).expanduser().resolve() if args.data_dir else resolve_default_speedo_home()
+    data_root = (
+        Path(args.data_dir).expanduser().resolve()
+        if args.data_dir
+        else resolve_default_speedo_home()
+    )
     discovered = discover_local_datasets(data_root)
     lock = load_datasets_lock()
 
-    if args.suites.strip().lower() == "all":
+    is_all = args.suites.strip().lower() == "all"
+    if is_all:
         target_suites = sorted(lock.keys())
     else:
         target_suites = [s.strip() for s in args.suites.split(",") if s.strip()]
     if not target_suites:
         raise ValueError("No suites selected. Pass --suites <id1,id2|all>")
 
+    provider_id = args.provider_id or slugify_provider_id(args.model)
+    display_name = args.display_name or f"{args.model.split('/')[-1]} (Colab GPU)"
+
+    if args.skip_imported:
+        already = list_completed_suites_for_provider(data_root, provider_id)
+        remaining = [s for s in target_suites if s not in already]
+        if len(remaining) < len(target_suites):
+            print(
+                f"[colab_eval] --skip-imported: skipping {len(target_suites) - len(remaining)} "
+                f"already-completed suite(s) for '{provider_id}'"
+            )
+        target_suites = remaining
+        if not target_suites:
+            print(f"[colab_eval] All requested suites are already completed for '{provider_id}'.")
+            return 0
+
     sa_key = resolve_sa_key_path(args.gdrive_sa_key)
     folder_id = resolve_gdrive_folder_id(args.gdrive_folder_id)
 
-    # Determine transport: upload (<75 MiB) vs gdrive
     est_bytes = sum(int((lock.get(did) or {}).get("bundleBytes", 0)) for did in target_suites)
     transport = args.transport
     if transport == "auto":
         if est_bytes > 0 and est_bytes < UPLOAD_MAX_BYTES and not sa_key.is_file():
             transport = "upload"
-        elif sa_key.is_file() and est_bytes >= UPLOAD_MAX_BYTES:
+        elif sa_key.is_file() and (est_bytes >= UPLOAD_MAX_BYTES or len(target_suites) > 1):
             transport = "gdrive"
         elif est_bytes > 0 and est_bytes < UPLOAD_MAX_BYTES:
             transport = "upload"
         else:
             transport = "gdrive"
 
-    provider_id = args.provider_id or slugify_provider_id(args.model)
-    display_name = args.display_name or f"{args.model.split('/')[-1]} (Colab)"
     custom_code: str | None = None
     if args.backend == "custom":
         if not args.adapter_file:
             raise ValueError("--backend custom requires --adapter-file")
         custom_code = Path(args.adapter_file).expanduser().read_text(encoding="utf-8")
+
+    # Enforce strict hierarchy: remote soft wall-clock deadline < colab_fleet exec timeout
+    exec_timeout_sec = max(600, int(args.timeout))
+    max_wall_minutes = float(args.max_wall_minutes)
+    max_allowed_minutes = max(5.0, (exec_timeout_sec - 300) / 60.0)
+    if max_wall_minutes > max_allowed_minutes:
+        max_wall_minutes = max_allowed_minutes
+
+    gpu_workers_spec: int | None = None
+    if args.gpu_workers and str(args.gpu_workers).strip().lower() != "auto":
+        gpu_workers_spec = max(1, int(args.gpu_workers))
 
     staging_dir = Path(tempfile.mkdtemp(prefix="speedo-colab-eval-"))
     try:
@@ -1035,7 +1544,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             remote_bundles = resolve_gdrive_bundle_files(token, folder_id)
             for did in target_suites:
                 if did not in remote_bundles:
-                    raise KeyError(f"Suite '{did}.tar.zst' not found in GDrive folder '{folder_id}'")
+                    raise KeyError(
+                        f"Suite '{did}.tar.zst' not found in GDrive folder '{folder_id}'"
+                    )
                 lock_rec = lock.get(did)
                 if not lock_rec:
                     raise KeyError(f"Suite '{did}' not found in scripts/datasets.lock.json")
@@ -1050,7 +1561,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 )
             extra_env.append(f"GDRIVE_ACCESS_TOKEN={token}")
             print(
-                f"[colab_eval] transport=gdrive (SA={email}, {est_bytes / (1024*1024):.1f} MiB) "
+                f"[colab_eval] transport=gdrive (SA={email}, {est_bytes / (1024*1024):.1f} MiB, "
+                f"max_wall={max_wall_minutes:.1f}m, stall={args.stall_timeout_sec}s) "
                 f"for {len(target_suites)} suite(s)"
             )
         else:
@@ -1067,6 +1579,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             "forceSampleLocale": bool(args.force_sample_locale),
             "vadFilter": bool(args.vad_filter),
             "beamSize": int(args.beam_size),
+            "batchSize": int(args.batch_size),
+            "gpuWorkers": gpu_workers_spec,
+            "maxWallMinutes": max_wall_minutes,
+            "stallTimeoutSec": float(args.stall_timeout_sec),
             "trustRemoteCode": bool(args.trust_remote_code),
             "extraDeps": [x.strip() for x in (args.extra_deps or "").split(",") if x.strip()],
             "suites": suite_entries,
@@ -1076,7 +1592,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             build_remote_worker_source(job_spec, custom_code), encoding="utf-8"
         )
 
-        label = args.label or f"speedo-{provider_id[:24]}-{target_suites[0][:16]}"
+        label = args.label or f"speedo-{provider_id[:24]}-{'all21' if is_all else target_suites[0][:16]}"
         cmd = [
             sys.executable,
             str(colab_fleet),
@@ -1087,7 +1603,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             "--outputs",
             "/content/traces_bundle.tar.gz,/content/result.json",
             "--timeout",
-            str(args.timeout),
+            str(exec_timeout_sec),
             "--retries",
             "0",
             "--provision-rounds",
@@ -1129,8 +1645,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             return proc.returncode
 
         if args.async_mode:
-            print("[colab_eval] Async job enqueued. After completion, import traces with:")
-            print("  bun run speedo -- import-traces <artifacts>/traces_bundle.tar.gz")
+            # Keep worker_path in persistent staging dir? colab_fleet copies/reads script when dispatched,
+            # so for --async we MUST persist worker.py outside deleted tempdir!
+            print("[colab_eval] Async job enqueued. Monitor via colab_fleet status/logs and import via:")
+            print("  uv run scripts/colab_eval.py import --job-id <ID> --derive-composed")
             return 0
 
         art_match = re.search(r"artifacts=(\S+)", proc.stdout)
@@ -1149,15 +1667,17 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"\n[colab_eval] --no-import set. Trace bundle saved at: {traces_bundle}")
             return 0
 
-        import_env = dict(os.environ)
-        if args.data_dir:
-            import_env["SPEEDO_DATA_DIR"] = str(data_root)
-        imp_cmd = ["bun", "run", "speedo", "--", "import-traces", str(traces_bundle)]
-        print(f"\n[colab_eval] Importing traces into Speedo (dataDir={data_root})...")
-        imp = subprocess.run(imp_cmd, cwd=str(REPO_ROOT), env=import_env, stdin=subprocess.DEVNULL)
-        return imp.returncode
+        derive = bool(args.derive_composed or (is_all and not args.no_derive_composed))
+        return run_speedo_import(
+            traces_bundle,
+            data_root=data_root if args.data_dir else None,
+            derive_composed=derive,
+            skip_existing=True,
+        )
     finally:
-        if not args.dry_run:
+        # IMPORTANT: Do NOT delete staging_dir when --async is active because the detached
+        # colab_fleet worker process still needs to read worker.py (and optional upload tarball)!
+        if not args.dry_run and not args.async_mode:
             shutil.rmtree(staging_dir, ignore_errors=True)
 
 
@@ -1170,9 +1690,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--gdrive-folder-id", default=None)
     p_chk.set_defaults(func=cmd_check_gdrive)
 
+    p_imp = sub.add_parser("import", help="Import completed Colab job traces into Speedo")
+    p_imp.add_argument("--job-id", type=int, default=None, help="colab-fleet job ID")
+    p_imp.add_argument("--bundle", default=None, help="Direct path to traces_bundle.tar.gz")
+    p_imp.add_argument("--derive-composed", action="store_true", default=True)
+    p_imp.add_argument("--no-derive-composed", dest="derive_composed", action="store_false")
+    p_imp.add_argument("--skip-existing", action="store_true", default=True)
+    p_imp.add_argument("--data-dir", default=None)
+    p_imp.set_defaults(func=cmd_import)
+
     p_run = sub.add_parser("run", help="Run open-source ASR evaluation on Colab GPU")
     p_run.add_argument("--model", required=True, help="HuggingFace repo or model ID")
-    p_run.add_argument("--backend", choices=["faster-whisper", "hf-asr", "custom"], default="faster-whisper")
+    p_run.add_argument(
+        "--backend",
+        choices=list(SUPPORTED_BACKENDS),
+        default="faster-whisper",
+    )
     p_run.add_argument("--adapter-file", default=None, help="Python file for --backend custom")
     p_run.add_argument("--provider-id", default=None)
     p_run.add_argument("--display-name", default=None)
@@ -1185,16 +1718,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--force-sample-locale", action="store_true", default=False)
     p_run.add_argument("--vad-filter", action="store_true", default=False)
     p_run.add_argument("--beam-size", type=int, default=5)
+    p_run.add_argument("--batch-size", type=int, default=0, help=">1 enables batched inference")
+    p_run.add_argument("--gpu-workers", default="auto", help="Concurrent GPU workers ('auto' or int)")
+    p_run.add_argument("--max-wall-minutes", type=float, default=55.0, help="Hard remote wall-clock cap")
+    p_run.add_argument("--stall-timeout-sec", type=float, default=240.0, help="Abort if stalled N seconds")
     p_run.add_argument("--trust-remote-code", action="store_true", default=False)
     p_run.add_argument("--extra-deps", default="")
     p_run.add_argument("--hf-token", default=None)
     p_run.add_argument("--gdrive-sa-key", default=None)
     p_run.add_argument("--gdrive-folder-id", default=None)
     p_run.add_argument("--colab-fleet-script", default=None)
-    p_run.add_argument("--timeout", type=int, default=3600)
+    p_run.add_argument("--timeout", type=int, default=3900)
     p_run.add_argument("--provision-rounds", type=int, default=5)
-    p_run.add_argument("--min-ccu", type=float, default=5.0)
+    p_run.add_argument("--min-ccu", type=float, default=10.0)
     p_run.add_argument("--label", default=None)
+    p_run.add_argument("--skip-imported", action="store_true", default=False)
+    p_run.add_argument("--derive-composed", action="store_true", default=False)
+    p_run.add_argument("--no-derive-composed", action="store_true", default=False)
     p_run.add_argument("--async", dest="async_mode", action="store_true", default=False)
     p_run.add_argument("--dry-run", action="store_true", default=False)
     p_run.add_argument("--no-import", action="store_true", default=False)

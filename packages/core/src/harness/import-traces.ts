@@ -16,6 +16,7 @@ import {
 
 import {
 	loadDatasetBundle,
+	loadDatasetCatalogFromSources,
 	selectDatasetSamples,
 	sha256Hex,
 	type SuiteSourceInput,
@@ -60,6 +61,8 @@ export interface ImportBatchTracesOptions {
 	runsRoot: string
 	evalDb: EvalDatabase
 	dryRun?: boolean
+	deriveComposed?: boolean
+	skipExisting?: boolean
 	groupId?: string | null
 }
 
@@ -73,6 +76,8 @@ export interface ImportedRunSummary {
 	fmtMer: number | null
 	rtfxThroughput: number | null
 	rtfxEngine: number | null
+	derived?: boolean
+	skipped?: boolean
 	run?: EvalRunRecord
 	scored?: ScoredRunOutput
 }
@@ -260,6 +265,33 @@ function buildImportedAdapterMeta(spec: ImportedProviderSpec): AsrModelAdapter {
 	}
 }
 
+function toSuiteSourceInputs(
+	datasetsRoot: string | readonly string[] | readonly SuiteSourceInput[],
+): SuiteSourceInput[] {
+	if (typeof datasetsRoot === 'string') {
+		return [
+			{
+				id: 'root_0',
+				kind: 'builtin',
+				path: datasetsRoot,
+				label: 'root',
+				enabled: true,
+			},
+		]
+	}
+	return datasetsRoot.map((entry, idx) =>
+		typeof entry === 'string'
+			? {
+					id: `root_${idx}`,
+					kind: idx === 0 ? 'builtin' : 'external',
+					path: entry,
+					label: `root-${idx}`,
+					enabled: true,
+				}
+			: entry,
+	)
+}
+
 export function importBatchTracesBundle(
 	options: ImportBatchTracesOptions,
 ): ImportBatchTracesResult {
@@ -279,6 +311,7 @@ export function importBatchTracesBundle(
 		...(manifest.envSnapshot ?? {}),
 	}
 
+	const tracesByAudioSha = new Map<string, BatchTraceFile>()
 	const prepared = manifest.runs.map((entry) => {
 		const bundle = loadDatasetBundle(options.datasetsRoot, entry.datasetId)
 		if (bundle.manifestSha256 !== entry.manifestSha256) {
@@ -315,10 +348,65 @@ export function importBatchTracesBundle(
 				)
 			}
 			tracePayloads.set(sample.sampleId, text)
+			if (!tracesByAudioSha.has(sample.audio.sha256)) {
+				tracesByAudioSha.set(sample.audio.sha256, parsed as BatchTraceFile)
+			}
 		}
 
-		return { entry, bundle, selector, samples, selectedSamplesSha256, tracePayloads }
+		return {
+			entry,
+			bundle,
+			selector,
+			samples,
+			selectedSamplesSha256,
+			tracePayloads,
+			derived: false,
+		}
 	})
+
+	if (options.deriveComposed) {
+		const alreadyPrepared = new Set(prepared.map((p) => p.entry.datasetId))
+		const { catalog } = loadDatasetCatalogFromSources(toSuiteSourceInputs(options.datasetsRoot))
+		for (const catEntry of catalog.datasets) {
+			if (alreadyPrepared.has(catEntry.datasetId)) continue
+			if (!catEntry.composedFrom || catEntry.composedFrom.length === 0) continue
+			const bundle = loadDatasetBundle(options.datasetsRoot, catEntry.datasetId)
+			const selector: DatasetRunSelector = { datasetId: catEntry.datasetId }
+			const { samples, selectedSamplesSha256 } = selectDatasetSamples(bundle, selector)
+			if (samples.length === 0) continue
+			const allCovered = samples.every((s) => tracesByAudioSha.has(s.audio.sha256))
+			if (!allCovered) continue
+
+			const tracePayloads = new Map<string, string>()
+			let sumWallMs = 0
+			for (const sample of samples) {
+				const srcTrace = tracesByAudioSha.get(sample.audio.sha256)
+				if (!srcTrace) continue
+				sumWallMs += srcTrace.wallElapsedMs
+				const derivedTrace: BatchTraceFile = {
+					...srcTrace,
+					sampleId: sample.sampleId,
+				}
+				tracePayloads.set(sample.sampleId, `${JSON.stringify(derivedTrace)}\n`)
+			}
+			const effConcurrency = Math.max(1, baseInvokeConfig.concurrency ?? 1)
+			prepared.push({
+				entry: {
+					datasetId: catEntry.datasetId,
+					manifestSha256: bundle.manifestSha256,
+					selector,
+					batchWallMs: Number((sumWallMs / effConcurrency).toFixed(3)),
+				},
+				bundle,
+				selector,
+				samples,
+				selectedSamplesSha256,
+				tracePayloads,
+				derived: true,
+			})
+			alreadyPrepared.add(catEntry.datasetId)
+		}
+	}
 
 	if (options.dryRun) {
 		return {
@@ -335,6 +423,7 @@ export function importBatchTracesBundle(
 				fmtMer: null,
 				rtfxThroughput: null,
 				rtfxEngine: null,
+				...(item.derived ? { derived: true } : {}),
 			})),
 		}
 	}
@@ -342,10 +431,56 @@ export function importBatchTracesBundle(
 	options.evalDb.upsertProvider(adapterMeta, manifest.provider.defaultConfig ?? baseInvokeConfig)
 	const semanticJudgments = options.evalDb.getSemanticJudgmentMap(SEMANTIC_JUDGE_PROMPT_VERSION)
 	const audioArbitrations = options.evalDb.getAudioArbitrationMap(AUDIO_ARBITRATION_PROMPT_VERSION)
+	const existingCompletedByKey = new Map<string, EvalRunRecord>()
+	if (options.skipExisting) {
+		for (const existing of options.evalDb.listRuns()) {
+			if (existing.status === 'completed' && existing.providerId === adapterMeta.providerId) {
+				const key = `${existing.datasetId}|${existing.configFingerprint}`
+				if (!existingCompletedByKey.has(key)) {
+					existingCompletedByKey.set(key, existing)
+				}
+			}
+		}
+	}
 
 	const importedRuns: ImportedRunSummary[] = []
 	for (const item of prepared) {
-		const { entry, bundle, selector, samples, selectedSamplesSha256, tracePayloads } = item
+		const { entry, bundle, selector, samples, selectedSamplesSha256, tracePayloads, derived } = item
+		const configFingerprint = sha256Hex(
+			JSON.stringify({
+				selectedSamplesSha256,
+				providerId: adapterMeta.providerId,
+				modelVersion: adapterMeta.modelVersion,
+				mode: 'batch',
+				invokeConfig: baseInvokeConfig,
+				normalizerVersion: NORMALIZER_VERSION,
+			}),
+		)
+
+		const existingHit = options.skipExisting
+			? existingCompletedByKey.get(`${bundle.card.datasetId}|${configFingerprint}`)
+			: undefined
+		if (existingHit) {
+			const agg = options.evalDb
+				.getSliceAggregates(existingHit.runId)
+				.find((s) => s.sliceKey === 'ALL')
+			importedRuns.push({
+				datasetId: bundle.card.datasetId,
+				runId: existingHit.runId,
+				sampleCount: samples.length,
+				traceCount: tracePayloads.size,
+				batchWallMs: existingHit.batchWallMs,
+				normMer: agg?.normMer ?? null,
+				fmtMer: agg?.fmtMer ?? null,
+				rtfxThroughput: agg?.rtfxThroughput ?? null,
+				rtfxEngine: agg?.rtfxEngine ?? null,
+				...(derived ? { derived: true } : {}),
+				skipped: true,
+				run: existingHit,
+			})
+			continue
+		}
+
 		const manifestPath = join(bundle.datasetDir, bundle.card.manifestFile || 'manifest.jsonl')
 		options.evalDb.upsertDataset(bundle.card, manifestPath, bundle.samples)
 
@@ -357,16 +492,6 @@ export function importBatchTracesBundle(
 			writeFileSync(join(traceDir, `${sampleId}.batch.json`), rawJson)
 		}
 
-		const configFingerprint = sha256Hex(
-			JSON.stringify({
-				selectedSamplesSha256,
-				providerId: adapterMeta.providerId,
-				modelVersion: adapterMeta.modelVersion,
-				mode: 'batch',
-				invokeConfig: baseInvokeConfig,
-				normalizerVersion: NORMALIZER_VERSION,
-			}),
-		)
 		const nowIso = new Date().toISOString()
 		const batchWallMs = entry.batchWallMs ?? null
 		const runRecord: EvalRunRecord = {
@@ -382,7 +507,7 @@ export function importBatchTracesBundle(
 			configFingerprint,
 			invokeConfig: baseInvokeConfig,
 			normalizerVersion: NORMALIZER_VERSION,
-			envSnapshot,
+			envSnapshot: derived ? { ...envSnapshot, derivedComposed: true } : envSnapshot,
 			batchWallMs,
 			traceDir,
 			startedAt: entry.startedAt ?? nowIso,
@@ -424,6 +549,7 @@ export function importBatchTracesBundle(
 			fmtMer: overall?.fmtMer ?? null,
 			rtfxThroughput: overall?.rtfxThroughput ?? null,
 			rtfxEngine: overall?.rtfxEngine ?? null,
+			...(derived ? { derived: true } : {}),
 			run: updatedRun,
 			scored,
 		})

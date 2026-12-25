@@ -15,6 +15,7 @@ import type {
 import { runSpeedoCli } from '../../src/cli/commands.ts'
 import {
 	buildCanonicalPcm16MonoWav,
+	composeReferenceSuite,
 	createSpeedoRouter,
 	EvalDatabase,
 	importBatchTracesBundle,
@@ -485,5 +486,60 @@ describe('importBatchTracesBundle & tar parser', () => {
 			providers: Array<{ providerId: string }>
 		}
 		expect(modelsJson.providers.some((p) => p.providerId === 'colab-parakeet-v2')).toBe(true)
+	})
+
+	test('derives composed focus suites zero-copy and skips existing completed runs idempotently', async () => {
+		const fx = seedFixtureSuite()
+		composeReferenceSuite({
+			targetRootDir: fx.datasetsRoot,
+			datasetId: 'focus-unit-1-v1.0',
+			name: 'Focus Unit Composed',
+			description: 'Zero-copy composed suite',
+			sources: [
+				{
+					id: 'builtin',
+					kind: 'builtin',
+					path: fx.datasetsRoot,
+					label: 'Unit',
+					enabled: true,
+				},
+			],
+			items: [{ sourceDatasetId: fx.datasetId, sourceSampleId: 's1' }],
+		})
+
+		const bundleDir = join(fx.rootDir, 'compose-bundle')
+		mkdirSync(join(bundleDir, fx.datasetId, 'traces'), { recursive: true })
+		for (const f of makeFixtureBundleFiles(fx.datasetId, fx.manifestSha256)) {
+			writeFileSync(join(bundleDir, f.name), f.content)
+		}
+
+		const firstLines: string[] = []
+		await runSpeedoCli(['import-traces', bundleDir, '--derive-composed', '--json'], {
+			dataDir: fx.rootDir,
+			builtinSuitesDir: fx.datasetsRoot,
+			write: (l) => firstLines.push(l),
+		})
+		const first = JSON.parse(firstLines.join('\n')) as {
+			importedRuns: Array<{ datasetId: string; derived?: boolean; normMer: number }>
+		}
+		expect(first.importedRuns.length).toBe(2)
+		const derivedRun = first.importedRuns.find((r) => r.datasetId === 'focus-unit-1-v1.0')
+		expect(derivedRun?.derived).toBe(true)
+		expect(derivedRun?.normMer).toBe(0)
+
+		const secondLines: string[] = []
+		await runSpeedoCli(
+			['import-traces', bundleDir, '--derive-composed', '--skip-existing', '--json'],
+			{
+				dataDir: fx.rootDir,
+				builtinSuitesDir: fx.datasetsRoot,
+				write: (l) => secondLines.push(l),
+			},
+		)
+		const second = JSON.parse(secondLines.join('\n')) as {
+			importedRuns: Array<{ datasetId: string; skipped?: boolean }>
+		}
+		expect(second.importedRuns.length).toBe(2)
+		expect(second.importedRuns.every((r) => r.skipped === true)).toBe(true)
 	})
 })
