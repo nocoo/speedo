@@ -16,6 +16,7 @@ import type {
 	DatasetCard,
 	DatasetGlossaryRecord,
 	DatasetRunSelector,
+	DeploymentLocation,
 	EvalGroupRecord,
 	EvalInvokeConfig,
 	EvalMode,
@@ -25,6 +26,7 @@ import type {
 	PlaygroundSessionRecord,
 	PlaygroundSourceKind,
 	PlaygroundTargetResult,
+	ProviderCapabilities,
 	SampleExtMetrics,
 	SampleScoreRecord,
 	SemanticJudgeSeverity,
@@ -37,6 +39,19 @@ import { decodeSampleScoreBlob, encodeSampleScoreBlob } from './score-blobs.ts'
 import { TtsEvalStore } from './tts-store.ts'
 
 export const EVAL_DB_SCHEMA_VERSION = 7
+
+export interface StoredProviderRecord {
+	providerId: string
+	adapterKind: string
+	displayName: string
+	modelName: string
+	modelVersion: string
+	location: DeploymentLocation
+	capabilities: ProviderCapabilities
+	defaultConfig: EvalInvokeConfig
+	createdAt: string
+	updatedAt: string
+}
 
 const CORE_TABLES_V2_DDL = `
 	CREATE TABLE IF NOT EXISTS datasets (
@@ -996,6 +1011,46 @@ export class EvalDatabase {
 				now,
 			)
 		this.writeSeq++
+	}
+
+	listStoredProviders(): StoredProviderRecord[] {
+		const rows = this.db
+			.query<
+				{
+					provider_id: string
+					adapter_kind: string
+					display_name: string
+					model_name: string
+					model_version: string
+					location: DeploymentLocation
+					capabilities_json: string
+					default_config_json: string
+					created_at: string
+					updated_at: string
+				},
+				[]
+			>(
+				`
+				SELECT
+					provider_id, adapter_kind, display_name, model_name, model_version,
+					location, capabilities_json, default_config_json, created_at, updated_at
+				FROM providers
+				ORDER BY provider_id ASC
+			`,
+			)
+			.all()
+		return rows.map((row) => ({
+			providerId: row.provider_id,
+			adapterKind: row.adapter_kind,
+			displayName: row.display_name,
+			modelName: row.model_name,
+			modelVersion: row.model_version,
+			location: row.location,
+			capabilities: JSON.parse(row.capabilities_json) as ProviderCapabilities,
+			defaultConfig: JSON.parse(row.default_config_json) as EvalInvokeConfig,
+			createdAt: row.created_at,
+			updatedAt: row.updated_at,
+		}))
 	}
 
 	insertRun(run: EvalRunRecord): void {

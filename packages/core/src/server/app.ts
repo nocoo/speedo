@@ -55,6 +55,7 @@ import {
 } from '../dataset/loader.ts'
 import { AppSettingsStore } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
+import { mergeStoredProviderDescriptors } from '../harness/import-traces.ts'
 import { LoopLagProbe } from '../harness/loop-lag-probe.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
 import { AiEvalQueue } from '../judge/ai-queue.ts'
@@ -329,9 +330,10 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	): RunSummaryItem => {
 		const provider = providerMap
 			? providerMap.get(run.providerId)
-			: listProviderDescriptors(settingsStore.get(), mockEnabled).find(
-					(p) => p.providerId === run.providerId,
-				)
+			: mergeStoredProviderDescriptors(
+					listProviderDescriptors(settingsStore.get(), mockEnabled),
+					evalDb.listStoredProviders(),
+				).find((p) => p.providerId === run.providerId)
 		const slices = slicesMap ? (slicesMap[run.runId] ?? []) : evalDb.getSliceAggregates(run.runId)
 		const overall = slices.find((s) => s.sliceKey === 'ALL') ?? null
 		return {
@@ -369,7 +371,10 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		const settings = settingsStore.get()
 		const catState = getCatalogState()
 		const catalog = loadEnrichedCatalog()
-		const providers = listProviderDescriptors(settings, mockEnabled)
+		const providers = mergeStoredProviderDescriptors(
+			listProviderDescriptors(settings, mockEnabled),
+			evalDb.listStoredProviders(),
+		)
 		const runs = evalDb.listRuns()
 		const overallByRun = evalDb.listOverallSliceAggregates()
 		return {
@@ -1503,7 +1508,10 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					return errorResponse('Baseline or candidate run not found', 404)
 				}
 				const bundle = getBundle(baseline.datasetId)
-				const providers = listProviderDescriptors(settingsStore.get(), mockEnabled)
+				const providers = mergeStoredProviderDescriptors(
+					listProviderDescriptors(settingsStore.get(), mockEnabled),
+					evalDb.listStoredProviders(),
+				)
 				const baseCap = providers.find((p) => p.providerId === baseline.providerId)?.capabilities
 				const candCap = providers.find((p) => p.providerId === candidate.providerId)?.capabilities
 				const response = buildCompareRunsResponse({

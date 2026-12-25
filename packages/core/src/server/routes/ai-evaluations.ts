@@ -11,6 +11,7 @@ import type {
 import { listProviderDescriptors } from '../../adapters/registry.ts'
 import { resolveRunTraceDir } from '../../config/paths.ts'
 import { selectDatasetSamples } from '../../dataset/loader.ts'
+import { mergeStoredProviderDescriptors } from '../../harness/import-traces.ts'
 import {
 	type MagpieEvidenceInput,
 	type StreamTraceSummary,
@@ -158,7 +159,10 @@ export function buildAiEvidenceForTarget(
 	if (params.scope === 'model') {
 		const providerId = params.targetId
 		const track: AiEvaluationTrack = params.track ?? 'all'
-		const providers = listProviderDescriptors(ctx.settingsStore.get(), ctx.mockEnabled)
+		const providers = mergeStoredProviderDescriptors(
+			listProviderDescriptors(ctx.settingsStore.get(), ctx.mockEnabled),
+			ctx.evalDb.listStoredProviders(),
+		)
 		const descriptor = providers.find((p) => p.providerId === providerId)
 		const excluded = new Set(ctx.evalDb.listExcludedRunIds())
 		const allModelRuns = ctx.evalDb.listRuns().filter((r) => r.providerId === providerId)

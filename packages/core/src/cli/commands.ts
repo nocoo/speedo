@@ -46,6 +46,10 @@ import {
 } from '../dataset/loader.ts'
 import { AppSettingsStore, resolveLarkyMaiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
+import {
+	importBatchTracesBundle,
+	mergeStoredProviderDescriptors,
+} from '../harness/import-traces.ts'
 import { executeEvaluationRun, rescoreExistingRun } from '../harness/runner.ts'
 import { arbitrateRunAudio } from '../judge/audio-arbitrator.ts'
 import { extractDatasetGlossary } from '../judge/glossary-extractor.ts'
@@ -170,6 +174,7 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 		case 'models':
 			return handleModels(restArgs, {
 				appDbPath,
+				evalDbPath,
 				env,
 				mockEnabled,
 				larkyConfigPath: deps?.larkyConfigPath,
@@ -235,6 +240,13 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 				appDbPath,
 				evalDbPath,
 				env,
+				write,
+			})
+		case 'import-traces':
+			return handleImportTraces(restArgs, {
+				suiteSources: loadSuiteSources(),
+				runsRoot,
+				evalDbPath,
 				write,
 			})
 		case 'align':
@@ -663,6 +675,7 @@ function handleModels(
 	args: string[],
 	ctx: {
 		appDbPath: string
+		evalDbPath: string
 		env: Record<string, string | undefined>
 		mockEnabled: boolean
 		larkyConfigPath?: string
@@ -679,10 +692,14 @@ function handleModels(
 		strict: true,
 	})
 	const store = new AppSettingsStore(ctx.appDbPath, ctx.env, undefined, ctx.larkyConfigPath)
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
-		let providers = listProviderDescriptors(store.get(), ctx.mockEnabled, {
-			larkyConfigPath: ctx.larkyConfigPath,
-		})
+		let providers = mergeStoredProviderDescriptors(
+			listProviderDescriptors(store.get(), ctx.mockEnabled, {
+				larkyConfigPath: ctx.larkyConfigPath,
+			}),
+			evalDb.listStoredProviders(),
+		)
 		if (values.mode === 'batch') {
 			providers = providers.filter((p) => p.capabilities.supportsBatch)
 		} else if (values.mode === 'streaming') {
@@ -709,6 +726,7 @@ function handleModels(
 		}
 	} finally {
 		store.close()
+		evalDb.close()
 	}
 }
 
@@ -1392,6 +1410,62 @@ function handleRescore(
 	} finally {
 		evalDb.close()
 		settingsStore.close()
+	}
+}
+
+function handleImportTraces(
+	args: string[],
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		runsRoot: string
+		evalDbPath: string
+		write: (s: string) => void
+	},
+): void {
+	const { values, positionals } = parseArgs({
+		args,
+		allowPositionals: true,
+		options: {
+			'dry-run': { type: 'boolean', default: false },
+			'group-id': { type: 'string' },
+			json: { type: 'boolean', default: false },
+		},
+		strict: true,
+	})
+	const bundlePath = positionals[0]?.trim()
+	if (!bundlePath) {
+		throw new Error('Usage: speedo import-traces <bundle.tar.gz|.tar.zst|dir> [--dry-run] [--json]')
+	}
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	try {
+		const result = importBatchTracesBundle({
+			bundlePath,
+			datasetsRoot: ctx.suiteSources,
+			runsRoot: ctx.runsRoot,
+			evalDb,
+			dryRun: values['dry-run'],
+			groupId: values['group-id'] ?? null,
+		})
+		if (values.json) {
+			const clean = {
+				providerId: result.providerId,
+				displayName: result.displayName,
+				dryRun: result.dryRun,
+				importedRuns: result.importedRuns.map(({ scored: _s, ...rest }) => rest),
+			}
+			ctx.write(JSON.stringify(clean, null, 2))
+			return
+		}
+		ctx.write(
+			`${result.dryRun ? '[DRY-RUN] Validated' : 'Imported'} ${result.importedRuns.length} run(s) for ${result.providerId} (${result.displayName}):`,
+		)
+		for (const item of result.importedRuns) {
+			ctx.write(
+				`- ${item.runId} | ${item.datasetId} (${item.sampleCount} samples) | normMER=${fmtPct(item.normMer)} | fmtMER=${fmtPct(item.fmtMer)} | RTFx=${fmtNum(item.rtfxThroughput)}x (engine ${fmtNum(item.rtfxEngine)}x)`,
+			)
+		}
+	} finally {
+		evalDb.close()
 	}
 }
 
@@ -2249,6 +2323,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   runs [filters]                  List runs (--dataset, --provider, --mode, --status, --limit)
   show <runId>                    Inspect slice aggregates, specialist extMetrics, and per-sample scores (--worst <n>)
   rescore [--run-id <id> | --all] Zero-cost offline rescore from immutable traces
+  import-traces <bundle>          Import remote BatchTraceFile bundle (.tar.gz/.tar.zst/dir) and score natively
   align [options]                 Enrich Suite wordAlignments via Kiwy Qwen3-ForcedAligner (--dataset <id> | --all, --dry-run, --rescore)
   judge-semantic [options]        Run Magpie semantic adjudicator (--run-id <id> | --dataset <id> | --all | --stats)
   arbitrate [options]             Run Decision 2 audio arbitration (--run-id <id> [--sample-id <id>] [--scope disputed|dirty_gt|critical|non_speech|all] [--stats])
