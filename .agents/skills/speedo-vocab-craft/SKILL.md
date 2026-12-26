@@ -49,11 +49,12 @@ Reject (`P0`) any term violating these rules:
 4. **No Dead Terms or Redundant Substring Stacking**: Every term must be attested in transcripts (0 zero-hit dead terms) without stacking overlapping parent/child variants (e.g. avoid four `Chase Sapphire*` variants).
 5. **No Cross-Script / Cross-Language Pollution**: Tag multilingual entries with exact `lang` buckets; never mix Simplified and Traditional forms inside the same Chinese bucket.
 
-**Three Empirical Laws (Verified on `en/zh-realworld-120`):**
+**Four Empirical Laws (Verified on Pilots & Wave 2):**
 
 - **Anti-Dilution Law**: Unspoken zero-hit "domain sibling" terms actively dilute contextual biasing on `MAI-2.5` and degrade blind Holdout. Always run a size/prefix ablation if expanding beyond core attested entities.
 - **Brand/Verb Homograph Rule**: Block brand names that double as high-frequency everyday words (e.g. `Discover` as an English verb) unless disambiguated as a multi-word proper noun (`Discover It`).
 - **Episodic Legacy Preservation**: When upgrading an existing glossary on a suite composed of independent episodes/films/speakers split into Dev/Holdout, do **not** blindly drop clean, non-generic proper nouns from the legacy glossary just because they have 0 Dev hits—verify full-suite attestation (via `steering`) and prune only dead/generic/misspelled terms.
+- **Japanese Script Purity Law**: In Japanese (`ja`) suites, exclude Katakana transliterations of English software brands (e.g. `エクセル`, `パワーポイント`), fullwidth ASCII (`ＴＥＬＡＳＡ`), and mixed Latin tokens inside a Japanese `phrase_list`—both induce cross-script destabilization and blind Holdout regression (`+0.36pp`–`+0.39pp` on `focus-ja-100`). Keep Japanese glossaries strictly pure Japanese Kanji/Kana proper nouns and domain terms.
 
 ### Step 4 — Quantitative Acceptance Gates (Anchor Model)
 
