@@ -95,18 +95,32 @@ export function resolveDashScopeLanguageHints(lang?: string): string[] | undefin
 }
 
 const CJK_CHAR_RE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/
+const DASHSCOPE_ALLOWED_CHARS_RE =
+	/^[\x20-\x7E\u3040-\u30FF\u31F0-\u31FF\u3400-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\uFF66-\uFF9F]+$/
+const NON_ASCII_RE = /[^\x20-\x7E]/
+const DASHSCOPE_MAX_NON_ASCII_CHARS = 15
+const DASHSCOPE_MAX_ASCII_WORDS = 7
 
 /**
- * Normalize hotword text for DashScope `speech-biasing`, which rejects combining
- * Latin diacritics (e.g. `í`, `é`, `ü`) with HTTP 400 `vocabulary format invalid`.
+ * Normalize and validate hotword text for DashScope `speech-biasing`, which rejects
+ * combining Latin diacritics (e.g. `í`, `é`, `ü`), unsupported scripts (e.g. Arabic,
+ * Cyrillic, Indic), non-ASCII entries > 15 chars, and ASCII entries > 7 words with
+ * HTTP 400 `vocabulary format invalid`.
  * Only strips combining marks on Latin characters so Japanese dakuten/handakuten remain intact.
  */
 export function sanitizeDashScopeHotword(raw: string): string {
-	return raw
+	const cleaned = raw
 		.trim()
 		.replace(/[\u00C0-\u024F\u1E00-\u1EFF]/g, (ch) => ch.normalize('NFKD').replace(/\p{M}/gu, ''))
 		.replace(/\s+/g, ' ')
 		.trim()
+	if (!cleaned || !DASHSCOPE_ALLOWED_CHARS_RE.test(cleaned)) return ''
+	if (NON_ASCII_RE.test(cleaned)) {
+		if ([...cleaned].length > DASHSCOPE_MAX_NON_ASCII_CHARS) return ''
+	} else if (cleaned.split(' ').length > DASHSCOPE_MAX_ASCII_WORDS) {
+		return ''
+	}
+	return cleaned
 }
 
 // Prefix-tiered weights preserve core P0 recall as glossaries scale toward 500 terms.

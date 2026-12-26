@@ -173,6 +173,13 @@ describe('DashScopeFunAsrAdapter & Integration', () => {
 		expect(sanitizeDashScopeHotword('  Solange Rodríguez   Pappe ')).toBe('Solange Rodriguez Pappe')
 		expect(sanitizeDashScopeHotword('Kermack-McKendrick')).toBe('Kermack-McKendrick')
 		expect(sanitizeDashScopeHotword('极速借呗')).toBe('极速借呗')
+		expect(sanitizeDashScopeHotword('バルセロナ')).toBe('バルセロナ')
+		expect(sanitizeDashScopeHotword('반도체 수율')).toBe('반도체 수율')
+		expect(sanitizeDashScopeHotword('الحوسبة السحابية')).toBe('')
+		expect(sanitizeDashScopeHotword('الرياض')).toBe('')
+		expect(sanitizeDashScopeHotword('Москва')).toBe('')
+		expect(sanitizeDashScopeHotword('一二三四五六七八九十十一十二十三')).toBe('')
+		expect(sanitizeDashScopeHotword('one two three four five six seven eight')).toBe('')
 
 		expect(mergeDashScopeWords([])).toEqual([])
 		expect(
@@ -285,6 +292,21 @@ describe('DashScopeFunAsrAdapter & Integration', () => {
 			new AbortController().signal,
 		)
 		expect(vocabActions).toEqual(['list_vocabulary', 'create_vocabulary', 'update_vocabulary'])
+
+		// Fourth call with only unsupported-script hotwords skips vocabulary sync and omits vocabulary_id
+		await adapter.transcribeBatch(
+			wav,
+			{ sampleId: 's4', durationMs: 200, sampleRate: 16000 },
+			{ language: 'ar', hotwords: ['الحوسبة السحابية', 'الرياض'] },
+			new AbortController().signal,
+		)
+		expect(vocabActions).toEqual(['list_vocabulary', 'create_vocabulary', 'update_vocabulary'])
+		const arParams = (
+			(fakeRef as ReturnType<typeof createFakeDashScopeSocket> | null)?.sentFrames[0]?.payload as {
+				parameters?: Record<string, unknown>
+			}
+		)?.parameters
+		expect(arParams?.vocabulary_id).toBeUndefined()
 
 		// Warmup runs cleanly
 		await adapter.warmup(wav, {})
