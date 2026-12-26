@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "1.0",
+  "datasetId": "smoke-v1.0",
+  "version": "2.0.0",
+  "source": "manual",
+  "summary": "Chinese lending, credit reporting and payments, plus English support and caller names.",
+  "updatedAt": "2026-12-26T07:41:09.873Z",
+  "terms": [
+    "薪易贷",
+    "Rina Kell",
+    "Tara Voss",
+    "极速借呗",
+    "深圳前海金服",
+    "百行征信",
+    "龙付",
+    "云闪付",
+    "GitHub Support",
+    "风险敞口",
+    "人行征信中心",
+    "招行信用卡中心",
+    "京东白条",
+    "民生银行",
+    "银联",
+    "数字人民币硬钱包",
+    "二代征信",
+    "全家便利店",
+    "星巴克",
+    "静态二维码",
+    "三 A 级企业评分模型"
+  ],
+  "entries": [
+    {
+      "term": "薪易贷",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "DEV confused the loan name with 新易贷."
+    },
+    {
+      "term": "Rina Kell",
+      "tier": "P0",
+      "category": "person",
+      "lang": "en",
+      "rationale": "Caller identified by name and spelling in DEV."
+    },
+    {
+      "term": "Tara Voss",
+      "tier": "P0",
+      "category": "person",
+      "lang": "en",
+      "rationale": "English personal name attested in both legacy and sibling lists."
+    },
+    {
+      "term": "极速借呗",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Loan platform named in the credit report discussion."
+    },
+    {
+      "term": "深圳前海金服",
+      "tier": "P0",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Account issuer named in the DEV credit report."
+    },
+    {
+      "term": "百行征信",
+      "tier": "P0",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Credit bureau cited for enterprise scoring."
+    },
+    {
+      "term": "龙付",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Payment brand confirmed by both attestation lists."
+    },
+    {
+      "term": "云闪付",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Payment app confirmed by both attestation lists."
+    },
+    {
+      "term": "GitHub Support",
+      "tier": "P0",
+      "category": "organization",
+      "lang": "en",
+      "rationale": "Named support team in the callback request."
+    },
+    {
+      "term": "风险敞口",
+      "tier": "P0",
+      "category": "term",
+      "lang": "zh-CN",
+      "rationale": "DEV split this credit exposure term with punctuation."
+    },
+    {
+      "term": "人行征信中心",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Credit registry named in the website referral."
+    },
+    {
+      "term": "招行信用卡中心",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Card center named by the borrower."
+    },
+    {
+      "term": "京东白条",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Consumer credit product in the reporting discussion."
+    },
+    {
+      "term": "民生银行",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Lender named alongside the loan product."
+    },
+    {
+      "term": "银联",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Payment network confirmed by both attestation lists."
+    },
+    {
+      "term": "数字人民币硬钱包",
+      "tier": "P1",
+      "category": "term",
+      "lang": "zh-CN",
+      "rationale": "Legacy attestation confirms the digital currency hardware wallet."
+    },
+    {
+      "term": "二代征信",
+      "tier": "P1",
+      "category": "term",
+      "lang": "zh-CN",
+      "rationale": "DEV names the second-generation credit reporting regime."
+    },
+    {
+      "term": "全家便利店",
+      "tier": "P2",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Convenience store chain attested in the legacy list."
+    },
+    {
+      "term": "星巴克",
+      "tier": "P2",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Coffee chain attested under its Chinese name."
+    },
+    {
+      "term": "静态二维码",
+      "tier": "P2",
+      "category": "term",
+      "lang": "zh-CN",
+      "rationale": "Legacy attestation confirms this specific payment code type."
+    },
+    {
+      "term": "三 A 级企业评分模型",
+      "tier": "P2",
+      "category": "term",
+      "lang": "zh-CN",
+      "rationale": "Annotated domain scoring model entity attested in zh_ctx_entity_001."
+    }
+  ]
+}
