@@ -843,15 +843,8 @@ export function ModelsView({
 								const isInspected = inspectedEntry?.provider.providerId === provider.providerId
 								const pr = probes[provider.providerId]
 								return (
-									<LayerCard
-										key={provider.providerId}
-										className={
-											isInspected
-												? 'ring-2 ring-basalt-primary/70 border-basalt-primary/60'
-												: undefined
-										}
-									>
-										<LayerCard.Header divided className="items-center gap-3 px-4 py-3.5">
+									<LayerCard key={provider.providerId} outlined={isInspected}>
+										<LayerCard.Header divided className="items-center gap-3">
 											<div className="flex min-w-0 flex-1 items-center gap-3">
 												<div className="flex size-9 shrink-0 items-center justify-center rounded-basalt-md border border-basalt-border/60 bg-basalt-background/60">
 													<VendorLogo
@@ -1131,10 +1124,7 @@ export function ModelsView({
 					if (!open) setInspectedProviderId(null)
 				}}
 			>
-				<SheetContent
-					side="right"
-					className="w-full gap-0 overflow-hidden p-0 sm:max-w-[540px] sm:p-0"
-				>
+				<SheetContent side="right" className="w-full gap-0 overflow-hidden p-0 sm:max-w-xl sm:p-0">
 					{inspectedEntry ? (
 						<>
 							<SheetHeader className="border-b border-basalt-border/70 px-basalt-card py-basalt-card pe-12 sm:px-basalt-card-lg sm:py-basalt-card sm:pe-12">

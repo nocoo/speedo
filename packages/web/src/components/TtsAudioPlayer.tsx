@@ -209,8 +209,9 @@ export function TtsAudioPlayer({
 			<div className="flex items-center gap-2.5">
 				<Button
 					type="button"
-					variant="outline"
+					variant={playing ? 'secondary' : 'ghost'}
 					size="icon"
+					aria-pressed={playing}
 					className="size-8 shrink-0"
 					aria-label={playing ? t('tts.player.pause') : t('tts.player.play')}
 					onClick={() => void togglePlay()}

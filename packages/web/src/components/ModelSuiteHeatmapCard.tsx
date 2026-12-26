@@ -151,11 +151,7 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 	const matrix = precomputedMatrix ?? (computedMatrix as ModelSuiteHeatmapData)
 
 	if (matrix.suites.length === 0 || matrix.rows.length === 0) {
-		return (
-			<div className="p-6">
-				<LayerCard.Empty title={t('leaderboard.matrix.heatmapEmpty')} />
-			</div>
-		)
+		return <LayerCard.Empty title={t('leaderboard.matrix.heatmapEmpty')} />
 	}
 
 	return (
@@ -369,19 +365,17 @@ export function ModelSuiteHeatmapCard({
 					) : null}
 				</div>
 			</LayerCard.Header>
-			<LayerCard.Body className="p-0">
-				<ModelSuiteHeatmapTable
-					providers={providers}
-					datasets={datasets}
-					runs={runs}
-					excludedRunIds={excludedRunIds}
-					trackMode={trackMode}
-					metric={metric}
-					vocabFilter={vocabFilter}
-					matrix={matrix}
-					onOpenRunDetail={onOpenRunDetail}
-				/>
-			</LayerCard.Body>
+			<ModelSuiteHeatmapTable
+				providers={providers}
+				datasets={datasets}
+				runs={runs}
+				excludedRunIds={excludedRunIds}
+				trackMode={trackMode}
+				metric={metric}
+				vocabFilter={vocabFilter}
+				matrix={matrix}
+				onOpenRunDetail={onOpenRunDetail}
+			/>
 		</LayerCard>
 	)
 }

@@ -212,7 +212,7 @@ export function ModelChip({
 
 				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
 					<div className="flex min-w-0 items-start gap-2.5">
-						<div className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border border-basalt-border/70 bg-basalt-background/85 shadow-xs">
+						<div className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border border-basalt-border/70 bg-basalt-background/85 shadow-basalt-control">
 							<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={24} />
 						</div>
 						<div className="min-w-0 space-y-0.5">
@@ -339,10 +339,10 @@ export function ModelChip({
 						size="sm"
 						onClick={() => (isTts ? onOpenTtsModel(providerId) : onOpenModel(providerId))}
 						aria-label={t('models.chip.viewModelDetails')}
-						className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+						className="group h-auto min-h-0 gap-1 px-1 py-0 text-basalt-xs font-medium text-basalt-primary hover:no-underline"
 					>
 						<span>{t('models.chip.details')}</span>
-						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+						<ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
 					</Button>
 				</div>
 			</HoverCardContent>

@@ -247,7 +247,7 @@ export function AiInsightCard({
 					</p>
 				</LayerCard.Body>
 			) : latest ? (
-				<LayerCard.Body className={compact ? 'space-y-3 py-3' : 'space-y-4'}>
+				<LayerCard.Body className={compact ? 'space-y-3' : 'space-y-4'}>
 					{latest.headline ? (
 						<p className="text-basalt-sm font-medium leading-relaxed text-basalt-foreground">
 							{latest.headline}

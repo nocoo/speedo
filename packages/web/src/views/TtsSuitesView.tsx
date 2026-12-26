@@ -11,7 +11,6 @@ import {
 	ChartTooltipRow,
 	GRID_PROPS,
 } from '@nocoo/basalt/components/chart'
-import { Empty } from '@nocoo/basalt/components/empty'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { toast } from '@nocoo/basalt/components/toast'
@@ -387,134 +386,128 @@ export function TtsSuitesView({
 						) : null}
 					</div>
 				</LayerCard.Header>
-				<LayerCard.Body className="divide-y divide-basalt-border/60 p-0">
-					{loading ? (
-						<div className="p-4">
-							<CasesListSkeleton rows={6} />
-						</div>
-					) : filteredSamples.length === 0 ? (
-						<div className="p-8">
-							<Empty title={t('tts.suites.emptySamples')} size="sm" />
-						</div>
-					) : (
-						<>
-							<ListPager
-								page={page}
-								totalItems={filteredSamples.length}
-								pageSize={pageSize}
-								pageSizeOptions={[10, 20, 50]}
-								onPageChange={setPage}
-								onPageSizeChange={(n) => {
-									setPageSize(n)
-									setPage(1)
-								}}
-								className="px-4 py-2.5"
-							/>
-							{pagedSamples.map((sample) => {
-								const expanded = expandedSampleId === sample.sampleId
-								return (
-									<div key={sample.sampleId} className="px-4 py-3">
-										<div className="flex flex-wrap items-start justify-between gap-2">
-											<div className="min-w-0 flex-1 space-y-1">
-												<div className="flex flex-wrap items-center gap-1.5">
-													<span className="font-basalt-mono text-basalt-xs font-semibold text-basalt-foreground">
-														{sample.sampleId}
-													</span>
-													<InfoBadge tone="neutral" variant="soft" className="text-[11px]">
-														{formatTtsSliceLabel(sample.slice)}
-													</InfoBadge>
+				{loading ? (
+					<LayerCard.Body>
+						<CasesListSkeleton rows={6} />
+					</LayerCard.Body>
+				) : filteredSamples.length === 0 ? (
+					<LayerCard.Empty title={t('tts.suites.emptySamples')} />
+				) : (
+					<div className="divide-y divide-basalt-border/60">
+						<ListPager
+							page={page}
+							totalItems={filteredSamples.length}
+							pageSize={pageSize}
+							pageSizeOptions={[10, 20, 50]}
+							onPageChange={setPage}
+							onPageSizeChange={(n) => {
+								setPageSize(n)
+								setPage(1)
+							}}
+							className="px-4 py-3"
+						/>
+						{pagedSamples.map((sample) => {
+							const expanded = expandedSampleId === sample.sampleId
+							return (
+								<div key={sample.sampleId} className="px-4 py-3">
+									<div className="flex flex-wrap items-start justify-between gap-2">
+										<div className="min-w-0 flex-1 space-y-1">
+											<div className="flex flex-wrap items-center gap-1.5">
+												<span className="font-basalt-mono text-basalt-xs font-semibold text-basalt-foreground">
+													{sample.sampleId}
+												</span>
+												<InfoBadge tone="neutral" variant="soft" className="text-[11px]">
+													{formatTtsSliceLabel(sample.slice)}
+												</InfoBadge>
+												<InfoBadge tone="info" variant="soft" className="text-[11px]">
+													{formatLanguageBadgeLabel(sample.language, false, locale)}
+												</InfoBadge>
+												{sample.expectedSpeakers === 2 ? (
 													<InfoBadge tone="info" variant="soft" className="text-[11px]">
-														{formatLanguageBadgeLabel(sample.language, false, locale)}
+														2P
 													</InfoBadge>
-													{sample.expectedSpeakers === 2 ? (
-														<InfoBadge tone="info" variant="soft" className="text-[11px]">
-															2P
-														</InfoBadge>
-													) : null}
-												</div>
-												<p
-													className={`text-sm text-basalt-foreground ${
-														expanded ? '' : 'line-clamp-2'
-													}`}
-												>
-													{sample.text}
-												</p>
+												) : null}
 											</div>
-											<div className="flex shrink-0 items-center gap-1.5">
-												<Button
-													type="button"
-													variant="ghost"
-													size="sm"
-													onClick={() => setExpandedSampleId(expanded ? null : sample.sampleId)}
-												>
-													{expanded
-														? t('tts.suites.collapseScript')
-														: t('tts.suites.previewScript')}
-												</Button>
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
-													onClick={() =>
-														onTestSampleInPlayground(sample.text, sample.language, sample.instruct)
-													}
-												>
-													{t('tts.suites.sendToPlayground')}
-												</Button>
-											</div>
+											<p
+												className={`text-sm text-basalt-foreground ${
+													expanded ? '' : 'line-clamp-2'
+												}`}
+											>
+												{sample.text}
+											</p>
 										</div>
-
-										{expanded ? (
-											<div className="mt-2.5 space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/25 p-3 text-xs">
-												{sample.instruct ? (
-													<div>
-														<span className="font-semibold text-basalt-muted-foreground">
-															{t('tts.suites.instructLabel')}:{' '}
-														</span>
-														<span className="text-basalt-foreground">{sample.instruct}</span>
-													</div>
-												) : null}
-												{sample.speakers && sample.speakers.length > 0 ? (
-													<div className="space-y-1">
-														{sample.speakers.map((turn, idx) => (
-															<div key={`${sample.sampleId}_turn_${idx}`} className="flex gap-2">
-																<Badge tone="info" variant="soft" className="shrink-0">
-																	{turn.speakerTag}
-																</Badge>
-																<span className="text-basalt-foreground">{turn.text}</span>
-															</div>
-														))}
-													</div>
-												) : null}
-												{sample.tags.length > 0 ? (
-													<div className="flex flex-wrap gap-1">
-														{sample.tags.map((tag) => (
-															<Badge
-																key={tag}
-																tone="neutral"
-																variant="outline"
-																className="text-[10px]"
-															>
-																{tag}
-															</Badge>
-														))}
-													</div>
-												) : null}
-											</div>
-										) : null}
+										<div className="flex shrink-0 items-center gap-1.5">
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												onClick={() => setExpandedSampleId(expanded ? null : sample.sampleId)}
+											>
+												{expanded ? t('tts.suites.collapseScript') : t('tts.suites.previewScript')}
+											</Button>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												onClick={() =>
+													onTestSampleInPlayground(sample.text, sample.language, sample.instruct)
+												}
+											>
+												{t('tts.suites.sendToPlayground')}
+											</Button>
+										</div>
 									</div>
-								)
-							})}
-							<ListPager
-								page={page}
-								totalItems={filteredSamples.length}
-								pageSize={pageSize}
-								onPageChange={setPage}
-								className="px-4 py-2.5"
-							/>
-						</>
-					)}
-				</LayerCard.Body>
+
+									{expanded ? (
+										<div className="mt-2.5 space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/25 p-3 text-xs">
+											{sample.instruct ? (
+												<div>
+													<span className="font-semibold text-basalt-muted-foreground">
+														{t('tts.suites.instructLabel')}:{' '}
+													</span>
+													<span className="text-basalt-foreground">{sample.instruct}</span>
+												</div>
+											) : null}
+											{sample.speakers && sample.speakers.length > 0 ? (
+												<div className="space-y-1">
+													{sample.speakers.map((turn, idx) => (
+														<div key={`${sample.sampleId}_turn_${idx}`} className="flex gap-2">
+															<Badge tone="info" variant="soft" className="shrink-0">
+																{turn.speakerTag}
+															</Badge>
+															<span className="text-basalt-foreground">{turn.text}</span>
+														</div>
+													))}
+												</div>
+											) : null}
+											{sample.tags.length > 0 ? (
+												<div className="flex flex-wrap gap-1">
+													{sample.tags.map((tag) => (
+														<Badge
+															key={tag}
+															tone="neutral"
+															variant="outline"
+															className="text-[10px]"
+														>
+															{tag}
+														</Badge>
+													))}
+												</div>
+											) : null}
+										</div>
+									) : null}
+								</div>
+							)
+						})}
+						<ListPager
+							page={page}
+							totalItems={filteredSamples.length}
+							pageSize={pageSize}
+							onPageChange={setPage}
+							className="px-4 py-3"
+						/>
+					</div>
+				)}
 			</LayerCard>
 		</div>
 	)

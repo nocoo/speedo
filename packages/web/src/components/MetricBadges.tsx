@@ -420,9 +420,9 @@ export function RunBadge({
 					<div className="h-[2px] w-full" style={{ background: swatch.cssColor }} />
 
 					<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
-						<div className="flex min-w-0 items-start gap-2.5">
+						<div className="flex min-w-0 items-start gap-3">
 							<div
-								className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-background/85 shadow-xs"
+								className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-background/85"
 								style={{
 									borderColor: swatch.cssColor,
 									boxShadow: `0 0 0 2px color-mix(in oklch, ${swatch.cssColor} 18%, transparent)`,
@@ -434,7 +434,7 @@ export function RunBadge({
 									size={22}
 								/>
 							</div>
-							<div className="min-w-0 space-y-0.5">
+							<div className="min-w-0 space-y-1">
 								<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 									{formatRunTimestamp(ttsSummary.run.startedAt, runId)} ·{' '}
 									{formatEvalModeLabel(ttsSummary.run.mode, locale)} · {ttsSummary.run.voiceId}
@@ -466,46 +466,46 @@ export function RunBadge({
 						</div>
 
 						<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
-							<div className="px-2.5 py-2 text-center">
+							<div className="px-3 py-2 text-center">
 								<div className="text-basalt-sm font-semibold text-basalt-success tabular-nums">
 									{autoScore !== null ? autoScore.toFixed(1) : '—'}
 								</div>
-								<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+								<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 									{t('tts.col.autoScore')}
 								</div>
 							</div>
-							<div className="px-2.5 py-2 text-center">
+							<div className="px-3 py-2 text-center">
 								<div
 									className={`text-basalt-sm font-semibold tabular-nums ${getRunMerToneClass(merPct)}`}
 								>
 									{merPct !== null ? `${merPct.toFixed(2)}%` : '—'}
 								</div>
-								<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">STT MER</div>
+								<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">STT MER</div>
 							</div>
-							<div className="px-2.5 py-2 text-center">
+							<div className="px-3 py-2 text-center">
 								<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 									{o?.snrP10Db !== null && o?.snrP10Db !== undefined
 										? `${o.snrP10Db.toFixed(1)}dB`
 										: '—'}
 								</div>
-								<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">SNR P10</div>
+								<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">SNR P10</div>
 							</div>
 						</div>
 
 						<div className="flex flex-wrap items-center gap-1">
 							{o?.lufsMean !== null && o?.lufsMean !== undefined ? (
-								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 									{o.lufsMean.toFixed(1)} LUFS
 								</span>
 							) : null}
 							{o?.audioJudgeMean !== null && o?.audioJudgeMean !== undefined ? (
-								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 									Audio-LLM {o.audioJudgeMean.toFixed(2)}/5
 								</span>
 							) : null}
 							{isExcluded ? (
 								<span
-									className={`rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.warning.className}`}
+									className={`rounded-basalt-sm border px-2 py-1 text-basalt-xs font-medium ${TAG_COLORS.warning.className}`}
 								>
 									{t('badge.run.excluded')}
 								</span>
@@ -523,10 +523,10 @@ export function RunBadge({
 							size="sm"
 							onClick={() => onOpenTtsRun(runId)}
 							aria-label={t('badge.run.viewDetailsAria')}
-							className="group !h-auto !min-h-0 shrink-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+							className="group h-auto min-h-0 shrink-0 gap-1 px-1 py-0 text-basalt-xs font-medium text-basalt-primary hover:no-underline"
 						>
 							<span>{t('badge.run.details')}</span>
-							<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+							<ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
 						</Button>
 					</div>
 				</HoverCardContent>
@@ -648,10 +648,10 @@ export function RunBadge({
 			>
 				<div className="h-[2px] w-full" style={{ background: swatch.cssColor }} />
 
-				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
-					<div className="flex min-w-0 items-start gap-2.5">
+				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-4">
+					<div className="flex min-w-0 items-start gap-3">
 						<div
-							className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-background/85 shadow-xs"
+							className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-background/85"
 							style={{
 								borderColor: swatch.cssColor,
 								boxShadow: `0 0 0 2px color-mix(in oklch, ${swatch.cssColor} 18%, transparent)`,
@@ -659,7 +659,7 @@ export function RunBadge({
 						>
 							<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={22} />
 						</div>
-						<div className="min-w-0 space-y-0.5">
+						<div className="min-w-0 space-y-1">
 							<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 								{formatRunTimestamp(summary.run.startedAt, runId)} ·{' '}
 								{formatEvalModeLabel(summary.run.mode, locale)}
@@ -686,7 +686,7 @@ export function RunBadge({
 				<div className="space-y-3 px-4 py-3">
 					<div className="flex items-center justify-between gap-2">
 						<SuiteLabel datasetId={summary.run.datasetId} size="sm" className="min-w-0" />
-						<div className="flex shrink-0 items-center gap-1.5">
+						<div className="flex shrink-0 items-center gap-2">
 							<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 								{t('badge.run.casesCount', { count: summary.run.selectedSampleCount })}
 							</span>
@@ -707,57 +707,57 @@ export function RunBadge({
 					</div>
 
 					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							<div
 								className={`text-basalt-sm font-semibold tabular-nums ${getRunMerToneClass(normMerPct)}`}
 							>
 								{normMerPct !== null ? `${normMerPct.toFixed(2)}%` : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+							<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 								{semMerPct !== null ? 'Unified MER' : 'Rule MER'}
 							</div>
 						</div>
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							<div
 								className={`text-basalt-sm font-semibold tabular-nums ${getRunScoreToneClass(score5)}`}
 							>
 								{score5 !== null ? `${score5.toFixed(2)}/5` : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+							<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 								{t('badge.run.score')}
 							</div>
 						</div>
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{speedValue}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">{speedLabel}</div>
+							<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">{speedLabel}</div>
 						</div>
 					</div>
 
 					<div className="flex flex-wrap items-center gap-1">
 						{fmtMerPct !== null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								Fmt {fmtMerPct.toFixed(2)}%
 							</span>
 						) : null}
 						{isStreaming && overall?.stableLatencyP90Ms != null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								Stable P90 {Math.round(overall.stableLatencyP90Ms)}ms
 							</span>
 						) : overall?.entityFnr != null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								Entity FNR {(overall.entityFnr * 100).toFixed(1)}%
 							</span>
 						) : null}
 						{overall?.neNormalizedMean != null ? (
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								NE {(overall.neNormalizedMean * 100).toFixed(1)}%
 							</span>
 						) : null}
 						{hasHw ? (
 							<span
-								className={`inline-flex items-center gap-1 rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium tabular-nums ${TAG_COLORS.violet.className}`}
+								className={`inline-flex items-center gap-1 rounded-basalt-sm border px-2 py-1 text-basalt-xs font-medium tabular-nums ${TAG_COLORS.violet.className}`}
 							>
 								<BookOpen className="size-3" />
 								{vocabInfo.shortLabel}
@@ -765,7 +765,7 @@ export function RunBadge({
 						) : null}
 						{isExcluded ? (
 							<span
-								className={`rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.warning.className}`}
+								className={`rounded-basalt-sm border px-2 py-1 text-basalt-xs font-medium ${TAG_COLORS.warning.className}`}
 							>
 								{t('badge.run.excluded')}
 							</span>
@@ -783,10 +783,10 @@ export function RunBadge({
 						size="sm"
 						onClick={() => onOpenRun(runId)}
 						aria-label={t('badge.run.viewDetailsAria')}
-						className="group !h-auto !min-h-0 shrink-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+						className="group h-auto min-h-0 shrink-0 gap-1 px-1 py-0 text-basalt-xs font-medium text-basalt-primary hover:no-underline"
 					>
 						<span>{t('badge.run.details')}</span>
-						<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+						<ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
 					</Button>
 				</div>
 			</HoverCardContent>

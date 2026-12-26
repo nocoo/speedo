@@ -47,7 +47,7 @@ export function WorkspacePageHeader({
 								<TooltipTrigger asChild>
 									<Button
 										type="button"
-										variant="outline"
+										variant="ghost"
 										size="icon"
 										aria-label={back.label}
 										disabled={back.disabled}
@@ -75,7 +75,7 @@ export function WorkspacePageHeader({
 					<p
 						className={
 							back
-								? 'w-full max-w-none pl-[46px] text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
+								? 'w-full max-w-none pl-12 text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
 								: 'w-full max-w-none text-basalt-base leading-basalt-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]'
 						}
 					>
@@ -84,7 +84,7 @@ export function WorkspacePageHeader({
 				) : null}
 			</div>
 
-			{filters ? <div className="flex flex-wrap items-center gap-2.5">{filters}</div> : null}
+			{filters ? <div className="flex flex-wrap items-center gap-3">{filters}</div> : null}
 		</header>
 	)
 }

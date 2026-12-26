@@ -106,7 +106,7 @@ export function SuiteLogo({
 			data-suite-icon={identity.glyph}
 			data-suite-id={datasetId}
 			aria-hidden="true"
-			className={`inline-flex shrink-0 items-center justify-center rounded-[6px] border ${className}`}
+			className={`inline-flex shrink-0 items-center justify-center rounded-basalt-sm border ${className}`}
 			style={{
 				width: `${size}px`,
 				height: `${size}px`,
@@ -278,7 +278,7 @@ export function SuiteChip({
 				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
 					<div className="flex min-w-0 items-start gap-2.5">
 						<div
-							className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border shadow-xs"
+							className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border shadow-basalt-control"
 							style={{
 								backgroundColor: identity.tintBg,
 								borderColor: identity.borderColor,
@@ -286,7 +286,7 @@ export function SuiteChip({
 						>
 							<SuiteGlyphIcon glyph={identity.glyph} size={20} color={identity.accentHex} />
 						</div>
-						<div className="min-w-0 space-y-0.5">
+						<div className="min-w-0 space-y-1">
 							<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground">
 								{identity.category}
 								{resolvedDataset ? ` · v${resolvedDataset.version}` : ''}
@@ -316,21 +316,21 @@ export function SuiteChip({
 
 				<div className="space-y-3 px-4 py-3">
 					{summaryNote ? (
-						<p className="line-clamp-2 text-[12px] leading-relaxed text-basalt-muted-foreground">
+						<p className="line-clamp-2 text-basalt-sm leading-relaxed text-basalt-muted-foreground">
 							{summaryNote}
 						</p>
 					) : null}
 
 					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{resolvedDataset ? resolvedDataset.sampleCount : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+							<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 								{t('suites.metrics.cases')}
 							</div>
 						</div>
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{sttDataset
 									? formatHoursCompact(sttDataset.totalDurationMs)
@@ -338,11 +338,11 @@ export function SuiteChip({
 										? sliceCount
 										: '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+							<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 								{isTtsSuite ? t('tts.runs.slicesLabel') : t('suites.metrics.audio')}
 							</div>
 						</div>
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							{isTtsSuite ? (
 								<>
 									<div className="text-basalt-sm font-semibold text-basalt-success tabular-nums">
@@ -350,7 +350,7 @@ export function SuiteChip({
 											? ttsStats.bestAutoScore.toFixed(1)
 											: '—'}
 									</div>
-									<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+									<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 										{t('tts.col.autoScore')}
 									</div>
 								</>
@@ -363,7 +363,7 @@ export function SuiteChip({
 											? `${suiteRow.bestNormMerPct.toFixed(2)}%`
 											: '—'}
 									</div>
-									<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+									<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 										{t('suites.metrics.bestMer')}
 									</div>
 								</>
@@ -373,25 +373,25 @@ export function SuiteChip({
 
 					{resolvedDataset ? (
 						<div className="flex flex-wrap items-center gap-1">
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								{t('suites.chip.langs', { count: langCount })}
 							</span>
-							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+							<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 								{t('suites.chip.slices', { count: sliceCount })}
 							</span>
 							{sttDataset ? (
-								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85 tabular-nums">
 									{t('suites.chip.mfaPct', { pct: mfaPct })}
 								</span>
 							) : null}
 							{nonSpeechCount > 0 ? (
-								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-danger tabular-nums">
+								<span className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-danger tabular-nums">
 									{t('suites.chip.nonSpeech', { count: nonSpeechCount })}
 								</span>
 							) : null}
 							{glossaryCount > 0 ? (
 								<span
-									className={`rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium tabular-nums ${TAG_COLORS.violet.className}`}
+									className={`rounded-basalt-sm border px-2 py-1 text-basalt-xs font-medium tabular-nums ${TAG_COLORS.violet.className}`}
 								>
 									{t('suites.chip.glossary', { count: glossaryCount })}
 								</span>
@@ -417,9 +417,9 @@ export function SuiteChip({
 								size="sm"
 								onClick={() => onBrowseSuiteCases(datasetId)}
 								aria-label={t('suites.chip.browseCasesAria')}
-								className="!h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-muted-foreground hover:text-basalt-foreground hover:no-underline [&_svg]:!size-3"
+								className="h-auto min-h-0 gap-1 px-1 py-0 text-basalt-xs font-medium text-basalt-muted-foreground hover:text-basalt-foreground hover:no-underline"
 							>
-								<FolderOpen />
+								<FolderOpen className="size-3" />
 								<span>{t('suites.metrics.cases')}</span>
 							</Button>
 						) : null}
@@ -429,10 +429,10 @@ export function SuiteChip({
 							size="sm"
 							onClick={handleOpenSuite}
 							aria-label={t('suites.chip.viewDetailsAria')}
-							className="group !h-auto !min-h-0 gap-1 !px-1 !py-0.5 text-basalt-xs font-medium text-basalt-primary hover:no-underline [&_svg]:!size-3"
+							className="group h-auto min-h-0 gap-1 px-1 py-0 text-basalt-xs font-medium text-basalt-primary hover:no-underline"
 						>
 							<span>{t('suites.action.details')}</span>
-							<ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+							<ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
 						</Button>
 					</div>
 				</div>

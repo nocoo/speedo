@@ -241,6 +241,8 @@ export function AppFrame({
 							<div className="px-2 pb-2">
 								<ToggleGroup
 									type="single"
+									appearance="surface"
+									fullWidth
 									value={activeDomain}
 									aria-label={t('nav.domain.switchAria')}
 									onValueChange={(next) => {
@@ -248,12 +250,11 @@ export function AppFrame({
 											onSwitchDomain(next)
 										}
 									}}
-									className="grid w-full grid-cols-2"
 								>
 									<ToggleGroupItem
 										value="stt"
 										data-testid="domain-switch-stt"
-										className="h-7 gap-1.5 text-basalt-xs font-medium"
+										className="gap-2 text-basalt-xs font-medium"
 									>
 										<Mic className="size-3.5 shrink-0" />
 										<span>{t('nav.domain.stt')}</span>
@@ -261,7 +262,7 @@ export function AppFrame({
 									<ToggleGroupItem
 										value="tts"
 										data-testid="domain-switch-tts"
-										className="h-7 gap-1.5 text-basalt-xs font-medium"
+										className="gap-2 text-basalt-xs font-medium"
 									>
 										<AudioLines className="size-3.5 shrink-0" />
 										<span>{t('nav.domain.tts')}</span>
@@ -269,7 +270,7 @@ export function AppFrame({
 								</ToggleGroup>
 							</div>
 						) : (
-							<div className="flex justify-center pb-1.5">
+							<div className="flex justify-center pb-2">
 								<Tooltip delayDuration={0}>
 									<TooltipTrigger asChild>
 										<SidebarIconItem
@@ -294,7 +295,7 @@ export function AppFrame({
 						{renderNavGroup('analyze', t('nav.group.diagnostics'))}
 						{renderNavGroup('system', t('nav.group.system'))}
 					</SidebarNav>
-					<SidebarFooter className="px-2 pt-1 pb-2.5">
+					<SidebarFooter className="px-2 pt-1 pb-3">
 						<SidebarTelemetryPanel
 							telemetry={telemetry}
 							normalizerVersion={normalizerVersion}

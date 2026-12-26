@@ -925,7 +925,7 @@ export function ReplayCompareView({
 						<Button
 							type="button"
 							size="icon"
-							variant="outline"
+							variant="ghost"
 							aria-label={t('replay.compare.swapAriaLabel')}
 							onClick={() => {
 								setBaselineRunId(candidateRunId)
@@ -1377,16 +1377,16 @@ export function ReplayCompareView({
 									</Select>
 								</Field>
 							</div>
-							<div className="flex shrink-0 items-center gap-1.5">
+							<div className="flex shrink-0 items-center gap-2">
 								{runSamples.length > 0 && inspectSampleIdx >= 0 ? (
-									<span className="px-1.5 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
+									<span className="px-2 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
 										{inspectSampleIdx + 1} / {runSamples.length}
 									</span>
 								) : null}
 								<Button
 									type="button"
 									size="icon"
-									variant="outline"
+									variant="ghost"
 									aria-label={t('replay.inspector.prevCaseAriaLabel')}
 									disabled={inspectSampleIdx <= 0}
 									onClick={() => {
@@ -1402,7 +1402,7 @@ export function ReplayCompareView({
 								<Button
 									type="button"
 									size="icon"
-									variant="outline"
+									variant="ghost"
 									aria-label={t('replay.inspector.nextCaseAriaLabel')}
 									disabled={inspectSampleIdx < 0 || inspectSampleIdx >= runSamples.length - 1}
 									onClick={() => {
@@ -1670,27 +1670,25 @@ export function ReplayCompareView({
 															variant={errorsOnly ? 'secondary' : 'outline'}
 															aria-pressed={errorsOnly}
 															onClick={() => setErrorsOnly((v) => !v)}
-															className="h-7 px-2.5 text-basalt-xs"
+															className="text-basalt-xs"
 														>
 															{t('replay.diff.errorsOnly')}
 														</Button>
 														<Button
 															type="button"
-															size="icon"
-															variant="outline"
+															size="icon-sm"
+															variant="ghost"
 															aria-label={t('replay.diff.prevErrorAria')}
 															onClick={() => handleJumpError(-1)}
-															className="size-7"
 														>
 															<ChevronLeft className="size-3.5" />
 														</Button>
 														<Button
 															type="button"
-															size="icon"
-															variant="outline"
+															size="icon-sm"
+															variant="ghost"
 															aria-label={t('replay.diff.nextErrorAria')}
 															onClick={() => handleJumpError(1)}
-															className="size-7"
 														>
 															<ChevronRight className="size-3.5" />
 														</Button>

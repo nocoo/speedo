@@ -83,7 +83,7 @@ export function SidebarTelemetryPanel({
 	if (loading && !collapsed) {
 		return (
 			<section aria-label={t('telemetry.loadingAria')} className="speedo-telemetry-shell">
-				<div className="relative z-[1] overflow-hidden rounded-[inherit] border border-basalt-border/80 bg-basalt-card shadow-basalt-card">
+				<div className="relative z-[1] overflow-hidden rounded-basalt-inherit border border-basalt-border/80 bg-basalt-card shadow-basalt-card">
 					<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1.5">
 						<div className="flex items-center gap-1.5">
 							<Skeleton variant="circle" width={8} height={8} />

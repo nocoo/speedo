@@ -594,14 +594,14 @@ export function TtsReplayStudioView({
 										</div>
 									</div>
 								</LayerCard.Header>
-								<LayerCard.Body className="divide-y divide-basalt-border/60 p-0">
+								<div className="divide-y divide-basalt-border/60">
 									{sampleRows.map((row, idx) => (
 										<div
 											key={`${row.sample.sampleId}_${row.score.repeatIndex}`}
-											className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+											className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-basalt-xs"
 										>
 											<div className="min-w-0 flex-1 space-y-1">
-												<div className="flex flex-wrap items-center gap-1.5">
+												<div className="flex flex-wrap items-center gap-2">
 													<span className="font-basalt-mono font-semibold text-basalt-foreground">
 														{row.sample.sampleId}
 													</span>
@@ -646,7 +646,7 @@ export function TtsReplayStudioView({
 											</div>
 										</div>
 									))}
-								</LayerCard.Body>
+								</div>
 							</LayerCard>
 						</>
 					)}
@@ -1012,85 +1012,79 @@ export function TtsReplayStudioView({
 								</div>
 							</div>
 						</LayerCard.Header>
-						<LayerCard.Body className="space-y-4">
-							{!currentAbItem ? (
-								<Empty title={t('tts.ab.selectTwoRuns')} size="sm" />
-							) : (
-								<>
-									<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/20 p-3">
-										<div className="flex items-center justify-between gap-2 text-xs text-basalt-muted-foreground">
-											<span className="font-basalt-mono">{currentAbItem.sampleId}</span>
-											<span>
-												{(abIndex % blindDeck.length) + 1} / {blindDeck.length}
-											</span>
-										</div>
-										<p className="mt-1 text-sm text-basalt-foreground">{currentAbItem.text}</p>
+						{!currentAbItem ? (
+							<LayerCard.Empty title={t('tts.ab.selectTwoRuns')} />
+						) : (
+							<LayerCard.Body className="space-y-4">
+								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/20 p-3">
+									<div className="flex items-center justify-between gap-2 text-xs text-basalt-muted-foreground">
+										<span className="font-basalt-mono">{currentAbItem.sampleId}</span>
+										<span>
+											{(abIndex % blindDeck.length) + 1} / {blindDeck.length}
+										</span>
 									</div>
+									<p className="mt-1 text-sm text-basalt-foreground">{currentAbItem.text}</p>
+								</div>
 
-									<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-										<TtsAudioPlayer
-											title={
-												revealIdentities
-													? (runLabels[currentAbItem.leftRunId] ?? t('tts.ab.clipALabel'))
-													: t('tts.ab.clipALabel')
-											}
-											src={ttsRunSampleAudioUrl(currentAbItem.leftRunId, currentAbItem.sampleId, 0)}
-											durationHintMs={currentAbItem.leftDurationMs}
-											lufsIntegrated={currentAbItem.leftLufs}
-											loudnessMatch={loudnessMatched}
-										/>
-										<TtsAudioPlayer
-											title={
-												revealIdentities
-													? (runLabels[currentAbItem.rightRunId] ?? t('tts.ab.clipBLabel'))
-													: t('tts.ab.clipBLabel')
-											}
-											src={ttsRunSampleAudioUrl(
-												currentAbItem.rightRunId,
-												currentAbItem.sampleId,
-												0,
-											)}
-											durationHintMs={currentAbItem.rightDurationMs}
-											lufsIntegrated={currentAbItem.rightLufs}
-											loudnessMatch={loudnessMatched}
-										/>
-									</div>
+								<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+									<TtsAudioPlayer
+										title={
+											revealIdentities
+												? (runLabels[currentAbItem.leftRunId] ?? t('tts.ab.clipALabel'))
+												: t('tts.ab.clipALabel')
+										}
+										src={ttsRunSampleAudioUrl(currentAbItem.leftRunId, currentAbItem.sampleId, 0)}
+										durationHintMs={currentAbItem.leftDurationMs}
+										lufsIntegrated={currentAbItem.leftLufs}
+										loudnessMatch={loudnessMatched}
+									/>
+									<TtsAudioPlayer
+										title={
+											revealIdentities
+												? (runLabels[currentAbItem.rightRunId] ?? t('tts.ab.clipBLabel'))
+												: t('tts.ab.clipBLabel')
+										}
+										src={ttsRunSampleAudioUrl(currentAbItem.rightRunId, currentAbItem.sampleId, 0)}
+										durationHintMs={currentAbItem.rightDurationMs}
+										lufsIntegrated={currentAbItem.rightLufs}
+										loudnessMatch={loudnessMatched}
+									/>
+								</div>
 
-									<div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-										<Button
-											type="button"
-											disabled={submittingVote}
-											onClick={() => void handleAbVote('left')}
-										>
-											{t('tts.ab.voteA')}
-										</Button>
-										<Button
-											type="button"
-											variant="outline"
-											disabled={submittingVote}
-											onClick={() => void handleAbVote('tie')}
-										>
-											{t('tts.ab.voteTie')}
-										</Button>
-										<Button
-											type="button"
-											disabled={submittingVote}
-											onClick={() => void handleAbVote('right')}
-										>
-											{t('tts.ab.voteB')}
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											disabled={submittingVote}
-											onClick={() => void handleAbVote('both_bad')}
-										>
-											{t('tts.ab.voteBothBad')}
-										</Button>
-									</div>
-								</>
-							)}
-						</LayerCard.Body>
+								<div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+									<Button
+										type="button"
+										disabled={submittingVote}
+										onClick={() => void handleAbVote('left')}
+									>
+										{t('tts.ab.voteA')}
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										disabled={submittingVote}
+										onClick={() => void handleAbVote('tie')}
+									>
+										{t('tts.ab.voteTie')}
+									</Button>
+									<Button
+										type="button"
+										disabled={submittingVote}
+										onClick={() => void handleAbVote('right')}
+									>
+										{t('tts.ab.voteB')}
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										disabled={submittingVote}
+										onClick={() => void handleAbVote('both_bad')}
+									>
+										{t('tts.ab.voteBothBad')}
+									</Button>
+								</div>
+							</LayerCard.Body>
+						)}
 					</LayerCard>
 
 					<LayerCard>

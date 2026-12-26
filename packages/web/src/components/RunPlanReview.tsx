@@ -375,9 +375,9 @@ export function RunPlanReview({
 					getRowId={(s) => s.specId}
 					aria-label={t('runs.planReview.modelsTableAria')}
 				/>
-				<LayerCard.Body className="border-t border-basalt-border/60 py-2.5 text-basalt-xs text-basalt-muted-foreground">
+				<LayerCard.Footer className="text-basalt-xs text-basalt-muted-foreground">
 					{t('runs.planReview.costFootnote')}
-				</LayerCard.Body>
+				</LayerCard.Footer>
 			</LayerCard>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
@@ -386,7 +386,7 @@ export function RunPlanReview({
 						<LayerCard.Title>{t('runs.planReview.suiteBreakdownTitle')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
-						<div className="space-y-1.5">
+						<div className="space-y-2">
 							<div className="flex flex-wrap items-center justify-between gap-2 text-basalt-sm">
 								<span className="text-basalt-muted-foreground">{t('runs.builder.suite')}</span>
 								<SuiteChip datasetId={plan.suiteId} size="sm" />
@@ -409,11 +409,11 @@ export function RunPlanReview({
 							</div>
 						</div>
 
-						<div className="space-y-1.5 border-t border-basalt-border/60 pt-3">
+						<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 							<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 								{t('runs.planReview.slicesHeader', { count: sliceEntries.length })}
 							</div>
-							<div className="flex flex-wrap gap-1.5">
+							<div className="flex flex-wrap gap-2">
 								{sliceEntries.map(([sliceName, count]) => (
 									<InfoTooltip key={sliceName} tooltip={describeSliceTooltip(sliceName, locale)}>
 										<TagBadge name={`${sliceName} (${count})`} size="sm" />
@@ -422,11 +422,11 @@ export function RunPlanReview({
 							</div>
 						</div>
 
-						<div className="space-y-1.5 border-t border-basalt-border/60 pt-3">
+						<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 							<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 								{t('runs.planReview.languagesHeader', { count: languageEntries.length })}
 							</div>
-							<div className="flex flex-wrap gap-1.5">
+							<div className="flex flex-wrap gap-2">
 								{languageEntries.map(([lang, count]) => (
 									<InfoBadge
 										key={lang}
@@ -472,47 +472,49 @@ export function RunPlanReview({
 							/>
 						</div>
 					</LayerCard.Header>
-					<LayerCard.Body className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
-						{filteredCases.length === 0 ? (
-							<div className="py-6 text-center text-basalt-sm text-basalt-muted-foreground">
-								{t('runs.planReview.noCasesMatch')}
-							</div>
-						) : (
-							filteredCases.map((c, idx) => (
-								<div
-									key={c.sampleId}
-									className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2"
-								>
-									<div className="flex min-w-0 flex-wrap items-center gap-1.5">
-										<CountPill count={`#${idx + 1}`} />
-										<Code className="text-basalt-sm">{c.sampleId}</Code>
-										<InfoTooltip tooltip={describeSliceTooltip(c.slice, locale)}>
-											<TagBadge name={c.slice} size="sm" />
-										</InfoTooltip>
-										<InfoBadge
-											tone={c.isNonSpeech ? 'warning' : 'neutral'}
-											variant="outline"
-											tooltip={describeLanguageTooltip(c.language, c.isNonSpeech, locale)}
-										>
-											{formatLanguageBadgeLabel(c.language, c.isNonSpeech, locale)}
-										</InfoBadge>
-										{c.hasWordAlignments ? (
-											<InfoBadge
-												tone="success"
-												variant="soft"
-												tooltip={describeMfaTooltip(undefined, locale)}
-											>
-												MFA
-											</InfoBadge>
-										) : null}
-									</div>
-									<MetricPill
-										value={formatDurationCompact(c.durationMs)}
-										tooltip={t('runs.planReview.caseDurationTooltip')}
-									/>
+					<LayerCard.Body>
+						<div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+							{filteredCases.length === 0 ? (
+								<div className="py-6 text-center text-basalt-sm text-basalt-muted-foreground">
+									{t('runs.planReview.noCasesMatch')}
 								</div>
-							))
-						)}
+							) : (
+								filteredCases.map((c, idx) => (
+									<div
+										key={c.sampleId}
+										className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2"
+									>
+										<div className="flex min-w-0 flex-wrap items-center gap-2">
+											<CountPill count={`#${idx + 1}`} />
+											<Code className="text-basalt-sm">{c.sampleId}</Code>
+											<InfoTooltip tooltip={describeSliceTooltip(c.slice, locale)}>
+												<TagBadge name={c.slice} size="sm" />
+											</InfoTooltip>
+											<InfoBadge
+												tone={c.isNonSpeech ? 'warning' : 'neutral'}
+												variant="outline"
+												tooltip={describeLanguageTooltip(c.language, c.isNonSpeech, locale)}
+											>
+												{formatLanguageBadgeLabel(c.language, c.isNonSpeech, locale)}
+											</InfoBadge>
+											{c.hasWordAlignments ? (
+												<InfoBadge
+													tone="success"
+													variant="soft"
+													tooltip={describeMfaTooltip(undefined, locale)}
+												>
+													MFA
+												</InfoBadge>
+											) : null}
+										</div>
+										<MetricPill
+											value={formatDurationCompact(c.durationMs)}
+											tooltip={t('runs.planReview.caseDurationTooltip')}
+										/>
+									</div>
+								))
+							)}
+						</div>
 					</LayerCard.Body>
 				</LayerCard>
 			</div>

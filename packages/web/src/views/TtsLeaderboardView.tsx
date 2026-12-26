@@ -406,13 +406,13 @@ export function TtsLeaderboardView({
 						</ToggleGroup>
 					</div>
 				</LayerCard.Header>
-				<LayerCard.Body>
-					{paretoPoints.length === 0 ? (
-						<Empty title={t('tts.leaderboard.emptyPareto')} size="sm" />
-					) : (
+				{paretoPoints.length === 0 ? (
+					<LayerCard.Empty title={t('tts.leaderboard.emptyPareto')} />
+				) : (
+					<LayerCard.Body>
 						<ChartFrame
 							ariaLabel={t('tts.leaderboard.paretoTitle')}
-							size="h-[320px] w-full"
+							size="h-80 w-full"
 							legend={
 								<ChartLegend
 									items={[
@@ -560,8 +560,8 @@ export function TtsLeaderboardView({
 								</ScatterChart>
 							</ResponsiveContainer>
 						</ChartFrame>
-					)}
-				</LayerCard.Body>
+					</LayerCard.Body>
+				)}
 			</LayerCard>
 
 			<LayerCard>

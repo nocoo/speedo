@@ -1914,7 +1914,7 @@ export function LeaderboardView({
 
 			{focusOptions.length > 0 || mixedSuiteSizes ? (
 				<LayerCard className="w-full">
-					<LayerCard.Body className="space-y-2 py-3">
+					<LayerCard.Body className="space-y-2">
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							{focusOptions.length > 0 ? (
 								<ToggleGroup
@@ -2097,28 +2097,26 @@ export function LeaderboardView({
 							) : null}
 						</div>
 					</LayerCard.Header>
-					<LayerCard.Body className="p-0">
-						{matrixView === 'regimes' ? (
-							<OperatingRegimeMatrixTable
-								matrix={regimeMatrix}
-								trackMode={trackMode}
-								onOpenRunDetail={onOpenRunDetail}
-								onSelectLens={selectLens}
-							/>
-						) : (
-							<ModelSuiteHeatmapTable
-								providers={providers}
-								datasets={overallDatasets}
-								runs={overallRuns}
-								excludedRunIds={effectiveExcluded}
-								trackMode={trackMode}
-								metric={suiteMatrixMetric}
-								vocabFilter={suiteMatrixVocab}
-								matrix={suiteHeatmapMeta}
-								onOpenRunDetail={onOpenRunDetail}
-							/>
-						)}
-					</LayerCard.Body>
+					{matrixView === 'regimes' ? (
+						<OperatingRegimeMatrixTable
+							matrix={regimeMatrix}
+							trackMode={trackMode}
+							onOpenRunDetail={onOpenRunDetail}
+							onSelectLens={selectLens}
+						/>
+					) : (
+						<ModelSuiteHeatmapTable
+							providers={providers}
+							datasets={overallDatasets}
+							runs={overallRuns}
+							excludedRunIds={effectiveExcluded}
+							trackMode={trackMode}
+							metric={suiteMatrixMetric}
+							vocabFilter={suiteMatrixVocab}
+							matrix={suiteHeatmapMeta}
+							onOpenRunDetail={onOpenRunDetail}
+						/>
+					)}
 				</LayerCard>
 			) : null}
 
@@ -2271,7 +2269,7 @@ export function LeaderboardView({
 					</div>
 
 					{filterOptions.providers.length >= 2 ? (
-						<div className="flex flex-wrap items-center gap-1.5 border-t border-basalt-border/60 pt-2.5">
+						<div className="flex flex-wrap items-center gap-2 border-t border-basalt-border/60 pt-3">
 							<span className="mr-1 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.filters.modelsLabel')}
 							</span>
@@ -2279,8 +2277,8 @@ export function LeaderboardView({
 								type="button"
 								size="sm"
 								variant={selectedProviders.length === 0 ? 'secondary' : 'outline'}
+								aria-pressed={selectedProviders.length === 0}
 								onClick={() => setSelectedProviders([])}
-								className="rounded-basalt-full"
 							>
 								{t('leaderboard.filters.allModels')}
 							</Button>
@@ -2293,8 +2291,9 @@ export function LeaderboardView({
 										type="button"
 										size="sm"
 										variant={active ? 'secondary' : 'outline'}
+										aria-pressed={active}
 										onClick={() => toggleProviderFilter(item.providerId)}
-										className="gap-1.5 rounded-basalt-full"
+										className="gap-2"
 									>
 										<VendorLogo
 											vendorId={identity.vendorId}

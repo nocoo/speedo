@@ -719,7 +719,8 @@ export function CasesView({
 										<Button
 											type="button"
 											size="icon-sm"
-											variant={isPlayingRow ? 'default' : 'outline'}
+											variant={isPlayingRow ? 'secondary' : 'ghost'}
+											aria-pressed={isPlayingRow}
 											aria-label={
 												isPlayingRow
 													? t('cases.list.stopAria', { id: row.sampleId })
@@ -913,7 +914,7 @@ export function CasesView({
 											<Button
 												type="button"
 												size="icon-sm"
-												variant="outline"
+												variant="ghost"
 												aria-label={t('cases.inspector.prevCaseAria')}
 												disabled={selectedIndex <= 0}
 												onClick={() => selectSampleAt(selectedIndex - 1)}
@@ -926,7 +927,7 @@ export function CasesView({
 											<Button
 												type="button"
 												size="icon-sm"
-												variant="outline"
+												variant="ghost"
 												aria-label={t('cases.inspector.nextCaseAria')}
 												disabled={selectedIndex < 0 || selectedIndex >= filteredSamples.length - 1}
 												onClick={() => selectSampleAt(selectedIndex + 1)}

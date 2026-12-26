@@ -204,7 +204,7 @@ export function AlignmentTokenList({
 										: 'border-basalt-border/70 bg-basalt-secondary/60 text-basalt-foreground'
 
 						const stateClass = isPlaying
-							? 'ring-2 ring-basalt-primary ring-offset-1 ring-offset-basalt-card border-basalt-primary bg-basalt-primary/15 shadow-sm'
+							? 'ring-2 ring-basalt-primary ring-offset-1 ring-offset-basalt-card border-basalt-primary bg-basalt-primary/15 shadow-basalt-control'
 							: isHovered
 								? 'ring-2 ring-basalt-foreground/50 ring-offset-1 ring-offset-basalt-card'
 								: isApproxNeighbor

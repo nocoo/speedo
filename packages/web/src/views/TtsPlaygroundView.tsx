@@ -1,7 +1,6 @@
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Button } from '@nocoo/basalt/components/button'
 import { Checkbox } from '@nocoo/basalt/components/checkbox'
-import { Empty } from '@nocoo/basalt/components/empty'
 import { Field } from '@nocoo/basalt/components/field'
 import { Input } from '@nocoo/basalt/components/input'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
@@ -284,14 +283,14 @@ export function TtsPlaygroundView({
 							</span>
 							{activeSession ? <CountPill count={activeSession.outputs.length} /> : null}
 						</LayerCard.Header>
-						<LayerCard.Body className="space-y-3">
-							{!activeSession ? (
-								<Empty title={t('tts.playground.emptyOutputs')} size="sm" />
-							) : (
-								activeSession.outputs.map((out) => (
+						{!activeSession ? (
+							<LayerCard.Empty title={t('tts.playground.emptyOutputs')} />
+						) : (
+							<LayerCard.Body className="space-y-3">
+								{activeSession.outputs.map((out) => (
 									<div
 										key={out.targetKey}
-										className="space-y-2 rounded-basalt-md border border-basalt-border/75 bg-basalt-background/40 p-3.5"
+										className="space-y-2 rounded-basalt-md border border-basalt-border/75 bg-basalt-background/40 p-4"
 									>
 										<div className="flex flex-wrap items-center justify-between gap-2">
 											<div className="flex min-w-0 items-center gap-2">
@@ -360,9 +359,9 @@ export function TtsPlaygroundView({
 											</div>
 										) : null}
 									</div>
-								))
-							)}
-						</LayerCard.Body>
+								))}
+							</LayerCard.Body>
+						)}
 					</LayerCard>
 
 					<LayerCard>
