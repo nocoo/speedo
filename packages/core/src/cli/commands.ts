@@ -37,6 +37,14 @@ import {
 	DEFAULT_ALIGNER_MODEL,
 } from '../dataset/aligner.ts'
 import {
+	lintSuiteGlossary,
+	loadSuiteGlossaryFile,
+	parseHotwordsInputFile,
+	syncAllSuiteGlossariesFromDisk,
+	syncSuiteGlossaryFromDisk,
+	writeSuiteGlossaryFile,
+} from '../dataset/glossary.ts'
+import {
 	buildActiveSuiteSources,
 	loadDatasetBundle,
 	loadDatasetCatalogFromSources,
@@ -415,6 +423,7 @@ function handleDatasets(
 	const catalog = multi.catalog
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
+		syncAllSuiteGlossariesFromDisk(multi.datasetDirs, evalDb)
 		const notes = evalDb.listDatasetNotes()
 		const glossaries = evalDb.listDatasetGlossaries()
 		const runs = evalDb.listRuns()
@@ -519,6 +528,12 @@ async function handleSuiteGlossary(
 		options: {
 			extract: { type: 'boolean', default: false },
 			set: { type: 'string' },
+			'from-file': { type: 'string' },
+			'write-file': { type: 'boolean', default: false },
+			sync: { type: 'boolean', default: false },
+			all: { type: 'boolean', default: false },
+			lint: { type: 'boolean', default: false },
+			'sample-ids': { type: 'string' },
 			summary: { type: 'string' },
 			clear: { type: 'boolean', default: false },
 			json: { type: 'boolean', default: false },
@@ -527,18 +542,97 @@ async function handleSuiteGlossary(
 		strict: true,
 	})
 	const datasetId = positionals[0]
-	if (!datasetId) {
-		throw new Error(
-			'Usage: speedo suite-glossary <datasetId> [--extract | --set <csv> | --clear] [--json]',
-		)
-	}
+	const multi = loadDatasetCatalogFromSources(ctx.suiteSources)
 	const evalDb = new EvalDatabase(ctx.evalDbPath)
 	try {
+		if (values.sync && values.all) {
+			const syncedCount = syncAllSuiteGlossariesFromDisk(multi.datasetDirs, evalDb)
+			if (values.json) {
+				ctx.write(JSON.stringify({ syncedCount }, null, 2))
+			} else {
+				ctx.write(`Synced ${syncedCount} suite glossary file(s) from disk into eval.sqlite`)
+			}
+			return
+		}
+		if (!datasetId) {
+			throw new Error(
+				'Usage: speedo suite-glossary <datasetId> [--extract | --set <csv> | --from-file <path> | --sync | --lint | --clear] [--write-file] [--json]',
+			)
+		}
+		const datasetDir = multi.datasetDirs.get(datasetId)
+
+		if (values.lint) {
+			const bundle = loadDatasetBundle(ctx.suiteSources, datasetId)
+			const idFilter = values['sample-ids'] ? new Set(splitCsv(values['sample-ids'])) : null
+			const samples = idFilter
+				? bundle.samples.filter((s) => idFilter.has(s.sampleId))
+				: bundle.samples
+			let terms: string[] = []
+			let entries = undefined
+			if (values['from-file']) {
+				const parsed = parseHotwordsInputFile(readFileSync(values['from-file'], 'utf8'))
+				terms = parsed.terms
+				entries = parsed.entries
+			} else {
+				const diskFile = datasetDir ? loadSuiteGlossaryFile(datasetDir) : null
+				if (diskFile) {
+					terms = diskFile.terms
+					entries = diskFile.entries
+				} else {
+					terms = evalDb.getDatasetGlossary(datasetId)?.terms ?? []
+				}
+			}
+			const report = lintSuiteGlossary({ terms, entries, samples })
+			if (values.json) {
+				ctx.write(JSON.stringify({ datasetId, report }, null, 2))
+			} else {
+				ctx.write(
+					`${datasetId} glossary lint: ${report.ok ? 'PASS' : 'FAIL'} | terms=${report.termCount}/${report.maxTerms} | hits=${report.hitTermCount}/${report.termCount} (zero=${report.zeroHitCount}) | clipCov=${report.clipCoveragePct}% | entRecall=${report.entityRecallPct ?? 'N/A'}% | errors=${report.errors.length} warnings=${report.warnings.length}`,
+				)
+				for (const e of report.errors) ctx.write(`  [ERROR:${e.code}] ${e.detail}`)
+				for (const w of report.warnings.slice(0, 15)) ctx.write(`  [WARN:${w.code}] ${w.detail}`)
+			}
+			return
+		}
+
 		if (values.clear) {
 			evalDb.deleteDatasetGlossary(datasetId)
+		} else if (values.sync) {
+			if (!datasetDir) throw new Error(`Dataset '${datasetId}' not found across suite sources`)
+			syncSuiteGlossaryFromDisk(datasetId, datasetDir, evalDb)
+		} else if (values['from-file']) {
+			const parsed = parseHotwordsInputFile(readFileSync(values['from-file'], 'utf8'))
+			if (parsed.terms.length === 0) {
+				evalDb.deleteDatasetGlossary(datasetId)
+			} else {
+				const source = parsed.source ?? 'manual'
+				const summary = values.summary ?? parsed.summary ?? ''
+				const version = parsed.version ?? '1.0.0'
+				if (datasetDir) {
+					writeSuiteGlossaryFile(datasetDir, {
+						schemaVersion: '1.0',
+						datasetId,
+						version,
+						source,
+						summary,
+						updatedAt: new Date().toISOString(),
+						terms: parsed.terms,
+						...(parsed.entries ? { entries: parsed.entries } : {}),
+					})
+					syncSuiteGlossaryFromDisk(datasetId, datasetDir, evalDb)
+				} else {
+					evalDb.upsertDatasetGlossary({
+						datasetId,
+						terms: parsed.terms,
+						source,
+						summary,
+						modelUsed: `glossary.json@${version}`,
+					})
+				}
+			}
 		} else if (values.extract) {
 			const settings = new AppSettingsStore(ctx.appDbPath, ctx.env).get()
-			await extractDatasetGlossary({
+			const extracted = await extractDatasetGlossary({
 				datasetId,
 				datasetsRoot: ctx.suiteSources,
 				evalDb,
@@ -548,18 +642,42 @@ async function handleSuiteGlossary(
 				mockMode: ctx.mockEnabled,
 				fetchImpl: ctx.fetchImpl,
 			})
+			if (values['write-file'] && datasetDir) {
+				writeSuiteGlossaryFile(datasetDir, {
+					schemaVersion: '1.0',
+					datasetId,
+					version: '1.0.0',
+					source: extracted.source,
+					summary: extracted.summary,
+					updatedAt: extracted.updatedAt,
+					terms: extracted.terms,
+				})
+			}
 		} else if (values.set !== undefined) {
 			const terms = splitCsv(values.set)
 			if (terms.length === 0) {
 				evalDb.deleteDatasetGlossary(datasetId)
 			} else {
-				evalDb.upsertDatasetGlossary({
+				const savedRec = evalDb.upsertDatasetGlossary({
 					datasetId,
 					terms,
 					source: 'manual',
 					summary: values.summary ?? '',
 				})
+				if (values['write-file'] && datasetDir) {
+					writeSuiteGlossaryFile(datasetDir, {
+						schemaVersion: '1.0',
+						datasetId,
+						version: '1.0.0',
+						source: 'manual',
+						summary: savedRec.summary,
+						updatedAt: savedRec.updatedAt,
+						terms: savedRec.terms,
+					})
+				}
 			}
+		} else if (datasetDir) {
+			syncSuiteGlossaryFromDisk(datasetId, datasetDir, evalDb)
 		}
 		const saved = evalDb.getDatasetGlossary(datasetId)
 		if (values.json) {
@@ -1093,24 +1211,14 @@ async function handleRun(
 			resumeRecord?.invokeConfig.chunkMs ?? Number.parseInt(values['chunk-ms'] ?? '100', 10)
 		const customHotwords = values.hotwords ? splitCsv(values.hotwords) : []
 		if (values['hotwords-file']) {
-			const rawHwFile = readFileSync(values['hotwords-file'], 'utf8').trim()
-			if (rawHwFile.startsWith('[') || rawHwFile.startsWith('{')) {
-				const parsedHw = JSON.parse(rawHwFile) as unknown
-				const arr = Array.isArray(parsedHw)
-					? parsedHw
-					: Array.isArray((parsedHw as { terms?: unknown }).terms)
-						? ((parsedHw as { terms: unknown[] }).terms ?? [])
-						: []
-				for (const item of arr) {
-					const s = String(item ?? '').trim()
-					if (s) customHotwords.push(s)
-				}
-			} else {
-				for (const ln of rawHwFile.split(/\r?\n/)) {
-					const s = ln.trim()
-					if (s && !s.startsWith('#')) customHotwords.push(s)
-				}
-			}
+			const parsedHw = parseHotwordsInputFile(readFileSync(values['hotwords-file'], 'utf8'))
+			customHotwords.push(...parsedHw.terms)
+		}
+		if (values['use-suite-glossary']) {
+			const targetDir = loadDatasetCatalogFromSources(ctx.suiteSources).datasetDirs.get(
+				effectiveSelector.datasetId,
+			)
+			if (targetDir) syncSuiteGlossaryFromDisk(effectiveSelector.datasetId, targetDir, evalDb)
 		}
 		const glossaryTerms = values['use-suite-glossary']
 			? (evalDb.getDatasetGlossary(effectiveSelector.datasetId)?.terms ?? [])
@@ -2323,7 +2431,7 @@ Commands (append --json on read/write commands for machine-readable JSON):
   sources [list|add|remove]       Manage external suite folders (builtin suites/ always loaded)
   datasets                        List registered Suites, slices, languages, notes, and run counts
   suite-note <datasetId>          Read or update a Suite note (--set <text> | --clear)
-  suite-glossary <datasetId>      Manage Suite fixed vocabulary (--extract | --set <csv> | --clear)
+  suite-glossary <datasetId>      Manage Suite fixed vocabulary (--extract | --set <csv> | --from-file <path> | --sync | --lint | --clear)
   cases <datasetId>               Browse/search cases or inspect cross-run history (--sample <id>)
   models                          List ASR models, capabilities, pricing, and readiness (--mode batch|streaming)
   probe <providerId | --all>      Live connectivity & auth check for one or all models

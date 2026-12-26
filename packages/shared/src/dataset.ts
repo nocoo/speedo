@@ -131,6 +131,75 @@ export interface DatasetCard {
 	createdAt: string
 }
 
+export const SUITE_GLOSSARY_MAX_TERMS = 1000
+
+export type GlossaryTermTier = 'P0' | 'P1' | 'P2' | 'P3'
+
+export type GlossaryTermCategory =
+	'person' | 'organization' | 'product' | 'term' | 'location' | 'title' | 'acronym' | 'other'
+
+export interface SuiteGlossaryEntry {
+	term: string
+	tier: GlossaryTermTier
+	category: GlossaryTermCategory
+	rationale?: string
+}
+
+export interface SuiteGlossaryFile {
+	schemaVersion: '1.0'
+	datasetId: string
+	version: string
+	source: 'ai' | 'manual'
+	summary: string
+	updatedAt: string
+	terms: string[]
+	entries?: SuiteGlossaryEntry[]
+}
+
+export interface GlossaryLintIssue {
+	severity: 'error' | 'warning'
+	code:
+		| 'over_capacity'
+		| 'empty_term'
+		| 'duplicate_term'
+		| 'banned_generic'
+		| 'short_latin_term'
+		| 'sentence_fragment'
+		| 'zero_hit'
+		| 'spaced_acronym_only'
+		| 'substring_overlap'
+		| 'diacritic_term'
+		| 'uncovered_slice'
+	term?: string
+	detail: string
+}
+
+export interface GlossaryLintReport {
+	termCount: number
+	maxTerms: number
+	speechSampleCount: number
+	hitTermCount: number
+	zeroHitCount: number
+	multiHitTermCount: number
+	coveredClipCount: number
+	clipCoveragePct: number
+	entityTotalOccurrences: number
+	entityCoveredOccurrences: number
+	entityRecallPct: number | null
+	sliceCoverage: Record<string, { covered: number; total: number }>
+	tierBreakdown: Record<GlossaryTermTier, number>
+	prefixBudgets: {
+		top80Chars: number
+		top120ApproxTokens: number
+		top200Count: number
+		top500Count: number
+		top1000Count: number
+	}
+	errors: GlossaryLintIssue[]
+	warnings: GlossaryLintIssue[]
+	ok: boolean
+}
+
 export interface DatasetGlossaryRecord {
 	datasetId: string
 	terms: string[]

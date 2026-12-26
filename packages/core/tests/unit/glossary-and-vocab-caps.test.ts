@@ -9,6 +9,17 @@ import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
 import { listProviderDescriptors, resolveProviderAdapter } from '../../src/adapters/registry.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { runSpeedoCli } from '../../src/cli/commands.ts'
+import {
+	hasCombiningDiacritic,
+	lintSuiteGlossary,
+	loadSuiteGlossaryFile,
+	normalizeGlossaryEntries,
+	parseHotwordsInputFile,
+	SUITE_GLOSSARY_FILENAME,
+	syncAllSuiteGlossariesFromDisk,
+	syncSuiteGlossaryFromDisk,
+	writeSuiteGlossaryFile,
+} from '../../src/dataset/glossary.ts'
 import { sha256Hex } from '../../src/dataset/loader.ts'
 import { AppSettingsStore } from '../../src/db/app-settings.ts'
 import { EvalDatabase } from '../../src/db/eval-db.ts'
@@ -831,5 +842,204 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 				},
 			),
 		).rejects.toThrow(/exceeds provider 'azure-mai-2' capacity \(200\)/i)
+	})
+
+	test('versioned glossary.json sync, 1000-term DB capacity, linter, and CLI flags work end-to-end', async () => {
+		const { dir, datasetId } = seedGlossaryWorkspace(true)
+		const dsDir = join(dir, 'datasets', datasetId)
+
+		expect(hasCombiningDiacritic('Rodríguez')).toBe(true)
+		expect(hasCombiningDiacritic('OneDrive')).toBe(false)
+
+		const normalized = normalizeGlossaryEntries([
+			{ term: 'SRPV2', tier: 'P2', category: 'acronym' },
+			{ term: 'Han-Yi', tier: 'P0', category: 'person', rationale: 'recurring host' },
+			{ term: 'han-yi', tier: 'P1', category: 'person' },
+			{ term: 'OneDrive', tier: 'P1', category: 'product' },
+		])
+		expect(normalized.map((e) => e.term)).toEqual(['Han-Yi', 'OneDrive', 'SRPV2'])
+
+		const parsedObj = parseHotwordsInputFile(
+			JSON.stringify({
+				version: '2.0.0',
+				summary: 'Structured draft',
+				entries: [
+					{ term: 'SRPV2', tier: 'P1', category: 'acronym' },
+					{ term: 'Han-Yi', tier: 'P0', category: 'person' },
+				],
+			}),
+		)
+		expect(parsedObj.terms).toEqual(['Han-Yi', 'SRPV2'])
+		expect(parsedObj.version).toBe('2.0.0')
+		expect(parseHotwordsInputFile('')).toEqual({ terms: [] })
+
+		// 1,000-term DB capacity (raised from 200)
+		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
+		try {
+			const many = Array.from({ length: 1050 }, (_, i) => `DomainTerm${i}`)
+			const stored = evalDb.upsertDatasetGlossary({
+				datasetId,
+				terms: many,
+				source: 'manual',
+				summary: '1000 cap check',
+			})
+			expect(stored.terms.length).toBe(1000)
+
+			// Write and sync glossary.json from disk
+			const writtenPath = writeSuiteGlossaryFile(dsDir, {
+				schemaVersion: '1.0',
+				datasetId,
+				version: '1.1.0',
+				source: 'manual',
+				summary: 'Curated meeting nouns',
+				updatedAt: '2026-12-26T00:00:00Z',
+				terms: ['Han-Yi', 'OneDrive', 'SRPV2', 'MSAI'],
+				entries: [
+					{ term: 'Han-Yi', tier: 'P0', category: 'person' },
+					{ term: 'OneDrive', tier: 'P0', category: 'product' },
+					{ term: 'SRPV2', tier: 'P1', category: 'acronym' },
+					{ term: 'MSAI', tier: 'P1', category: 'organization' },
+				],
+			})
+			expect(writtenPath.endsWith(SUITE_GLOSSARY_FILENAME)).toBe(true)
+			const loaded = loadSuiteGlossaryFile(dsDir)
+			expect(loaded?.terms).toEqual(['Han-Yi', 'OneDrive', 'SRPV2', 'MSAI'])
+			expect(loaded?.version).toBe('1.1.0')
+
+			const synced = syncSuiteGlossaryFromDisk(datasetId, dsDir, evalDb)
+			expect(synced?.terms).toEqual(['Han-Yi', 'OneDrive', 'SRPV2', 'MSAI'])
+			// Second sync is idempotent
+			const syncedCount = syncAllSuiteGlossariesFromDisk(new Map([[datasetId, dsDir]]), evalDb)
+			expect(syncedCount).toBe(0)
+		} finally {
+			evalDb.close()
+		}
+
+		// Linter checks errors and warnings thoroughly
+		const lintSamples: ManifestSample[] = [
+			makeSample({
+				sampleId: 'l1',
+				slice: 'slice_a',
+				text: 'We asked Han-Yi about F I C O and Chase Sapphire Reserve.',
+				entities: ['Han-Yi', 'F I C O', 'Chase Sapphire Reserve'],
+			}),
+			makeSample({
+				sampleId: 'l2',
+				slice: 'slice_a',
+				text: 'Reviewing José Rodríguez notes on 中文术语.',
+				entities: ['中文术语'],
+			}),
+			...Array.from({ length: 5 }, (_, i) =>
+				makeSample({
+					sampleId: `empty_${i}`,
+					slice: 'uncovered_slice',
+					text: 'Plain sentence with no entities.',
+				}),
+			),
+		]
+		const lintRep = lintSuiteGlossary({
+			terms: [
+				'Han-Yi',
+				'han-yi',
+				' ',
+				'bug',
+				'QX',
+				'Hello, world!',
+				'FICO',
+				'Chase',
+				'Chase Sapphire Reserve',
+				'Rodríguez',
+				'中文术语',
+				'GhostTerm',
+			],
+			samples: lintSamples,
+			maxTerms: 10,
+		})
+		expect(lintRep.ok).toBe(false)
+		expect(lintRep.errors.map((e) => e.code)).toEqual(
+			expect.arrayContaining([
+				'over_capacity',
+				'duplicate_term',
+				'empty_term',
+				'banned_generic',
+				'short_latin_term',
+				'sentence_fragment',
+			]),
+		)
+		expect(lintRep.warnings.map((w) => w.code)).toEqual(
+			expect.arrayContaining([
+				'diacritic_term',
+				'substring_overlap',
+				'zero_hit',
+				'spaced_acronym_only',
+				'uncovered_slice',
+			]),
+		)
+		expect(lintRep.entityRecallPct).toBe(100)
+
+		// CLI --from-file, --lint, --sync --all, --write-file
+		const execCli = async (args: string[]): Promise<string> => {
+			const lines: string[] = []
+			await runSpeedoCli(args, {
+				dataDir: dir,
+				builtinSuitesDir: join(dir, 'datasets'),
+				env: { SPEEDO_MOCK_PROVIDERS: '1', GEMINI_API_KEY: 'unit-key' },
+				write: (s) => lines.push(s),
+			})
+			return lines.join('\n')
+		}
+
+		const draftPath = join(dir, 'draft_glossary.json')
+		writeFileSync(
+			draftPath,
+			JSON.stringify({
+				version: '2.0.0',
+				summary: 'Draft curated terms',
+				entries: [
+					{ term: 'Han-Yi', tier: 'P0', category: 'person' },
+					{ term: 'OneDrive', tier: 'P0', category: 'product' },
+					{ term: 'SRPV2', tier: 'P1', category: 'acronym' },
+				],
+			}),
+		)
+		const lintCliOut = await execCli([
+			'suite-glossary',
+			datasetId,
+			'--from-file',
+			draftPath,
+			'--lint',
+			'--json',
+		])
+		const lintCliJson = JSON.parse(lintCliOut) as { report: { ok: boolean; hitTermCount: number } }
+		expect(lintCliJson.report.ok).toBe(true)
+		expect(lintCliJson.report.hitTermCount).toBe(3)
+
+		const importOut = await execCli([
+			'suite-glossary',
+			datasetId,
+			'--from-file',
+			draftPath,
+			'--json',
+		])
+		const importJson = JSON.parse(importOut) as { glossary: { terms: string[] } }
+		expect(importJson.glossary.terms).toEqual(['Han-Yi', 'OneDrive', 'SRPV2'])
+		expect(loadSuiteGlossaryFile(dsDir)?.version).toBe('2.0.0')
+
+		const syncAllOut = await execCli(['suite-glossary', '--sync', '--all', '--json'])
+		expect(JSON.parse(syncAllOut)).toEqual({ syncedCount: 0 })
+
+		const setWriteOut = await execCli([
+			'suite-glossary',
+			datasetId,
+			'--set',
+			'OneDrive,MSAI',
+			'--write-file',
+			'--json',
+		])
+		expect((JSON.parse(setWriteOut) as { glossary: { terms: string[] } }).glossary.terms).toEqual([
+			'OneDrive',
+			'MSAI',
+		])
+		expect(loadSuiteGlossaryFile(dsDir)?.terms).toEqual(['OneDrive', 'MSAI'])
 	})
 })

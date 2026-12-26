@@ -2,37 +2,38 @@ import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
-import type {
-	AiEvaluationRecord,
-	AiEvaluationScope,
-	AiEvaluationStructured,
-	AiEvaluationTrack,
-	AiTriggerSource,
-	AsrModelAdapter,
-	AudioArbitrationOutcome,
-	AudioArbitrationRecord,
-	AuditTag,
-	CaseCrossRunOutcome,
-	DatasetCard,
-	DatasetGlossaryRecord,
-	DatasetRunSelector,
-	DeploymentLocation,
-	EvalGroupRecord,
-	EvalInvokeConfig,
-	EvalMode,
-	EvalRunRecord,
-	EvalRunStatus,
-	ManifestSample,
-	PlaygroundSessionRecord,
-	PlaygroundSourceKind,
-	PlaygroundTargetResult,
-	ProviderCapabilities,
-	SampleExtMetrics,
-	SampleScoreRecord,
-	SemanticJudgeSeverity,
-	SemanticJudgmentRecord,
-	SliceAggregateRecord,
-	SliceExtMetrics,
+import {
+	type AiEvaluationRecord,
+	type AiEvaluationScope,
+	type AiEvaluationStructured,
+	type AiEvaluationTrack,
+	type AiTriggerSource,
+	type AsrModelAdapter,
+	type AudioArbitrationOutcome,
+	type AudioArbitrationRecord,
+	type AuditTag,
+	type CaseCrossRunOutcome,
+	type DatasetCard,
+	type DatasetGlossaryRecord,
+	type DatasetRunSelector,
+	type DeploymentLocation,
+	type EvalGroupRecord,
+	type EvalInvokeConfig,
+	type EvalMode,
+	type EvalRunRecord,
+	type EvalRunStatus,
+	type ManifestSample,
+	type PlaygroundSessionRecord,
+	type PlaygroundSourceKind,
+	type PlaygroundTargetResult,
+	type ProviderCapabilities,
+	type SampleExtMetrics,
+	type SampleScoreRecord,
+	type SemanticJudgeSeverity,
+	type SemanticJudgmentRecord,
+	type SliceAggregateRecord,
+	type SliceExtMetrics,
+	SUITE_GLOSSARY_MAX_TERMS,
 } from '@speedo/shared'
 
 import { decodeSampleScoreBlob, encodeSampleScoreBlob } from './score-blobs.ts'
@@ -1897,7 +1898,7 @@ export class EvalDatabase {
 			if (seen.has(key)) continue
 			seen.add(key)
 			terms.push(clean)
-			if (terms.length >= 200) break
+			if (terms.length >= SUITE_GLOSSARY_MAX_TERMS) break
 		}
 		const summary = (input.summary ?? '').trim().slice(0, 600)
 		const modelUsed = (input.modelUsed ?? '').trim().slice(0, 120)

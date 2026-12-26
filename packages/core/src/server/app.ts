@@ -43,6 +43,7 @@ import {
 	resolveRunTraceDir,
 	resolveSpeedoHome,
 } from '../config/paths.ts'
+import { syncAllSuiteGlossariesFromDisk, syncSuiteGlossaryFromDisk } from '../dataset/glossary.ts'
 import {
 	browseLocalFolders,
 	buildActiveSuiteSources,
@@ -345,7 +346,8 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 	}
 
 	const loadEnrichedCatalog = () => {
-		const { catalog, descriptions } = getCatalogState()
+		const { catalog, descriptions, datasetDirs } = getCatalogState()
+		syncAllSuiteGlossariesFromDisk(datasetDirs, evalDb)
 		const notes = evalDb.listDatasetNotes()
 		const glossaries = evalDb.listDatasetGlossaries()
 		return {
@@ -887,7 +889,11 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				const exists = getCatalogState().datasetDirs.has(datasetId)
 				if (!exists) return errorResponse(`Dataset '${datasetId}' not found`, 404)
 				if (req.method === 'GET') {
-					return jsonResponse({ glossary: evalDb.getDatasetGlossary(datasetId) })
+					const dir = getCatalogState().datasetDirs.get(datasetId)
+					const glossary = dir
+						? syncSuiteGlossaryFromDisk(datasetId, dir, evalDb)
+						: evalDb.getDatasetGlossary(datasetId)
+					return jsonResponse({ glossary })
 				}
 				if (req.method === 'DELETE') {
 					const deleted = evalDb.deleteDatasetGlossary(datasetId)
