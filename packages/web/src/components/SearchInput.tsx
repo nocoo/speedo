@@ -1,4 +1,4 @@
-import { Input } from '@nocoo/basalt/components/input'
+import { InputGroup } from '@nocoo/basalt/components/input-group'
 import { Search, X } from '@nocoo/basalt/icons'
 import { forwardRef } from 'react'
 
@@ -22,12 +22,11 @@ export const SearchInput = forwardRef<
 	const resolvedPlaceholder = placeholder ?? t('search.placeholder')
 
 	return (
-		<div className={`relative ${className}`}>
-			<Search
-				className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-basalt-muted-foreground"
-				aria-hidden="true"
-			/>
-			<Input
+		<InputGroup className={className}>
+			<InputGroup.Addon align="start">
+				<Search aria-hidden="true" />
+			</InputGroup.Addon>
+			<InputGroup.Input
 				ref={ref}
 				value={value}
 				onChange={(e) => onValueChange(e.target.value)}
@@ -39,18 +38,17 @@ export const SearchInput = forwardRef<
 				}}
 				placeholder={resolvedPlaceholder}
 				aria-label={ariaLabel ?? resolvedPlaceholder}
-				className={`pl-8 pr-8 ${inputClassName}`}
+				className={inputClassName}
 			/>
 			{value.length > 0 ? (
-				<button
+				<InputGroup.Button
 					type="button"
 					aria-label={t('search.clearAria')}
 					onClick={() => onValueChange('')}
-					className="absolute right-2 top-1/2 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-basalt-sm text-basalt-muted-foreground transition-colors hover:bg-basalt-hover hover:text-basalt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
 				>
-					<X className="size-3.5" />
-				</button>
+					<X />
+				</InputGroup.Button>
 			) : null}
-		</div>
+		</InputGroup>
 	)
 })

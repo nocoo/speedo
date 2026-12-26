@@ -11,14 +11,14 @@ import { projectAnomalySpans, type TtsWaveformMarker } from '../viewmodels/tts-r
 const BAR_COUNT = 96
 const BAR_SLOT_IDS = Array.from({ length: BAR_COUNT }, (_, n) => `wf_slot_${n}`)
 
-function markerBgClass(tone: TtsWaveformMarker['tone']): string {
+function markerFillClass(tone: TtsWaveformMarker['tone']): string {
 	switch (tone) {
 		case 'warning':
-			return 'bg-basalt-tag-warning/65 border-basalt-tag-warning-border'
+			return 'text-basalt-tag-warning/65'
 		case 'danger':
-			return 'bg-basalt-tag-danger/65 border-basalt-tag-danger-border'
+			return 'text-basalt-tag-danger/65'
 		case 'info':
-			return 'bg-basalt-tag-violet/65 border-basalt-tag-violet-border'
+			return 'text-basalt-tag-violet/65'
 	}
 }
 
@@ -52,60 +52,80 @@ export function TtsWaveformCanvas({
 			? peaks
 			: Array.from({ length: BAR_COUNT }, (_, i) => 0.14 + 0.18 * Math.abs(Math.sin((i + 1) * 0.4)))
 
-	return (
-		<div className="space-y-2.5">
-			<div
-				className="relative h-28 w-full overflow-hidden rounded-basalt-md border border-basalt-border/75 bg-basalt-background/50 px-2 py-2"
-				aria-label={t('tts.waveform.ariaLabel')}
-			>
-				{/* Anomaly bands behind waveform bars */}
-				{markers.map((m) => (
-					<button
-						key={m.id}
-						type="button"
-						title={m.detail ?? formatTtsDefectLabel(m.kind)}
-						aria-label={`${formatTtsDefectLabel(m.kind)} ${Math.round(m.startMs)}ms`}
-						style={{ left: `${m.leftPct}%`, width: `${m.widthPct}%` }}
-						onClick={() => onSeekSpan(m.seekStartSec, m.seekEndSec)}
-						className={`absolute inset-y-0 z-10 cursor-pointer border-x transition-opacity hover:opacity-90 ${markerBgClass(m.tone)}`}
-					/>
-				))}
+	const viewWidth = 960
+	const viewHeight = 100
+	const slotWidth = viewWidth / bars.length
+	const barWidth = Math.max(4, slotWidth - 2)
+	const playheadX = (playheadPct / 100) * viewWidth
 
-				{/* Clickable amplitude bars */}
-				<div className="relative z-20 flex h-full w-full items-center gap-[2px]">
+	return (
+		<div className="space-y-3">
+			<div className="relative h-28 w-full overflow-hidden rounded-basalt-md border border-basalt-border/75 bg-basalt-background/50 p-2">
+				<svg
+					viewBox={`0 0 ${viewWidth} ${viewHeight}`}
+					preserveAspectRatio="none"
+					role="img"
+					aria-label={t('tts.waveform.ariaLabel')}
+					className="size-full cursor-pointer"
+					onClick={(e) => {
+						const rect = e.currentTarget.getBoundingClientRect()
+						if (rect.width <= 0) return
+						const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+						onSeekSec(ratio * durationSec)
+					}}
+				>
+					{/* Anomaly bands behind waveform bars */}
+					{markers.map((m) => (
+						<rect
+							key={m.id}
+							x={(m.leftPct / 100) * viewWidth}
+							y={0}
+							width={Math.max(4, (m.widthPct / 100) * viewWidth)}
+							height={viewHeight}
+							fill="currentColor"
+							className={`cursor-pointer transition-opacity hover:opacity-90 ${markerFillClass(m.tone)}`}
+							onClick={(e) => {
+								e.stopPropagation()
+								onSeekSpan(m.seekStartSec, m.seekEndSec)
+							}}
+						>
+							<title>{m.detail ?? formatTtsDefectLabel(m.kind)}</title>
+						</rect>
+					))}
+
+					{/* Amplitude bars */}
 					{bars.map((peak, idx) => {
 						const slotId = BAR_SLOT_IDS[idx] ?? `wf_slot_${idx}`
 						const pct = ((idx + 0.5) / bars.length) * 100
 						const played = pct <= playheadPct
-						const seekTarget = (idx / bars.length) * durationSec
+						const barHeight = Math.round(Math.max(10, Math.min(92, peak * 92)))
+						const y = (viewHeight - barHeight) / 2
+						const x = idx * slotWidth + (slotWidth - barWidth) / 2
 						return (
-							<button
+							<rect
 								key={slotId}
-								type="button"
-								tabIndex={-1}
-								aria-label={`${seekTarget.toFixed(1)}s`}
-								onClick={() => onSeekSec(seekTarget)}
-								className="flex h-full flex-1 cursor-pointer items-center justify-center p-0 focus:outline-none"
-							>
-								<span
-									style={{ height: `${Math.round(Math.max(10, Math.min(100, peak * 92)))}%` }}
-									className={`w-full rounded-[1px] transition-colors ${
-										played
-											? 'bg-basalt-primary'
-											: 'bg-basalt-muted-foreground/40 hover:bg-basalt-muted-foreground/70'
-									}`}
-								/>
-							</button>
+								x={x}
+								y={y}
+								width={barWidth}
+								height={barHeight}
+								rx={1}
+								fill="currentColor"
+								className={played ? 'text-basalt-primary' : 'text-basalt-muted-foreground/40'}
+							/>
 						)
 					})}
-				</div>
 
-				{/* Vertical playhead */}
-				<div
-					aria-hidden="true"
-					style={{ left: `${playheadPct}%` }}
-					className="pointer-events-none absolute inset-y-0 z-30 w-[2px] bg-basalt-foreground shadow-sm"
-				/>
+					{/* Vertical playhead */}
+					<line
+						x1={playheadX}
+						y1={0}
+						x2={playheadX}
+						y2={viewHeight}
+						stroke="currentColor"
+						strokeWidth={2}
+						className="text-basalt-foreground"
+					/>
+				</svg>
 			</div>
 
 			{markers.length > 0 ? (

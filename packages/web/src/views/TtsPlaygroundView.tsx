@@ -372,34 +372,38 @@ export function TtsPlaygroundView({
 							</span>
 							<CountPill count={sessions.length} />
 						</LayerCard.Header>
-						<LayerCard.Body className="divide-y divide-basalt-border/60 p-0">
+						<LayerCard.Body className="space-y-2">
 							{sessions.length === 0 ? (
-								<div className="p-4 text-xs text-basalt-muted-foreground">
+								<p className="text-basalt-sm text-basalt-muted-foreground">
 									{t('tts.playground.emptyHistory')}
-								</div>
+								</p>
 							) : (
-								sessions.slice(0, 8).map((sess) => (
-									<button
-										key={sess.sessionId}
-										type="button"
-										onClick={() => setActiveSession(sess)}
-										className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-xs transition-colors hover:bg-basalt-muted/20 ${
-											activeSession?.sessionId === sess.sessionId ? 'bg-basalt-primary/5' : ''
-										}`}
-									>
-										<span className="truncate font-medium text-basalt-foreground">
-											{sess.title}
-										</span>
-										<div className="flex shrink-0 items-center gap-2">
-											<Badge tone="neutral" variant="soft" className="tabular-nums">
-												{sess.outputs.length}
-											</Badge>
-											<InfoBadge tone="info" variant="soft" className="text-[11px]">
-												{formatLanguageBadgeLabel(sess.language, false, locale)}
-											</InfoBadge>
-										</div>
-									</button>
-								))
+								sessions.slice(0, 8).map((sess) => {
+									const isActive = activeSession?.sessionId === sess.sessionId
+									return (
+										<Button
+											key={sess.sessionId}
+											type="button"
+											variant={isActive ? 'secondary' : 'ghost'}
+											size="sm"
+											aria-pressed={isActive}
+											onClick={() => setActiveSession(sess)}
+											className="h-auto w-full justify-between gap-3 text-left"
+										>
+											<span className="truncate font-medium text-basalt-foreground">
+												{sess.title}
+											</span>
+											<div className="flex shrink-0 items-center gap-2">
+												<Badge tone="neutral" variant="soft" className="tabular-nums">
+													{sess.outputs.length}
+												</Badge>
+												<InfoBadge tone="info" variant="soft">
+													{formatLanguageBadgeLabel(sess.language, false, locale)}
+												</InfoBadge>
+											</div>
+										</Button>
+									)
+								})
 							)}
 						</LayerCard.Body>
 					</LayerCard>

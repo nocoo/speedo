@@ -736,8 +736,10 @@ export function CasesView({
 												<Play className="size-3.5" />
 											)}
 										</Button>
-										<button
+										<Button
 											type="button"
+											variant="ghost"
+											size="sm"
 											onClick={() => {
 												setSelectedSampleId(row.sampleId)
 												onSyncUrl({
@@ -746,7 +748,7 @@ export function CasesView({
 													sampleId: row.sampleId,
 												})
 											}}
-											className="min-w-0 flex-1 text-left"
+											className="block h-auto min-w-0 flex-1 text-left"
 										>
 											<div className="line-clamp-1 text-basalt-base font-medium">
 												{row.groundTruth.isNonSpeechFixture ? (
@@ -758,7 +760,7 @@ export function CasesView({
 												)}
 											</div>
 											<div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-												<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+												<div className="flex min-w-0 flex-wrap items-center gap-2">
 													<Code className="text-basalt-xs">{row.sampleId}</Code>
 													<InfoTooltip tooltip={describeSliceTooltip(row.tags.slice, locale)}>
 														<TagBadge name={row.tags.slice} size="sm" />
@@ -809,7 +811,7 @@ export function CasesView({
 														: ''}
 												</span>
 											</div>
-										</button>
+										</Button>
 									</div>
 								)
 							})}

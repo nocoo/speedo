@@ -190,13 +190,15 @@ export function ModelChip({
 	return (
 		<HoverCard openDelay={180} closeDelay={120}>
 			<HoverCardTrigger asChild>
-				<button
+				<Button
 					type="button"
+					variant="ghost"
+					size="sm"
 					onClick={() => (isTts ? onOpenTtsModel(providerId) : onOpenModel(providerId))}
-					className={`inline-flex min-w-0 ${widthConstraint} items-center gap-1.5 rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${className}`}
+					className={`h-auto min-w-0 ${widthConstraint} justify-start text-left ${className}`}
 				>
 					<ModelLabel providerId={providerId} size={size} showVendor={showVendor} wrap={wrap} />
-				</button>
+				</Button>
 			</HoverCardTrigger>
 			<HoverCardContent
 				side="top"

@@ -138,21 +138,27 @@ export function SidebarTelemetryPanel({
 					<span className="speedo-telemetry-ring" aria-hidden="true" />
 					<Tooltip delayDuration={0}>
 						<TooltipTrigger asChild>
-							<button
-								type="button"
-								aria-label={t('telemetry.collapsedAria', { status: telemetry.statusLabel })}
-								onClick={() => onNavigate(isRunning ? 'run-progress' : 'suites')}
-								className={`relative z-[1] inline-flex size-9 cursor-pointer items-center justify-center rounded-[inherit] border bg-basalt-card text-basalt-muted-foreground transition-colors hover:text-basalt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary ${
+							<div
+								className={`relative z-[1] overflow-hidden rounded-basalt-inherit border bg-basalt-card transition-colors ${
 									isRunning
 										? 'border-transparent'
 										: 'border-basalt-border/80 hover:border-basalt-border'
 								}`}
 							>
-								<Activity className="size-4" aria-hidden="true" />
-								<span
-									className={`absolute top-1.5 right-1.5 size-1.5 rounded-full ${statusDotClass(telemetry)}`}
-								/>
-							</button>
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon"
+									aria-label={t('telemetry.collapsedAria', { status: telemetry.statusLabel })}
+									onClick={() => onNavigate(isRunning ? 'run-progress' : 'suites')}
+									className="relative size-9 text-basalt-muted-foreground hover:text-basalt-foreground"
+								>
+									<Activity className="size-4" aria-hidden="true" />
+									<span
+										className={`absolute top-1 right-1 size-1.5 rounded-full ${statusDotClass(telemetry)}`}
+									/>
+								</Button>
+							</div>
 						</TooltipTrigger>
 						<TooltipContent
 							side="right"
@@ -193,12 +199,12 @@ export function SidebarTelemetryPanel({
 			<span className="speedo-telemetry-glow" aria-hidden="true" />
 			<span className="speedo-telemetry-ring" aria-hidden="true" />
 			<div
-				className={`relative z-[1] overflow-hidden rounded-[inherit] border bg-basalt-card text-basalt-card-foreground shadow-basalt-card transition-colors ${
+				className={`relative z-[1] overflow-hidden rounded-basalt-inherit border bg-basalt-card text-basalt-card-foreground shadow-basalt-card transition-colors ${
 					isRunning ? 'border-transparent' : 'border-basalt-border/80'
 				}`}
 			>
-				<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1">
-					<div className="flex items-center gap-1.5">
+				<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-3 py-1">
+					<div className="flex items-center gap-2">
 						<span className={`size-2 shrink-0 rounded-full ${statusDotClass(telemetry)}`} />
 						<span className="font-mono text-basalt-xs font-semibold tracking-wider text-basalt-foreground uppercase">
 							{telemetry.statusLabel}
@@ -207,14 +213,16 @@ export function SidebarTelemetryPanel({
 					{telemetry.status === 'running' ? (
 						<Tooltip disableHoverableContent>
 							<TooltipTrigger asChild>
-								<button
+								<Button
 									type="button"
+									variant="link"
+									size="sm"
 									onClick={() => onNavigate('run-progress')}
-									className="cursor-pointer font-mono text-basalt-xs font-medium text-basalt-success tabular-nums transition-colors hover:underline"
+									className="h-auto px-0 py-0 font-mono text-basalt-xs font-medium text-basalt-success tabular-nums"
 								>
 									{telemetry.activeCompleted}/{telemetry.activeTotal}
 									{telemetry.lagP99Ms !== null ? ` · ${telemetry.lagP99Ms.toFixed(1)}ms` : ''}
-								</button>
+								</Button>
 							</TooltipTrigger>
 							<TooltipContent side="right" className="max-w-xs text-basalt-xs leading-snug">
 								{t('telemetry.runningTooltipSuffix', {
@@ -234,12 +242,14 @@ export function SidebarTelemetryPanel({
 					)}
 				</div>
 
-				<div className="border-b border-basalt-border/60 px-2.5 py-1">
+				<div className="border-b border-basalt-border/60 px-3 py-1">
 					{telemetry.status === 'running' ? (
-						<button
+						<Button
 							type="button"
+							variant="ghost"
+							size="sm"
 							onClick={() => onNavigate('run-progress')}
-							className="w-full cursor-pointer space-y-1 text-left"
+							className="block h-auto w-full space-y-1 px-0 py-0 text-left"
 						>
 							<div className="flex items-center justify-between gap-2">
 								<span className="truncate text-basalt-xs font-medium text-basalt-foreground">
@@ -252,7 +262,7 @@ export function SidebarTelemetryPanel({
 								</span>
 							</div>
 							<Progress value={telemetry.activeProgressPct} className="h-1.5" />
-						</button>
+						</Button>
 					) : (
 						<div className="space-y-1">
 							<div className="flex items-center justify-between gap-2 font-mono text-basalt-xs text-basalt-muted-foreground">
@@ -268,7 +278,7 @@ export function SidebarTelemetryPanel({
 							<div
 								role="img"
 								aria-label={t('telemetry.spectrumAria')}
-								className="relative flex h-4 items-end gap-1 border-b border-basalt-border/50 pb-0.5"
+								className="relative flex h-4 items-end gap-1 border-b border-basalt-border/50 pb-1"
 							>
 								{SPECTRUM_PLACEHOLDERS.slice(0, emptySlots).map((slotKey) => (
 									<div key={slotKey} className="flex h-full flex-1 items-end" aria-hidden="true">
@@ -278,19 +288,21 @@ export function SidebarTelemetryPanel({
 								{telemetry.recentBars.map((bar) => (
 									<Tooltip key={bar.runId} disableHoverableContent>
 										<TooltipTrigger asChild>
-											<button
+											<Button
 												type="button"
+												variant="ghost"
+												size="sm"
 												aria-label={t('telemetry.openRunAria', { runId: bar.runId })}
 												onClick={() => onOpenRun(bar.runId)}
-												className="group flex h-full flex-1 cursor-pointer items-end focus-visible:outline-none"
+												className="group flex h-full min-h-0 flex-1 items-end px-0 py-0"
 											>
 												<span
 													style={{ height: `${bar.heightPct}%` }}
-													className={`w-full rounded-t-[2px] transition-all ${barToneClass(bar.tone)}`}
+													className={`w-full rounded-t-basalt-xs transition-all ${barToneClass(bar.tone)}`}
 												/>
-											</button>
+											</Button>
 										</TooltipTrigger>
-										<TooltipContent side="right" className="space-y-0.5 text-left text-basalt-xs">
+										<TooltipContent side="right" className="space-y-1 text-left text-basalt-xs">
 											<div className="font-mono font-semibold">
 												{formatShortRunId(bar.runId)} · {resolveCanonicalModelName(bar.providerId)}
 											</div>
@@ -309,10 +321,12 @@ export function SidebarTelemetryPanel({
 				</div>
 
 				<div className="grid grid-cols-2 divide-x divide-y divide-basalt-border/60 bg-basalt-background/35">
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="sm"
 						onClick={() => onNavigate('suites')}
-						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.suites')}
@@ -325,12 +339,14 @@ export function SidebarTelemetryPanel({
 								{t('telemetry.tile.tested', { count: telemetry.evaluatedSuites })}
 							</span>
 						</div>
-					</button>
+					</Button>
 
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="sm"
 						onClick={() => onNavigate('cases')}
-						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.cases')}
@@ -343,12 +359,14 @@ export function SidebarTelemetryPanel({
 								{formatHoursCompact(telemetry.totalAudioMs)}
 							</span>
 						</div>
-					</button>
+					</Button>
 
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="sm"
 						onClick={() => onNavigate('models')}
-						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.models')}
@@ -361,12 +379,14 @@ export function SidebarTelemetryPanel({
 								{t('telemetry.tile.ready')}
 							</span>
 						</div>
-					</button>
+					</Button>
 
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="sm"
 						onClick={() => onNavigate('runs')}
-						className="flex cursor-pointer flex-col px-2.5 py-0.5 text-left transition-colors hover:bg-basalt-hover/60"
+						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.runs')}
@@ -379,7 +399,7 @@ export function SidebarTelemetryPanel({
 								{t('telemetry.tile.aiCount', { count: telemetry.totalAiReports })}
 							</span>
 						</div>
-					</button>
+					</Button>
 				</div>
 
 				<div className="flex items-center justify-between gap-2 border-t border-basalt-border/60 px-2.5 py-1">

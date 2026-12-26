@@ -1,4 +1,13 @@
+import { Button } from '@nocoo/basalt/components/button'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from '@nocoo/basalt/components/table'
 import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
 import type {
@@ -150,21 +159,21 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 	}
 
 	return (
-		<div className="overflow-x-auto">
-			<table className="w-full border-collapse text-left">
-				<thead>
-					<tr className="border-b border-basalt-border/70 bg-basalt-muted/30">
-						<th className="sticky left-0 z-10 min-w-[200px] bg-basalt-card px-4 py-2.5 text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+		<div data-basalt-table-container="" data-edge="attached" className="overflow-x-auto">
+			<Table density="compact">
+				<TableHeader>
+					<TableRow>
+						<TableHead className="sticky left-0 z-10 min-w-48 bg-basalt-card">
 							{t('leaderboard.matrix.modelHeader', { mode: trackMode })}
-						</th>
-						<th className="min-w-[82px] px-2.5 py-2.5 text-center text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+						</TableHead>
+						<TableHead className="min-w-20 text-center">
 							{vocabFilter === 'vocab_delta'
 								? t('leaderboard.matrix.avgDeltaHeader')
 								: t('leaderboard.matrix.avgHeader')}
-						</th>
+						</TableHead>
 						{matrix.suites.map((suite) => (
-							<th key={suite.datasetId} className="min-w-[132px] px-2.5 py-2.5 text-center">
-								<div className="flex flex-col items-center gap-0.5">
+							<TableHead key={suite.datasetId} className="min-w-32 text-center">
+								<div className="flex flex-col items-center gap-1">
 									<SuiteChip datasetId={suite.datasetId} dataset={suite} size="sm" />
 									<span className="text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums">
 										{t('leaderboard.matrix.suiteCases', { count: suite.sampleCount })}
@@ -173,22 +182,22 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 											: ''}
 									</span>
 								</div>
-							</th>
+							</TableHead>
 						))}
-					</tr>
-				</thead>
-				<tbody className="divide-y divide-basalt-border/50">
+					</TableRow>
+				</TableHeader>
+				<TableBody>
 					{matrix.rows.map((row) => (
-						<tr key={row.providerId} className="transition-colors hover:bg-basalt-muted/20">
-							<td className="sticky left-0 z-10 bg-basalt-card px-4 py-2.5">
+						<TableRow key={row.providerId}>
+							<TableCell className="sticky left-0 z-10 bg-basalt-card">
 								<div className="flex items-center justify-between gap-2">
 									<ModelChip providerId={row.providerId} size="md" />
 									<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 										{row.measuredCount}/{matrix.suites.length}
 									</span>
 								</div>
-							</td>
-							<td className="px-2.5 py-2 text-center tabular-nums">
+							</TableCell>
+							<TableCell className="text-center tabular-nums">
 								<span
 									className={`text-basalt-sm font-bold ${
 										vocabFilter === 'vocab_delta' && row.avgRawValue !== null
@@ -202,32 +211,34 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 								>
 									{row.avgDisplayValue}
 								</span>
-							</td>
+							</TableCell>
 							{matrix.suites.map((suite) => {
 								const cell = row.cells[suite.datasetId]
-								if (!cell) return <td key={suite.datasetId} className="px-2 py-2" />
+								if (!cell) return <TableCell key={suite.datasetId} />
 								return (
-									<td key={suite.datasetId} className="px-2 py-2 text-center">
+									<TableCell key={suite.datasetId} className="text-center">
 										<InfoTooltip
 											className="inline-flex w-full justify-center"
 											tooltip={describeCellTooltip(cell, metric, trackMode, vocabFilter, t)}
 										>
 											{cell.status === 'measured' && cell.runId ? (
-												<button
+												<Button
 													type="button"
+													variant="ghost"
+													size="sm"
 													onClick={() => onOpenRunDetail(cell.runId as string)}
-													className={`relative flex w-full min-w-[96px] cursor-pointer flex-col items-center justify-center rounded-basalt-md border px-2.5 py-1.5 transition-colors ${heatCellClass(cell)}`}
+													className={`relative h-auto w-full min-w-24 flex-col py-2 ${heatCellClass(cell)}`}
 												>
 													{cell.hasVocab && vocabFilter !== 'vocab_delta' ? (
 														<span
 															aria-hidden="true"
-															className="absolute left-1.5 top-1.5 size-1.5 rounded-full bg-basalt-tag-violet-foreground"
+															className="absolute left-2 top-2 size-1.5 rounded-full bg-basalt-tag-violet-foreground"
 														/>
 													) : null}
 													{!cell.redlinePassed && vocabFilter !== 'vocab_delta' ? (
 														<span
 															aria-hidden="true"
-															className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-basalt-danger"
+															className="absolute right-2 top-2 size-1.5 rounded-full bg-basalt-danger"
 														/>
 													) : null}
 													<span className="text-basalt-sm font-semibold tabular-nums">
@@ -238,10 +249,10 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 															{cell.subLabel}
 														</span>
 													) : null}
-												</button>
+												</Button>
 											) : (
 												<div
-													className={`flex w-full min-w-[96px] flex-col items-center justify-center rounded-basalt-md border px-2.5 py-2 text-basalt-xs ${heatCellClass(cell)}`}
+													className={`flex w-full min-w-24 flex-col items-center justify-center rounded-basalt-md border px-3 py-2 text-basalt-xs ${heatCellClass(cell)}`}
 												>
 													<span>{cell.displayValue}</span>
 													{cell.subLabel ? (
@@ -250,13 +261,13 @@ export const ModelSuiteHeatmapTable = memo(function ModelSuiteHeatmapTable({
 												</div>
 											)}
 										</InfoTooltip>
-									</td>
+									</TableCell>
 								)
 							})}
-						</tr>
+						</TableRow>
 					))}
-				</tbody>
-			</table>
+				</TableBody>
+			</Table>
 		</div>
 	)
 })

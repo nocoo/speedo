@@ -194,9 +194,12 @@ export function TtsSuitesView({
 				{datasets.map((ds) => {
 					const active = ds.datasetId === selectedId
 					return (
-						<button
+						<Button
 							key={ds.datasetId}
 							type="button"
+							variant={active ? 'secondary' : 'outline'}
+							size="tile"
+							aria-pressed={active}
 							onClick={() => {
 								setSelectedId(ds.datasetId)
 								setSliceFilter('all')
@@ -204,13 +207,9 @@ export function TtsSuitesView({
 								setPage(1)
 								onSyncUrl(ds.datasetId)
 							}}
-							className={`flex flex-col justify-between gap-3 rounded-basalt-lg border p-4 text-left transition-colors ${
-								active
-									? 'border-basalt-primary bg-basalt-primary/5'
-									: 'border-basalt-border/80 bg-basalt-card hover:border-basalt-border'
-							}`}
+							className="h-auto w-full items-stretch justify-between text-left"
 						>
-							<div className="space-y-1.5">
+							<div className="space-y-2">
 								<div className="flex items-start justify-between gap-2">
 									<div className="flex min-w-0 items-center gap-2">
 										<SuiteLogo datasetId={ds.datasetId} size={22} />
@@ -229,19 +228,19 @@ export function TtsSuitesView({
 									</p>
 								) : null}
 							</div>
-							<div className="flex flex-wrap items-center gap-1.5">
+							<div className="flex flex-wrap items-center gap-2">
 								{Object.entries(ds.languages).map(([lang, count]) => (
 									<InfoBadge
 										key={lang}
 										tone="neutral"
 										variant="soft"
-										className="text-[11px] tabular-nums"
+										className="text-basalt-xs tabular-nums"
 									>
 										{formatLanguageBadgeLabel(lang, false, locale)} · {count}
 									</InfoBadge>
 								))}
 							</div>
-						</button>
+						</Button>
 					)
 				})}
 			</div>

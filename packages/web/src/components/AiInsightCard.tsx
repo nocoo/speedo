@@ -126,19 +126,22 @@ export function AiInsightCard({
 		<LayerCard>
 			<LayerCard.Header divided={expanded || isRunning || Boolean(latest?.headline)}>
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
-					<button
+					<Button
 						type="button"
-						className="inline-flex items-center gap-1.5 text-left font-medium text-basalt-foreground hover:text-basalt-primary"
+						variant="ghost"
+						size="sm"
+						aria-expanded={expanded}
+						className="h-auto gap-2 text-left"
 						onClick={() => setExpanded((prev) => !prev)}
 					>
 						{expanded ? (
-							<ChevronDown className="size-3.5 shrink-0 text-basalt-muted-foreground" />
+							<ChevronDown className="size-4 shrink-0 text-basalt-muted-foreground" />
 						) : (
-							<ChevronRight className="size-3.5 shrink-0 text-basalt-muted-foreground" />
+							<ChevronRight className="size-4 shrink-0 text-basalt-muted-foreground" />
 						)}
-						<Sparkles className="size-3.5 shrink-0 text-basalt-primary" />
+						<Sparkles className="size-4 shrink-0 text-basalt-primary" />
 						<LayerCard.Title>{title ?? t(SCOPE_DEFAULT_TITLE_KEYS[scope])}</LayerCard.Title>
-					</button>
+					</Button>
 					{latest?.verdictLevel ? (
 						<InfoBadge
 							tone={verdictTone(latest.verdictLevel)}

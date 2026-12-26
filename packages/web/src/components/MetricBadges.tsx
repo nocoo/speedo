@@ -7,6 +7,14 @@ import {
 import { Button } from '@nocoo/basalt/components/button'
 import { Code } from '@nocoo/basalt/components/code'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@nocoo/basalt/components/hover-card'
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from '@nocoo/basalt/components/table'
 import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { ArrowRight, BookOpen } from '@nocoo/basalt/icons'
@@ -378,10 +386,12 @@ export function RunBadge({
 			<HoverCard openDelay={180} closeDelay={120}>
 				<HoverCardTrigger asChild>
 					{interactive ? (
-						<button
+						<Button
 							type="button"
+							variant="ghost"
+							size="sm"
 							onClick={() => (onClick ? onClick() : onOpenTtsRun(runId))}
-							className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
+							className="h-auto justify-start text-left"
 						>
 							<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
 							{displayText ? (
@@ -389,7 +399,7 @@ export function RunBadge({
 									{displayText}
 								</span>
 							) : null}
-						</button>
+						</Button>
 					) : (
 						<span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap">
 							<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
@@ -537,17 +547,19 @@ export function RunBadge({
 		)
 		if (interactive && onClick) {
 			return (
-				<button
+				<Button
 					type="button"
+					variant="ghost"
+					size="sm"
 					onClick={onClick}
-					className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
+					className="h-auto justify-start text-left"
 				>
 					{triggerContent}
-				</button>
+				</Button>
 			)
 		}
 		return (
-			<span className="inline-flex items-center gap-1.5 whitespace-nowrap">{triggerContent}</span>
+			<span className="inline-flex items-center gap-2 whitespace-nowrap">{triggerContent}</span>
 		)
 	}
 
@@ -593,10 +605,12 @@ export function RunBadge({
 		<HoverCard openDelay={180} closeDelay={120}>
 			<HoverCardTrigger asChild>
 				{interactive ? (
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="sm"
 						onClick={() => (onClick ? onClick() : onOpenRun(runId))}
-						className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-basalt-sm px-1 py-0.5 text-left transition-colors hover:bg-basalt-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary"
+						className="h-auto justify-start text-left"
 					>
 						<RunIdPill
 							runId={runId}
@@ -609,7 +623,7 @@ export function RunBadge({
 								{displayText}
 							</span>
 						) : null}
-					</button>
+					</Button>
 				) : (
 					<span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap">
 						<RunIdPill
@@ -930,28 +944,26 @@ export function SimpleMarkdownView({ markdown }: { markdown: string }) {
 					key={`tbl-${i}`}
 					className="overflow-x-auto rounded-basalt-md border border-basalt-border/70"
 				>
-					<table className="w-full border-collapse text-left text-basalt-md">
-						<thead className="border-b border-basalt-border bg-basalt-control text-basalt-sm font-medium text-basalt-muted-foreground">
-							<tr>
+					<Table density="compact">
+						<TableHeader>
+							<TableRow>
 								{headers.map((h) => (
-									<th key={h.key} className="px-3 py-2">
-										{renderInlineMarkdown(h.label)}
-									</th>
+									<TableHead key={h.key}>{renderInlineMarkdown(h.label)}</TableHead>
 								))}
-							</tr>
-						</thead>
-						<tbody className="divide-y divide-basalt-border/60">
+							</TableRow>
+						</TableHeader>
+						<TableBody>
 							{rows.map((row) => (
-								<tr key={row.key}>
+								<TableRow key={row.key}>
 									{headers.map((h, cIdx) => (
-										<td key={`${row.key}-${h.key}`} className="px-3 py-2 text-basalt-foreground">
+										<TableCell key={`${row.key}-${h.key}`}>
 											{renderInlineMarkdown(row.cells[cIdx] ?? '')}
-										</td>
+										</TableCell>
 									))}
-								</tr>
+								</TableRow>
 							))}
-						</tbody>
-					</table>
+						</TableBody>
+					</Table>
 				</div>,
 			)
 			continue
