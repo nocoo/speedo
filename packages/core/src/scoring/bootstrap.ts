@@ -33,6 +33,16 @@ export function compareRunsClusteredBootstrap(options: {
 	let sumErrB = 0
 	let sumN = 0
 
+	const paired: Array<{
+		sampleId: string
+		sample: ManifestSample
+		base: SampleScoreRecord
+		cand: SampleScoreRecord
+		baseN: number
+		candN: number
+		bothHaveSem: boolean
+	}> = []
+
 	for (const [sampleId, base] of baseById) {
 		const cand = candById.get(sampleId)
 		const sample = options.samplesById.get(sampleId)
@@ -42,17 +52,29 @@ export function compareRunsClusteredBootstrap(options: {
 		if (baseN === null || baseN <= 0 || candN === null || candN <= 0) continue
 		if (base.callStatus === 'timeout' || base.callStatus === 'error') continue
 		if (cand.callStatus === 'timeout' || cand.callStatus === 'error') continue
+		const bothHaveSem =
+			base.extMetrics?.semErrorRate !== undefined &&
+			base.extMetrics?.semErrorRate !== null &&
+			cand.extMetrics?.semErrorRate !== undefined &&
+			cand.extMetrics?.semErrorRate !== null
+		paired.push({ sampleId, sample, base, cand, baseN, candN, bothHaveSem })
+	}
 
+	// Only blend semantic MER when both arms are fully semantically judged; never mix semantic vs rule MER.
+	const useSemantic =
+		metric !== 'fmt' && paired.length > 0 && paired.every((entry) => entry.bothHaveSem)
+
+	for (const { sampleId, sample, base, cand, baseN, candN } of paired) {
 		const errA =
 			metric === 'fmt'
 				? (base.fmtS ?? 0) + (base.fmtD ?? 0) + (base.fmtI ?? 0)
-				: base.extMetrics?.semErrorRate !== undefined && base.extMetrics?.semErrorRate !== null
+				: useSemantic
 					? (resolvePrimarySampleMer(base) ?? 0) * baseN
 					: (base.normS ?? 0) + (base.normD ?? 0) + (base.normI ?? 0)
 		const errB =
 			metric === 'fmt'
 				? (cand.fmtS ?? 0) + (cand.fmtD ?? 0) + (cand.fmtI ?? 0)
-				: cand.extMetrics?.semErrorRate !== undefined && cand.extMetrics?.semErrorRate !== null
+				: useSemantic
 					? (resolvePrimarySampleMer(cand) ?? 0) * candN
 					: (cand.normS ?? 0) + (cand.normD ?? 0) + (cand.normI ?? 0)
 		const n = baseN

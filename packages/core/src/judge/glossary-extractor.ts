@@ -1,5 +1,10 @@
-import type { DatasetGlossaryRecord, ManifestSample } from '@speedo/shared'
+import type { DatasetGlossaryRecord, ManifestSample, SuiteGlossaryEntry } from '@speedo/shared'
 
+import {
+	lintSuiteGlossary,
+	normalizeGlossaryEntries,
+	resolveSampleLanguageBuckets,
+} from '../dataset/glossary.ts'
 import { loadDatasetBundle, type SuiteSourceInput } from '../dataset/loader.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
 import { extractChatCompletionContent, type FetchLike } from './semantic-judge.ts'
@@ -144,22 +149,74 @@ const COMMON_STOPWORDS = new Set([
 	'october',
 	'november',
 	'december',
+	'bug',
+	'debug',
+	'agile',
+	'code review',
+	'clear cache',
+	'frame rate',
+	'changelog',
+	'mobile app',
+	'update',
+	'release',
+	'deadline',
+	'upgrade',
+	'discover',
+	'ai',
+	'it',
+	'pm',
+	'am',
+	'tv',
+	'pc',
+	'id',
+	'长镜头',
+	'一镜到底',
+	'哭戏',
+	'飞车戏',
+	'瘫痪',
+	'气喘',
+])
+
+const KOREAN_STOPWORDS = new Set([
+	'그리고',
+	'하지만',
+	'그러나',
+	'그래서',
+	'그런데',
+	'입니다',
+	'합니다',
+	'있습니다',
+	'없습니다',
+	'하는',
+	'있는',
+	'없는',
+	'그것',
+	'이것',
+	'저것',
+	'우리',
+	'정말',
+	'진짜',
+	'지금',
+	'오늘',
+	'내일',
+	'어제',
 ])
 
 const GLOSSARY_SYSTEM_PROMPT = `You are an ASR Domain Vocabulary Curator.
-Given recurring proper-noun frequency hints and representative reference transcripts from an ASR evaluation suite, extract a concise, high-precision fixed vocabulary (hotwords / phrase list) suitable for ASR contextual biasing.
+Given recurring proper-noun frequency hints and representative reference transcripts from an ASR evaluation suite, extract a concise, high-precision, P0-to-P3 prefix-ordered fixed vocabulary suitable for ASR contextual biasing.
 
 Rules:
-1. Prioritize recurring personal names (especially non-Western or easily misheard names), product/brand/company names, team acronyms, technical jargon, and domain-specific proper nouns that appear across multiple clips or are central to the suite's domain.
-2. NEVER include common everyday words, generic nouns ("meeting", "team", "system", "quarter"), pronouns, months, weekdays, numbers, fillers, or single-letter tokens.
-3. Preserve canonical casing and hyphenation as used in the transcripts (e.g., "Han-Yi", "Qiongfang", "MSAI", "SRPV2", "OneDrive", "Copilot", "TPre", "EBITDA").
-4. Target 15 to 45 high-signal terms (up to 60 max). Quality beats quantity: fewer high-risk proper nouns beat a noisy long list.
-5. Keep "summary" concise (1 sentence, <= 120 chars) describing the domain and what types of terms were curated.
+1. Prioritize recurring personal names, product/brand/company names, team acronyms, locations, titles, and domain-specific proper nouns attested in the transcripts.
+2. NEVER include common everyday words, generic technical nouns ("bug", "debug", "agile", "meeting", "team", "system", "mobile app"), brand/common-verb homographs ("Discover"), pronouns, months, weekdays, numbers, fillers, or sentence fragments.
+3. Preserve canonical script, casing, and hyphenation exactly as attested in the transcripts (keep Simplified Chinese and Traditional Chinese strictly separate).
+4. Order terms by priority (P0 core high-risk entities first, then P1 secondary entities) so prefix-bounded models capture the highest-value terms. Target 15 to 80 high-signal attested terms (up to 120 max); never pad with unattested words.
+5. For multilingual suites, tag each entry with its BCP-47 language bucket (e.g. "en", "zh-CN", "zh-TW", "ja", "ko", "fr", "de", "es", or "all").
+6. Keep "summary" concise (1 sentence, <= 120 chars) describing the domain and what types of terms were curated.
 
 Return ONLY valid JSON:
-{"terms":["Term1","Term2"],"summary":"Concise domain summary"}`
+{"terms":["Term1","Term2"],"entries":[{"term":"Term1","tier":"P0","category":"product","lang":"en"}],"summary":"Concise domain summary"}`
 
-export function sanitizeGlossaryTerms(rawTerms: readonly string[], maxTerms = 60): string[] {
+export function sanitizeGlossaryTerms(rawTerms: readonly string[], maxTerms = 120): string[] {
 	const seen = new Set<string>()
 	const out: string[] = []
 	for (const raw of rawTerms) {
@@ -167,7 +224,7 @@ export function sanitizeGlossaryTerms(rawTerms: readonly string[], maxTerms = 60
 		if (!clean || clean.length < 2 || clean.length > 48) continue
 		if (/^\d+(?:[.,]\d+)?$/.test(clean)) continue
 		const lower = clean.toLowerCase()
-		if (COMMON_STOPWORDS.has(lower)) continue
+		if (COMMON_STOPWORDS.has(lower) || KOREAN_STOPWORDS.has(lower)) continue
 		if (seen.has(lower)) continue
 		seen.add(lower)
 		out.push(clean)
@@ -184,6 +241,26 @@ function extractLatinEntityCandidates(text: string): string[] {
 	return matches.map((m) => m.trim()).filter((m) => !COMMON_STOPWORDS.has(m.toLowerCase()))
 }
 
+export function extractMultilingualEntityCandidates(text: string): string[] {
+	const out: string[] = [...extractLatinEntityCandidates(text)]
+	// Bracketed CJK/Japanese titles: 《...》, 「...」, 『...』
+	for (const m of text.matchAll(/[《「『]([^》」』]{2,14})[》」』]/g)) {
+		const title = m[1]?.trim()
+		if (title && !COMMON_STOPWORDS.has(title.toLowerCase())) out.push(title)
+	}
+	// Japanese Katakana proper nouns & loanwords (3..16 chars)
+	for (const m of text.matchAll(/[\u30A0-\u30FFー]{3,16}/g)) {
+		const kata = m[0].trim()
+		if (kata.length >= 3) out.push(kata)
+	}
+	// Hangul multi-char tokens (filtered by recurring >=2 clip threshold in computeRecurringTermHints)
+	for (const m of text.matchAll(/[\uAC00-\uD7AF]{2,10}/g)) {
+		const token = m[0].trim()
+		if (token.length >= 2 && !KOREAN_STOPWORDS.has(token)) out.push(token)
+	}
+	return out
+}
+
 export function computeRecurringTermHints(
 	samples: readonly ManifestSample[],
 	maxHints = 80,
@@ -193,7 +270,7 @@ export function computeRecurringTermHints(
 		const clean = term.trim().replace(/\s+/g, ' ')
 		if (!clean || clean.length < 2 || clean.length > 48) return
 		const key = clean.toLowerCase()
-		if (COMMON_STOPWORDS.has(key)) return
+		if (COMMON_STOPWORDS.has(key) || KOREAN_STOPWORDS.has(key)) return
 		const existing = byKey.get(key)
 		if (existing) {
 			existing.clips.add(sampleId)
@@ -207,7 +284,7 @@ export function computeRecurringTermHints(
 		for (const ent of sample.groundTruth.entities ?? []) {
 			addTerm(ent, sample.sampleId)
 		}
-		for (const cand of extractLatinEntityCandidates(sample.groundTruth.refFormatted)) {
+		for (const cand of extractMultilingualEntityCandidates(sample.groundTruth.refFormatted)) {
 			addTerm(cand, sample.sampleId)
 		}
 	}
@@ -228,29 +305,30 @@ export function selectGlossaryEvidenceSamples(
 	)
 	if (speech.length <= maxSamples) return speech
 
-	// Group by slice to preserve domain diversity, picking entity-richest clips first in each slice.
-	const bySlice = new Map<string, ManifestSample[]>()
+	// Stratify by (language bucket, slice) so multilingual and non-Latin slices get balanced representation.
+	const byStratum = new Map<string, ManifestSample[]>()
 	for (const s of speech) {
-		const key = s.tags.slice || 'default'
-		const list = bySlice.get(key) ?? []
+		const lang = resolveSampleLanguageBuckets(s).join('+') || s.groundTruth.language || 'unknown'
+		const key = `${lang}:${s.tags.slice || 'default'}`
+		const list = byStratum.get(key) ?? []
 		list.push(s)
-		bySlice.set(key, list)
+		byStratum.set(key, list)
 	}
 
 	const scoreSample = (s: ManifestSample) =>
 		(s.groundTruth.entities?.length ?? 0) * 4 +
-		extractLatinEntityCandidates(s.groundTruth.refFormatted).length
+		extractMultilingualEntityCandidates(s.groundTruth.refFormatted).length
 
-	for (const list of bySlice.values()) {
+	for (const list of byStratum.values()) {
 		list.sort((a, b) => scoreSample(b) - scoreSample(a) || a.sampleId.localeCompare(b.sampleId))
 	}
 
 	const selected: ManifestSample[] = []
-	const sliceLists = [...bySlice.values()]
+	const strata = [...byStratum.keys()].sort().map((k) => byStratum.get(k) ?? [])
 	let round = 0
 	while (selected.length < maxSamples) {
 		let added = false
-		for (const list of sliceLists) {
+		for (const list of strata) {
 			const item = list[round]
 			if (item) {
 				selected.push(item)
@@ -266,6 +344,7 @@ export function selectGlossaryEvidenceSamples(
 
 export function parseGlossaryExtractionResponse(rawText: string): {
 	terms: string[]
+	entries?: SuiteGlossaryEntry[]
 	summary: string
 } {
 	const cleaned = rawText
@@ -280,6 +359,7 @@ export function parseGlossaryExtractionResponse(rawText: string): {
 	}
 	const parsed = JSON.parse(cleaned.slice(startIdx, endIdx + 1)) as {
 		terms?: unknown
+		entries?: unknown
 		summary?: unknown
 	}
 	if (!Array.isArray(parsed.terms)) {
@@ -287,8 +367,29 @@ export function parseGlossaryExtractionResponse(rawText: string): {
 	}
 	const rawTerms = parsed.terms.filter((item): item is string => typeof item === 'string')
 	const terms = sanitizeGlossaryTerms(rawTerms)
+	const entries = Array.isArray(parsed.entries)
+		? normalizeGlossaryEntries(parsed.entries as SuiteGlossaryEntry[]).filter((e) =>
+				terms.some((t) => t.toLowerCase() === e.term.toLowerCase()),
+			)
+		: undefined
 	const summary = typeof parsed.summary === 'string' ? parsed.summary.trim().slice(0, 600) : ''
-	return { terms, summary }
+	return { terms, ...(entries && entries.length > 0 ? { entries } : {}), summary }
+}
+
+export function verifyExtractedGlossaryTerms(
+	terms: readonly string[],
+	samples: readonly ManifestSample[],
+	entries?: readonly SuiteGlossaryEntry[],
+): string[] {
+	const report = lintSuiteGlossary({ terms, entries, samples })
+	const blocked = new Set<string>()
+	for (const err of report.errors) {
+		if (err.term) blocked.add(err.term.toLowerCase())
+	}
+	for (const warn of report.warnings) {
+		if (warn.code === 'zero_hit' && warn.term) blocked.add(warn.term.toLowerCase())
+	}
+	return terms.filter((t) => !blocked.has(t.toLowerCase()))
 }
 
 export async function extractDatasetGlossary(params: {
@@ -371,11 +472,13 @@ export async function extractDatasetGlossary(params: {
 
 	const content = extractChatCompletionContent(await res.text())
 	const parsed = parseGlossaryExtractionResponse(content)
+	const verified = verifyExtractedGlossaryTerms(parsed.terms, bundle.samples, parsed.entries)
+	const finalTerms = verified.length > 0 ? verified : parsed.terms
 	return params.evalDb.upsertDatasetGlossary({
 		datasetId: params.datasetId,
-		terms: parsed.terms,
+		terms: finalTerms,
 		source: 'ai',
-		summary: parsed.summary || `AI-extracted ${parsed.terms.length} recurring domain terms.`,
+		summary: parsed.summary || `AI-extracted ${finalTerms.length} recurring domain terms.`,
 		modelUsed: usedModel,
 	})
 }

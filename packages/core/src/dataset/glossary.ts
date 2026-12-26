@@ -111,6 +111,7 @@ const BANNED_GENERIC_TERMS = new Set([
 	'release',
 	'deadline',
 	'upgrade',
+	'discover',
 	'ai',
 	'it',
 	'ok',
@@ -127,7 +128,130 @@ const BANNED_GENERIC_TERMS = new Set([
 	'童星',
 	'分镜',
 	'老年妆',
+	'瘫痪',
+	'气喘',
 ])
+
+export function normalizeGlossaryLangTag(raw?: string): string | undefined {
+	if (!raw) return undefined
+	const cleaned = raw.trim().toLowerCase().replace(/_/g, '-')
+	if (!cleaned || cleaned === 'none') return undefined
+	if (cleaned === 'all' || cleaned === 'common' || cleaned === 'shared' || cleaned === '*') {
+		return 'all'
+	}
+	if (
+		cleaned === 'zh-tw' ||
+		cleaned === 'zh-hk' ||
+		cleaned === 'zh-mo' ||
+		cleaned === 'zh-hant' ||
+		cleaned === 'hant'
+	) {
+		return 'zh-hant'
+	}
+	if (
+		cleaned === 'zh-cn' ||
+		cleaned === 'zh-sg' ||
+		cleaned === 'zh-hans' ||
+		cleaned === 'hans' ||
+		cleaned === 'zh'
+	) {
+		return 'zh-hans'
+	}
+	if (cleaned === 'yue' || cleaned === 'zh-yue') return 'yue'
+	if (cleaned === 'multi' || cleaned === 'auto' || cleaned === 'unknown') return 'multi'
+	const parts = cleaned.split('-').filter(Boolean)
+	if (parts.length >= 2 && (parts[1] === 'en' || parts[parts.length - 1] === 'en')) {
+		return cleaned
+	}
+	return parts[0]
+}
+
+export function resolveSampleLanguageBuckets(sample: ManifestSample): string[] {
+	if (sample.groundTruth.isNonSpeechFixture) return []
+	const raw = (sample.groundTruth.language ?? '').trim().toLowerCase().replace(/_/g, '-')
+	const expectedScript = sample.groundTruth.probeContract?.expectedScript
+	if (expectedScript === 'Hant') {
+		return raw === 'zh-en' || raw === 'en-zh' ? ['zh-hant', 'en'] : ['zh-hant']
+	}
+	if (expectedScript === 'Hans') {
+		return raw === 'zh-en' || raw === 'en-zh' ? ['zh-hans', 'en'] : ['zh-hans']
+	}
+	if (!raw || raw === 'none') return []
+	if (raw === 'multi' || raw === 'auto' || raw === 'unknown') return ['__all__']
+	if (raw === 'zh-en' || raw === 'en-zh') return ['zh-hans', 'en']
+	const csMatch = /^([a-z]{2,3})(?:-[a-z]{2})?-en(?:-[a-z]{2})?$/.exec(raw)
+	if (csMatch?.[1] && csMatch[1] !== 'en') {
+		const primary = normalizeGlossaryLangTag(csMatch[1])
+		return primary ? [primary, 'en'] : ['en']
+	}
+	const norm = normalizeGlossaryLangTag(raw)
+	return norm ? [norm] : []
+}
+
+function parseEntryLangSet(raw?: string): Set<string> {
+	if (!raw?.trim()) return new Set(['all'])
+	const out = new Set<string>()
+	for (const part of raw.split(',')) {
+		const norm = normalizeGlossaryLangTag(part)
+		if (norm) out.add(norm)
+	}
+	return out.size > 0 ? out : new Set(['all'])
+}
+
+export function resolveSampleHotwords(params: {
+	sample: ManifestSample
+	hotwords?: readonly string[]
+	entries?: readonly SuiteGlossaryEntry[]
+}): { bucketKey: string; hotwords: string[] } {
+	if (params.sample.groundTruth.isNonSpeechFixture) {
+		return { bucketKey: '__non_speech__', hotwords: [] }
+	}
+	if (!params.hotwords || params.hotwords.length === 0) {
+		return { bucketKey: '__none__', hotwords: [] }
+	}
+	const hasLangTags = Boolean(params.entries?.some((e) => Boolean(e.lang?.trim())))
+	if (!hasLangTags || !params.entries) {
+		return { bucketKey: '__flat__', hotwords: [...params.hotwords] }
+	}
+	const sampleBuckets = resolveSampleLanguageBuckets(params.sample)
+	if (sampleBuckets.length === 0) {
+		return { bucketKey: '__none__', hotwords: [] }
+	}
+	if (sampleBuckets.includes('__all__')) {
+		return { bucketKey: '__all__', hotwords: [...params.hotwords] }
+	}
+	const bucketSet = new Set(sampleBuckets)
+	const entryLangs = new Map<string, Set<string>>()
+	for (const entry of params.entries) {
+		const key = cleanGlossaryTerm(entry.term).toLowerCase()
+		if (!key) continue
+		const set = entryLangs.get(key) ?? new Set<string>()
+		for (const tag of parseEntryLangSet(entry.lang)) set.add(tag)
+		entryLangs.set(key, set)
+	}
+	const filtered: string[] = []
+	for (const term of params.hotwords) {
+		const key = cleanGlossaryTerm(term).toLowerCase()
+		const langs = entryLangs.get(key)
+		if (!langs || langs.has('all')) {
+			filtered.push(term)
+			continue
+		}
+		for (const lang of langs) {
+			if (bucketSet.has(lang)) {
+				filtered.push(term)
+				break
+			}
+		}
+	}
+	if (filtered.length === 0) {
+		return { bucketKey: '__none__', hotwords: [] }
+	}
+	return {
+		bucketKey: [...bucketSet].sort().join('+'),
+		hotwords: filtered,
+	}
+}
 
 const CJK_OR_KANA_OR_HANGUL_RE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
 const SENTENCE_PUNCT_RE = /[,，。；;?!！？]/
@@ -168,6 +292,7 @@ export function normalizeGlossaryEntries(
 				term,
 				tier,
 				category,
+				...(raw.lang?.trim() ? { lang: raw.lang.trim() } : {}),
 				...(raw.rationale?.trim() ? { rationale: raw.rationale.trim() } : {}),
 			},
 		})
@@ -481,9 +606,31 @@ export function lintSuiteGlossary(params: {
 	}
 
 	const speechSamples = params.samples.filter((s) => !s.groundTruth.isNonSpeechFixture)
+	const distinctLangs = new Set<string>()
+	for (const s of speechSamples) {
+		for (const b of resolveSampleLanguageBuckets(s)) {
+			if (b !== '__all__') distinctLangs.add(b)
+		}
+	}
+	const hasLangBucketEntries = Boolean(params.entries?.some((e) => Boolean(e.lang?.trim())))
+	if (distinctLangs.size >= 2 && uniqueTerms.length > 0 && !hasLangBucketEntries) {
+		warnings.push({
+			severity: 'warning',
+			code: 'unbucketed_multilingual',
+			detail: `Multilingual suite spans ${distinctLangs.size} language buckets (${[...distinctLangs].sort().join(', ')}) without per-entry lang tags`,
+		})
+	}
+	const entryLangsByTerm = new Map<string, Set<string>>()
+	if (params.entries) {
+		for (const e of params.entries) {
+			if (!e.lang?.trim()) continue
+			entryLangsByTerm.set(cleanGlossaryTerm(e.term).toLowerCase(), parseEntryLangSet(e.lang))
+		}
+	}
 	const sampleTexts = speechSamples.map((s) => ({
 		sampleId: s.sampleId,
 		slice: s.tags.slice || 'default',
+		langBuckets: new Set(resolveSampleLanguageBuckets(s)),
 		refLow: `${s.groundTruth.refFormatted ?? ''} ${s.groundTruth.refSpoken ?? ''}`.toLowerCase(),
 		entities: s.groundTruth.entities ?? [],
 	}))
@@ -496,7 +643,18 @@ export function lintSuiteGlossary(params: {
 	for (const term of uniqueTerms) {
 		let directHits = 0
 		let spelledHits = 0
+		const termLangs = entryLangsByTerm.get(term.toLowerCase())
 		for (const s of sampleTexts) {
+			if (termLangs && !termLangs.has('all') && !s.langBuckets.has('__all__')) {
+				let langOverlap = false
+				for (const tl of termLangs) {
+					if (s.langBuckets.has(tl)) {
+						langOverlap = true
+						break
+					}
+				}
+				if (!langOverlap) continue
+			}
 			const match = matchTermInLowerText(term, s.refLow)
 			if (match === 'direct') {
 				directHits++

@@ -6,6 +6,16 @@ import { join } from 'node:path'
 import type { DatasetCard, DatasetCatalog, ManifestSample } from '@speedo/shared'
 
 import { AzureMaiBatchAdapter } from '../../src/adapters/azure-mai-batch.ts'
+import {
+	DashScopeFunAsrAdapter,
+	resolveDashScopeHotwordWeight,
+} from '../../src/adapters/dashscope-fun-asr.ts'
+import {
+	buildBoundedHotwordPrompt,
+	OpenAiWhisperHttpAdapter,
+	WHISPER_INITIAL_PROMPT_SAFE_MAX_CHARS,
+	WHISPER_INITIAL_PROMPT_SAFE_MAX_TERMS,
+} from '../../src/adapters/openai-whisper-http.ts'
 import { listProviderDescriptors, resolveProviderAdapter } from '../../src/adapters/registry.ts'
 import { buildCanonicalPcm16MonoWav } from '../../src/audio/wav.ts'
 import { runSpeedoCli } from '../../src/cli/commands.ts'
@@ -14,7 +24,10 @@ import {
 	lintSuiteGlossary,
 	loadSuiteGlossaryFile,
 	normalizeGlossaryEntries,
+	normalizeGlossaryLangTag,
 	parseHotwordsInputFile,
+	resolveSampleHotwords,
+	resolveSampleLanguageBuckets,
 	SUITE_GLOSSARY_FILENAME,
 	syncAllSuiteGlossariesFromDisk,
 	syncSuiteGlossaryFromDisk,
@@ -23,13 +36,17 @@ import {
 import { sha256Hex } from '../../src/dataset/loader.ts'
 import { AppSettingsStore } from '../../src/db/app-settings.ts'
 import { EvalDatabase } from '../../src/db/eval-db.ts'
+import { executeEvaluationRun } from '../../src/harness/runner.ts'
 import {
 	computeRecurringTermHints,
 	extractDatasetGlossary,
+	extractMultilingualEntityCandidates,
 	parseGlossaryExtractionResponse,
 	sanitizeGlossaryTerms,
 	selectGlossaryEvidenceSamples,
+	verifyExtractedGlossaryTerms,
 } from '../../src/judge/glossary-extractor.ts'
+import { compareRunsClusteredBootstrap } from '../../src/scoring/bootstrap.ts'
 import { createSpeedoRouter } from '../../src/server/app.ts'
 
 const cleanupDirs: string[] = []
@@ -1041,5 +1058,370 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 			'MSAI',
 		])
 		expect(loadSuiteGlossaryFile(dsDir)?.terms).toEqual(['OneDrive', 'MSAI'])
+	})
+
+	test('Whisper safe P0 prompt cap, DashScope tiered weights, and symmetric bootstrap semantic guard', async () => {
+		const sixtyTerms = Array.from(
+			{ length: 60 },
+			(_, i) => `TermNumber${String(i + 1).padStart(2, '0')}`,
+		)
+		const bounded = buildBoundedHotwordPrompt(sixtyTerms, {
+			maxTerms: WHISPER_INITIAL_PROMPT_SAFE_MAX_TERMS,
+			maxChars: WHISPER_INITIAL_PROMPT_SAFE_MAX_CHARS,
+		})
+		expect(bounded.length).toBeLessThanOrEqual(WHISPER_INITIAL_PROMPT_SAFE_MAX_CHARS)
+		expect(bounded.split(', ').length).toBeLessThanOrEqual(WHISPER_INITIAL_PROMPT_SAFE_MAX_TERMS)
+		expect(bounded.startsWith('TermNumber01, TermNumber02')).toBe(true)
+
+		let whisperPrompt = ''
+		const whisper = new OpenAiWhisperHttpAdapter({
+			providerId: 'local-whisper-http',
+			baseUrl: 'http://127.0.0.1:37070/v1',
+			model: 'whisper-large-v3-turbo',
+			capabilities: { hotwordMechanism: 'initial_prompt' },
+			fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+				const form = init?.body as FormData
+				whisperPrompt = String(form.get('prompt') ?? '')
+				return new Response(JSON.stringify({ text: 'ok' }), { status: 200 })
+			}) as unknown as typeof globalThis.fetch,
+		})
+		let qwenPrompt = ''
+		const qwen = new OpenAiWhisperHttpAdapter({
+			providerId: 'qwen3-asr',
+			baseUrl: 'http://127.0.0.1:37070/v1',
+			model: 'qwen3-asr-1.7b',
+			capabilities: { hotwordMechanism: 'prompt', supportsWordTimestamps: false },
+			fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+				const form = init?.body as FormData
+				qwenPrompt = String(form.get('prompt') ?? '')
+				return new Response(JSON.stringify({ text: 'ok' }), { status: 200 })
+			}) as unknown as typeof globalThis.fetch,
+		})
+		const wav = buildCanonicalPcm16MonoWav(new Uint8Array(1600), 16000)
+		await whisper.transcribeBatch(
+			wav,
+			{ sampleId: 's1', durationMs: 100, sampleRate: 16000 },
+			{ hotwords: sixtyTerms },
+			new AbortController().signal,
+		)
+		await qwen.transcribeBatch(
+			wav,
+			{ sampleId: 's1', durationMs: 100, sampleRate: 16000 },
+			{ hotwords: sixtyTerms },
+			new AbortController().signal,
+		)
+		expect(whisperPrompt.length).toBeLessThanOrEqual(WHISPER_INITIAL_PROMPT_SAFE_MAX_CHARS)
+		expect(qwenPrompt.split(', ').length).toBe(60)
+
+		// DashScope prefix-tiered weights
+		expect(resolveDashScopeHotwordWeight(0)).toBe(5)
+		expect(resolveDashScopeHotwordWeight(49)).toBe(5)
+		expect(resolveDashScopeHotwordWeight(50)).toBe(3)
+		expect(resolveDashScopeHotwordWeight(149)).toBe(3)
+		expect(resolveDashScopeHotwordWeight(150)).toBe(2)
+
+		let capturedVocab: Array<{ text: string; weight: number }> = []
+		const funAdapter = new DashScopeFunAsrAdapter({
+			apiKey: 'sk-tier-test',
+			fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+				const body = JSON.parse(String(init?.body)) as {
+					input?: { action?: string; vocabulary?: Array<{ text: string; weight: number }> }
+				}
+				if (body.input?.action === 'list_vocabulary') {
+					return new Response(JSON.stringify({ output: { vocabulary_list: [] } }), { status: 200 })
+				}
+				if (body.input?.action === 'create_vocabulary') {
+					capturedVocab = body.input.vocabulary ?? []
+					return new Response(JSON.stringify({ output: { vocabulary_id: 'v1' } }), { status: 200 })
+				}
+				return new Response('err', { status: 400 })
+			}) as unknown as typeof globalThis.fetch,
+			wsFactory: () => {
+				throw new Error('stop-after-vocab')
+			},
+		})
+		const bigTerms = Array.from({ length: 160 }, (_, i) => `Entity${i + 1}`)
+		await expect(
+			funAdapter.transcribeBatch(
+				wav,
+				{ sampleId: 's1', durationMs: 100, sampleRate: 16000 },
+				{ hotwords: bigTerms },
+				new AbortController().signal,
+			),
+		).rejects.toThrow(/stop-after-vocab/)
+		expect(capturedVocab[0]).toEqual({ text: 'Entity1', weight: 5 })
+		expect(capturedVocab[50]).toEqual({ text: 'Entity51', weight: 3 })
+		expect(capturedVocab[150]).toEqual({ text: 'Entity151', weight: 2 })
+
+		// Bootstrap symmetric semantic guard: never compare semantic-blended baseline against unjudged rule candidate
+		const samplesById = new Map<string, ManifestSample>()
+		const baseScores: Array<import('@speedo/shared').SampleScoreRecord> = []
+		const candScores: Array<import('@speedo/shared').SampleScoreRecord> = []
+		for (let i = 0; i < 10; i++) {
+			const sid = `s${i}`
+			const sample = makeSample({ sampleId: sid, slice: 's', text: 'a b c d e f g h i j' })
+			sample.tags.speakerId = `spk_${i}`
+			samplesById.set(sid, sample)
+			baseScores.push({
+				sampleId: sid,
+				callStatus: 'ok',
+				normS: 3,
+				normD: 0,
+				normI: 0,
+				normN: 10,
+				normErrorRate: 0.3,
+				extMetrics: { semErrorRate: 0.05 },
+			} as import('@speedo/shared').SampleScoreRecord)
+			candScores.push({
+				sampleId: sid,
+				callStatus: 'ok',
+				normS: 2,
+				normD: 0,
+				normI: 0,
+				normN: 10,
+				normErrorRate: 0.2,
+			} as import('@speedo/shared').SampleScoreRecord)
+		}
+		const asym = compareRunsClusteredBootstrap({
+			baselineRunId: 'b',
+			candidateRunId: 'c',
+			baselineScores: baseScores,
+			candidateScores: candScores,
+			samplesById,
+		})
+		expect(asym.baselineMer).toBeCloseTo(0.3, 4)
+		expect(asym.candidateMer).toBeCloseTo(0.2, 4)
+		expect(asym.verdict).toBe('statistically_better')
+	})
+
+	test('per-language & non-speech glossary bucketing, runner bucket isolation, and multilingual extractor', async () => {
+		expect(normalizeGlossaryLangTag('zh-TW')).toBe('zh-hant')
+		expect(normalizeGlossaryLangTag('zh-CN')).toBe('zh-hans')
+		expect(normalizeGlossaryLangTag('en-US')).toBe('en')
+		expect(normalizeGlossaryLangTag('all')).toBe('all')
+
+		const zhCn = makeSample({
+			sampleId: 'zh_cn',
+			slice: 'zh',
+			text: '我们在看《乌鸦与麻雀》和侯义伯。',
+		})
+		zhCn.groundTruth.language = 'zh-CN'
+		const zhTw = makeSample({ sampleId: 'zh_tw', slice: 'tw', text: '我們在看台灣新聞與台積電。' })
+		zhTw.groundTruth.language = 'zh-TW'
+		const ja = makeSample({
+			sampleId: 'ja_1',
+			slice: 'ja',
+			text: '本日はマイクロソフトと鳥取城北の話題。',
+		})
+		ja.groundTruth.language = 'ja'
+		const ko = makeSample({ sampleId: 'ko_1', slice: 'ko', text: '몬터규 지역 뉴스를 전합니다.' })
+		ko.groundTruth.language = 'ko'
+		const zhEn = makeSample({
+			sampleId: 'cs_1',
+			slice: 'cs',
+			text: '用 OneDrive 同步 侯义伯 资料。',
+		})
+		zhEn.groundTruth.language = 'zh-en'
+		const silence = makeSample({ sampleId: 'sil_1', slice: 'noise', text: '', isNonSpeech: true })
+
+		const entries: Array<import('@speedo/shared').SuiteGlossaryEntry> = [
+			{ term: '侯义伯', tier: 'P0', category: 'person', lang: 'zh-CN' },
+			{ term: '台積電', tier: 'P0', category: 'organization', lang: 'zh-TW' },
+			{ term: '鳥取城北', tier: 'P0', category: 'organization', lang: 'ja' },
+			{ term: '몬터규', tier: 'P0', category: 'location', lang: 'ko' },
+			{ term: 'OneDrive', tier: 'P0', category: 'product', lang: 'en' },
+			{ term: 'Speedo', tier: 'P1', category: 'product', lang: 'all' },
+		]
+		const allTerms = entries.map((e) => e.term)
+
+		expect(resolveSampleLanguageBuckets(zhCn)).toEqual(['zh-hans'])
+		expect(resolveSampleLanguageBuckets(zhTw)).toEqual(['zh-hant'])
+		expect(resolveSampleLanguageBuckets(zhEn)).toEqual(['zh-hans', 'en'])
+		expect(resolveSampleHotwords({ sample: silence, hotwords: allTerms, entries })).toEqual({
+			bucketKey: '__non_speech__',
+			hotwords: [],
+		})
+		expect(resolveSampleHotwords({ sample: zhCn, hotwords: allTerms, entries }).hotwords).toEqual([
+			'侯义伯',
+			'Speedo',
+		])
+		expect(resolveSampleHotwords({ sample: zhTw, hotwords: allTerms, entries }).hotwords).toEqual([
+			'台積電',
+			'Speedo',
+		])
+		// Comma-separated multi-lang tags (e.g. zh-TW,en for cross-script tech terms)
+		const multiLangEntries: Array<import('@speedo/shared').SuiteGlossaryEntry> = [
+			{ term: 'CoWoS-L', tier: 'P0', category: 'term', lang: 'zh-TW,en' },
+			{ term: '鳥取城北', tier: 'P0', category: 'organization', lang: 'ja' },
+		]
+		expect(
+			resolveSampleHotwords({
+				sample: zhTw,
+				hotwords: ['CoWoS-L', '鳥取城北'],
+				entries: multiLangEntries,
+			}).hotwords,
+		).toEqual(['CoWoS-L'])
+		expect(
+			resolveSampleHotwords({
+				sample: ja,
+				hotwords: ['CoWoS-L', '鳥取城北'],
+				entries: multiLangEntries,
+			}).hotwords,
+		).toEqual(['鳥取城北'])
+		expect(resolveSampleHotwords({ sample: ja, hotwords: allTerms, entries }).hotwords).toEqual([
+			'鳥取城北',
+			'Speedo',
+		])
+		expect(resolveSampleHotwords({ sample: zhEn, hotwords: allTerms, entries }).hotwords).toEqual([
+			'侯义伯',
+			'OneDrive',
+			'Speedo',
+		])
+
+		// Multilingual lint warns when lang tags are missing, and passes when bucketed
+		const unbucketedLint = lintSuiteGlossary({
+			terms: ['侯义伯', '鳥取城北'],
+			samples: [zhCn, ja],
+		})
+		expect(unbucketedLint.warnings.map((w) => w.code)).toContain('unbucketed_multilingual')
+		const bucketedLint = lintSuiteGlossary({
+			terms: ['侯义伯', '鳥取城北'],
+			entries: entries.slice(0, 3),
+			samples: [zhCn, ja],
+		})
+		expect(bucketedLint.warnings.map((w) => w.code)).not.toContain('unbucketed_multilingual')
+
+		// Multilingual candidate extractor picks up CJK titles, Katakana, and recurring Hangul
+		expect(extractMultilingualEntityCandidates('看《乌鸦与麻雀》和マイクロソフト与몬터규')).toEqual(
+			expect.arrayContaining(['乌鸦与麻雀', 'マイクロソフト', '몬터규']),
+		)
+		const ko2 = makeSample({ sampleId: 'ko_2', slice: 'ko', text: '다시 몬터규 소식입니다.' })
+		ko2.groundTruth.language = 'ko'
+		const multiHints = computeRecurringTermHints([ko, ko2], 20)
+		expect(multiHints.map((h) => h.term)).toContain('몬터규')
+		const verified = verifyExtractedGlossaryTerms(['侯义伯', 'PhantomTerm', 'Discover'], [zhCn, ja])
+		expect(verified).toEqual(['侯义伯'])
+
+		// Runner bucket execution: non-speech gets undefined hotwords, per-lang samples get isolated buckets
+		const dir = mkdtempSync(join(tmpdir(), 'speedo-bucket-run-'))
+		cleanupDirs.push(dir)
+		const dsId = 'multi-bucket-v1'
+		const dsDir = join(dir, 'datasets', dsId)
+		mkdirSync(join(dsDir, 'audio'), { recursive: true })
+		const wav = buildCanonicalPcm16MonoWav(new Uint8Array(1600), 16000)
+		const sha = sha256Hex(wav)
+		const runSamples = [zhCn, ja, silence]
+		for (const s of runSamples) {
+			s.audio.sha256 = sha
+			writeFileSync(join(dsDir, s.audio.relativePath), wav)
+		}
+		const manifestRaw = `${runSamples.map((s) => JSON.stringify(s)).join('\n')}\n`
+		writeFileSync(join(dsDir, 'manifest.jsonl'), manifestRaw)
+		const card: DatasetCard = {
+			datasetId: dsId,
+			name: 'Multi Bucket Suite',
+			version: '1.0.0',
+			description: 'Multilingual bucket test',
+			manifestFile: 'manifest.jsonl',
+			manifestSha256: sha256Hex(manifestRaw),
+			sampleCount: 3,
+			speechSampleCount: 2,
+			nonSpeechCount: 1,
+			mfaWordAlignedSamples: 0,
+			totalDurationMs: 3000,
+			audioFormat: '16kHz PCM16',
+			alignerInfo: 'none',
+			tierBreakdown: { tier0_smoke: 3 },
+			sliceBreakdown: { zh: 1, ja: 1, noise: 1 },
+			languageBreakdown: { 'zh-CN': 1, ja: 1, none: 1 },
+			createdAt: '2026-12-26T00:00:00Z',
+		}
+		writeFileSync(join(dsDir, 'dataset.json'), JSON.stringify(card, null, 2))
+		writeFileSync(
+			join(dir, 'datasets', 'catalog.json'),
+			JSON.stringify({
+				schemaVersion: '1.0',
+				updatedAt: '2026-12-26T00:00:00Z',
+				datasets: [
+					{
+						datasetId: dsId,
+						name: card.name,
+						version: card.version,
+						relativeDir: dsId,
+						manifestSha256: card.manifestSha256,
+						sampleCount: 3,
+						speechSampleCount: 2,
+						nonSpeechCount: 1,
+						mfaWordAlignedSamples: 0,
+						totalDurationMs: 3000,
+						tiers: card.tierBreakdown,
+						slices: card.sliceBreakdown,
+						languages: card.languageBreakdown,
+						createdAt: card.createdAt,
+					},
+				],
+			}),
+		)
+		writeSuiteGlossaryFile(dsDir, {
+			schemaVersion: '1.0',
+			datasetId: dsId,
+			version: '1.0.0',
+			source: 'manual',
+			summary: 'Bucketed test glossary',
+			updatedAt: '2026-12-26T00:00:00Z',
+			terms: ['侯义伯', '鳥取城北'],
+			entries: [
+				{ term: '侯义伯', tier: 'P0', category: 'person', lang: 'zh-CN' },
+				{ term: '鳥取城北', tier: 'P0', category: 'organization', lang: 'ja' },
+			],
+		})
+
+		const seenBySample = new Map<string, string[] | undefined>()
+		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
+		try {
+			await executeEvaluationRun({
+				datasetsRoot: join(dir, 'datasets'),
+				runsRoot: join(dir, 'runs'),
+				evalDb,
+				mode: 'batch',
+				selector: { datasetId: dsId },
+				invokeConfig: {
+					hotwords: ['侯义伯', '鳥取城北'],
+					hotwordSource: 'suite_glossary',
+					concurrency: 2,
+				},
+				adapter: {
+					providerId: 'mock-bucket',
+					adapterKind: 'mock',
+					displayName: 'Mock Bucket',
+					modelName: 'mock',
+					modelVersion: '1.0',
+					location: 'local',
+					capabilities: {
+						supportsBatch: true,
+						supportsStreaming: false,
+						supportsPartials: false,
+						supportsDiarization: false,
+						supportsWordTimestamps: false,
+						supportsContextualBiasing: true,
+						outputsFormattedText: true,
+						itnToggleable: false,
+						supportsCleanMode: false,
+						supportsCodeSwitching: true,
+						supportsAutoLid: true,
+						supportedSampleRates: [16000],
+					},
+					async transcribeBatch(_wav, meta, cfg) {
+						seenBySample.set(meta.sampleId, cfg.hotwords)
+						return { text: meta.sampleId === 'sil_1' ? '' : 'ok', rawPayload: {} }
+					},
+				},
+			})
+			expect(seenBySample.get('zh_cn')).toEqual(['侯义伯'])
+			expect(seenBySample.get('ja_1')).toEqual(['鳥取城北'])
+			expect(seenBySample.get('sil_1')).toBeUndefined()
+		} finally {
+			evalDb.close()
+		}
 	})
 })

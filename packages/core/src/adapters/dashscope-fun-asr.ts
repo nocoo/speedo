@@ -104,6 +104,13 @@ export function sanitizeDashScopeHotword(raw: string): string {
 	return raw.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim()
 }
 
+// Prefix-tiered weights preserve core P0 recall as glossaries scale toward 500 terms.
+export function resolveDashScopeHotwordWeight(rankIndex: number): number {
+	if (rankIndex < 50) return 5
+	if (rankIndex < 150) return 3
+	return 2
+}
+
 export function mergeDashScopeWords(rawWords?: readonly DashScopeWordItem[]): ReportedWordTiming[] {
 	if (!rawWords || rawWords.length === 0) return []
 	const out: ReportedWordTiming[] = []
@@ -245,7 +252,10 @@ export class DashScopeFunAsrAdapter implements AsrModelAdapter {
 					Authorization: `Bearer ${this.apiKey}`,
 					'Content-Type': 'application/json',
 				}
-				const vocabEntries = deduped.map((text) => ({ text, weight: 4 }))
+				const vocabEntries = deduped.map((text, index) => ({
+					text,
+					weight: resolveDashScopeHotwordWeight(index),
+				}))
 
 				let existingId = this.lastVocabId
 				if (!existingId) {

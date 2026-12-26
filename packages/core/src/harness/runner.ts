@@ -3,22 +3,24 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { cpus, freemem, hostname, platform, release, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import {
-	type AsrModelAdapter,
-	AUDIO_ARBITRATION_PROMPT_VERSION,
-	type BatchTraceFile,
-	type DatasetRunSelector,
-	type EvalInvokeConfig,
-	type EvalMode,
-	type EvalRunRecord,
-	type EvalRunStatus,
-	type ManifestSample,
-	type SampleCallStatus,
-	type StreamTraceRecord,
+import type {
+	AsrModelAdapter,
+	BatchTraceFile,
+	DatasetRunSelector,
+	EvalInvokeConfig,
+	EvalMode,
+	EvalRunRecord,
+	EvalRunStatus,
+	ManifestSample,
+	SampleCallStatus,
+	StreamTraceRecord,
+	SuiteGlossaryEntry,
 } from '@speedo/shared'
+import { AUDIO_ARBITRATION_PROMPT_VERSION } from '@speedo/shared'
 
 import { parseRiffPcm16MonoWav } from '../audio/wav.ts'
 import { resolveRunTraceDir } from '../config/paths.ts'
+import { loadSuiteGlossaryFile, resolveSampleHotwords } from '../dataset/glossary.ts'
 import {
 	loadDatasetBundle,
 	selectDatasetSamples,
@@ -264,6 +266,14 @@ export async function executeEvaluationRun(
 	}
 	options.onRunCreated?.(initialRun)
 
+	const suiteGlossaryEntries =
+		invokeConfig.hotwords &&
+		invokeConfig.hotwords.length > 0 &&
+		(invokeConfig.hotwordSource === 'suite_glossary' ||
+			invokeConfig.hotwordSource === 'suite_glossary+custom')
+			? loadSuiteGlossaryFile(bundle.datasetDir)?.entries
+			: undefined
+
 	if (!options.skipWarmup && options.adapter.warmup) {
 		const warmupSample =
 			samples.find((s) => !s.groundTruth.isNonSpeechFixture && s.audio.durationMs <= 12_000) ??
@@ -272,8 +282,17 @@ export async function executeEvaluationRun(
 			const warmupBytes = new Uint8Array(
 				readFileSync(join(bundle.datasetDir, warmupSample.audio.relativePath)),
 			)
+			const warmupResolved = resolveSampleHotwords({
+				sample: warmupSample,
+				hotwords: invokeConfig.hotwords,
+				entries: suiteGlossaryEntries,
+			})
+			const warmupConfig: EvalInvokeConfig = {
+				...invokeConfig,
+				hotwords: warmupResolved.hotwords.length > 0 ? warmupResolved.hotwords : undefined,
+			}
 			try {
-				await options.adapter.warmup(warmupBytes, invokeConfig)
+				await options.adapter.warmup(warmupBytes, warmupConfig)
 			} catch {
 				// Non-fatal warmup failure; real sample calls will capture concrete invocation errors
 			}
@@ -295,6 +314,7 @@ export async function executeEvaluationRun(
 			samples,
 			adapter: options.adapter,
 			invokeConfig,
+			glossaryEntries: suiteGlossaryEntries,
 			resume: Boolean(existingRun),
 			onSampleStart: options.onSampleStart,
 			onProgress: options.onProgress,
@@ -317,6 +337,7 @@ export async function executeEvaluationRun(
 			samples,
 			adapter: options.adapter,
 			invokeConfig,
+			glossaryEntries: suiteGlossaryEntries,
 			resume: Boolean(existingRun),
 			onSampleStart: options.onSampleStart,
 			onProgress: options.onProgress,
@@ -450,6 +471,36 @@ export function resolveBatchSampleTimeoutMs(
 	return Math.max(configuredTimeoutMs, Math.ceil(audioDurationMs * 0.6) + 60_000)
 }
 
+interface HotwordExecutionBucket {
+	bucketKey: string
+	hotwords: string[] | undefined
+	items: Array<{ sample: ManifestSample; orderIndex: number }>
+}
+
+function groupSamplesByHotwordBucket(
+	samples: readonly ManifestSample[],
+	hotwords: readonly string[] | undefined,
+	entries: readonly SuiteGlossaryEntry[] | undefined,
+): HotwordExecutionBucket[] {
+	const buckets = new Map<string, HotwordExecutionBucket>()
+	for (let i = 0; i < samples.length; i++) {
+		const sample = samples[i]
+		if (!sample) continue
+		const resolved = resolveSampleHotwords({ sample, hotwords, entries })
+		const existing = buckets.get(resolved.bucketKey)
+		if (existing) {
+			existing.items.push({ sample, orderIndex: i + 1 })
+		} else {
+			buckets.set(resolved.bucketKey, {
+				bucketKey: resolved.bucketKey,
+				hotwords: resolved.hotwords.length > 0 ? resolved.hotwords : undefined,
+				items: [{ sample, orderIndex: i + 1 }],
+			})
+		}
+	}
+	return [...buckets.values()]
+}
+
 async function runBatchTrack(params: {
 	runId: string
 	groupId: string | null
@@ -458,13 +509,13 @@ async function runBatchTrack(params: {
 	samples: readonly ManifestSample[]
 	adapter: AsrModelAdapter
 	invokeConfig: EvalInvokeConfig
+	glossaryEntries?: readonly SuiteGlossaryEntry[]
 	resume?: boolean
 	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
 }): Promise<{ reused: number; executed: number }> {
 	const concurrency = Math.max(1, params.invokeConfig.concurrency ?? 2)
 	const timeoutMs = params.invokeConfig.timeoutMs ?? 90_000
-	let cursor = 0
 	let finished = 0
 	let reused = 0
 	let executed = 0
@@ -474,13 +525,127 @@ async function runBatchTrack(params: {
 		throw new Error(`Adapter '${params.adapter.providerId}' does not implement transcribeBatch`)
 	}
 
-	const worker = async () => {
-		for (;;) {
-			const idx = cursor++
-			const sample = params.samples[idx]
-			if (!sample) return
-			if (params.resume && hasReusableSampleTrace(params.traceDir, 'batch', sample)) {
-				reused++
+	// Run each hotword bucket contiguously so single-slot vocab adapters (e.g. DashScope) never race across languages.
+	const buckets = groupSamplesByHotwordBucket(
+		params.samples,
+		params.invokeConfig.hotwords,
+		params.glossaryEntries,
+	)
+
+	for (const bucket of buckets) {
+		let cursor = 0
+		const worker = async () => {
+			for (;;) {
+				const item = bucket.items[cursor++]
+				if (!item) return
+				const { sample, orderIndex } = item
+				if (params.resume && hasReusableSampleTrace(params.traceDir, 'batch', sample)) {
+					reused++
+					finished++
+					const liveScore = scoreSingleStreamOrBatchSample({
+						runId: params.runId,
+						mode: 'batch',
+						traceDir: params.traceDir,
+						sample,
+						supportsPartials: false,
+					})
+					params.onProgress?.({
+						runId: params.runId,
+						groupId: params.groupId,
+						index: finished,
+						total: params.samples.length,
+						sample,
+						callStatus: liveScore.callStatus,
+						elapsedMs: 0,
+						previewText: liveScore.hypRaw ?? '',
+						normErrorRate: liveScore.normErrorRate,
+						fmtErrorRate: liveScore.fmtErrorRate,
+						ttftMs: null,
+						resumed: true,
+					})
+					continue
+				}
+				executed++
+				const wavPath = join(params.datasetDir, sample.audio.relativePath)
+				const wavBytes = new Uint8Array(readFileSync(wavPath))
+				const parsed = parseRiffPcm16MonoWav(wavBytes)
+
+				const startedAtIso = new Date().toISOString()
+				params.onSampleStart?.({
+					runId: params.runId,
+					groupId: params.groupId,
+					orderIndex,
+					total: params.samples.length,
+					sample,
+					startedAt: startedAtIso,
+				})
+				const t0 = performance.now()
+				const sampleTimeoutMs = resolveBatchSampleTimeoutMs(timeoutMs, parsed.durationMs)
+				const controller = new AbortController()
+				let timedOut = false
+				const timer = setTimeout(() => {
+					timedOut = true
+					controller.abort()
+				}, sampleTimeoutMs)
+
+				let trace: BatchTraceFile
+				try {
+					const sampleLang =
+						params.invokeConfig.forceSampleLocale &&
+						!sample.groundTruth.isNonSpeechFixture &&
+						sample.groundTruth.language &&
+						sample.groundTruth.language !== 'none'
+							? sample.groundTruth.language
+							: params.invokeConfig.language
+					const { hotwords: _unusedHotwords, ...baseConfig } = params.invokeConfig
+					const sampleConfig: EvalInvokeConfig = {
+						...baseConfig,
+						...(sampleLang ? { language: sampleLang } : {}),
+						timeoutMs: sampleTimeoutMs,
+						...(bucket.hotwords ? { hotwords: bucket.hotwords } : {}),
+					}
+					const output = await transcribeBatchFn.call(
+						params.adapter,
+						wavBytes,
+						{
+							sampleId: sample.sampleId,
+							durationMs: sample.audio.durationMs,
+							sampleRate: sample.audio.sampleRate,
+						},
+						sampleConfig,
+						controller.signal,
+					)
+					const elapsed = Number((performance.now() - t0).toFixed(3))
+					const hasText = output.text.trim().length > 0
+					const callStatus: SampleCallStatus =
+						!sample.groundTruth.isNonSpeechFixture && !hasText ? 'empty' : 'ok'
+					trace = {
+						kind: 'batch_trace',
+						sampleId: sample.sampleId,
+						startedAtIso,
+						wallElapsedMs: elapsed,
+						callStatus,
+						output,
+					}
+				} catch (err) {
+					const elapsed = Number((performance.now() - t0).toFixed(3))
+					const isTimeout = timedOut || (err instanceof DOMException && err.name === 'AbortError')
+					trace = {
+						kind: 'batch_trace',
+						sampleId: sample.sampleId,
+						startedAtIso,
+						wallElapsedMs: elapsed,
+						callStatus: isTimeout ? 'timeout' : 'error',
+						errorMessage: err instanceof Error ? err.message : String(err),
+					}
+				} finally {
+					clearTimeout(timer)
+				}
+
+				writeFileSync(
+					join(params.traceDir, `${sample.sampleId}.batch.json`),
+					`${JSON.stringify(trace, null, 2)}\n`,
+				)
 				finished++
 				const liveScore = scoreSingleStreamOrBatchSample({
 					runId: params.runId,
@@ -495,123 +660,20 @@ async function runBatchTrack(params: {
 					index: finished,
 					total: params.samples.length,
 					sample,
-					callStatus: liveScore.callStatus,
-					elapsedMs: 0,
-					previewText: liveScore.hypRaw ?? '',
+					callStatus: trace.callStatus,
+					elapsedMs: trace.wallElapsedMs,
+					previewText: trace.output?.text ?? '',
 					normErrorRate: liveScore.normErrorRate,
 					fmtErrorRate: liveScore.fmtErrorRate,
 					ttftMs: null,
-					resumed: true,
+					errorMessage: trace.errorMessage,
 				})
-				continue
 			}
-			executed++
-			const wavPath = join(params.datasetDir, sample.audio.relativePath)
-			const wavBytes = new Uint8Array(readFileSync(wavPath))
-			const parsed = parseRiffPcm16MonoWav(wavBytes)
-
-			const startedAtIso = new Date().toISOString()
-			params.onSampleStart?.({
-				runId: params.runId,
-				groupId: params.groupId,
-				orderIndex: idx + 1,
-				total: params.samples.length,
-				sample,
-				startedAt: startedAtIso,
-			})
-			const t0 = performance.now()
-			const sampleTimeoutMs = resolveBatchSampleTimeoutMs(timeoutMs, parsed.durationMs)
-			const controller = new AbortController()
-			let timedOut = false
-			const timer = setTimeout(() => {
-				timedOut = true
-				controller.abort()
-			}, sampleTimeoutMs)
-
-			let trace: BatchTraceFile
-			try {
-				const sampleLang =
-					params.invokeConfig.forceSampleLocale &&
-					!sample.groundTruth.isNonSpeechFixture &&
-					sample.groundTruth.language &&
-					sample.groundTruth.language !== 'none'
-						? sample.groundTruth.language
-						: params.invokeConfig.language
-				const sampleConfig: EvalInvokeConfig = {
-					...params.invokeConfig,
-					...(sampleLang ? { language: sampleLang } : {}),
-					timeoutMs: sampleTimeoutMs,
-					...(params.invokeConfig.hotwords ? { hotwords: params.invokeConfig.hotwords } : {}),
-				}
-				const output = await transcribeBatchFn.call(
-					params.adapter,
-					wavBytes,
-					{
-						sampleId: sample.sampleId,
-						durationMs: sample.audio.durationMs,
-						sampleRate: sample.audio.sampleRate,
-					},
-					sampleConfig,
-					controller.signal,
-				)
-				const elapsed = Number((performance.now() - t0).toFixed(3))
-				const hasText = output.text.trim().length > 0
-				const callStatus: SampleCallStatus =
-					!sample.groundTruth.isNonSpeechFixture && !hasText ? 'empty' : 'ok'
-				trace = {
-					kind: 'batch_trace',
-					sampleId: sample.sampleId,
-					startedAtIso,
-					wallElapsedMs: elapsed,
-					callStatus,
-					output,
-				}
-			} catch (err) {
-				const elapsed = Number((performance.now() - t0).toFixed(3))
-				const isTimeout = timedOut || (err instanceof DOMException && err.name === 'AbortError')
-				trace = {
-					kind: 'batch_trace',
-					sampleId: sample.sampleId,
-					startedAtIso,
-					wallElapsedMs: elapsed,
-					callStatus: isTimeout ? 'timeout' : 'error',
-					errorMessage: err instanceof Error ? err.message : String(err),
-				}
-			} finally {
-				clearTimeout(timer)
-			}
-
-			writeFileSync(
-				join(params.traceDir, `${sample.sampleId}.batch.json`),
-				`${JSON.stringify(trace, null, 2)}\n`,
-			)
-			finished++
-			const liveScore = scoreSingleStreamOrBatchSample({
-				runId: params.runId,
-				mode: 'batch',
-				traceDir: params.traceDir,
-				sample,
-				supportsPartials: false,
-			})
-			params.onProgress?.({
-				runId: params.runId,
-				groupId: params.groupId,
-				index: finished,
-				total: params.samples.length,
-				sample,
-				callStatus: trace.callStatus,
-				elapsedMs: trace.wallElapsedMs,
-				previewText: trace.output?.text ?? '',
-				normErrorRate: liveScore.normErrorRate,
-				fmtErrorRate: liveScore.fmtErrorRate,
-				ttftMs: null,
-				errorMessage: trace.errorMessage,
-			})
 		}
-	}
 
-	const poolSize = Math.min(concurrency, params.samples.length)
-	await Promise.all(Array.from({ length: poolSize }, () => worker()))
+		const poolSize = Math.min(concurrency, bucket.items.length)
+		await Promise.all(Array.from({ length: poolSize }, () => worker()))
+	}
 	return { reused, executed }
 }
 
@@ -631,6 +693,7 @@ async function runStreamingTrack(params: {
 	samples: readonly ManifestSample[]
 	adapter: AsrModelAdapter
 	invokeConfig: EvalInvokeConfig
+	glossaryEntries?: readonly SuiteGlossaryEntry[]
 	resume?: boolean
 	onSampleStart?: (ev: SampleStartEvent) => void
 	onProgress?: (ev: SampleProgressEvent) => void
@@ -657,18 +720,230 @@ async function runStreamingTrack(params: {
 	const concurrency = Math.max(1, Math.min(8, Math.round(params.invokeConfig.concurrency ?? 1)))
 	let totalSentChunks = 0
 	let totalLateChunks = 0
-	let cursor = 0
 	let finished = 0
 	let reused = 0
 	let executed = 0
 
-	const worker = async () => {
-		for (;;) {
-			const idx = cursor++
-			const sample = params.samples[idx]
-			if (!sample) return
-			if (params.resume && hasReusableSampleTrace(params.traceDir, 'streaming', sample)) {
-				reused++
+	const buckets = groupSamplesByHotwordBucket(
+		params.samples,
+		params.invokeConfig.hotwords,
+		params.glossaryEntries,
+	)
+
+	for (const bucket of buckets) {
+		let cursor = 0
+		const worker = async () => {
+			for (;;) {
+				const item = bucket.items[cursor++]
+				if (!item) return
+				const { sample, orderIndex } = item
+				if (params.resume && hasReusableSampleTrace(params.traceDir, 'streaming', sample)) {
+					reused++
+					finished++
+					const liveScore = scoreSingleStreamOrBatchSample({
+						runId: params.runId,
+						mode: 'streaming',
+						traceDir: params.traceDir,
+						sample,
+						supportsPartials: params.adapter.capabilities.supportsPartials,
+					})
+					params.onProgress?.({
+						runId: params.runId,
+						groupId: params.groupId,
+						index: finished,
+						total: params.samples.length,
+						sample,
+						callStatus: liveScore.callStatus,
+						elapsedMs: 0,
+						previewText: liveScore.hypRaw ?? '',
+						normErrorRate: liveScore.normErrorRate,
+						fmtErrorRate: liveScore.fmtErrorRate,
+						ttftMs: liveScore.ttftMs,
+						resumed: true,
+					})
+					continue
+				}
+				executed++
+				const wavBytes = new Uint8Array(
+					readFileSync(join(params.datasetDir, sample.audio.relativePath)),
+				)
+				const parsed = parseRiffPcm16MonoWav(wavBytes)
+				const tracePath = join(params.traceDir, `${sample.sampleId}.stream.jsonl`)
+				writeFileSync(tracePath, '')
+				const appendRecord = (rec: StreamTraceRecord) => {
+					appendFileSync(tracePath, `${JSON.stringify(rec)}\n`)
+				}
+
+				const sampleTimeoutMs = resolveStreamingSampleTimeoutMs(timeoutMs, parsed.durationMs)
+				const controller = new AbortController()
+				let timedOut = false
+				const timer = setTimeout(() => {
+					timedOut = true
+					controller.abort()
+				}, sampleTimeoutMs)
+
+				const sampleStart = performance.now()
+				const startedAtIso = new Date().toISOString()
+				params.onSampleStart?.({
+					runId: params.runId,
+					groupId: params.groupId,
+					orderIndex,
+					total: params.samples.length,
+					sample,
+					startedAt: startedAtIso,
+				})
+				let callStatus: SampleCallStatus = 'ok'
+				let errorMessage: string | undefined
+				let latestText = ''
+				let sampleSent = 0
+				let sampleLate = 0
+
+				try {
+					const streamLang =
+						params.invokeConfig.forceSampleLocale &&
+						!sample.groundTruth.isNonSpeechFixture &&
+						sample.groundTruth.language &&
+						sample.groundTruth.language !== 'none'
+							? sample.groundTruth.language
+							: params.invokeConfig.language
+					const { hotwords: _unusedHotwords, ...baseConfig } = params.invokeConfig
+					const sampleConfig: EvalInvokeConfig = {
+						...baseConfig,
+						...(streamLang ? { language: streamLang } : {}),
+						...(bucket.hotwords ? { hotwords: bucket.hotwords } : {}),
+					}
+					const session = await openStreamFn.call(
+						params.adapter,
+						{
+							sampleId: sample.sampleId,
+							durationMs: parsed.durationMs,
+							sampleRate: parsed.sampleRate,
+						},
+						sampleConfig,
+						controller.signal,
+					)
+
+					const t0 = performance.now()
+					appendRecord({
+						kind: 'session_open',
+						sampleId: sample.sampleId,
+						t0MonoMs: Number(t0.toFixed(3)),
+						sampleRate: parsed.sampleRate,
+						chunkMs,
+					})
+
+					let recvSeq = 0
+					const receiverPromise = (async () => {
+						for await (const ev of session.events()) {
+							recvSeq++
+							latestText = ev.cumulativeText
+							if (ev.type === 'error') {
+								callStatus = 'error'
+								errorMessage = 'Stream error event emitted by provider'
+							}
+							appendRecord({
+								kind: 'event_recv',
+								seq: recvSeq,
+								recvOffsetMs: Number((ev.receivedAtMonoMs - t0).toFixed(3)),
+								eventType: ev.type,
+								isFinal: ev.isFinal,
+								...(ev.segmentId ? { segmentId: ev.segmentId } : {}),
+								cumulativeText: ev.cumulativeText,
+								...(ev.words ? { words: ev.words } : {}),
+								rawPayload: ev.rawPayload,
+							})
+						}
+					})()
+
+					const bytesPerChunk = Math.floor((parsed.sampleRate * 2 * chunkMs) / 1000)
+					const audioChunks: Array<{
+						bytes: Uint8Array
+						audioEndMs: number
+						isTail: boolean
+					}> = []
+					for (let off = 0; off < parsed.pcmBytes.byteLength; off += bytesPerChunk) {
+						const slice = parsed.pcmBytes.subarray(
+							off,
+							Math.min(parsed.pcmBytes.byteLength, off + bytesPerChunk),
+						)
+						const endBytes = off + slice.byteLength
+						const audioEndMs = Number(((endBytes / (parsed.sampleRate * 2)) * 1000).toFixed(3))
+						audioChunks.push({ bytes: slice, audioEndMs, isTail: false })
+					}
+
+					const tailChunkCount = Math.ceil(1000 / chunkMs)
+					const lastChunk = audioChunks[audioChunks.length - 1]
+					const baseAudioEnd = lastChunk ? lastChunk.audioEndMs : 0
+					for (let k = 1; k <= tailChunkCount; k++) {
+						audioChunks.push({
+							bytes: new Uint8Array(bytesPerChunk),
+							audioEndMs: Number((baseAudioEnd + k * chunkMs).toFixed(3)),
+							isTail: true,
+						})
+					}
+
+					// Monotonic absolute-time pacing anchored strictly to t0
+					for (let seq = 0; seq < audioChunks.length; seq++) {
+						if (controller.signal.aborted) break
+						const frame = audioChunks[seq]
+						if (!frame) continue
+						const dueMono = t0 + frame.audioEndMs
+						const waitMs = dueMono - performance.now()
+						if (waitMs > 0.5) {
+							await Bun.sleep(waitMs)
+						}
+						await session.sendAudioChunk(frame.bytes, seq)
+						const sentMono = performance.now()
+						const lagMs = Math.max(0, sentMono - dueMono)
+						sampleSent++
+						if (lagMs > lateThresholdMs) sampleLate++
+						appendRecord({
+							kind: 'chunk_sent',
+							seq,
+							audioEndMs: frame.audioEndMs,
+							dueOffsetMs: frame.audioEndMs,
+							sentOffsetMs: Number((sentMono - t0).toFixed(3)),
+							lagMs: Number(lagMs.toFixed(3)),
+							isTailSilence: frame.isTail,
+						})
+					}
+
+					if (timedOut) {
+						await session.abort()
+						throw new DOMException(
+							`Streaming sample timed out after ${sampleTimeoutMs}ms`,
+							'AbortError',
+						)
+					}
+
+					await session.finishAudio()
+					appendRecord({
+						kind: 'eos_sent',
+						sentOffsetMs: Number((performance.now() - t0).toFixed(3)),
+					})
+					await receiverPromise
+
+					if (callStatus === 'ok' && !sample.groundTruth.isNonSpeechFixture && !latestText.trim()) {
+						callStatus = 'empty'
+					}
+				} catch (err) {
+					const isTimeout = timedOut || (err instanceof DOMException && err.name === 'AbortError')
+					callStatus = isTimeout ? 'timeout' : 'error'
+					errorMessage = err instanceof Error ? err.message : String(err)
+				} finally {
+					clearTimeout(timer)
+				}
+
+				totalSentChunks += sampleSent
+				totalLateChunks += sampleLate
+				appendRecord({
+					kind: 'session_close',
+					callStatus,
+					...(errorMessage ? { errorMessage } : {}),
+					totalSentChunks: sampleSent,
+					lateChunks: sampleLate,
+				})
+
 				finished++
 				const liveScore = scoreSingleStreamOrBatchSample({
 					runId: params.runId,
@@ -683,218 +958,20 @@ async function runStreamingTrack(params: {
 					index: finished,
 					total: params.samples.length,
 					sample,
-					callStatus: liveScore.callStatus,
-					elapsedMs: 0,
-					previewText: liveScore.hypRaw ?? '',
+					callStatus,
+					elapsedMs: Number((performance.now() - sampleStart).toFixed(1)),
+					previewText: latestText,
 					normErrorRate: liveScore.normErrorRate,
 					fmtErrorRate: liveScore.fmtErrorRate,
 					ttftMs: liveScore.ttftMs,
-					resumed: true,
+					errorMessage,
 				})
-				continue
 			}
-			executed++
-			const wavBytes = new Uint8Array(
-				readFileSync(join(params.datasetDir, sample.audio.relativePath)),
-			)
-			const parsed = parseRiffPcm16MonoWav(wavBytes)
-			const tracePath = join(params.traceDir, `${sample.sampleId}.stream.jsonl`)
-			writeFileSync(tracePath, '')
-			const appendRecord = (rec: StreamTraceRecord) => {
-				appendFileSync(tracePath, `${JSON.stringify(rec)}\n`)
-			}
-
-			const sampleTimeoutMs = resolveStreamingSampleTimeoutMs(timeoutMs, parsed.durationMs)
-			const controller = new AbortController()
-			let timedOut = false
-			const timer = setTimeout(() => {
-				timedOut = true
-				controller.abort()
-			}, sampleTimeoutMs)
-
-			const sampleStart = performance.now()
-			const startedAtIso = new Date().toISOString()
-			params.onSampleStart?.({
-				runId: params.runId,
-				groupId: params.groupId,
-				orderIndex: idx + 1,
-				total: params.samples.length,
-				sample,
-				startedAt: startedAtIso,
-			})
-			let callStatus: SampleCallStatus = 'ok'
-			let errorMessage: string | undefined
-			let latestText = ''
-			let sampleSent = 0
-			let sampleLate = 0
-
-			try {
-				const streamLang =
-					params.invokeConfig.forceSampleLocale &&
-					!sample.groundTruth.isNonSpeechFixture &&
-					sample.groundTruth.language &&
-					sample.groundTruth.language !== 'none'
-						? sample.groundTruth.language
-						: params.invokeConfig.language
-				const session = await openStreamFn.call(
-					params.adapter,
-					{
-						sampleId: sample.sampleId,
-						durationMs: parsed.durationMs,
-						sampleRate: parsed.sampleRate,
-					},
-					streamLang ? { ...params.invokeConfig, language: streamLang } : params.invokeConfig,
-					controller.signal,
-				)
-
-				const t0 = performance.now()
-				appendRecord({
-					kind: 'session_open',
-					sampleId: sample.sampleId,
-					t0MonoMs: Number(t0.toFixed(3)),
-					sampleRate: parsed.sampleRate,
-					chunkMs,
-				})
-
-				let recvSeq = 0
-				const receiverPromise = (async () => {
-					for await (const ev of session.events()) {
-						recvSeq++
-						latestText = ev.cumulativeText
-						if (ev.type === 'error') {
-							callStatus = 'error'
-							errorMessage = 'Stream error event emitted by provider'
-						}
-						appendRecord({
-							kind: 'event_recv',
-							seq: recvSeq,
-							recvOffsetMs: Number((ev.receivedAtMonoMs - t0).toFixed(3)),
-							eventType: ev.type,
-							isFinal: ev.isFinal,
-							...(ev.segmentId ? { segmentId: ev.segmentId } : {}),
-							cumulativeText: ev.cumulativeText,
-							...(ev.words ? { words: ev.words } : {}),
-							rawPayload: ev.rawPayload,
-						})
-					}
-				})()
-
-				const bytesPerChunk = Math.floor((parsed.sampleRate * 2 * chunkMs) / 1000)
-				const audioChunks: Array<{
-					bytes: Uint8Array
-					audioEndMs: number
-					isTail: boolean
-				}> = []
-				for (let off = 0; off < parsed.pcmBytes.byteLength; off += bytesPerChunk) {
-					const slice = parsed.pcmBytes.subarray(
-						off,
-						Math.min(parsed.pcmBytes.byteLength, off + bytesPerChunk),
-					)
-					const endBytes = off + slice.byteLength
-					const audioEndMs = Number(((endBytes / (parsed.sampleRate * 2)) * 1000).toFixed(3))
-					audioChunks.push({ bytes: slice, audioEndMs, isTail: false })
-				}
-
-				const tailChunkCount = Math.ceil(1000 / chunkMs)
-				const lastChunk = audioChunks[audioChunks.length - 1]
-				const baseAudioEnd = lastChunk ? lastChunk.audioEndMs : 0
-				for (let k = 1; k <= tailChunkCount; k++) {
-					audioChunks.push({
-						bytes: new Uint8Array(bytesPerChunk),
-						audioEndMs: Number((baseAudioEnd + k * chunkMs).toFixed(3)),
-						isTail: true,
-					})
-				}
-
-				// Monotonic absolute-time pacing anchored strictly to t0
-				for (let seq = 0; seq < audioChunks.length; seq++) {
-					if (controller.signal.aborted) break
-					const frame = audioChunks[seq]
-					if (!frame) continue
-					const dueMono = t0 + frame.audioEndMs
-					const waitMs = dueMono - performance.now()
-					if (waitMs > 0.5) {
-						await Bun.sleep(waitMs)
-					}
-					await session.sendAudioChunk(frame.bytes, seq)
-					const sentMono = performance.now()
-					const lagMs = Math.max(0, sentMono - dueMono)
-					sampleSent++
-					if (lagMs > lateThresholdMs) sampleLate++
-					appendRecord({
-						kind: 'chunk_sent',
-						seq,
-						audioEndMs: frame.audioEndMs,
-						dueOffsetMs: frame.audioEndMs,
-						sentOffsetMs: Number((sentMono - t0).toFixed(3)),
-						lagMs: Number(lagMs.toFixed(3)),
-						isTailSilence: frame.isTail,
-					})
-				}
-
-				if (timedOut) {
-					await session.abort()
-					throw new DOMException(
-						`Streaming sample timed out after ${sampleTimeoutMs}ms`,
-						'AbortError',
-					)
-				}
-
-				await session.finishAudio()
-				appendRecord({
-					kind: 'eos_sent',
-					sentOffsetMs: Number((performance.now() - t0).toFixed(3)),
-				})
-				await receiverPromise
-
-				if (callStatus === 'ok' && !sample.groundTruth.isNonSpeechFixture && !latestText.trim()) {
-					callStatus = 'empty'
-				}
-			} catch (err) {
-				const isTimeout = timedOut || (err instanceof DOMException && err.name === 'AbortError')
-				callStatus = isTimeout ? 'timeout' : 'error'
-				errorMessage = err instanceof Error ? err.message : String(err)
-			} finally {
-				clearTimeout(timer)
-			}
-
-			totalSentChunks += sampleSent
-			totalLateChunks += sampleLate
-			appendRecord({
-				kind: 'session_close',
-				callStatus,
-				...(errorMessage ? { errorMessage } : {}),
-				totalSentChunks: sampleSent,
-				lateChunks: sampleLate,
-			})
-
-			finished++
-			const liveScore = scoreSingleStreamOrBatchSample({
-				runId: params.runId,
-				mode: 'streaming',
-				traceDir: params.traceDir,
-				sample,
-				supportsPartials: params.adapter.capabilities.supportsPartials,
-			})
-			params.onProgress?.({
-				runId: params.runId,
-				groupId: params.groupId,
-				index: finished,
-				total: params.samples.length,
-				sample,
-				callStatus,
-				elapsedMs: Number((performance.now() - sampleStart).toFixed(1)),
-				previewText: latestText,
-				normErrorRate: liveScore.normErrorRate,
-				fmtErrorRate: liveScore.fmtErrorRate,
-				ttftMs: liveScore.ttftMs,
-				errorMessage,
-			})
 		}
-	}
 
-	const poolSize = Math.min(concurrency, params.samples.length)
-	await Promise.all(Array.from({ length: poolSize }, () => worker()))
+		const poolSize = Math.min(concurrency, bucket.items.length)
+		await Promise.all(Array.from({ length: poolSize }, () => worker()))
+	}
 
 	const loopLag = probe.stop()
 	const lateChunkPct = totalSentChunks > 0 ? totalLateChunks / totalSentChunks : 0

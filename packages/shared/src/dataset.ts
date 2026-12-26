@@ -142,6 +142,7 @@ export interface SuiteGlossaryEntry {
 	term: string
 	tier: GlossaryTermTier
 	category: GlossaryTermCategory
+	lang?: string
 	rationale?: string
 }
 
@@ -170,6 +171,7 @@ export interface GlossaryLintIssue {
 		| 'substring_overlap'
 		| 'diacritic_term'
 		| 'uncovered_slice'
+		| 'unbucketed_multilingual'
 	term?: string
 	detail: string
 }

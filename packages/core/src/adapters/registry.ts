@@ -30,7 +30,11 @@ import {
 	isAllowedLarkyGatewayUrl,
 } from './larky-auth.ts'
 import { DeterministicMockAdapter } from './mock.ts'
-import { OpenAiWhisperHttpAdapter } from './openai-whisper-http.ts'
+import {
+	OpenAiWhisperHttpAdapter,
+	WHISPER_INITIAL_PROMPT_SAFE_MAX_CHARS,
+	WHISPER_INITIAL_PROMPT_SAFE_MAX_TERMS,
+} from './openai-whisper-http.ts'
 import { SperoOdesaAdapter } from './spero-odesa.ts'
 
 export interface RegistryResolveOptions {
@@ -142,6 +146,8 @@ function makeLocalOpenAiHttpRegistration(opts: {
 	family: string
 	configGroup: ProviderConfigGroup
 	probeLabel: string
+	maxPromptTerms?: number
+	maxPromptChars?: number
 	pickConfig: (settings: SpeedoAppSettings) => LocalEngineSettings
 }): ProviderRegistration {
 	return {
@@ -189,6 +195,8 @@ function makeLocalOpenAiHttpRegistration(opts: {
 				baseUrl: cfg.baseUrl,
 				model: cfg.model,
 				capabilities: opts.capabilities,
+				maxPromptTerms: opts.maxPromptTerms,
+				maxPromptChars: opts.maxPromptChars,
 				fetchImpl: options?.fetchImpl,
 			})
 		},
@@ -1043,7 +1051,7 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 			supportsWordTimestamps: true,
 			supportsContextualBiasing: true,
 			hotwordMaxTerms: null,
-			hotwordLimitLabel: '224 tokens (~120 terms)',
+			hotwordLimitLabel: '224 tokens (safe P0 ≤35 terms / 300 chars)',
 			hotwordMechanism: 'initial_prompt',
 			outputsFormattedText: true,
 			itnToggleable: false,
@@ -1063,6 +1071,8 @@ const PROVIDER_REGISTRATIONS: ProviderRegistration[] = [
 		family: 'Whisper (MLX)',
 		configGroup: 'localWhisper',
 		probeLabel: 'Local Whisper',
+		maxPromptTerms: WHISPER_INITIAL_PROMPT_SAFE_MAX_TERMS,
+		maxPromptChars: WHISPER_INITIAL_PROMPT_SAFE_MAX_CHARS,
 		pickConfig: (s) => s.localWhisper,
 	}),
 	makeLocalOpenAiHttpRegistration({
