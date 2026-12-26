@@ -58,7 +58,7 @@ export function ListPager({
 							}
 						}}
 					>
-						<SelectTrigger size="sm" aria-label={t('pager.rowsPerPageAria')} className="w-[108px]">
+						<SelectTrigger size="sm" aria-label={t('pager.rowsPerPageAria')} className="w-27">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>

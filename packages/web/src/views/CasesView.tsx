@@ -416,7 +416,7 @@ export function CasesView({
 								onSyncUrl({ view: 'cases', datasetId: val })
 							}}
 						>
-							<SelectTrigger className="w-[280px] sm:w-[300px]">
+							<SelectTrigger className="w-70 sm:w-75">
 								<SelectValue placeholder={t('cases.filter.suitePlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -432,7 +432,7 @@ export function CasesView({
 							onClick={() => onLaunchSelector(casesFilterToRunSelector(filter))}
 							disabled={filteredSamples.length === 0}
 						>
-							<Play className="mr-1.5 size-3.5" />
+							<Play className="mr-1 size-3.5" />
 							{t('cases.action.runEvalCount', { count: filteredSamples.length })}
 						</Button>
 					</div>
@@ -447,7 +447,7 @@ export function CasesView({
 							value={filter.search}
 							onValueChange={(next) => updateFilter((prev) => ({ ...prev, search: next }))}
 							placeholder={t('cases.filter.searchPlaceholder')}
-							className="min-w-[220px] flex-1"
+							className="min-w-55 flex-1"
 						/>
 						<Select
 							value={filter.tier}
@@ -455,7 +455,7 @@ export function CasesView({
 								updateFilter((prev) => ({ ...prev, tier: v as DatasetTier | 'all' }))
 							}
 						>
-							<SelectTrigger className="w-[152px]">
+							<SelectTrigger className="w-38">
 								<SelectValue placeholder={t('cases.filter.tierPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -471,7 +471,7 @@ export function CasesView({
 							value={filter.language}
 							onValueChange={(v) => updateFilter((prev) => ({ ...prev, language: v }))}
 						>
-							<SelectTrigger className="w-[136px]">
+							<SelectTrigger className="w-34">
 								<SelectValue placeholder={t('cases.filter.langPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -492,7 +492,7 @@ export function CasesView({
 								}))
 							}
 						>
-							<SelectTrigger className="w-[148px]">
+							<SelectTrigger className="w-37">
 								<SelectValue placeholder={t('cases.title')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -507,7 +507,7 @@ export function CasesView({
 								updateFilter((prev) => ({ ...prev, alignment: v as CaseAlignmentFilter }))
 							}
 						>
-							<SelectTrigger className="w-[172px]">
+							<SelectTrigger className="w-43">
 								<SelectValue placeholder={t('cases.filter.alignPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -551,13 +551,13 @@ export function CasesView({
 					</div>
 
 					<div className="flex flex-wrap items-center justify-between gap-2 border-t border-basalt-border/60 pt-3">
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-2">
 							<Button
 								type="button"
 								size="sm"
 								variant={filter.slice === 'all' ? 'secondary' : 'outline'}
 								onClick={() => updateFilter((prev) => ({ ...prev, slice: 'all', subslice: 'all' }))}
-								className="gap-1.5"
+								className="gap-2"
 							>
 								<span>{t('cases.filter.all')}</span>
 								<CountPill count={samples.length} />
@@ -575,7 +575,7 @@ export function CasesView({
 											subslice: 'all',
 										}))
 									}
-									className="gap-1.5"
+									className="gap-2"
 								>
 									<span>{sliceName}</span>
 									<CountPill count={count} />
@@ -583,7 +583,7 @@ export function CasesView({
 							))}
 						</div>
 
-						<div className="flex shrink-0 flex-wrap items-center gap-1.5">
+						<div className="flex shrink-0 flex-wrap items-center gap-2">
 							<MetricPill
 								value={t('cases.filter.casesCount', { count: filteredSamples.length })}
 								tone="info"
@@ -626,7 +626,7 @@ export function CasesView({
 					</div>
 
 					{subsliceCounts.length > 1 ? (
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-2">
 							<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 								{t('cases.filter.subsliceLabel')}
 							</span>
@@ -650,7 +650,7 @@ export function CasesView({
 											subslice: prev.subslice === subName ? 'all' : subName,
 										}))
 									}
-									className="gap-1.5"
+									className="gap-2"
 								>
 									<span>{subName}</span>
 									<CountPill count={count} />
@@ -710,7 +710,7 @@ export function CasesView({
 								return (
 									<div
 										key={row.sampleId}
-										className={`flex items-center gap-2.5 px-basalt-card py-2.5 transition-colors ${
+										className={`flex items-center gap-3 px-basalt-card py-3 transition-colors ${
 											isSelected
 												? 'bg-basalt-selected text-basalt-selected-foreground'
 												: 'hover:bg-basalt-hover'
@@ -836,7 +836,7 @@ export function CasesView({
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="min-w-0">
-								<LayerCard.Title className="flex flex-wrap items-center gap-1.5">
+								<LayerCard.Title className="flex flex-wrap items-center gap-2">
 									{selectedSample ? (
 										<>
 											<Code className="text-basalt-md">{selectedSample.sampleId}</Code>
@@ -873,7 +873,7 @@ export function CasesView({
 									className="shrink-0"
 									onClick={() => onTestInPlayground(filter.datasetId, selectedSample.sampleId)}
 								>
-									<FlaskConical className="mr-1.5 size-3.5" />
+									<FlaskConical className="mr-1 size-3.5" />
 									{t('cases.inspector.playground')}
 								</Button>
 							) : null}
@@ -881,19 +881,19 @@ export function CasesView({
 
 						{selectedSample ? (
 							<LayerCard.Body className="space-y-4">
-								<div className="space-y-2.5">
+								<div className="space-y-3">
 									<div className="flex flex-wrap items-center justify-between gap-2">
-										<div className="flex flex-wrap items-center gap-1.5">
+										<div className="flex flex-wrap items-center gap-2">
 											<Button
 												type="button"
 												size="sm"
 												onClick={() => void handlePlaySample(selectedSample)}
 											>
-												<Play className="mr-1.5 size-3.5" />
+												<Play className="mr-1 size-3.5" />
 												{t('cases.inspector.play')}
 											</Button>
 											<Button type="button" size="sm" variant="outline" onClick={handleStopAudio}>
-												<Square className="mr-1.5 size-3.5" />
+												<Square className="mr-1 size-3.5" />
 												{t('cases.inspector.stop')}
 											</Button>
 											{playingState ? (
@@ -938,7 +938,7 @@ export function CasesView({
 									</div>
 
 									{speechWindow ? (
-										<div className="space-y-1.5">
+										<div className="space-y-2">
 											<div className="relative h-2 w-full overflow-hidden rounded-basalt-full bg-basalt-control">
 												<div
 													className="absolute top-0 h-full rounded-basalt-full bg-basalt-primary/70"
@@ -960,7 +960,7 @@ export function CasesView({
 									) : null}
 								</div>
 
-								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 									<div className="space-y-1 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 											{t('cases.inspector.formatted')}
@@ -971,7 +971,7 @@ export function CasesView({
 												: selectedSample.groundTruth.refFormatted}
 										</p>
 										{selectedSample.groundTruth.entities.length > 0 ? (
-											<div className="flex flex-wrap gap-1.5 pt-1">
+											<div className="flex flex-wrap gap-2 pt-1">
 												{selectedSample.groundTruth.entities.map((ent) => (
 													<InfoTooltip
 														key={ent}
@@ -1100,14 +1100,14 @@ export function CasesView({
 											{t('cases.history.empty')}
 										</p>
 									) : (
-										<div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+										<div className="max-h-56 space-y-2 overflow-y-auto pr-1">
 											{caseOutcomes.slice(0, 12).map(({ run, score }) => (
 												<div
 													key={run.runId}
-													className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs"
+													className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-3 py-2 text-basalt-xs"
 												>
-													<div className="flex flex-wrap items-center justify-between gap-1.5">
-														<div className="flex min-w-0 items-center gap-1.5">
+													<div className="flex flex-wrap items-center justify-between gap-2">
+														<div className="flex min-w-0 items-center gap-2">
 															<ModelChip providerId={run.providerId} size="sm" />
 															<InfoBadge
 																tone={run.mode === 'streaming' ? 'info' : 'neutral'}
@@ -1121,7 +1121,7 @@ export function CasesView({
 																</InfoBadge>
 															) : null}
 														</div>
-														<div className="flex items-center gap-1.5">
+														<div className="flex items-center gap-2">
 															{score.extMetrics?.semanticJudgeSeverity ? (
 																<InfoBadge
 																	tone={
@@ -1175,7 +1175,7 @@ export function CasesView({
 									/>
 								</div>
 
-								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-2.5 text-basalt-xs text-basalt-muted-foreground">
+								<div className="flex items-center justify-between border-t border-basalt-border/60 pt-3 text-basalt-xs text-basalt-muted-foreground">
 									<span>{t('cases.inspector.shortcuts')}</span>
 								</div>
 							</LayerCard.Body>

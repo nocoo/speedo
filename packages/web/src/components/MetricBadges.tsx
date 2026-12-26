@@ -401,7 +401,7 @@ export function RunBadge({
 							) : null}
 						</Button>
 					) : (
-						<span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap">
+						<span className="inline-flex cursor-default items-center gap-2 whitespace-nowrap">
 							<RunIdPill runId={runId} providerId={resolvedProviderId} showTooltip={false} />
 							{displayText ? (
 								<span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
@@ -415,11 +415,11 @@ export function RunBadge({
 					side="top"
 					align="start"
 					onClick={(e) => e.stopPropagation()}
-					className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+					className="w-85 overflow-hidden p-0 shadow-basalt-modal"
 				>
-					<div className="h-[2px] w-full" style={{ background: swatch.cssColor }} />
+					<div className="h-0.5 w-full" style={{ background: swatch.cssColor }} />
 
-					<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
+					<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-4">
 						<div className="flex min-w-0 items-start gap-3">
 							<div
 								className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 bg-basalt-background/85"
@@ -625,7 +625,7 @@ export function RunBadge({
 						) : null}
 					</Button>
 				) : (
-					<span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap">
+					<span className="inline-flex cursor-default items-center gap-2 whitespace-nowrap">
 						<RunIdPill
 							runId={runId}
 							providerId={resolvedProviderId}
@@ -644,9 +644,9 @@ export function RunBadge({
 				side="top"
 				align="start"
 				onClick={(e) => e.stopPropagation()}
-				className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+				className="w-85 overflow-hidden p-0 shadow-basalt-modal"
 			>
-				<div className="h-[2px] w-full" style={{ background: swatch.cssColor }} />
+				<div className="h-0.5 w-full" style={{ background: swatch.cssColor }} />
 
 				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-4">
 					<div className="flex min-w-0 items-start gap-3">
@@ -805,7 +805,7 @@ export function RunSelectOption({
 	const timeLabel = formatRunTimestamp(run.startedAt, run.runId)
 	const vocabInfo = getRunVocabInfo(run)
 	return (
-		<span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
+		<span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap leading-none">
 			<RunIdPill
 				runId={run.runId}
 				providerId={run.providerId}
@@ -912,7 +912,7 @@ export function SimpleMarkdownView({ markdown }: { markdown: string }) {
 					className={
 						level <= 2
 							? 'pt-2 text-basalt-lg font-semibold text-basalt-foreground'
-							: 'pt-1.5 text-basalt-base font-semibold text-basalt-foreground'
+							: 'pt-2 text-basalt-base font-semibold text-basalt-foreground'
 					}
 				>
 					{renderInlineMarkdown(headingText)}
@@ -979,7 +979,7 @@ export function SimpleMarkdownView({ markdown }: { markdown: string }) {
 			blocks.push(
 				<ul
 					key={`ul-${i}`}
-					className="list-disc space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed text-basalt-foreground"
+					className="list-disc space-y-2 pl-5 text-basalt-base leading-basalt-relaxed text-basalt-foreground"
 				>
 					{items.map((item) => (
 						<li key={item.key}>{renderInlineMarkdown(item.text)}</li>
@@ -999,7 +999,7 @@ export function SimpleMarkdownView({ markdown }: { markdown: string }) {
 			blocks.push(
 				<ol
 					key={`ol-${i}`}
-					className="list-decimal space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed text-basalt-foreground"
+					className="list-decimal space-y-2 pl-5 text-basalt-base leading-basalt-relaxed text-basalt-foreground"
 				>
 					{items.map((item) => (
 						<li key={item.key}>{renderInlineMarkdown(item.text)}</li>

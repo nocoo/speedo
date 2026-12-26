@@ -182,12 +182,12 @@ export function AiReportsView({
 				description={t('ai.description')}
 				actions={
 					<Button type="button" disabled={evaluating || !targetId} onClick={handleEvaluate}>
-						<Sparkles className="mr-1.5 size-3.5" />
+						<Sparkles className="mr-1 size-3.5" />
 						{evaluating ? t('ai.action.analyzing') : t('ai.action.runJudge')}
 					</Button>
 				}
 				filters={
-					<div className="flex w-full flex-wrap items-center gap-2.5">
+					<div className="flex w-full flex-wrap items-center gap-3">
 						<ToggleGroup
 							type="single"
 							value={scope}
@@ -226,7 +226,7 @@ export function AiReportsView({
 								syncAiUrl(scope, nextTarget, selectedEvalId)
 							}}
 						>
-							<SelectTrigger className="min-w-[320px] flex-1">
+							<SelectTrigger className="min-w-80 flex-1">
 								<SelectValue placeholder={t('ai.selectTarget')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -275,7 +275,7 @@ export function AiReportsView({
 						<LayerCard.Title>{t('ai.liveAnalysis')}</LayerCard.Title>
 					</LayerCard.Header>
 					<LayerCard.Body>
-						<pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap font-mono text-basalt-md leading-relaxed">
+						<pre className="max-h-64 overflow-y-auto whitespace-pre-wrap font-mono text-basalt-md leading-relaxed">
 							{aiDeltaText}
 						</pre>
 					</LayerCard.Body>
@@ -290,7 +290,7 @@ export function AiReportsView({
 							<CountPill count={evaluations.length} />
 						</LayerCard.Title>
 					</LayerCard.Header>
-					<LayerCard.Body className="space-y-2.5">
+					<LayerCard.Body className="space-y-3">
 						{evaluations.length === 0 ? (
 							<LayerCard.Empty title={t('ai.noReports')} />
 						) : (
@@ -304,7 +304,7 @@ export function AiReportsView({
 										setSelectedEvalId(ev.evalId)
 										syncAiUrl(scope, targetId, ev.evalId)
 									}}
-									className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
+									className="h-auto w-full flex-col items-start gap-2 px-3 py-3 text-left"
 								>
 									<div className="flex w-full items-center justify-between gap-2">
 										<InfoBadge
@@ -328,7 +328,7 @@ export function AiReportsView({
 										</span>
 									</div>
 									<div className="flex w-full items-center justify-between gap-2">
-										<div className="flex min-w-0 flex-1 items-center gap-1.5">
+										<div className="flex min-w-0 flex-1 items-center gap-2">
 											{ev.scope === 'run' ? (
 												<RunBadge runId={ev.targetId} interactive={false} disableHoverCard />
 											) : null}
@@ -351,7 +351,7 @@ export function AiReportsView({
 
 				<LayerCard className="xl:col-span-8">
 					<LayerCard.Header divided>
-						<div className="min-w-0 space-y-0.5">
+						<div className="min-w-0 space-y-1">
 							<LayerCard.Title>
 								{activeEval ? activeEval.title : t('ai.reportDefaultTitle')}
 							</LayerCard.Title>
@@ -364,7 +364,7 @@ export function AiReportsView({
 					</LayerCard.Header>
 					{activeEval?.structured ? (
 						<LayerCard.Body className="space-y-5">
-							<div className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
+							<div className="space-y-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 								<div className="flex flex-wrap items-center gap-2">
 									<InfoBadge
 										tone={
@@ -380,7 +380,7 @@ export function AiReportsView({
 										{formatVerdictLabel(activeEval.structured.verdictLevel, locale)}
 									</InfoBadge>
 									{activeEval.structured.recommendedRunId ? (
-										<div className="flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
+										<div className="flex items-center gap-2 text-basalt-sm text-basalt-muted-foreground">
 											<span>{t('ai.winnerLabel')}</span>
 											<RunBadge runId={activeEval.structured.recommendedRunId} />
 										</div>
@@ -392,11 +392,11 @@ export function AiReportsView({
 							</div>
 
 							{activeEval.structured.rubricScores ? (
-								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.rubricTitle')}
 									</div>
-									<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+									<div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
 										{(
 											[
 												[t('ai.rubric.overall'), activeEval.structured.rubricScores.overall],
@@ -415,7 +415,7 @@ export function AiReportsView({
 											.map(([label, val]) => (
 												<div
 													key={label}
-													className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-2.5"
+													className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
 												>
 													<div className="text-basalt-xs text-basalt-muted-foreground">{label}</div>
 													<div className="text-basalt-md font-semibold tabular-nums">
@@ -429,7 +429,7 @@ export function AiReportsView({
 
 							{activeEval.structured.unexpectedBehaviors &&
 							activeEval.structured.unexpectedBehaviors.length > 0 ? (
-								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.unexpectedBehaviorsTitle')}
 									</div>
@@ -437,7 +437,7 @@ export function AiReportsView({
 										{activeEval.structured.unexpectedBehaviors.map((ub, idx) => (
 											<div
 												key={`${ub.behavior}-${idx}`}
-												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
+												className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3"
 											>
 												<div className="flex flex-wrap items-center justify-between gap-2">
 													<InfoTooltip
@@ -456,7 +456,7 @@ export function AiReportsView({
 												</div>
 												<p className="text-basalt-md leading-basalt-relaxed">{ub.assessment}</p>
 												{ub.sampleIds.length > 0 && fallbackRunIdForCitations ? (
-													<div className="flex flex-wrap gap-1.5">
+													<div className="flex flex-wrap gap-2">
 														{ub.sampleIds.map((sid) => (
 															<Button
 																key={sid}
@@ -464,7 +464,7 @@ export function AiReportsView({
 																size="sm"
 																variant="outline"
 																onClick={() => onReplaySample(fallbackRunIdForCitations, sid)}
-																className="h-auto gap-1.5 px-2 py-1"
+																className="h-auto gap-2 px-2 py-1"
 															>
 																<span>{t('leaderboard.table.replayBtn')}</span>
 																<Code className="text-basalt-xs">{sid}</Code>
@@ -483,7 +483,7 @@ export function AiReportsView({
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.strengthsTitle')}
 									</div>
-									<ul className="list-disc space-y-1.5 pl-5 text-basalt-base leading-basalt-relaxed">
+									<ul className="list-disc space-y-2 pl-5 text-basalt-base leading-basalt-relaxed">
 										{activeEval.structured.strengths.map((s, idx) => (
 											<li key={`${idx}-${s.slice(0, 12)}`}>{s}</li>
 										))}
@@ -492,14 +492,14 @@ export function AiReportsView({
 							) : null}
 
 							{activeEval.structured.rootCauses.length > 0 ? (
-								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.rootCausesTitle')}
 									</div>
 									{activeEval.structured.rootCauses.map((rc, idx) => (
 										<div
 											key={`${rc.category}-${idx}`}
-											className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+											className="space-y-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 										>
 											<div className="flex flex-wrap items-center gap-2">
 												<InfoBadge
@@ -527,7 +527,7 @@ export function AiReportsView({
 											</div>
 											<p className="text-basalt-base leading-basalt-relaxed">{rc.summary}</p>
 											{rc.sampleIds.length > 0 && fallbackRunIdForCitations ? (
-												<div className="flex flex-wrap gap-1.5">
+												<div className="flex flex-wrap gap-2">
 													{rc.sampleIds.map((sid) => (
 														<Button
 															key={sid}
@@ -535,7 +535,7 @@ export function AiReportsView({
 															size="sm"
 															variant="outline"
 															onClick={() => onReplaySample(fallbackRunIdForCitations, sid)}
-															className="h-auto gap-1.5 px-2 py-1"
+															className="h-auto gap-2 px-2 py-1"
 														>
 															<span>{t('leaderboard.table.replayBtn')}</span>
 															<Code className="text-basalt-xs">{sid}</Code>
@@ -550,7 +550,7 @@ export function AiReportsView({
 
 							{activeEval.structured.scenarioRouting &&
 							activeEval.structured.scenarioRouting.length > 0 ? (
-								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.routingTitle')}
 									</div>
@@ -558,7 +558,7 @@ export function AiReportsView({
 										{activeEval.structured.scenarioRouting.map((route, idx) => (
 											<div
 												key={`${route.scenario}-${idx}`}
-												className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+												className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 											>
 												<div className="text-basalt-md font-semibold">{route.scenario}</div>
 												<InfoBadge tone="info" variant="soft" tooltip={t('ai.routingTooltip')}>
@@ -574,11 +574,11 @@ export function AiReportsView({
 							) : null}
 
 							{activeEval.markdownReport ? (
-								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-sm font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.markdownReportTitle')}
 									</div>
-									<div className="max-h-[480px] overflow-y-auto rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
+									<div className="max-h-120 overflow-y-auto rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 										<SimpleMarkdownView markdown={activeEval.markdownReport} />
 									</div>
 								</div>

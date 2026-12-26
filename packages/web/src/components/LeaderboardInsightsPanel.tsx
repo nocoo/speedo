@@ -102,24 +102,24 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 						}
 						role={clickable ? 'button' : undefined}
 						tabIndex={clickable ? 0 : undefined}
-						className={`group flex flex-col gap-2.5 rounded-basalt-lg border border-basalt-border/80 bg-basalt-card p-3.5 transition-colors ${
+						className={`group flex flex-col gap-3 rounded-basalt-lg border border-basalt-border/80 bg-basalt-card p-4 transition-colors ${
 							clickable
 								? 'cursor-pointer hover:border-basalt-primary/50 hover:bg-basalt-card/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basalt-primary'
 								: ''
 						}`}
 					>
 						<div className="flex items-start justify-between gap-2">
-							<div className="min-w-0 space-y-0.5">
-								<div className="flex flex-wrap items-center gap-1.5">
+							<div className="min-w-0 space-y-1">
+								<div className="flex flex-wrap items-center gap-2">
 									<span
-										className={`inline-flex items-center gap-1 whitespace-nowrap rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-semibold ${accentBadgeClasses(card.accent)}`}
+										className={`inline-flex items-center gap-1 whitespace-nowrap rounded-basalt-sm border px-2 py-1 text-basalt-xs font-semibold ${accentBadgeClasses(card.accent)}`}
 									>
 										{renderScenarioIcon(card.id)}
 										<span>{card.title}</span>
 									</span>
 									{card.vocabBoosted ? (
 										<span
-											className={`inline-flex items-center whitespace-nowrap rounded-basalt-sm border px-1.5 py-0.5 text-basalt-xs font-medium ${TAG_COLORS.violet.className}`}
+											className={`inline-flex items-center whitespace-nowrap rounded-basalt-sm border px-2 py-1 text-basalt-xs font-medium ${TAG_COLORS.violet.className}`}
 										>
 											{t('leaderboard.vocab.plusVocab')}
 										</span>
@@ -142,7 +142,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 							</div>
 						</div>
 
-						<div className="mt-auto space-y-1 border-t border-basalt-border/50 pt-2.5">
+						<div className="mt-auto space-y-1 border-t border-basalt-border/50 pt-3">
 							<div className="flex min-w-0 items-center gap-2">
 								<span className="inline-flex size-6 shrink-0 items-center justify-center rounded-basalt-sm border border-basalt-border/70 bg-basalt-background/80">
 									<VendorLogo vendorId={card.vendorId} vendorName={card.vendorName} size={15} />

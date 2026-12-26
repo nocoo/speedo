@@ -364,7 +364,7 @@ export function TtsReplayStudioView({
 						/>
 						<div className="min-w-0">
 							<ModelLabel providerId={runSummary.run.providerId} size="sm" />
-							<div className="truncate font-basalt-mono text-[11px] text-basalt-muted-foreground">
+							<div className="truncate font-basalt-mono text-basalt-xs text-basalt-muted-foreground">
 								{runSummary.run.voiceId}
 							</div>
 						</div>
@@ -453,7 +453,7 @@ export function TtsReplayStudioView({
 							<SelectContent>
 								{completedRuns.map((r) => (
 									<SelectItem key={r.run.runId} value={r.run.runId}>
-										<span className="inline-flex items-center gap-1.5">
+										<span className="inline-flex items-center gap-2">
 											<ModelLabel providerId={r.run.providerId} size="sm" />
 											<span className="text-basalt-muted-foreground">
 												({r.run.voiceId}) · {r.run.datasetId}
@@ -481,7 +481,7 @@ export function TtsReplayStudioView({
 									.filter((r) => r.run.runId !== runId)
 									.map((r) => (
 										<SelectItem key={r.run.runId} value={r.run.runId}>
-											<span className="inline-flex items-center gap-1.5">
+											<span className="inline-flex items-center gap-2">
 												<ModelLabel providerId={r.run.providerId} size="sm" />
 												<span className="text-basalt-muted-foreground">({r.run.voiceId})</span>
 											</span>
@@ -536,7 +536,7 @@ export function TtsReplayStudioView({
 														: ''}
 												</div>
 												{m.significant ? (
-													<Badge tone="info" variant="soft" className="mt-1 text-[10px]">
+													<Badge tone="info" variant="soft" className="mt-1">
 														p &lt; 0.05
 													</Badge>
 												) : null}
@@ -579,7 +579,7 @@ export function TtsReplayStudioView({
 												<SelectItem value="sample_id">{t('tts.replay.sortSampleId')}</SelectItem>
 											</SelectContent>
 										</Select>
-										<div className="flex items-center gap-1.5 text-xs">
+										<div className="flex items-center gap-2 text-xs">
 											<Switch
 												id={onlyDefectsId}
 												size="sm"
@@ -676,7 +676,7 @@ export function TtsReplayStudioView({
 											</Badge>
 										) : null}
 									</div>
-									<div className="flex items-center gap-1.5">
+									<div className="flex items-center gap-2">
 										<Button
 											type="button"
 											variant="outline"
@@ -687,7 +687,7 @@ export function TtsReplayStudioView({
 											<ChevronLeft className="size-3.5" />
 											{t('tts.replay.prevBtn')}
 										</Button>
-										<span className="px-1.5 font-basalt-mono text-xs tabular-nums text-basalt-muted-foreground">
+										<span className="px-2 font-basalt-mono text-xs tabular-nums text-basalt-muted-foreground">
 											{currentSampleIdx + 1} / {sampleRows.length}
 										</span>
 										<Button
@@ -775,12 +775,12 @@ export function TtsReplayStudioView({
 										<span className="font-semibold text-basalt-foreground">
 											{t('tts.replay.ratingStudioTitle')}
 										</span>
-										<div className="flex items-center gap-1.5 text-xs text-basalt-muted-foreground">
+										<div className="flex items-center gap-2 text-xs text-basalt-muted-foreground">
 											<Kbd>0</Kbd>–<Kbd>5</Kbd> <Kbd>.</Kbd> <Kbd>N</Kbd>/<Kbd>P</Kbd>
 										</div>
 									</LayerCard.Header>
 									<LayerCard.Body className="space-y-4">
-										<div className="flex flex-wrap items-center gap-1.5">
+										<div className="flex flex-wrap items-center gap-2">
 											{RATING_STEPS.map((val) => (
 												<Button
 													key={val}
@@ -801,7 +801,7 @@ export function TtsReplayStudioView({
 												return (
 													<div
 														key={tag}
-														className="flex items-center gap-2 rounded-basalt-sm border border-basalt-border/60 px-2.5 py-1.5 text-xs"
+														className="flex items-center gap-2 rounded-basalt-sm border border-basalt-border/60 px-3 py-2 text-xs"
 													>
 														<Checkbox
 															id={tagCbId}
@@ -924,7 +924,7 @@ export function TtsReplayStudioView({
 												{currentRow.score.dnsmosOvrl !== null ||
 												currentRow.score.utmosScore !== null ||
 												currentRow.score.speakerSimRef !== null ? (
-													<div className="flex flex-wrap gap-1.5 pt-1 font-basalt-mono tabular-nums">
+													<div className="flex flex-wrap gap-2 pt-1 font-basalt-mono tabular-nums">
 														{currentRow.score.dnsmosOvrl !== null ? (
 															<Badge tone="neutral" variant="soft">
 																DNSMOS {currentRow.score.dnsmosOvrl.toFixed(2)}
@@ -963,7 +963,7 @@ export function TtsReplayStudioView({
 													</Badge>
 												) : null}
 											</LayerCard.Header>
-											<LayerCard.Body className="space-y-1.5 text-xs">
+											<LayerCard.Body className="space-y-2 text-xs">
 												<div className="text-basalt-muted-foreground">
 													{currentRow.score.sttHypRaw}
 												</div>
@@ -1051,7 +1051,7 @@ export function TtsReplayStudioView({
 									/>
 								</div>
 
-								<div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+								<div className="flex flex-wrap items-center justify-center gap-3 pt-1">
 									<Button
 										type="button"
 										disabled={submittingVote}

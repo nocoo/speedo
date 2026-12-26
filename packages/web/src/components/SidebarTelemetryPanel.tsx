@@ -84,14 +84,14 @@ export function SidebarTelemetryPanel({
 		return (
 			<section aria-label={t('telemetry.loadingAria')} className="speedo-telemetry-shell">
 				<div className="relative z-[1] overflow-hidden rounded-basalt-inherit border border-basalt-border/80 bg-basalt-card shadow-basalt-card">
-					<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-2.5 py-1.5">
-						<div className="flex items-center gap-1.5">
+					<div className="flex items-center justify-between gap-2 border-b border-basalt-border/60 px-3 py-2">
+						<div className="flex items-center gap-2">
 							<Skeleton variant="circle" width={8} height={8} />
 							<Skeleton variant="line" width={54} height={11} />
 						</div>
 						<Skeleton variant="line" width={64} height={11} />
 					</div>
-					<div className="space-y-1.5 border-b border-basalt-border/60 px-2.5 py-1.5">
+					<div className="space-y-2 border-b border-basalt-border/60 px-3 py-2">
 						<div className="flex items-center justify-between gap-2">
 							<Skeleton variant="line" width={72} height={10} />
 							<Skeleton variant="line" width={58} height={10} />
@@ -99,26 +99,26 @@ export function SidebarTelemetryPanel({
 						<Skeleton variant="block" width="100%" height={14} className="rounded-basalt-sm" />
 					</div>
 					<div className="grid grid-cols-2 divide-x divide-basalt-border/60 border-b border-basalt-border/60">
-						<div className="space-y-1 px-2.5 py-1.5">
+						<div className="space-y-1 px-3 py-2">
 							<Skeleton variant="line" width={42} height={10} />
 							<Skeleton variant="line" width={68} height={13} />
 						</div>
-						<div className="space-y-1 px-2.5 py-1.5">
+						<div className="space-y-1 px-3 py-2">
 							<Skeleton variant="line" width={42} height={10} />
 							<Skeleton variant="line" width={68} height={13} />
 						</div>
 					</div>
 					<div className="grid grid-cols-2 divide-x divide-basalt-border/60 border-b border-basalt-border/60">
-						<div className="space-y-1 px-2.5 py-1.5">
+						<div className="space-y-1 px-3 py-2">
 							<Skeleton variant="line" width={44} height={10} />
 							<Skeleton variant="line" width={68} height={13} />
 						</div>
-						<div className="space-y-1 px-2.5 py-1.5">
+						<div className="space-y-1 px-3 py-2">
 							<Skeleton variant="line" width={36} height={10} />
 							<Skeleton variant="line" width={60} height={13} />
 						</div>
 					</div>
-					<div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+					<div className="flex items-center justify-between gap-2 px-3 py-2">
 						<Skeleton variant="line" width={88} height={11} />
 						<Skeleton variant="circle" width={14} height={14} />
 					</div>
@@ -402,7 +402,7 @@ export function SidebarTelemetryPanel({
 					</Button>
 				</div>
 
-				<div className="flex items-center justify-between gap-2 border-t border-basalt-border/60 px-2.5 py-1">
+				<div className="flex items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1">
 					<Tooltip disableHoverableContent>
 						<TooltipTrigger asChild>
 							<span className="min-w-0 cursor-help truncate font-mono text-basalt-xs text-basalt-muted-foreground">

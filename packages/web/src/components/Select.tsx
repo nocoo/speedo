@@ -17,7 +17,7 @@ export { Select, SelectGroup, SelectLabel, SelectValue }
 export const SelectTrigger = forwardRef<HTMLButtonElement, SelectTriggerProps>(
 	function SelectTrigger({ className, size, ...props }, ref) {
 		const spanHeightClass =
-			size === 'sm' ? '[&>span]:h-[18px]' : size === 'lg' ? '[&>span]:h-7' : '[&>span]:h-6'
+			size === 'sm' ? '[&>span]:h-5' : size === 'lg' ? '[&>span]:h-7' : '[&>span]:h-6'
 		return (
 			<BasaltSelectTrigger
 				ref={ref}

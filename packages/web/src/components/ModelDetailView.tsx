@@ -188,7 +188,7 @@ export function ModelDetailView({
 			header: t('models.detail.suiteTable.colAvgMer'),
 			textAlign: 'end',
 			accessor: (s) => (
-				<div className="flex flex-col items-end gap-0.5">
+				<div className="flex flex-col items-end gap-1">
 					<MerBadge pct={s.avgNormMerPct} />
 					{s.avgSemMerPct !== null ? (
 						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -273,7 +273,7 @@ export function ModelDetailView({
 			accessor: (r) => {
 				const isExcluded = excludedSet.has(r.run.runId)
 				return (
-					<div className="flex flex-wrap items-center gap-1.5">
+					<div className="flex flex-wrap items-center gap-2">
 						<RunBadge
 							runId={r.run.runId}
 							providerId={r.run.providerId}
@@ -299,7 +299,7 @@ export function ModelDetailView({
 			id: 'suite',
 			header: t('models.detail.runsTable.colSuiteTrack'),
 			accessor: (r) => (
-				<div className="flex flex-wrap items-center gap-1.5">
+				<div className="flex flex-wrap items-center gap-2">
 					<SuiteChip datasetId={r.run.datasetId} size="sm" />
 					<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{t('models.detail.runsTable.casesCount', { count: r.run.selectedSampleCount })}
@@ -324,7 +324,7 @@ export function ModelDetailView({
 				const semMer = r.overall?.extMetrics?.semMer
 				const cer = r.overall?.extMetrics?.criticalErrorRate
 				return (
-					<div className="flex flex-col items-end gap-0.5">
+					<div className="flex flex-col items-end gap-1">
 						<MerBadge
 							rate={primaryMer}
 							prefix={semMer !== undefined && semMer !== null ? 'Uni' : 'Rule'}
@@ -365,7 +365,7 @@ export function ModelDetailView({
 			textAlign: 'end',
 			accessor: (r) =>
 				r.run.mode === 'streaming' ? (
-					<div className="flex flex-col items-end gap-0.5 text-basalt-xs tabular-nums">
+					<div className="flex flex-col items-end gap-1 text-basalt-xs tabular-nums">
 						<span>
 							TTFT{' '}
 							{r.overall?.ttftP50Ms !== null && r.overall?.ttftP50Ms !== undefined
@@ -432,7 +432,7 @@ export function ModelDetailView({
 			<WorkspacePageHeader
 				back={back ?? { label: t('models.detail.backToModels'), onClick: onBack }}
 				title={
-					<span className="inline-flex items-center gap-2.5">
+					<span className="inline-flex items-center gap-3">
 						<VendorLogo
 							vendorId={integration.vendorId}
 							vendorName={integration.vendorName}
@@ -450,7 +450,7 @@ export function ModelDetailView({
 							disabled={probing}
 							onClick={() => onProbe(provider.providerId)}
 						>
-							<Activity className="mr-1.5 size-3.5" />
+							<Activity className="mr-1 size-3.5" />
 							{probing
 								? t('models.catalog.actions.testing')
 								: probe?.ok
@@ -463,7 +463,7 @@ export function ModelDetailView({
 								onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))
 							}
 						>
-							<Play className="mr-1.5 size-3.5" />
+							<Play className="mr-1 size-3.5" />
 							{t('models.catalog.actions.runEval')}
 						</Button>
 					</div>
@@ -879,7 +879,7 @@ export function ModelDetailView({
 									</div>
 								</div>
 
-								<div className="space-y-1.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-2 border-t border-basalt-border/60 pt-3">
 									<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 										{t('models.inspector.overview.tags')}
 									</div>

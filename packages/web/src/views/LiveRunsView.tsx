@@ -504,7 +504,7 @@ export function LiveRunsView({
 			wrap: true,
 			accessor: (r) => (
 				<div className="space-y-1">
-					<div className="flex flex-wrap items-center gap-1.5">
+					<div className="flex flex-wrap items-center gap-2">
 						<ModelChip providerId={r.run.providerId} size="md" wrap />
 						<InfoBadge
 							tone={r.run.mode === 'streaming' ? 'info' : 'neutral'}
@@ -515,7 +515,7 @@ export function LiveRunsView({
 						</InfoBadge>
 						<VocabBadge run={r.run} />
 					</div>
-					<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+					<div className="flex flex-wrap items-center gap-2 text-basalt-xs text-basalt-muted-foreground">
 						<SuiteChip datasetId={r.run.datasetId} size="sm" wrap />
 						<span className="shrink-0 tabular-nums">
 							· {t('models.detail.runsTable.casesCount', { count: r.run.selectedSampleCount })}
@@ -534,7 +534,7 @@ export function LiveRunsView({
 				const semMer = r.overall?.extMetrics?.semMer
 				const cer = r.overall?.extMetrics?.criticalErrorRate
 				return (
-					<div className="flex flex-col items-end gap-0.5">
+					<div className="flex flex-col items-end gap-1">
 						<MerBadge
 							rate={primaryMer}
 							prefix={semMer !== undefined && semMer !== null ? 'Uni' : 'Rule'}
@@ -674,7 +674,7 @@ export function LiveRunsView({
 									</SelectContent>
 								</Select>
 								{activeDataset?.description?.trim() ? (
-									<p className="mt-1.5 line-clamp-2 text-basalt-xs leading-relaxed text-basalt-muted-foreground">
+									<p className="mt-2 line-clamp-2 text-basalt-xs leading-relaxed text-basalt-muted-foreground">
 										{activeDataset.description.trim()}
 									</p>
 								) : null}
@@ -688,7 +688,7 @@ export function LiveRunsView({
 												type="button"
 												size="sm"
 												variant="ghost"
-												className="h-auto px-1.5 py-0 text-basalt-xs"
+												className="h-auto px-2 py-0 text-basalt-xs"
 												onClick={() => setSelectedSlices([])}
 											>
 												{t('common.clear')}
@@ -740,7 +740,7 @@ export function LiveRunsView({
 						</div>
 
 						{preview ? (
-							<div className="flex flex-wrap items-center gap-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2">
+							<div className="flex flex-wrap items-center gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2">
 								<InfoBadge
 									tone="info"
 									variant="soft"
@@ -770,10 +770,10 @@ export function LiveRunsView({
 							</div>
 						) : null}
 
-						<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+						<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 							<div className="flex items-center justify-between gap-2">
 								<span className="text-basalt-base font-medium">{t('runs.builder.models')}</span>
-								<div className="flex items-center gap-1.5">
+								<div className="flex items-center gap-2">
 									<Button type="button" size="sm" variant="ghost" onClick={handleQueueAllBatch}>
 										{t('runs.builder.allBatch')}
 									</Button>
@@ -804,10 +804,10 @@ export function LiveRunsView({
 							{specs.map((spec, idx) => (
 								<div
 									key={spec.id}
-									className="flex flex-col gap-2 rounded-basalt-md border border-basalt-border/70 p-2.5"
+									className="flex flex-col gap-2 rounded-basalt-md border border-basalt-border/70 p-3"
 								>
 									<div className="flex items-center justify-between gap-2">
-										<div className="flex min-w-0 items-center gap-1.5">
+										<div className="flex min-w-0 items-center gap-2">
 											<CountPill
 												count={`#${idx + 1}`}
 												tooltip={t('runs.builder.queueOrderTooltip')}
@@ -896,9 +896,9 @@ export function LiveRunsView({
 										return (
 											<div className="space-y-2">
 												{activeGlossaryTerms.length > 0 ? (
-													<div className="flex items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/50 px-2.5 py-1.5">
+													<div className="flex items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/50 px-3 py-2">
 														<div className="min-w-0">
-															<div className="flex items-center gap-1.5">
+															<div className="flex items-center gap-2">
 																<BookOpen className="size-3.5 shrink-0 text-basalt-tag-violet-foreground" />
 																<span className="text-basalt-xs font-medium text-basalt-foreground whitespace-nowrap">
 																	{t('runs.builder.useSuiteGlossary', {
@@ -959,7 +959,7 @@ export function LiveRunsView({
 							<div className="space-y-2">
 								<div className="flex items-center gap-2">
 									<Select value={addMode} onValueChange={(v) => setAddMode(v as EvalMode)}>
-										<SelectTrigger className="w-[96px] shrink-0 [&>span]:truncate">
+										<SelectTrigger className="w-24 shrink-0 [&>span]:truncate">
 											<SelectValue />
 										</SelectTrigger>
 										<SelectContent>
@@ -1015,7 +1015,7 @@ export function LiveRunsView({
 							disabled={launching || !preview?.matchedCount || specs.length === 0}
 							onClick={() => setStage('plan')}
 						>
-							<Play className="mr-1.5 size-4" />
+							<Play className="mr-1 size-4" />
 							{specs.length > 1
 								? t('runs.builder.reviewGroupPlan', { count: specs.length })
 								: t('runs.builder.reviewPlan')}
@@ -1049,13 +1049,13 @@ export function LiveRunsView({
 									</InfoBadge>
 								</div>
 								<Button type="button" size="sm" variant="secondary" onClick={onOpenProgress}>
-									<Activity className="mr-1.5 size-3.5" />
+									<Activity className="mr-1 size-3.5" />
 									{t('runs.builder.openProgressPage')}
 								</Button>
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-3">
 								<div className="flex flex-wrap items-center justify-between gap-2">
-									<div className="flex flex-wrap items-center gap-1.5 text-basalt-md font-medium">
+									<div className="flex flex-wrap items-center gap-2 text-basalt-md font-medium">
 										{liveState.activeRunId ? (
 											<>
 												{liveState.activeGroupName ? (
@@ -1134,13 +1134,13 @@ export function LiveRunsView({
 									<CountPill count={groups.length} />
 								</div>
 							</LayerCard.Header>
-							<LayerCard.Body className="space-y-2.5">
+							<LayerCard.Body className="space-y-3">
 								{groups.map((grp) => (
 									<div
 										key={grp.groupId}
-										className="flex flex-wrap items-center justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+										className="flex flex-wrap items-center justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 									>
-										<div className="min-w-0 space-y-1.5">
+										<div className="min-w-0 space-y-2">
 											<div className="flex flex-wrap items-center gap-2">
 												<span className="truncate text-basalt-base font-semibold">{grp.name}</span>
 												<InfoBadge
@@ -1155,14 +1155,14 @@ export function LiveRunsView({
 													{formatRunTimestamp(grp.createdAt)}
 												</span>
 											</div>
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="flex flex-wrap items-center gap-2">
 												<SuiteChip datasetId={grp.datasetId} size="sm" />
 												{grp.runIds.map((rid) => (
 													<RunBadge key={rid} runId={rid} onClick={() => onOpenReplay(rid)} />
 												))}
 											</div>
 										</div>
-										<div className="flex shrink-0 items-center gap-1.5">
+										<div className="flex shrink-0 items-center gap-2">
 											{grp.runIds.length >= 2 && grp.runIds[0] && grp.runIds[1] ? (
 												<Button
 													type="button"

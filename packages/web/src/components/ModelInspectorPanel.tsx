@@ -431,11 +431,11 @@ export function ModelInspectorPanel({
 						)}
 						<div className="flex flex-wrap items-center gap-2 pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-								<Save className="mr-1.5 size-3.5" />
+								<Save className="mr-1 size-3.5" />
 								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 							<Button type="button" variant="outline" onClick={onSyncRoso}>
-								<RefreshCw className="mr-1.5 size-3.5" />
+								<RefreshCw className="mr-1 size-3.5" />
 								{t('models.catalog.actions.syncRoso')}
 							</Button>
 						</div>
@@ -512,7 +512,7 @@ export function ModelInspectorPanel({
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-								<Save className="mr-1.5 size-3.5" />
+								<Save className="mr-1 size-3.5" />
 								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
@@ -558,7 +558,7 @@ export function ModelInspectorPanel({
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-								<Save className="mr-1.5 size-3.5" />
+								<Save className="mr-1 size-3.5" />
 								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
@@ -604,7 +604,7 @@ export function ModelInspectorPanel({
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-								<Save className="mr-1.5 size-3.5" />
+								<Save className="mr-1 size-3.5" />
 								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
@@ -619,7 +619,7 @@ export function ModelInspectorPanel({
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-								<Save className="mr-1.5 size-3.5" />
+								<Save className="mr-1 size-3.5" />
 								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
@@ -642,7 +642,7 @@ export function ModelInspectorPanel({
 						</Field>
 						<div className="pt-1">
 							<Button type="button" disabled={saving} onClick={handleSaveConfig}>
-								<Save className="mr-1.5 size-3.5" />
+								<Save className="mr-1 size-3.5" />
 								{saving ? t('models.inspector.form.saving') : t('models.inspector.form.saveConfig')}
 							</Button>
 						</div>
@@ -658,7 +658,7 @@ export function ModelInspectorPanel({
 
 	const testBody = (
 		<div className="space-y-4">
-			<div className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
+			<div className="space-y-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
 				<div className="flex items-center justify-between gap-2">
 					<div>
 						<div className="text-basalt-md font-semibold">{t('models.inspector.probe.title')}</div>
@@ -673,7 +673,7 @@ export function ModelInspectorPanel({
 						disabled={probing}
 						onClick={() => onProbe(provider.providerId)}
 					>
-						<Activity className="mr-1.5 size-3.5" />
+						<Activity className="mr-1 size-3.5" />
 						{probing
 							? t('models.catalog.actions.testing')
 							: t('models.inspector.probe.testConnection')}
@@ -695,7 +695,7 @@ export function ModelInspectorPanel({
 
 			<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 				<div className="text-basalt-md font-semibold">{t('models.inspector.test.title')}</div>
-				<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<Field label={t('models.inspector.test.suite')}>
 						<Select value={testSuiteId} onValueChange={setTestSuiteId}>
 							<SelectTrigger className="[&>span]:truncate">
@@ -766,7 +766,7 @@ export function ModelInspectorPanel({
 					disabled={runningQuickTest || !testCaseId}
 					onClick={handleQuickTranscribe}
 				>
-					<Sparkles className="mr-1.5 size-4" />
+					<Sparkles className="mr-1 size-4" />
 					{runningQuickTest
 						? t('models.inspector.test.running')
 						: t('models.inspector.test.runQuick')}
@@ -775,7 +775,7 @@ export function ModelInspectorPanel({
 				{quickTestResult && quickOutput ? (
 					<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3">
 						<div className="flex flex-wrap items-center justify-between gap-2">
-							<div className="flex flex-wrap items-center gap-1.5">
+							<div className="flex flex-wrap items-center gap-2">
 								<InfoBadge
 									tone={getCallStatusTone(quickOutput.callStatus)}
 									variant="soft"
@@ -850,7 +850,7 @@ export function ModelInspectorPanel({
 					{provider.description}
 				</p>
 
-				<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 space-y-1.5">
+				<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3 space-y-2">
 					<div className="flex items-center justify-between gap-2">
 						<span className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 							{t('models.inspector.overview.refPricing')}
@@ -874,7 +874,7 @@ export function ModelInspectorPanel({
 					<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 						{t('models.inspector.overview.capabilities')}
 					</div>
-					<div className="flex flex-wrap gap-1.5">
+					<div className="flex flex-wrap gap-2">
 						<InfoBadge
 							tone={capabilities.supportsBatch ? 'success' : 'neutral'}
 							variant="soft"
@@ -1016,7 +1016,7 @@ export function ModelInspectorPanel({
 						<CountPill count={t('models.catalog.card.runsCount', { count: entry.runCount })} />
 					</div>
 					{entry.runCount > 0 ? (
-						<div className="space-y-2.5">
+						<div className="space-y-3">
 							<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
 								<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2">
 									<div className="text-basalt-xs text-basalt-muted-foreground">
@@ -1060,13 +1060,13 @@ export function ModelInspectorPanel({
 								</div>
 							</div>
 
-							<div className="space-y-1.5">
+							<div className="space-y-2">
 								{entry.recentRuns.map((r) => (
 									<div
 										key={r.run.runId}
-										className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-1.5"
+										className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-3 py-2"
 									>
-										<div className="flex min-w-0 items-center gap-1.5">
+										<div className="flex min-w-0 items-center gap-2">
 											<RunBadge
 												runId={r.run.runId}
 												providerId={r.run.providerId}
@@ -1100,7 +1100,7 @@ export function ModelInspectorPanel({
 				</div>
 
 				<div className="grid grid-cols-1 gap-3 border-t border-basalt-border/60 pt-3 sm:grid-cols-2">
-					<div className="space-y-1.5">
+					<div className="space-y-2">
 						<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 							{t('models.inspector.overview.languages', {
 								count: provider.supportedLanguages.length,
@@ -1119,7 +1119,7 @@ export function ModelInspectorPanel({
 							))}
 						</div>
 					</div>
-					<div className="space-y-1.5">
+					<div className="space-y-2">
 						<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 							{t('models.inspector.overview.tags')}
 						</div>
@@ -1150,7 +1150,7 @@ export function ModelInspectorPanel({
 		<LayerCard>
 			<LayerCard.Header divided>
 				<div className="min-w-0 space-y-1">
-					<div className="flex flex-wrap items-center gap-1.5">
+					<div className="flex flex-wrap items-center gap-2">
 						<VendorLogo
 							vendorId={integration.vendorId}
 							vendorName={integration.vendorName}
@@ -1161,7 +1161,7 @@ export function ModelInspectorPanel({
 						</span>
 					</div>
 					<LayerCard.Title className="truncate">{provider.displayName}</LayerCard.Title>
-					<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+					<div className="flex flex-wrap items-center gap-2 pt-1">
 						<Code className="text-basalt-xs">{provider.providerId}</Code>
 						<InfoBadge
 							tone={provider.location === 'local' ? 'neutral' : 'info'}
@@ -1182,7 +1182,7 @@ export function ModelInspectorPanel({
 						</InfoBadge>
 					</div>
 				</div>
-				<div className="flex shrink-0 items-center gap-1.5">
+				<div className="flex shrink-0 items-center gap-2">
 					{onOpenModelPage ? (
 						<Button
 							type="button"
@@ -1198,7 +1198,7 @@ export function ModelInspectorPanel({
 						size="sm"
 						onClick={() => onLaunchWithModel(provider.providerId, defaultModeForProvider(provider))}
 					>
-						<Play className="mr-1.5 size-3.5" />
+						<Play className="mr-1 size-3.5" />
 						{t('models.catalog.actions.runEval')}
 					</Button>
 				</div>

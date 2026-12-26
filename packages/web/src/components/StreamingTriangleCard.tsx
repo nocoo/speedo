@@ -126,7 +126,7 @@ function TriangleTooltip({
 
 	return (
 		<ChartTooltip style={{ minWidth: '16.5rem', maxWidth: '21rem' }}>
-			<div className="mb-1.5 flex items-center justify-between gap-2">
+			<div className="mb-2 flex items-center justify-between gap-2">
 				<span className="inline-flex min-w-0 items-center gap-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
 					<VendorLogo vendorId={datum.vendorId} vendorName={datum.vendorName} size={15} />
 					<span className="truncate">{datum.canonicalName}</span>
@@ -136,7 +136,7 @@ function TriangleTooltip({
 				</span>
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow
 					label={t('leaderboard.metric.unifiedMer')}
 					value={datum.normMerPct.toFixed(2)}
@@ -265,7 +265,7 @@ export function StreamingTriangleCard({
 			<LayerCard.Body>
 				<ChartFrame
 					ariaLabel={t('leaderboard.triangle.chartAriaLabel')}
-					size="h-[340px] w-full"
+					size="h-85 w-full"
 					legend={
 						<ChartLegend
 							items={[

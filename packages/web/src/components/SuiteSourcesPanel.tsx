@@ -197,7 +197,7 @@ export function SuiteSourcesPanel({
 				{sources.map((src) => (
 					<div
 						key={src.id}
-						className="flex flex-wrap items-center justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 px-3.5 py-2.5"
+						className="flex flex-wrap items-center justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 px-4 py-3"
 					>
 						<div className="min-w-0 flex-1 space-y-1">
 							<div className="flex flex-wrap items-center gap-2">
@@ -255,7 +255,7 @@ export function SuiteSourcesPanel({
 				))}
 			</div>
 
-			<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5 space-y-3">
+			<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4 space-y-3">
 				<div className="grid grid-cols-1 gap-3 md:grid-cols-12">
 					<div className="md:col-span-8">
 						<Field label={t('suites.sources.pathLabel')}>
@@ -287,7 +287,7 @@ export function SuiteSourcesPanel({
 								void handlePickNative()
 							}}
 						>
-							<FolderOpen className="mr-1.5 size-3.5" />
+							<FolderOpen className="mr-1 size-3.5" />
 							{t('suites.sources.pickNative')}
 						</Button>
 						<Button
@@ -298,7 +298,7 @@ export function SuiteSourcesPanel({
 								void openFolderBrowser()
 							}}
 						>
-							<Folder className="mr-1.5 size-3.5" />
+							<Folder className="mr-1 size-3.5" />
 							{t('suites.sources.browse')}
 						</Button>
 						<Button
@@ -310,7 +310,7 @@ export function SuiteSourcesPanel({
 								void handleReload()
 							}}
 						>
-							<RefreshCw className={`mr-1.5 size-3.5 ${reloading ? 'animate-spin' : ''}`} />
+							<RefreshCw className={`mr-1 size-3.5 ${reloading ? 'animate-spin' : ''}`} />
 							{t('suites.sources.reload')}
 						</Button>
 					</div>
@@ -322,7 +322,7 @@ export function SuiteSourcesPanel({
 							void handleAdd()
 						}}
 					>
-						<Plus className="mr-1.5 size-3.5" />
+						<Plus className="mr-1 size-3.5" />
 						{submitting ? t('suites.sources.adding') : t('suites.sources.addButton')}
 					</Button>
 				</div>
@@ -347,7 +347,7 @@ export function SuiteSourcesPanel({
 											type="button"
 											size="sm"
 											variant="ghost"
-											className="h-6 px-1.5 text-basalt-xs"
+											className="h-6 px-2 text-basalt-xs"
 											onClick={() => {
 												void handleNavigateFolder(seg.path)
 											}}
@@ -459,7 +459,7 @@ export function SuiteSourcesPanel({
 								setBrowserOpen(false)
 							}}
 						>
-							<Check className="mr-1.5 size-3.5" />
+							<Check className="mr-1 size-3.5" />
 							{t('suites.sources.browserSelectCurrent')}
 						</Button>
 					</DialogFooter>
@@ -492,7 +492,7 @@ export function SuiteSourcesPanel({
 						void handleReload()
 					}}
 				>
-					<RefreshCw className={`mr-1.5 size-3.5 ${reloading ? 'animate-spin' : ''}`} />
+					<RefreshCw className={`mr-1 size-3.5 ${reloading ? 'animate-spin' : ''}`} />
 					{t('suites.sources.reload')}
 				</Button>
 			</LayerCard.Header>

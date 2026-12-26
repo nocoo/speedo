@@ -202,7 +202,7 @@ export function RunDetailPanel({
 					type="button"
 					size="sm"
 					variant="ghost"
-					className="h-auto px-1 py-0.5"
+					className="h-auto px-1 py-1"
 					onClick={() => {
 						setSliceFilter((prev) => (prev === row.sliceLabel ? 'all' : row.sliceLabel))
 						setPage(1)
@@ -231,7 +231,7 @@ export function RunDetailPanel({
 			header: t('runs.builder.colUnifiedMer'),
 			textAlign: 'end',
 			accessor: (row) => (
-				<div className="flex flex-col items-end gap-0.5">
+				<div className="flex flex-col items-end gap-1">
 					<MerBadge pct={row.normMerPct} />
 					{row.semMerPct !== null ? (
 						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
@@ -284,7 +284,7 @@ export function RunDetailPanel({
 			textAlign: 'end',
 			accessor: (row) =>
 				run.mode === 'streaming' ? (
-					<div className="flex flex-col items-end gap-0.5 text-basalt-xs tabular-nums">
+					<div className="flex flex-col items-end gap-1 text-basalt-xs tabular-nums">
 						<span className="font-medium text-basalt-foreground">
 							{row.wfcP50Ms !== null && row.stableLatencyP50Ms !== null
 								? `${Math.round(row.wfcP50Ms)}→${Math.round(row.stableLatencyP50Ms)}ms${
@@ -300,7 +300,7 @@ export function RunDetailPanel({
 						</span>
 					</div>
 				) : (
-					<div className="flex flex-col items-end gap-0.5 text-basalt-xs tabular-nums">
+					<div className="flex flex-col items-end gap-1 text-basalt-xs tabular-nums">
 						<span className="text-basalt-sm font-medium">
 							{row.rtfxThroughput !== null ? `${row.rtfxThroughput.toFixed(1)}x` : '—'}
 						</span>
@@ -330,7 +330,7 @@ export function RunDetailPanel({
 	return (
 		<div className="space-y-basalt-layout">
 			<div className="flex flex-wrap items-end justify-between gap-3">
-				<div className="min-w-[280px] flex-1 max-w-xl">
+				<div className="min-w-70 flex-1 max-w-xl">
 					<Field label={t('runs.detail.runField')}>
 						<Select value={run.runId} onValueChange={onSelectRun}>
 							<SelectTrigger>
@@ -353,12 +353,12 @@ export function RunDetailPanel({
 							variant="outline"
 							onClick={() => onCompareWith(run.runId, comparePeerId)}
 						>
-							<ArrowLeftRight className="mr-1.5 size-3.5" />
+							<ArrowLeftRight className="mr-1 size-3.5" />
 							{t('runs.builder.compare')}
 						</Button>
 					) : null}
 					<Button type="button" variant="outline" onClick={() => onOpenBadCases(run.runId)}>
-						<FileWarning className="mr-1.5 size-3.5" />
+						<FileWarning className="mr-1 size-3.5" />
 						{t('runs.progress.badCases')}
 					</Button>
 					<Button
@@ -370,7 +370,7 @@ export function RunDetailPanel({
 						}}
 						disabled={runSamples.length === 0}
 					>
-						<Play className="mr-1.5 size-3.5" />
+						<Play className="mr-1 size-3.5" />
 						{t('runs.detail.openReplay')}
 					</Button>
 					{onTriggerSemanticJudge ? (
@@ -380,7 +380,7 @@ export function RunDetailPanel({
 							disabled={semanticJudging}
 							onClick={() => onTriggerSemanticJudge(run.runId)}
 						>
-							<Sparkles className="mr-1.5 size-3.5" />
+							<Sparkles className="mr-1 size-3.5" />
 							{semanticJudging
 								? t('runs.detail.judgingSemantics')
 								: overall?.extMetrics?.semMer !== undefined && overall.extMetrics.semMer !== null
@@ -396,7 +396,7 @@ export function RunDetailPanel({
 								disabled={audioArbitrating || disputedAudioCount === 0}
 								onClick={() => onTriggerAudioArbitration(run.runId)}
 							>
-								<Volume2 className="mr-1.5 size-3.5" />
+								<Volume2 className="mr-1 size-3.5" />
 								{audioArbitrating
 									? t('runs.detail.audioArbitrating')
 									: t('runs.detail.audioArbitrateCount', { count: disputedAudioCount })}
@@ -404,7 +404,7 @@ export function RunDetailPanel({
 						</InfoTooltip>
 					) : null}
 					<Button type="button" variant="secondary" onClick={() => onOpenAiEval('run', run.runId)}>
-						<Sparkles className="mr-1.5 size-3.5" />
+						<Sparkles className="mr-1 size-3.5" />
 						{t('runs.builder.aiJudge')}
 					</Button>
 				</div>
@@ -509,7 +509,7 @@ export function RunDetailPanel({
 					status={<ModelChip providerId={run.providerId} size="md" />}
 					subtitle={`${run.datasetId} · ${formatRunTimestamp(run.startedAt, run.runId)}`}
 					trendContent={
-						<div className="flex items-center gap-1.5">
+						<div className="flex items-center gap-2">
 							<InfoBadge
 								tone={run.mode === 'streaming' ? 'info' : 'neutral'}
 								variant="soft"
@@ -558,7 +558,7 @@ export function RunDetailPanel({
 						</div>
 					</LayerCard.Header>
 					<LayerCard.Body>
-						<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+						<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
 							{specialistCards.map((card) => (
 								<InfoTooltip
 									key={card.id}
@@ -566,7 +566,7 @@ export function RunDetailPanel({
 									tooltip={card.tooltip}
 								>
 									<div className="flex w-full flex-col justify-between rounded-basalt-md border border-basalt-border/70 bg-basalt-background/50 p-3 transition-colors hover:border-basalt-primary/40">
-										<div className="flex items-center justify-between gap-1.5">
+										<div className="flex items-center justify-between gap-2">
 											<span className="truncate text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 												{card.label}
 											</span>
@@ -580,10 +580,10 @@ export function RunDetailPanel({
 															: t('runs.detail.toneInfo')}
 											</InfoBadge>
 										</div>
-										<div className="mt-1.5 text-basalt-lg font-semibold text-basalt-foreground tabular-nums">
+										<div className="mt-2 text-basalt-lg font-semibold text-basalt-foreground tabular-nums">
 											{card.value}
 										</div>
-										<div className="mt-0.5 truncate text-basalt-xs text-basalt-muted-foreground tabular-nums">
+										<div className="mt-1 truncate text-basalt-xs text-basalt-muted-foreground tabular-nums">
 											{card.subLabel}
 										</div>
 									</div>
@@ -635,7 +635,7 @@ export function RunDetailPanel({
 							</span>
 						</DescriptionList.Item>
 						<DescriptionList.Item term={t('runs.detail.descVocabulary')}>
-							<div className="space-y-1.5">
+							<div className="space-y-2">
 								<VocabBadge run={run} showBaseline />
 								{hotwords.length > 0 ? (
 									<div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto pr-1">
@@ -776,7 +776,7 @@ export function RunDetailPanel({
 									setPage(1)
 								}}
 							>
-								<SelectTrigger className="w-[180px]">
+								<SelectTrigger className="w-45">
 									<SelectValue placeholder={t('runs.builder.allSlices')} />
 								</SelectTrigger>
 								<SelectContent>
@@ -831,7 +831,7 @@ export function RunDetailPanel({
 							/>
 						</div>
 					) : null}
-					<LayerCard.Body className="space-y-2.5">
+					<LayerCard.Body className="space-y-3">
 						{loadingSamples ? (
 							<ExecutedCasesListSkeleton rows={5} />
 						) : pagedCases.length === 0 ? (
@@ -844,10 +844,10 @@ export function RunDetailPanel({
 								{pagedCases.map(({ sample, score }) => (
 									<div
 										key={sample.sampleId}
-										className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+										className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 									>
 										<div className="flex flex-wrap items-center justify-between gap-2">
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="flex flex-wrap items-center gap-2">
 												<Code className="text-basalt-sm">{sample.sampleId}</Code>
 												<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice, locale)}>
 													<TagBadge name={sample.tags.slice} size="sm" />
@@ -877,7 +877,7 @@ export function RunDetailPanel({
 													</InfoBadge>
 												) : null}
 											</div>
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="flex flex-wrap items-center gap-2">
 												<InfoBadge
 													tone={getCallStatusTone(score.callStatus)}
 													variant="soft"

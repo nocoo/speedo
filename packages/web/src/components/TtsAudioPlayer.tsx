@@ -150,7 +150,7 @@ export function TtsAudioPlayer({
 	return (
 		<div
 			className={`flex flex-col gap-2 rounded-basalt-md border border-basalt-border/75 bg-basalt-card/85 ${
-				compact ? 'px-3 py-2' : 'px-3.5 py-2.5'
+				compact ? 'px-3 py-2' : 'px-4 py-3'
 			} ${className}`}
 		>
 			<audio
@@ -206,7 +206,7 @@ export function TtsAudioPlayer({
 				</div>
 			) : null}
 
-			<div className="flex items-center gap-2.5">
+			<div className="flex items-center gap-3">
 				<Button
 					type="button"
 					variant={playing ? 'secondary' : 'ghost'}

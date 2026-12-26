@@ -222,13 +222,13 @@ export function ModelsView({
 			headerClassName: 'px-2',
 			cellClassName: 'px-2',
 			accessor: (e) => (
-				<div className="flex max-w-[142px] items-center gap-1.5">
+				<div className="flex max-w-36 items-center gap-2">
 					<VendorLogo
 						vendorId={e.provider.integration.vendorId}
 						vendorName={e.provider.integration.vendorName}
 						size={18}
 					/>
-					<div className="min-w-0 flex flex-col gap-0.5">
+					<div className="min-w-0 flex flex-col gap-1">
 						<Button
 							type="button"
 							size="sm"
@@ -249,8 +249,8 @@ export function ModelsView({
 		{
 			id: 'track',
 			header: t('models.catalog.table.colTrack'),
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => (
 				<div className="flex flex-col items-start gap-1">
 					{e.provider.capabilities.supportsBatch ? (
@@ -269,8 +269,8 @@ export function ModelsView({
 		{
 			id: 'diarization',
 			header: t('models.catalog.table.colDiarization'),
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => {
 				const pill = formatDiarizationBadge(e.provider.capabilities, locale)
 				if (!pill) {
@@ -291,8 +291,8 @@ export function ModelsView({
 		{
 			id: 'wordTs',
 			header: t('models.catalog.table.colWordTs'),
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) =>
 				e.provider.capabilities.supportsWordTimestamps ? (
 					<InfoBadge
@@ -310,8 +310,8 @@ export function ModelsView({
 		{
 			id: 'hotwords',
 			header: t('models.catalog.table.colHotwords'),
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => {
 				const caps = e.provider.capabilities
 				if (!caps.supportsContextualBiasing) {
@@ -340,10 +340,10 @@ export function ModelsView({
 			id: 'langs',
 			header: t('models.catalog.table.colLangs'),
 			textAlign: 'end',
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => (
-				<div className="flex flex-col items-end gap-0.5 tabular-nums">
+				<div className="flex flex-col items-end gap-1 tabular-nums">
 					<span className="text-basalt-xs font-medium text-basalt-foreground">
 						{e.provider.supportedLanguages.filter((l) => l !== 'none').length}
 					</span>
@@ -364,10 +364,10 @@ export function ModelsView({
 			id: 'price',
 			header: t('models.catalog.table.colPrice'),
 			textAlign: 'end',
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => (
-				<div className="flex max-w-[96px] flex-col items-end gap-0.5 tabular-nums">
+				<div className="flex max-w-24 flex-col items-end gap-1 tabular-nums">
 					<span
 						className="max-w-full truncate text-basalt-xs font-medium text-basalt-foreground"
 						title={e.provider.pricing.unitLabel}
@@ -387,8 +387,8 @@ export function ModelsView({
 			id: 'mer',
 			header: t('models.catalog.table.colAvgMer'),
 			textAlign: 'end',
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => {
 				const speedStr =
 					e.medianRtfx !== null
@@ -397,7 +397,7 @@ export function ModelsView({
 							? `${e.bestTtftP50Ms}ms`
 							: null
 				return (
-					<div className="flex flex-col items-end gap-0.5">
+					<div className="flex flex-col items-end gap-1">
 						<MerBadge pct={e.avgNormMerPct} />
 						<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground tabular-nums">
 							{e.includedRunCount}
@@ -428,8 +428,8 @@ export function ModelsView({
 		{
 			id: 'status',
 			header: t('models.catalog.table.colStatus'),
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => {
 				const pr = probes[e.provider.providerId]
 				if (pr) {
@@ -454,8 +454,8 @@ export function ModelsView({
 			id: 'actions',
 			header: t('models.catalog.table.colActions'),
 			sortable: false,
-			headerClassName: 'px-1.5',
-			cellClassName: 'px-1.5',
+			headerClassName: 'px-2',
+			cellClassName: 'px-2',
 			accessor: (e) => (
 				<div className="flex items-center gap-1">
 					<Button
@@ -520,7 +520,7 @@ export function ModelsView({
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<Button type="button" variant="outline" onClick={handleSyncRoso}>
-							<RefreshCw className="mr-1.5 size-3.5" />
+							<RefreshCw className="mr-1 size-3.5" />
 							{t('models.catalog.actions.syncRoso')}
 						</Button>
 						<Button
@@ -529,7 +529,7 @@ export function ModelsView({
 							disabled={probingAll || filteredEntries.every((e) => !e.provider.configured)}
 							onClick={handleProbeVisible}
 						>
-							<Activity className="mr-1.5 size-3.5" />
+							<Activity className="mr-1 size-3.5" />
 							{probingAll
 								? t('models.catalog.actions.probing')
 								: t('models.catalog.actions.probeReady')}
@@ -589,7 +589,7 @@ export function ModelsView({
 
 			<LayerCard>
 				<LayerCard.Body className="space-y-3">
-					<div className="flex flex-wrap items-center gap-2.5">
+					<div className="flex flex-wrap items-center gap-3">
 						<SearchInput
 							value={filter.query}
 							onValueChange={(next) => {
@@ -597,7 +597,7 @@ export function ModelsView({
 								setPage(1)
 							}}
 							placeholder={t('models.catalog.filter.searchPlaceholder')}
-							className="min-w-[210px] flex-1"
+							className="min-w-52 flex-1"
 						/>
 						<Select
 							value={filter.vendorId}
@@ -606,7 +606,7 @@ export function ModelsView({
 								setPage(1)
 							}}
 						>
-							<SelectTrigger className="w-[180px]">
+							<SelectTrigger className="w-45">
 								<SelectValue placeholder={t('models.catalog.filter.allVendorsPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -627,7 +627,7 @@ export function ModelsView({
 								setPage(1)
 							}}
 						>
-							<SelectTrigger className="w-[150px]">
+							<SelectTrigger className="w-38">
 								<SelectValue placeholder={t('models.catalog.filter.allLanguagesOption')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -649,7 +649,7 @@ export function ModelsView({
 								setPage(1)
 							}}
 						>
-							<SelectTrigger className="w-[185px]">
+							<SelectTrigger className="w-46">
 								<SelectValue placeholder={t('models.catalog.filter.sortByPlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -853,7 +853,7 @@ export function ModelsView({
 														size={22}
 													/>
 												</div>
-												<div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+												<div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
 													<div className="truncate text-basalt-xs leading-tight text-basalt-muted-foreground">
 														<span className="font-medium">{provider.integration.vendorName}</span>
 														<span className="mx-1 opacity-60">·</span>
@@ -896,8 +896,8 @@ export function ModelsView({
 											</div>
 										</LayerCard.Header>
 
-										<LayerCard.Body className="space-y-2.5">
-											<div className="flex flex-wrap items-center gap-1.5">
+										<LayerCard.Body className="space-y-3">
+											<div className="flex flex-wrap items-center gap-2">
 												<InfoBadge
 													tone={provider.location === 'local' ? 'neutral' : 'info'}
 													variant="outline"
@@ -948,7 +948,7 @@ export function ModelsView({
 												{provider.description}
 											</p>
 
-											<div className="flex flex-wrap gap-1.5">
+											<div className="flex flex-wrap gap-2">
 												{(() => {
 													const pills: Array<{
 														key: string
@@ -1033,8 +1033,8 @@ export function ModelsView({
 												})()}
 											</div>
 
-											<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2 text-basalt-xs">
-												<div className="flex items-center gap-1.5">
+											<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 px-3 py-2 text-basalt-xs">
+												<div className="flex items-center gap-2">
 													<span className="text-basalt-muted-foreground">
 														{t('models.catalog.card.avgMer')}
 													</span>
@@ -1059,7 +1059,7 @@ export function ModelsView({
 										</LayerCard.Body>
 
 										<LayerCard.Footer className="flex flex-wrap items-center justify-between gap-2">
-											<div className="flex items-center gap-1.5">
+											<div className="flex items-center gap-2">
 												<Button
 													type="button"
 													size="sm"
@@ -1129,12 +1129,12 @@ export function ModelsView({
 						<>
 							<SheetHeader className="border-b border-basalt-border/70 px-basalt-card py-basalt-card pe-12 sm:px-basalt-card-lg sm:py-basalt-card sm:pe-12">
 								<div className="flex items-start justify-between gap-3">
-									<div className="flex min-w-0 items-start gap-2.5">
+									<div className="flex min-w-0 items-start gap-3">
 										<VendorLogo
 											vendorId={inspectedEntry.provider.integration.vendorId}
 											vendorName={inspectedEntry.provider.integration.vendorName}
 											size={26}
-											className="mt-0.5"
+											className="mt-1"
 										/>
 										<div className="min-w-0 space-y-1">
 											<SheetTitle className="truncate">
@@ -1145,7 +1145,7 @@ export function ModelsView({
 												{inspectedEntry.provider.integration.family} ·{' '}
 												{inspectedEntry.provider.providerId}
 											</SheetDescription>
-											<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+											<div className="flex flex-wrap items-center gap-2 pt-1">
 												<InfoBadge
 													tone={inspectedEntry.provider.location === 'local' ? 'neutral' : 'info'}
 													variant="outline"
@@ -1192,7 +1192,7 @@ export function ModelsView({
 											onLaunchWithModel(p.providerId, defaultModeForProvider(p))
 										}}
 									>
-										<Play className="mr-1.5 size-3.5" />
+										<Play className="mr-1 size-3.5" />
 										{t('models.catalog.actions.runEval')}
 									</Button>
 								</div>

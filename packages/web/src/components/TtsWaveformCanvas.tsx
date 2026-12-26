@@ -129,7 +129,7 @@ export function TtsWaveformCanvas({
 			</div>
 
 			{markers.length > 0 ? (
-				<div className="flex flex-wrap items-center gap-1.5">
+				<div className="flex flex-wrap items-center gap-2">
 					<span className="text-basalt-xs text-basalt-muted-foreground">
 						{t('tts.waveform.markersHint')}:
 					</span>
@@ -139,10 +139,10 @@ export function TtsWaveformCanvas({
 							type="button"
 							variant="outline"
 							size="sm"
-							className="h-6 gap-1.5 px-2 text-basalt-xs"
+							className="gap-2 text-basalt-xs"
 							onClick={() => onSeekSpan(m.seekStartSec, m.seekEndSec)}
 						>
-							<Badge tone={m.tone} variant="soft" className="px-1 py-0 text-[10px]">
+							<Badge tone={m.tone} variant="soft">
 								{formatTtsDefectLabel(m.kind)}
 							</Badge>
 							<span className="font-basalt-mono tabular-nums">

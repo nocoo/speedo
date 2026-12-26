@@ -231,7 +231,7 @@ export function RunProgressView({
 						{isFinished && targetRunId ? (
 							<>
 								<Button type="button" variant="default" onClick={() => onOpenReplay(targetRunId)}>
-									<Activity className="mr-1.5 size-3.5" />
+									<Activity className="mr-1 size-3.5" />
 									{t('runs.progress.openReplayCompare')}
 								</Button>
 								<Button
@@ -239,7 +239,7 @@ export function RunProgressView({
 									variant="secondary"
 									onClick={() => onOpenBadCases(targetRunId)}
 								>
-									<FileWarning className="mr-1.5 size-3.5" />
+									<FileWarning className="mr-1 size-3.5" />
 									{t('runs.progress.badCases')}
 								</Button>
 								<Button
@@ -252,7 +252,7 @@ export function RunProgressView({
 										)
 									}
 								>
-									<Sparkles className="mr-1.5 size-3.5" />
+									<Sparkles className="mr-1 size-3.5" />
 									{t('runs.builder.aiJudge')}
 								</Button>
 							</>
@@ -407,7 +407,7 @@ export function RunProgressView({
 										key={`${step.stepIndex}-${step.providerId}-${step.mode}`}
 										className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2"
 									>
-										<div className="flex min-w-0 items-center gap-1.5">
+										<div className="flex min-w-0 items-center gap-2">
 											<CountPill count={`#${step.stepIndex + 1}`} />
 											<ModelChip providerId={step.providerId} size="md" />
 											<InfoBadge
@@ -418,7 +418,7 @@ export function RunProgressView({
 												{formatEvalModeLabel(step.mode, locale)}
 											</InfoBadge>
 										</div>
-										<div className="flex shrink-0 items-center gap-1.5">
+										<div className="flex shrink-0 items-center gap-2">
 											<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
 												{step.completed}/{step.total}
 											</span>
@@ -433,7 +433,7 @@ export function RunProgressView({
 					) : null}
 
 					{isLiveRunning ? (
-						<div className="space-y-2 rounded-basalt-md border border-basalt-border bg-basalt-background/50 p-3.5">
+						<div className="space-y-2 rounded-basalt-md border border-basalt-border bg-basalt-background/50 p-4">
 							<div className="flex items-center justify-between gap-2">
 								<div className="flex items-center gap-2 text-basalt-sm font-semibold">
 									<Loader2 className="size-4 animate-spin text-basalt-primary" />
@@ -464,7 +464,7 @@ export function RunProgressView({
 												key={active.sampleId}
 												className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-surface px-3 py-2"
 											>
-												<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+												<div className="flex min-w-0 flex-wrap items-center gap-2">
 													<CountPill
 														count={`#${active.orderIndex}/${effectiveState.total}`}
 														tone="info"
@@ -481,7 +481,7 @@ export function RunProgressView({
 														{formatLanguageBadgeLabel(active.language, undefined, locale)}
 													</InfoBadge>
 												</div>
-												<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
+												<div className="flex items-center gap-2 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 													<MetricPill
 														value={formatDurationCompact(active.durationMs)}
 														tooltip={t('runs.planReview.caseDurationTooltip')}
@@ -502,7 +502,7 @@ export function RunProgressView({
 							)}
 						</div>
 					) : isCompleted ? (
-						<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3.5 py-2.5 text-basalt-sm">
+						<div className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-4 py-3 text-basalt-sm">
 							<div className="flex items-center gap-2 font-medium">
 								<CheckCircle2 className="size-4 text-basalt-success" />
 								<span>
@@ -519,7 +519,7 @@ export function RunProgressView({
 							</span>
 						</div>
 					) : isFailed ? (
-						<div className="flex flex-wrap items-center gap-2 rounded-basalt-md border border-basalt-danger/50 bg-basalt-danger/10 px-3.5 py-2.5 text-basalt-sm text-basalt-danger">
+						<div className="flex flex-wrap items-center gap-2 rounded-basalt-md border border-basalt-danger/50 bg-basalt-danger/10 px-4 py-3 text-basalt-sm text-basalt-danger">
 							<AlertTriangle className="size-4 shrink-0" />
 							<span>
 								{t('runs.progress.endedWithError', {
@@ -561,7 +561,7 @@ export function RunProgressView({
 						/>
 					</div>
 				</LayerCard.Header>
-				<LayerCard.Body className="space-y-2.5">
+				<LayerCard.Body className="space-y-3">
 					{hydrating ? (
 						<ExecutedCasesListSkeleton rows={5} />
 					) : filteredFeed.length === 0 ? (
@@ -583,10 +583,10 @@ export function RunProgressView({
 						filteredFeed.map((item) => (
 							<div
 								key={`${item.runId}-${item.sampleId}-${item.index}`}
-								className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+								className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 							>
 								<div className="flex flex-wrap items-center justify-between gap-2">
-									<div className="flex flex-wrap items-center gap-1.5">
+									<div className="flex flex-wrap items-center gap-2">
 										<CountPill
 											count={`${item.index}/${item.total}`}
 											tooltip={t('runs.progress.caseIndexTooltip')}
@@ -603,7 +603,7 @@ export function RunProgressView({
 											{formatLanguageBadgeLabel(item.language, undefined, locale)}
 										</InfoBadge>
 									</div>
-									<div className="flex flex-wrap items-center gap-1.5">
+									<div className="flex flex-wrap items-center gap-2">
 										<InfoBadge
 											tone={getCallStatusTone(item.callStatus)}
 											variant="soft"

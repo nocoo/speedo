@@ -83,7 +83,7 @@ export function ModelLabel({
 
 	return (
 		<span
-			className={`inline-flex min-w-0 items-center gap-1.5 ${wrap ? 'whitespace-normal text-left leading-snug' : 'whitespace-nowrap leading-none'} ${className}`}
+			className={`inline-flex min-w-0 items-center gap-2 ${wrap ? 'whitespace-normal text-left leading-snug' : 'whitespace-nowrap leading-none'} ${className}`}
 		>
 			<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={logoSize} />
 			{showVendor ? (
@@ -203,26 +203,26 @@ export function ModelChip({
 			<HoverCardContent
 				side="top"
 				align="start"
-				className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+				className="w-85 overflow-hidden p-0 shadow-basalt-modal"
 			>
 				<div
-					className="h-[2px] w-full"
+					className="h-0.5 w-full"
 					style={{ background: getVendorAccentStyle(identity.vendorId) }}
 				/>
 
-				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
-					<div className="flex min-w-0 items-start gap-2.5">
+				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-4">
+					<div className="flex min-w-0 items-start gap-3">
 						<div className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border border-basalt-border/70 bg-basalt-background/85 shadow-basalt-control">
 							<VendorLogo vendorId={identity.vendorId} vendorName={identity.vendorName} size={24} />
 						</div>
-						<div className="min-w-0 space-y-0.5">
+						<div className="min-w-0 space-y-1">
 							<div className="truncate text-basalt-xs font-medium text-basalt-muted-foreground">
 								{identity.vendorName} · {identity.family}
 							</div>
 							<div className="truncate text-basalt-base font-semibold leading-snug tracking-tight text-basalt-foreground">
 								{identity.canonicalName}
 							</div>
-							<div className="flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+							<div className="flex items-center gap-2 text-basalt-xs text-basalt-muted-foreground">
 								<span className="truncate font-mono">{providerId}</span>
 								<span>·</span>
 								<span>
@@ -245,13 +245,13 @@ export function ModelChip({
 
 				<div className="space-y-3 px-4 py-3">
 					{descriptionText ? (
-						<p className="line-clamp-2 text-[12px] leading-relaxed text-basalt-muted-foreground">
+						<p className="line-clamp-2 text-basalt-sm leading-relaxed text-basalt-muted-foreground">
 							{descriptionText}
 						</p>
 					) : null}
 
 					<div className="grid grid-cols-3 divide-x divide-basalt-border/60 rounded-basalt-md border border-basalt-border/70 bg-basalt-muted/35">
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							{isTts ? (
 								<>
 									<div className="text-basalt-sm font-semibold text-basalt-success tabular-nums">
@@ -259,7 +259,7 @@ export function ModelChip({
 											? ttsStats.bestAutoScore.toFixed(1)
 											: '—'}
 									</div>
-									<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+									<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 										{t('tts.col.autoScore')}
 									</div>
 								</>
@@ -270,37 +270,37 @@ export function ModelChip({
 									>
 										{avgScore5 !== null ? `${avgScore5.toFixed(2)}/5` : '—'}
 									</div>
-									<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+									<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 										{t('models.chip.score')}
 									</div>
 								</>
 							)}
 						</div>
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							<div
 								className={`text-basalt-sm font-semibold tabular-nums ${getMerToneClass(avgMerPct)}`}
 							>
 								{avgMerPct !== null ? `${avgMerPct.toFixed(2)}%` : '—'}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">
+							<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">
 								{isTts ? 'STT MER' : t('models.chip.avgMer')}
 							</div>
 						</div>
-						<div className="px-2.5 py-2 text-center">
+						<div className="px-3 py-2 text-center">
 							<div className="text-basalt-sm font-semibold text-basalt-foreground tabular-nums">
 								{speedValue}
 							</div>
-							<div className="mt-0.5 text-basalt-xs text-basalt-muted-foreground">{speedLabel}</div>
+							<div className="mt-1 text-basalt-xs text-basalt-muted-foreground">{speedLabel}</div>
 						</div>
 					</div>
 
 					{hasStatusBadge ? (
-						<div className="flex flex-wrap items-center justify-between gap-1.5">
+						<div className="flex flex-wrap items-center justify-between gap-2">
 							<div className="flex flex-wrap items-center gap-1">
 								{capabilityLabels.map((cap) => (
 									<span
 										key={cap}
-										className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-foreground/85"
+										className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/60 px-2 py-1 text-basalt-xs font-medium text-basalt-foreground/85"
 									>
 										{cap}
 									</span>

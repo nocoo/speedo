@@ -147,8 +147,8 @@ export function TtsLeaderboardView({
 			header: t('tts.col.modelVoice'),
 			wrap: true,
 			accessor: (row) => (
-				<div className="space-y-0.5">
-					<div className="flex flex-wrap items-center gap-1.5">
+				<div className="space-y-1">
+					<div className="flex flex-wrap items-center gap-2">
 						<RunBadge
 							runId={row.runId}
 							providerId={row.providerId}
@@ -159,7 +159,7 @@ export function TtsLeaderboardView({
 						<InfoBadge
 							tone={row.location === 'local' ? 'success' : 'info'}
 							variant="soft"
-							className="shrink-0 px-1.5 py-0 text-[10px]"
+							className="shrink-0"
 						>
 							{formatLocationLabel(row.location, locale)}
 						</InfoBadge>
@@ -167,10 +167,10 @@ export function TtsLeaderboardView({
 					<div>
 						<ModelChip providerId={row.providerId} size="sm" wrap />
 					</div>
-					<div className="pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
+					<div className="pl-1 font-basalt-mono text-basalt-xs text-basalt-muted-foreground">
 						{row.voiceId}
 					</div>
-					<div className="pl-1 text-[11px] text-basalt-muted-foreground">
+					<div className="pl-1 text-basalt-xs text-basalt-muted-foreground">
 						<SuiteLabel datasetId={row.datasetId} size="sm" wrap />
 					</div>
 				</div>
@@ -205,7 +205,7 @@ export function TtsLeaderboardView({
 			header: t('tts.col.humanMos'),
 			textAlign: 'end',
 			accessor: (row) => (
-				<span className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
+				<span className="whitespace-nowrap font-basalt-mono text-basalt-xs tabular-nums">
 					{row.humanMosMean !== null
 						? `${row.humanMosMean.toFixed(2)} (${row.humanRatedCount})`
 						: '—'}
@@ -219,14 +219,14 @@ export function TtsLeaderboardView({
 			textAlign: 'end',
 			accessor: (row) =>
 				row.elo !== null ? (
-					<div className="whitespace-nowrap font-basalt-mono text-xs tabular-nums">
+					<div className="whitespace-nowrap font-basalt-mono text-basalt-xs tabular-nums">
 						<div className="font-semibold text-basalt-foreground">{row.elo.toFixed(0)}</div>
-						<div className="text-[10px] text-basalt-muted-foreground">
+						<div className="text-basalt-xs text-basalt-muted-foreground">
 							[{row.eloCi95Low?.toFixed(0)}–{row.eloCi95High?.toFixed(0)}]
 						</div>
 					</div>
 				) : (
-					<span className="text-xs text-basalt-muted-foreground">—</span>
+					<span className="text-basalt-xs text-basalt-muted-foreground">—</span>
 				),
 			sortValue: (row) => row.elo ?? -1,
 		},
@@ -235,9 +235,9 @@ export function TtsLeaderboardView({
 			header: 'MER / Acoustic',
 			textAlign: 'end',
 			accessor: (row) => (
-				<div className="flex flex-col items-end gap-0.5 font-basalt-mono tabular-nums">
+				<div className="flex flex-col items-end gap-1 font-basalt-mono tabular-nums">
 					<MerBadge pct={row.sttNormMerPct} />
-					<span className="whitespace-nowrap text-[11px] text-basalt-muted-foreground">
+					<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground">
 						{row.lufsMean !== null
 							? `${row.lufsMean.toFixed(1)} ± ${(row.lufsStdLu ?? 0).toFixed(1)}`
 							: 'N/A'}{' '}
@@ -255,7 +255,7 @@ export function TtsLeaderboardView({
 					<InfoBadge
 						tone={getTtsDefectTone(row.noisyFloorRatePct)}
 						variant="soft"
-						className="px-1.5 py-0 text-[10px] tabular-nums"
+						className="tabular-nums"
 						tooltip={`Noisy Floor Rate: ${formatTtsDefectRate(row.noisyFloorRatePct)}`}
 					>
 						N {formatTtsDefectRate(row.noisyFloorRatePct)}
@@ -263,7 +263,7 @@ export function TtsLeaderboardView({
 					<InfoBadge
 						tone={getTtsDefectTone(row.abnormalPauseRatePct)}
 						variant="soft"
-						className="px-1.5 py-0 text-[10px] tabular-nums"
+						className="tabular-nums"
 						tooltip={`Abnormal Pause Rate: ${formatTtsDefectRate(row.abnormalPauseRatePct)}`}
 					>
 						P {formatTtsDefectRate(row.abnormalPauseRatePct)}
@@ -271,7 +271,7 @@ export function TtsLeaderboardView({
 					<InfoBadge
 						tone={getTtsDefectTone(row.timbreShiftRatePct)}
 						variant="soft"
-						className="px-1.5 py-0 text-[10px] tabular-nums"
+						className="tabular-nums"
 						tooltip={`Timbre Shift Rate: ${formatTtsDefectRate(row.timbreShiftRatePct)}`}
 					>
 						T {formatTtsDefectRate(row.timbreShiftRatePct)}
@@ -279,7 +279,7 @@ export function TtsLeaderboardView({
 					<InfoBadge
 						tone={getTtsDefectTone(row.edgeSilenceFailRatePct)}
 						variant="soft"
-						className="px-1.5 py-0 text-[10px] tabular-nums"
+						className="tabular-nums"
 						tooltip={`Edge Silence Fail Rate: ${formatTtsDefectRate(row.edgeSilenceFailRatePct)}`}
 					>
 						E {formatTtsDefectRate(row.edgeSilenceFailRatePct)}
@@ -298,7 +298,6 @@ export function TtsLeaderboardView({
 					type="button"
 					variant="outline"
 					size="sm"
-					className="h-7 px-2.5 text-xs"
 					onClick={() => onOpenRunDetail(row.runId)}
 				>
 					{t('tts.runs.openBtn')}
@@ -459,7 +458,7 @@ export function TtsLeaderboardView({
 												const swatch = getRunSwatch(pt.runId)
 												return (
 													<ChartTooltip style={{ maxWidth: '20rem', minWidth: '15.5rem' }}>
-														<div className="mb-1.5 flex items-center justify-between gap-2">
+														<div className="mb-2 flex items-center justify-between gap-2">
 															<span className="inline-flex min-w-0 items-center gap-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
 																<span
 																	aria-hidden="true"
@@ -478,11 +477,11 @@ export function TtsLeaderboardView({
 																{formatRunTimestamp(pt.startedAt, pt.runId)}
 															</span>
 														</div>
-														<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+														<div className="mb-2 flex items-center gap-2 text-basalt-xs text-basalt-muted-foreground">
 															<SuiteLabel datasetId={pt.datasetId} size="sm" />
 														</div>
 														<ChartTooltipDivider />
-														<div className="mt-1.5 space-y-1">
+														<div className="mt-2 space-y-1">
 															<ChartTooltipRow
 																label={paretoX === 'ttfa' ? 'TTFA P50' : 'RTF P50'}
 																value={

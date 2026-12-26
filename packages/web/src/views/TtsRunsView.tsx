@@ -235,7 +235,7 @@ export function TtsRunsView({
 			header: t('tts.col.modelVoice'),
 			wrap: true,
 			accessor: (item) => (
-				<div className="space-y-0.5">
+				<div className="space-y-1">
 					<RunBadge
 						runId={item.run.runId}
 						providerId={item.run.providerId}
@@ -246,7 +246,7 @@ export function TtsRunsView({
 					<div>
 						<ModelChip providerId={item.run.providerId} size="sm" wrap />
 					</div>
-					<div className="pl-1 font-basalt-mono text-[11px] text-basalt-muted-foreground">
+					<div className="pl-1 font-basalt-mono text-basalt-xs text-basalt-muted-foreground">
 						{item.run.voiceId} · {formatEvalModeLabel(item.run.mode, locale)}
 					</div>
 				</div>
@@ -258,9 +258,9 @@ export function TtsRunsView({
 			header: t('tts.col.suite'),
 			wrap: true,
 			accessor: (item) => (
-				<div className="space-y-0.5">
+				<div className="space-y-1">
 					<SuiteChip datasetId={item.run.datasetId} size="sm" wrap />
-					<div className="pl-6 text-[11px] text-basalt-muted-foreground tabular-nums">
+					<div className="pl-6 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{item.run.selectedSampleCount} × {item.run.repeatCount}
 					</div>
 				</div>
@@ -286,7 +286,7 @@ export function TtsRunsView({
 			header: 'LUFS / MER',
 			textAlign: 'end',
 			accessor: (item) => (
-				<div className="flex flex-col items-end gap-0.5 font-basalt-mono tabular-nums">
+				<div className="flex flex-col items-end gap-1 font-basalt-mono tabular-nums">
 					<span className="whitespace-nowrap text-xs text-basalt-foreground">
 						{item.overall?.lufsMean !== null && item.overall?.lufsMean !== undefined
 							? `${item.overall.lufsMean.toFixed(1)} ± ${(item.overall.lufsStdLu ?? 0).toFixed(1)}`
@@ -301,7 +301,7 @@ export function TtsRunsView({
 			id: 'status',
 			header: t('tts.col.status'),
 			accessor: (item) => (
-				<div className="flex flex-wrap items-center gap-1.5">
+				<div className="flex flex-wrap items-center gap-2">
 					<InfoBadge tone={getRunStatusTone(item.run.status)} variant="soft" dot>
 						{formatRunStatusLabel(item.run.status, locale)}
 					</InfoBadge>
@@ -323,7 +323,7 @@ export function TtsRunsView({
 				const busy = busyRunId === item.run.runId
 				const excluded = excludedSet.has(item.run.runId)
 				return (
-					<div className="flex min-w-[168px] flex-wrap items-center justify-end gap-1">
+					<div className="flex min-w-42 flex-wrap items-center justify-end gap-1">
 						<Button
 							type="button"
 							variant="outline"
@@ -416,10 +416,10 @@ export function TtsRunsView({
 								{liveState.recentItems.slice(0, 4).map((it) => (
 									<div
 										key={`${it.sampleId}_${it.repeatIndex}`}
-										className="rounded-basalt-sm border border-basalt-border/60 px-2.5 py-2 text-xs"
+										className="rounded-basalt-sm border border-basalt-border/60 px-3 py-2 text-xs"
 									>
 										<div className="truncate font-basalt-mono font-medium">{it.sampleId}</div>
-										<div className="mt-0.5 flex flex-wrap gap-2 text-basalt-muted-foreground tabular-nums">
+										<div className="mt-1 flex flex-wrap gap-2 text-basalt-muted-foreground tabular-nums">
 											<span>
 												{it.lufsIntegrated !== null ? `${it.lufsIntegrated.toFixed(1)} LUFS` : '—'}
 											</span>

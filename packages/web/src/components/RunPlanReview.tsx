@@ -81,7 +81,7 @@ export function RunPlanReview({
 			wrap: true,
 			accessor: (s) => (
 				<div className="space-y-1">
-					<div className="flex flex-wrap items-center gap-1.5">
+					<div className="flex flex-wrap items-center gap-2">
 						<ModelChip providerId={s.providerId} size="md" />
 						<InfoBadge
 							tone={s.mode === 'streaming' ? 'info' : 'neutral'}
@@ -128,7 +128,7 @@ export function RunPlanReview({
 							type="button"
 							size="sm"
 							variant="ghost"
-							className="h-auto px-1.5 py-0.5 text-basalt-xs"
+							className="h-auto px-2 py-1 text-basalt-xs"
 							onClick={() => {
 								if (s.duplicateRunId) onOpenReplay(s.duplicateRunId)
 							}}
@@ -146,7 +146,7 @@ export function RunPlanReview({
 			header: t('runs.planReview.colAudio'),
 			textAlign: 'end',
 			accessor: () => (
-				<div className="space-y-0.5 text-right">
+				<div className="space-y-1 text-right">
 					<div className="text-basalt-md font-medium tabular-nums">
 						{formatDurationCompact(plan.totalDurationMs)}
 					</div>
@@ -161,7 +161,7 @@ export function RunPlanReview({
 			header: t('runs.planReview.colEstTime'),
 			textAlign: 'end',
 			accessor: (s) => (
-				<div className="space-y-0.5 text-right">
+				<div className="space-y-1 text-right">
 					<div className="text-basalt-md font-semibold tabular-nums">
 						{formatEstimatedDuration(s.estimatedWallMs)}
 					</div>
@@ -174,7 +174,7 @@ export function RunPlanReview({
 			header: t('runs.planReview.colEstCost'),
 			textAlign: 'end',
 			accessor: (s) => (
-				<div className="space-y-0.5 text-right">
+				<div className="space-y-1 text-right">
 					<div className="text-basalt-md font-semibold tabular-nums">
 						{formatEstimatedCost(s.estimatedCostUsd)}
 					</div>
@@ -224,7 +224,7 @@ export function RunPlanReview({
 						disabled={launching || activeRunLocked || !plan.canConfirm}
 						onClick={onConfirm}
 					>
-						<Play className="mr-1.5 size-3.5" />
+						<Play className="mr-1 size-3.5" />
 						{activeRunLocked
 							? t('runs.planReview.runActive')
 							: launching
@@ -322,13 +322,13 @@ export function RunPlanReview({
 						{plan.warnings.map((w) => (
 							<div
 								key={w.id}
-								className="flex items-start gap-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2 text-basalt-sm"
+								className="flex items-start gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 px-3 py-2 text-basalt-sm"
 							>
 								<InfoBadge
 									tone={w.level === 'error' ? 'danger' : w.level === 'warning' ? 'warning' : 'info'}
 									variant="soft"
 									dot
-									className="mt-0.5 shrink-0"
+									className="mt-1 shrink-0"
 								>
 									{w.level === 'error' ? (
 										<span className="inline-flex items-center gap-1">

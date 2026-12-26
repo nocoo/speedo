@@ -170,7 +170,7 @@ function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
 
 	return (
 		<ChartTooltip style={{ maxWidth: '18rem', minWidth: '14rem' }}>
-			<div className="mb-1.5 text-basalt-sm font-semibold text-basalt-popover-foreground">
+			<div className="mb-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
 				{datum.slice}
 			</div>
 			<div className="space-y-1">
@@ -194,7 +194,7 @@ function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				/>
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow
 					label={t('replay.compare.tooltipCi')}
 					value={`[${datum.ciLowPct.toFixed(2)}%, ${datum.ciHighPct.toFixed(2)}%]`}
@@ -824,7 +824,7 @@ export function ReplayCompareView({
 					<div className="flex flex-wrap items-center gap-2">
 						{onOpenLeaderboard ? (
 							<Button type="button" variant="outline" onClick={onOpenLeaderboard}>
-								<Trophy className="mr-1.5 size-3.5" />
+								<Trophy className="mr-1 size-3.5" />
 								{t('replay.action.leaderboard')}
 							</Button>
 						) : null}
@@ -846,7 +846,7 @@ export function ReplayCompareView({
 								variant="secondary"
 								onClick={() => onOpenAiEval('run', inspectRunId)}
 							>
-								<Sparkles className="mr-1.5 size-3.5" />
+								<Sparkles className="mr-1 size-3.5" />
 								{t('replay.action.aiJudge')}
 							</Button>
 						) : null}
@@ -989,7 +989,7 @@ export function ReplayCompareView({
 										</InfoTooltip>
 									))}
 									{baselineRunSummary && candidateRunSummary ? (
-										<div className="inline-flex items-center gap-1.5 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/30 px-2 py-0.5">
+										<div className="inline-flex items-center gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/30 px-2 py-1">
 											<VocabBadge run={baselineRunSummary.run} showBaseline />
 											<span className="text-basalt-xs text-basalt-muted-foreground">
 												{t('replay.compare.vs')}
@@ -1007,7 +1007,7 @@ export function ReplayCompareView({
 										</div>
 									) : null}
 								</div>
-								<div className="flex items-center gap-1.5">
+								<div className="flex items-center gap-2">
 									<Button
 										type="button"
 										size="sm"
@@ -1072,7 +1072,7 @@ export function ReplayCompareView({
 										label={t('replay.compare.winTieLoss')}
 										value={`${compareResult.summary.wins} / ${compareResult.summary.ties} / ${compareResult.summary.losses}`}
 										trendContent={
-											<div className="flex items-center gap-1.5">
+											<div className="flex items-center gap-2">
 												<InfoBadge
 													tone="success"
 													variant="soft"
@@ -1159,7 +1159,7 @@ export function ReplayCompareView({
 											<LayerCard.Body>
 												<ChartFrame
 													ariaLabel={t('replay.compare.radarAriaLabel')}
-													size="h-[360px] w-full"
+													size="h-90 w-full"
 													legend={
 														<ChartLegend
 															items={[
@@ -1237,7 +1237,7 @@ export function ReplayCompareView({
 											<LayerCard.Body>
 												<ChartFrame
 													ariaLabel={t('replay.compare.sliceDeltaAriaLabel')}
-													size="h-[360px] w-full"
+													size="h-90 w-full"
 													legend={
 														<ChartLegend
 															shape="bar"
@@ -1520,23 +1520,23 @@ export function ReplayCompareView({
 										<Button type="button" size="sm" onClick={handleToggleFullPlay}>
 											{playbackMode === 'full' && !audioPaused ? (
 												<>
-													<Pause className="mr-1.5 size-3.5" />
+													<Pause className="mr-1 size-3.5" />
 													{t('replay.player.pause')}
 												</>
 											) : playbackMode === 'full' && audioPaused ? (
 												<>
-													<Play className="mr-1.5 size-3.5" />
+													<Play className="mr-1 size-3.5" />
 													{t('replay.player.resume')}
 												</>
 											) : (
 												<>
-													<Play className="mr-1.5 size-3.5" />
+													<Play className="mr-1 size-3.5" />
 													{t('replay.inspector.play')}
 												</>
 											)}
 										</Button>
 										<Button type="button" size="sm" variant="outline" onClick={handleStopPlayback}>
-											<Square className="mr-1.5 size-3.5" />
+											<Square className="mr-1 size-3.5" />
 											{t('replay.inspector.stop')}
 										</Button>
 									</div>
@@ -1546,7 +1546,7 @@ export function ReplayCompareView({
 										className="flex flex-wrap items-center gap-3 rounded-basalt-md border border-basalt-border/60 bg-basalt-secondary/25 px-3 py-2"
 										data-testid="audio-transport-strip"
 									>
-										<div className="min-w-[160px] flex-1">
+										<div className="min-w-40 flex-1">
 											<Slider
 												min={0}
 												max={Math.max(100, activeDetail.sample.audio.durationMs)}
@@ -1597,7 +1597,7 @@ export function ReplayCompareView({
 									</div>
 
 									<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
+										<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 												{t('replay.inspector.referenceLabel', {
 													track:
@@ -1620,8 +1620,8 @@ export function ReplayCompareView({
 												)}
 											</p>
 										</div>
-										<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
-											<div className="flex flex-wrap items-center gap-1.5 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
+										<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
+											<div className="flex flex-wrap items-center gap-2 text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 												<span>{t('replay.inspector.outputLabel')}</span>
 												<ModelChip providerId={inspectRunMeta.providerId} size="sm" />
 											</div>
@@ -1638,7 +1638,7 @@ export function ReplayCompareView({
 										</div>
 									</div>
 
-									<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+									<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 										<div className="flex flex-wrap items-center justify-between gap-2">
 											<div className="flex flex-wrap items-center gap-2">
 												<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
@@ -1661,7 +1661,7 @@ export function ReplayCompareView({
 													</div>
 												) : null}
 											</div>
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="flex flex-wrap items-center gap-2">
 												{errorStepIndices.length > 0 ? (
 													<>
 														<Button
@@ -1818,12 +1818,12 @@ export function ReplayCompareView({
 											>
 												{scrubberPlaying ? (
 													<>
-														<Pause className="mr-1.5 size-3.5" />
+														<Pause className="mr-1 size-3.5" />
 														{t('replay.timeline.pause')}
 													</>
 												) : (
 													<>
-														<Play className="mr-1.5 size-3.5" />
+														<Play className="mr-1 size-3.5" />
 														{t('replay.timeline.playTimeline')}
 													</>
 												)}
@@ -1848,7 +1848,7 @@ export function ReplayCompareView({
 												tone="info"
 												tooltip={t('replay.timeline.cursorTooltip')}
 											/>
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="flex flex-wrap items-center gap-2">
 												<MetricPill
 													label={t('replay.timeline.sentLabel')}
 													value={`${Math.round(streamTimeline.sentAudioEndMs)}ms`}
@@ -1872,7 +1872,7 @@ export function ReplayCompareView({
 												<div className="text-basalt-sm font-medium text-basalt-muted-foreground">
 													{t('replay.timeline.wordTimeline')}
 												</div>
-												<div className="flex flex-wrap gap-1.5">
+												<div className="flex flex-wrap gap-2">
 													{streamTimeline.activeWords.map((w, idx) => (
 														<InfoTooltip
 															key={`${w.unit}-${idx}`}
@@ -1900,7 +1900,7 @@ export function ReplayCompareView({
 																		`${w.unit} (${Math.round(w.startMs)}–${Math.round(w.endMs)}ms)`,
 																	)
 																}
-																className="h-auto px-2 py-0.5 text-basalt-xs font-medium tabular-nums"
+																className="h-auto px-2 py-1 text-basalt-xs font-medium tabular-nums"
 															>
 																<span>{w.unit}</span>
 																{w.wfcMs !== null ? (
@@ -1919,7 +1919,7 @@ export function ReplayCompareView({
 											</div>
 										) : null}
 
-										<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
+										<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 											<div className="flex items-center justify-between gap-2">
 												<span className="text-basalt-sm font-medium text-basalt-muted-foreground">
 													{t('replay.timeline.hypothesisAt', {

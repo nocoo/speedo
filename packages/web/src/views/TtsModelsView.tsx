@@ -101,7 +101,7 @@ export function TtsModelsView({
 					return (
 						<LayerCard key={p.providerId} className="flex flex-col justify-between">
 							<LayerCard.Header divided>
-								<div className="flex min-w-0 items-center gap-2.5">
+								<div className="flex min-w-0 items-center gap-3">
 									<VendorLogo
 										vendorId={p.integration.vendorId}
 										vendorName={p.integration.vendorName}
@@ -125,32 +125,32 @@ export function TtsModelsView({
 									<p className="text-xs text-basalt-muted-foreground">{p.description}</p>
 									<div className="flex flex-wrap gap-1">
 										{p.capabilities.supportsSync ? (
-											<Badge tone="neutral" variant="soft" className="text-[11px]">
+											<Badge tone="neutral" variant="soft">
 												Sync
 											</Badge>
 										) : null}
 										{p.capabilities.supportsAsyncLongform ? (
-											<Badge tone="neutral" variant="soft" className="text-[11px]">
+											<Badge tone="neutral" variant="soft">
 												Longform
 											</Badge>
 										) : null}
 										{p.capabilities.supportsMultiSpeaker ? (
-											<Badge tone="info" variant="soft" className="text-[11px]">
+											<Badge tone="info" variant="soft">
 												2P
 											</Badge>
 										) : null}
 										{p.capabilities.supportsVoiceCloning ? (
-											<Badge tone="info" variant="soft" className="text-[11px]">
+											<Badge tone="info" variant="soft">
 												Clone
 											</Badge>
 										) : null}
 										{p.capabilities.nativeSampleRates.map((sr) => (
-											<Badge key={sr} tone="neutral" variant="outline" className="text-[10px]">
+											<Badge key={sr} tone="neutral" variant="outline">
 												{(sr / 1000).toFixed(1).replace(/\.0$/, '')}kHz
 											</Badge>
 										))}
 									</div>
-									<div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+									<div className="flex flex-wrap items-center justify-between gap-2 text-basalt-xs">
 										<InfoBadge
 											tone={p.configured ? 'success' : 'warning'}
 											variant="soft"
@@ -164,7 +164,7 @@ export function TtsModelsView({
 										</span>
 									</div>
 									{probeRes ? (
-										<div className="flex items-center gap-1.5 text-xs">
+										<div className="flex items-center gap-2 text-xs">
 											{probeRes.ok ? (
 												<CheckCircle2 className="size-3.5 text-basalt-success" />
 											) : (
@@ -180,7 +180,7 @@ export function TtsModelsView({
 									) : null}
 								</div>
 
-								<div className="flex flex-wrap items-center gap-2 border-t border-basalt-border/60 pt-2.5">
+								<div className="flex flex-wrap items-center gap-2 border-t border-basalt-border/60 pt-3">
 									<Button
 										type="button"
 										variant="outline"
@@ -250,7 +250,7 @@ export function TtsModelsView({
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-4">
 					<div className="space-y-2">
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-2">
 							<Button
 								type="button"
 								size="sm"
@@ -273,7 +273,7 @@ export function TtsModelsView({
 							))}
 						</div>
 
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-2">
 							<Button
 								type="button"
 								size="sm"
@@ -324,9 +324,9 @@ export function TtsModelsView({
 							{filteredVoices.map((voice) => (
 								<div
 									key={`${voice.providerId}::${voice.voiceId}`}
-									className="flex flex-col justify-between gap-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+									className="flex flex-col justify-between gap-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 								>
-									<div className="space-y-1.5">
+									<div className="space-y-2">
 										<div className="flex items-center justify-between gap-2">
 											<span className="truncate font-medium text-basalt-foreground">
 												{voice.displayName}
@@ -340,18 +340,18 @@ export function TtsModelsView({
 										</div>
 										<div className="flex flex-wrap gap-1">
 											{voice.languages.map((lang) => (
-												<Badge key={lang} tone="info" variant="soft" className="text-[10px]">
+												<Badge key={lang} tone="info" variant="soft">
 													{formatLanguageBadgeLabel(lang, false, locale)}
 												</Badge>
 											))}
 											{voice.traits.map((trait) => (
-												<Badge key={trait} tone="neutral" variant="outline" className="text-[10px]">
+												<Badge key={trait} tone="neutral" variant="outline">
 													{formatModelTagLabel(trait)}
 												</Badge>
 											))}
 										</div>
 										{showTechnical ? (
-											<div className="mt-1 space-y-0.5 rounded-basalt-sm bg-basalt-muted/30 p-2 font-basalt-mono text-[11px] text-basalt-muted-foreground">
+											<div className="mt-1 space-y-1 rounded-basalt-sm bg-basalt-muted/30 p-2 font-basalt-mono text-basalt-xs text-basalt-muted-foreground">
 												<div>id: {voice.voiceId}</div>
 												{voice.sha256 ? <div>sha256: {voice.sha256.slice(0, 12)}…</div> : null}
 											</div>

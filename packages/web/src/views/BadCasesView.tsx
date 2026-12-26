@@ -131,7 +131,7 @@ export function BadCasesView({
 			header: t('badcases.col.failureReasons'),
 			wrap: true,
 			accessor: (r) => (
-				<div className="flex flex-wrap gap-1.5">
+				<div className="flex flex-wrap gap-2">
 					{r.reasons.map((reason) => (
 						<InfoBadge
 							key={reason}
@@ -268,7 +268,7 @@ export function BadCasesView({
 			id: 'samples',
 			header: t('badcases.col.affectedCases'),
 			accessor: (e) => (
-				<div className="flex flex-wrap gap-1.5">
+				<div className="flex flex-wrap gap-2">
 					{e.sampleIds.slice(0, 4).map((sid) => (
 						<Button
 							key={sid}
@@ -276,7 +276,7 @@ export function BadCasesView({
 							size="sm"
 							variant="ghost"
 							onClick={() => onReplaySample(runId, sid)}
-							className="h-auto px-1.5 py-0.5"
+							className="h-auto px-2 py-1"
 						>
 							<Code className="text-basalt-sm">{sid}</Code>
 						</Button>
@@ -304,7 +304,7 @@ export function BadCasesView({
 			id: 'pair',
 			header: t('badcases.col.refToHyp'),
 			accessor: (c) => (
-				<div className="flex items-center gap-1.5 text-basalt-md">
+				<div className="flex items-center gap-2 text-basalt-md">
 					<Code className="text-basalt-sm">{c.refToken || '∅'}</Code>
 					<span className="text-basalt-muted-foreground">→</span>
 					<Code className="text-basalt-sm">{c.hypToken || '∅'}</Code>
@@ -356,7 +356,7 @@ export function BadCasesView({
 							onSyncUrl({ view: 'bad-cases', runId: nextRunId })
 						}}
 					>
-						<SelectTrigger className="w-[380px] max-w-full">
+						<SelectTrigger className="w-95 max-w-full">
 							<SelectValue placeholder={t('badcases.selectRun')} />
 						</SelectTrigger>
 						<SelectContent>
@@ -425,7 +425,7 @@ export function BadCasesView({
 								</LayerCard.Header>
 								<LayerCard.Body className="space-y-4">
 									<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-3">
 											<div className="text-basalt-xs text-basalt-muted-foreground">
 												{t('leaderboard.metric.unifiedMer')}
 											</div>
@@ -435,7 +435,7 @@ export function BadCasesView({
 													: '—'}
 											</div>
 										</div>
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-3">
 											<div className="text-basalt-xs text-basalt-muted-foreground">
 												{t('leaderboard.tooltip.ruleSemMer')}
 											</div>
@@ -450,7 +450,7 @@ export function BadCasesView({
 													: t('leaderboard.tooltip.pending')}
 											</div>
 										</div>
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-3">
 											<div className="text-basalt-xs text-basalt-muted-foreground">
 												{t('badcases.scorecard.criticalCer')}
 											</div>
@@ -461,7 +461,7 @@ export function BadCasesView({
 													: '—'}
 											</div>
 										</div>
-										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5">
+										<div className="rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-3">
 											<div className="text-basalt-xs text-basalt-muted-foreground">
 												{t('badcases.scorecard.ser')}
 											</div>
@@ -528,7 +528,7 @@ export function BadCasesView({
 										count={report.diagnostics.unexpectedBehaviors.reduce((s, b) => s + b.count, 0)}
 									/>
 								</LayerCard.Header>
-								<LayerCard.Body className="space-y-2.5">
+								<LayerCard.Body className="space-y-3">
 									{report.diagnostics.unexpectedBehaviors.map((b) => (
 										<div key={b.key} className="space-y-1">
 											<div className="flex items-center justify-between gap-2 text-basalt-sm">
@@ -541,7 +541,7 @@ export function BadCasesView({
 															size="sm"
 															variant="outline"
 															onClick={() => onReplaySample(runId, sid)}
-															className="h-auto px-1.5 py-0.5 text-basalt-xs"
+															className="h-auto px-2 py-1 text-basalt-xs"
 														>
 															{sid}
 														</Button>
@@ -568,7 +568,7 @@ export function BadCasesView({
 						<div className="xl:col-span-8">
 							<Tabs value={bucketTab} onValueChange={(v) => setBucketTab(v as BadCaseBucketTab)}>
 								<TabsList className="flex-nowrap overflow-x-auto">
-									<TabsTrigger value="redlines" className="shrink-0 gap-1.5 whitespace-nowrap">
+									<TabsTrigger value="redlines" className="shrink-0 gap-2 whitespace-nowrap">
 										<span>{t('badcases.tab.redlines')}</span>
 										<CountPill
 											count={report.redlineBreaches.length}
@@ -577,19 +577,19 @@ export function BadCasesView({
 									</TabsTrigger>
 									<TabsTrigger
 										value="format_divergence"
-										className="shrink-0 gap-1.5 whitespace-nowrap"
+										className="shrink-0 gap-2 whitespace-nowrap"
 									>
 										<span>{t('badcases.tab.formatting')}</span>
 										<CountPill count={report.formatDivergences.length} />
 									</TabsTrigger>
-									<TabsTrigger value="entities" className="shrink-0 gap-1.5 whitespace-nowrap">
+									<TabsTrigger value="entities" className="shrink-0 gap-2 whitespace-nowrap">
 										<span>{t('badcases.tab.entities')}</span>
 										<CountPill
 											count={report.entityMisses.length}
 											tone={report.entityMisses.length > 0 ? 'warning' : 'neutral'}
 										/>
 									</TabsTrigger>
-									<TabsTrigger value="confusions" className="shrink-0 gap-1.5 whitespace-nowrap">
+									<TabsTrigger value="confusions" className="shrink-0 gap-2 whitespace-nowrap">
 										<span>{t('badcases.tab.confusions')}</span>
 										<CountPill count={report.topConfusions.length} />
 									</TabsTrigger>

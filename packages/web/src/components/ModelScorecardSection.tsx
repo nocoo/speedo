@@ -68,19 +68,19 @@ function ScorecardRadarTooltip({
 
 	return (
 		<ChartTooltip style={{ minWidth: '15.5rem', maxWidth: '21rem' }}>
-			<div className="mb-1.5 flex items-center justify-between gap-3">
+			<div className="mb-2 flex items-center justify-between gap-3">
 				<span className="text-basalt-sm font-semibold text-basalt-popover-foreground">
 					{datum.dimension}
 				</span>
-				<span className="rounded-basalt-sm bg-basalt-muted/80 px-1.5 py-0.5 text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
+				<span className="rounded-basalt-sm bg-basalt-muted/80 px-2 py-1 text-basalt-xs font-medium text-basalt-muted-foreground tabular-nums">
 					{t('models.scorecard.ui.weightBadge', { pct: Math.round(datum.weight * 100) })}
 				</span>
 			</div>
 			<ChartTooltipDivider />
 			<div className="mt-2 space-y-2">
-				<div className="space-y-0.5">
+				<div className="space-y-1">
 					<div className="flex items-center justify-between gap-3 text-basalt-sm">
-						<span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-basalt-popover-foreground">
+						<span className="inline-flex min-w-0 items-center gap-2 font-medium text-basalt-popover-foreground">
 							<span
 								aria-hidden="true"
 								className="size-2 shrink-0 rounded-full"
@@ -93,15 +93,15 @@ function ScorecardRadarTooltip({
 							<span className="text-basalt-xs font-normal text-basalt-muted-foreground"> / 5</span>
 						</span>
 					</div>
-					<div className="pl-3.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
+					<div className="pl-4 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{datum.primaryRaw}
 					</div>
 				</div>
 
 				{datum.compare !== undefined && compareName ? (
-					<div className="space-y-0.5">
+					<div className="space-y-1">
 						<div className="flex items-center justify-between gap-3 text-basalt-sm">
-							<span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-basalt-popover-foreground">
+							<span className="inline-flex min-w-0 items-center gap-2 font-medium text-basalt-popover-foreground">
 								<span
 									aria-hidden="true"
 									className="size-2 shrink-0 rounded-full"
@@ -109,7 +109,7 @@ function ScorecardRadarTooltip({
 								/>
 								<span className="truncate">{compareName}</span>
 							</span>
-							<span className="inline-flex shrink-0 items-center gap-1.5 font-semibold tabular-nums text-basalt-popover-foreground">
+							<span className="inline-flex shrink-0 items-center gap-2 font-semibold tabular-nums text-basalt-popover-foreground">
 								<span>
 									{datum.compare.toFixed(2)}
 									<span className="text-basalt-xs font-normal text-basalt-muted-foreground">
@@ -119,7 +119,7 @@ function ScorecardRadarTooltip({
 								</span>
 								{delta !== null && delta !== 0 ? (
 									<span
-										className={`rounded-basalt-sm px-1 py-0.5 text-basalt-xs font-semibold ${
+										className={`rounded-basalt-sm px-1 py-1 text-basalt-xs font-semibold ${
 											delta > 0
 												? 'bg-basalt-success-tint text-basalt-success'
 												: 'bg-basalt-danger-tint text-basalt-danger'
@@ -130,7 +130,7 @@ function ScorecardRadarTooltip({
 								) : null}
 							</span>
 						</div>
-						<div className="pl-3.5 text-basalt-xs text-basalt-muted-foreground tabular-nums">
+						<div className="pl-4 text-basalt-xs text-basalt-muted-foreground tabular-nums">
 							{datum.compareRaw ?? 'N/A'}
 						</div>
 					</div>
@@ -267,7 +267,7 @@ export function ModelScorecardSection({
 					{peerOptions.length > 0 ? (
 						<Select value={compareProviderId} onValueChange={setCompareProviderId}>
 							<SelectTrigger
-								className="w-[180px] [&>span]:truncate"
+								className="w-45 [&>span]:truncate"
 								aria-label={t('models.scorecard.ui.compareAria')}
 							>
 								<SelectValue placeholder={t('models.scorecard.ui.comparePlaceholder')} />
@@ -295,7 +295,7 @@ export function ModelScorecardSection({
 						<>
 							<ChartFrame
 								ariaLabel={t('models.scorecard.ui.radarAria')}
-								size="flex-1 min-h-[380px] w-full"
+								size="flex-1 min-h-95 w-full"
 								legend={
 									<ChartLegend
 										items={[
@@ -414,12 +414,12 @@ export function ModelScorecardSection({
 							</ChartFrame>
 
 							{strongestDim ? (
-								<div className="grid grid-cols-2 gap-2.5 border-t border-basalt-border/60 pt-3">
-									<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
+								<div className="grid grid-cols-2 gap-3 border-t border-basalt-border/60 pt-3">
+									<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-3 py-2">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 											{t('models.scorecard.ui.strongest')}
 										</div>
-										<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
+										<div className="mt-1 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
 											<span className="truncate text-basalt-foreground">
 												{strongestDim.shortLabel}
 											</span>
@@ -431,11 +431,11 @@ export function ModelScorecardSection({
 										</div>
 									</div>
 									{focusDim ? (
-										<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-2.5 py-2">
+										<div className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/45 px-3 py-2">
 											<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 												{t('models.scorecard.ui.focusArea')}
 											</div>
-											<div className="mt-0.5 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
+											<div className="mt-1 flex items-center justify-between gap-2 text-basalt-sm font-semibold">
 												<span className="truncate text-basalt-foreground">
 													{focusDim.shortLabel}
 												</span>
@@ -555,7 +555,7 @@ export function ModelScorecardSection({
 							) : null}
 						</div>
 					) : null}
-					<div className="grid grid-cols-2 auto-rows-fr gap-2.5 sm:grid-cols-4">
+					<div className="grid grid-cols-2 auto-rows-fr gap-3 sm:grid-cols-4">
 						{scorecard.dimensions.map((dim) => (
 							<InfoTooltip
 								key={dim.id}
@@ -578,7 +578,7 @@ export function ModelScorecardSection({
 									>
 										{dim.score5 !== null ? dim.score5.toFixed(2) : 'N/A'}
 									</div>
-									<div className="mt-0.5 truncate text-basalt-xs text-basalt-muted-foreground tabular-nums">
+									<div className="mt-1 truncate text-basalt-xs text-basalt-muted-foreground tabular-nums">
 										{dim.rawLabel}
 									</div>
 								</div>
@@ -586,7 +586,7 @@ export function ModelScorecardSection({
 						))}
 					</div>
 
-					<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+					<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 						<div className="flex items-center justify-between gap-2">
 							<span className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('models.scorecard.ui.unexpectedTitle')}
@@ -616,7 +616,7 @@ export function ModelScorecardSection({
 												{item.measured ? `${item.ratePct.toFixed(1)}%` : 'N/A'}
 											</span>
 										</div>
-										<div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-basalt-muted/70">
+										<div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-basalt-muted/70">
 											<div
 												className={`h-full rounded-full transition-all ${behaviorBarClass(item.ratePct, item.measured)}`}
 												style={{ width: `${barWidthPct}%` }}
@@ -662,7 +662,7 @@ export function ModelScorecardSection({
 					<LayerCard.Body>
 						<ChartFrame
 							ariaLabel={t('models.scorecard.ui.gapChartAria')}
-							size="h-[240px] w-full"
+							size="h-60 w-full"
 							legend={
 								<ChartLegend
 									shape="bar"
@@ -701,7 +701,7 @@ export function ModelScorecardSection({
 															{d.axis}
 														</div>
 														<ChartTooltipDivider />
-														<div className="mt-1.5 space-y-1">
+														<div className="mt-2 space-y-1">
 															<ChartTooltipRow
 																label="Batch"
 																value={d.batchScore.toFixed(2)}

@@ -299,7 +299,7 @@ export function TtsPlaygroundView({
 													{out.voiceId}
 												</Badge>
 											</div>
-											<div className="flex flex-wrap items-center gap-1.5 font-basalt-mono text-xs">
+											<div className="flex flex-wrap items-center gap-2 font-basalt-mono text-xs">
 												{out.ttfaMs !== undefined && out.ttfaMs !== null ? (
 													<MetricPill
 														label="TTFA"
@@ -347,12 +347,7 @@ export function TtsPlaygroundView({
 										{out.acoustic && out.acoustic.defectFlags.length > 0 ? (
 											<div className="flex flex-wrap gap-1">
 												{out.acoustic.defectFlags.map((flag) => (
-													<InfoBadge
-														key={flag}
-														tone="warning"
-														variant="soft"
-														className="text-[11px]"
-													>
+													<InfoBadge key={flag} tone="warning" variant="soft">
 														{formatTtsDefectLabel(flag)}
 													</InfoBadge>
 												))}

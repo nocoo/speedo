@@ -412,18 +412,18 @@ export function TtsSuitesView({
 								<div key={sample.sampleId} className="px-4 py-3">
 									<div className="flex flex-wrap items-start justify-between gap-2">
 										<div className="min-w-0 flex-1 space-y-1">
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="flex flex-wrap items-center gap-2">
 												<span className="font-basalt-mono text-basalt-xs font-semibold text-basalt-foreground">
 													{sample.sampleId}
 												</span>
-												<InfoBadge tone="neutral" variant="soft" className="text-[11px]">
+												<InfoBadge tone="neutral" variant="soft">
 													{formatTtsSliceLabel(sample.slice)}
 												</InfoBadge>
-												<InfoBadge tone="info" variant="soft" className="text-[11px]">
+												<InfoBadge tone="info" variant="soft">
 													{formatLanguageBadgeLabel(sample.language, false, locale)}
 												</InfoBadge>
 												{sample.expectedSpeakers === 2 ? (
-													<InfoBadge tone="info" variant="soft" className="text-[11px]">
+													<InfoBadge tone="info" variant="soft">
 														2P
 													</InfoBadge>
 												) : null}
@@ -436,7 +436,7 @@ export function TtsSuitesView({
 												{sample.text}
 											</p>
 										</div>
-										<div className="flex shrink-0 items-center gap-1.5">
+										<div className="flex shrink-0 items-center gap-2">
 											<Button
 												type="button"
 												variant="ghost"
@@ -459,7 +459,7 @@ export function TtsSuitesView({
 									</div>
 
 									{expanded ? (
-										<div className="mt-2.5 space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/25 p-3 text-xs">
+										<div className="mt-3 space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/25 p-3 text-basalt-xs">
 											{sample.instruct ? (
 												<div>
 													<span className="font-semibold text-basalt-muted-foreground">
@@ -483,12 +483,7 @@ export function TtsSuitesView({
 											{sample.tags.length > 0 ? (
 												<div className="flex flex-wrap gap-1">
 													{sample.tags.map((tag) => (
-														<Badge
-															key={tag}
-															tone="neutral"
-															variant="outline"
-															className="text-[10px]"
-														>
+														<Badge key={tag} tone="neutral" variant="outline">
 															{tag}
 														</Badge>
 													))}

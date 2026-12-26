@@ -168,11 +168,11 @@ function SuiteVolumeTooltip({ active, payload }: CustomTooltipRenderArgs) {
 			<div className="mb-1">
 				<SuiteLabel datasetId={datum.datasetId} size="sm" />
 			</div>
-			<div className="mb-1.5 font-mono text-basalt-xs text-basalt-muted-foreground">
+			<div className="mb-2 font-mono text-basalt-xs text-basalt-muted-foreground">
 				{datum.datasetId}
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow
 					label={t('suites.metrics.cases')}
 					value={datum.cases}
@@ -216,7 +216,7 @@ function LanguageChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				{t('suites.tooltip.languageTitle', { language: datum.language })}
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow label={t('suites.metrics.cases')} value={datum.cases} color={chart.teal} />
 				<ChartTooltipRow
 					label={t('suites.tooltip.share')}
@@ -244,7 +244,7 @@ function SliceChartTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				{datum.name}
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow
 					label={t('suites.metrics.cases')}
 					value={datum.cases}
@@ -273,7 +273,7 @@ function DiscriminationChartTooltip({ active, payload }: CustomTooltipRenderArgs
 				{datum.sliceName}
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow
 					label={t('suites.tooltip.modelSpread')}
 					value={datum.spreadPct.toFixed(1)}
@@ -508,10 +508,10 @@ export function SuitesView({
 						? t('suites.glossary.sourceAi')
 						: t('suites.glossary.sourceManual')
 				return (
-					<div className="flex items-start gap-2.5">
-						<SuiteLogo datasetId={row.datasetId} dataset={row} size={24} className="mt-0.5" />
+					<div className="flex items-start gap-3">
+						<SuiteLogo datasetId={row.datasetId} dataset={row} size={24} className="mt-1" />
 						<div className="min-w-0 space-y-1">
-							<div className="flex flex-wrap items-center gap-1.5">
+							<div className="flex flex-wrap items-center gap-2">
 								<Button
 									type="button"
 									variant="ghost"
@@ -550,7 +550,7 @@ export function SuitesView({
 									</InfoBadge>
 								) : null}
 							</div>
-							<div className="flex flex-wrap items-center gap-1.5">
+							<div className="flex flex-wrap items-center gap-2">
 								<Code className="text-basalt-xs">{row.datasetId}</Code>
 								{row.sourceKind ? (
 									<InfoBadge
@@ -655,7 +655,7 @@ export function SuitesView({
 			textAlign: 'end',
 			sortValue: (row) => row.sampleCount,
 			accessor: (row) => (
-				<div className="flex flex-col items-end gap-0.5 tabular-nums">
+				<div className="flex flex-col items-end gap-1 tabular-nums">
 					<CountPill
 						count={row.sampleCount}
 						tone="info"
@@ -678,7 +678,7 @@ export function SuitesView({
 			textAlign: 'end',
 			sortValue: (row) => row.totalDurationMs,
 			accessor: (row) => (
-				<div className="flex flex-col items-end gap-0.5 tabular-nums">
+				<div className="flex flex-col items-end gap-1 tabular-nums">
 					<span className="text-basalt-md font-medium">
 						{formatHoursCompact(row.totalDurationMs)}
 					</span>
@@ -721,7 +721,7 @@ export function SuitesView({
 			textAlign: 'end',
 			sortValue: (row) => row.runCount,
 			accessor: (row) => (
-				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
+				<div className="flex flex-col items-end gap-1 tabular-nums whitespace-nowrap">
 					<CountPill count={row.runCount} />
 					<span className="text-basalt-xs text-basalt-muted-foreground">
 						{row.modelCount}{' '}
@@ -735,7 +735,7 @@ export function SuitesView({
 			header: t('suites.table.actions'),
 			sortable: false,
 			accessor: (row) => (
-				<div className="flex items-center gap-1.5">
+				<div className="flex items-center gap-2">
 					<Button
 						type="button"
 						size="sm"
@@ -771,7 +771,7 @@ export function SuitesView({
 			accessor: (r) => {
 				const idx = suiteModelPerf.findIndex((x) => x.key === r.key)
 				return (
-					<div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+					<div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
 						<span className="w-4 shrink-0 text-basalt-xs font-semibold text-basalt-muted-foreground tabular-nums">
 							#{idx + 1}
 						</span>
@@ -816,7 +816,7 @@ export function SuitesView({
 			textAlign: 'end',
 			sortValue: (r) => r.bestNormMerPct ?? 999,
 			accessor: (r) => (
-				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
+				<div className="flex flex-col items-end gap-1 tabular-nums whitespace-nowrap">
 					<MerBadge
 						pct={r.bestNormMerPct}
 						prefix={r.runCount > 1 ? t('suites.merPrefix.best') : undefined}
@@ -853,7 +853,7 @@ export function SuitesView({
 				r.mode === 'streaming' ? (r.bestTtftP50Ms ?? 999_999) : (r.medianRtfx ?? 0),
 			accessor: (r) =>
 				r.mode === 'streaming' ? (
-					<div className="flex flex-col items-end gap-0.5 text-basalt-xs tabular-nums whitespace-nowrap">
+					<div className="flex flex-col items-end gap-1 text-basalt-xs tabular-nums whitespace-nowrap">
 						<span className="font-medium text-basalt-foreground">
 							TTFT {formatLatencyMs(r.bestTtftP50Ms)}
 						</span>
@@ -906,7 +906,7 @@ export function SuitesView({
 			textAlign: 'end',
 			sortValue: (r) => r.runCount,
 			accessor: (r) => (
-				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
+				<div className="flex flex-col items-end gap-1 tabular-nums whitespace-nowrap">
 					<CountPill count={r.runCount} />
 					<span className="text-basalt-xs text-basalt-muted-foreground">
 						{formatRunTimestamp(r.latestRunAt)}
@@ -937,8 +937,8 @@ export function SuitesView({
 			header: t('suites.table.run'),
 			sortValue: (r) => r.item.run.startedAt,
 			accessor: (r) => (
-				<div className="flex flex-col gap-0.5 whitespace-nowrap">
-					<div className="flex items-center gap-1.5">
+				<div className="flex flex-col gap-1 whitespace-nowrap">
+					<div className="flex items-center gap-2">
 						<RunBadge
 							runId={r.item.run.runId}
 							providerId={r.item.run.providerId}
@@ -964,7 +964,7 @@ export function SuitesView({
 			header: t('suites.table.modelTrack'),
 			sortValue: (r) => r.item.run.providerId,
 			accessor: (r) => (
-				<div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+				<div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
 					<ModelChip providerId={r.item.run.providerId} size="sm" />
 					<InfoBadge
 						tone={r.item.run.mode === 'streaming' ? 'info' : 'neutral'}
@@ -984,7 +984,7 @@ export function SuitesView({
 			textAlign: 'end',
 			sortValue: (r) => r.normMerPct ?? 999,
 			accessor: (r) => (
-				<div className="flex flex-col items-end gap-0.5 tabular-nums whitespace-nowrap">
+				<div className="flex flex-col items-end gap-1 tabular-nums whitespace-nowrap">
 					<MerBadge pct={r.normMerPct} />
 					<span className="text-basalt-xs text-basalt-muted-foreground">
 						{r.semMerPct !== null
@@ -1017,7 +1017,7 @@ export function SuitesView({
 					: (r.item.overall?.rtfxThroughput ?? 0),
 			accessor: (r) =>
 				r.item.run.mode === 'streaming' ? (
-					<div className="flex flex-col items-end gap-0.5 text-basalt-xs tabular-nums whitespace-nowrap">
+					<div className="flex flex-col items-end gap-1 text-basalt-xs tabular-nums whitespace-nowrap">
 						<span className="font-medium text-basalt-foreground">
 							TTFT {formatLatencyMs(r.item.overall?.ttftP50Ms)}
 						</span>
@@ -1076,7 +1076,7 @@ export function SuitesView({
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						<Button type="button" variant="outline" onClick={() => setSourcesDialogOpen(true)}>
-							<FolderOpen className="mr-1.5 size-3.5" />
+							<FolderOpen className="mr-1 size-3.5" />
 							{t('suites.action.manageSources')}
 						</Button>
 						{selectedSuite ? (
@@ -1086,11 +1086,11 @@ export function SuitesView({
 									variant="outline"
 									onClick={() => onBrowseCases(selectedSuite.datasetId)}
 								>
-									<Database className="mr-1.5 size-3.5" />
+									<Database className="mr-1 size-3.5" />
 									{t('suites.action.browseCases')}
 								</Button>
 								<Button type="button" onClick={() => onLaunchRun(selectedSuite.datasetId)}>
-									<Play className="mr-1.5 size-3.5" />
+									<Play className="mr-1 size-3.5" />
 									{t('suites.action.runEval')}
 								</Button>
 							</>
@@ -1628,7 +1628,7 @@ export function SuitesView({
 											if (first && second) onOpenCompare(first.bestRunId, second.bestRunId)
 										}}
 									>
-										<ArrowLeftRight className="mr-1.5 size-3.5" />
+										<ArrowLeftRight className="mr-1 size-3.5" />
 										{t('suites.action.compareTop2')}
 									</Button>
 								) : null}
@@ -1644,7 +1644,7 @@ export function SuitesView({
 										size="sm"
 										onClick={() => onLaunchRun(selectedSuite.datasetId)}
 									>
-										<Play className="mr-1.5 size-3.5" />
+										<Play className="mr-1 size-3.5" />
 										{t('suites.action.runEval')}
 									</Button>
 								}
@@ -1681,7 +1681,7 @@ export function SuitesView({
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
 						<LayerCard className="xl:col-span-6">
 							<LayerCard.Header divided>
-								<div className="flex min-w-0 items-center gap-2.5">
+								<div className="flex min-w-0 items-center gap-3">
 									<SuiteLogo
 										datasetId={selectedSuite.datasetId}
 										dataset={selectedSuite}
@@ -1689,7 +1689,7 @@ export function SuitesView({
 									/>
 									<div className="min-w-0 space-y-1">
 										<LayerCard.Title className="truncate">{selectedSuite.name}</LayerCard.Title>
-										<div className="flex flex-wrap items-center gap-1.5">
+										<div className="flex flex-wrap items-center gap-2">
 											<Code className="text-basalt-xs">{selectedSuite.datasetId}</Code>
 											<MetricPill
 												value={`v${selectedSuite.version}`}
@@ -1718,7 +1718,7 @@ export function SuitesView({
 									</p>
 								) : null}
 
-								<div className="flex flex-wrap gap-1.5">
+								<div className="flex flex-wrap gap-2">
 									{Object.entries(selectedSuite.languages).map(([lang, cnt]) => (
 										<InfoBadge
 											key={lang}
@@ -1731,7 +1731,7 @@ export function SuitesView({
 									))}
 								</div>
 
-								<div className="flex flex-wrap gap-1.5">
+								<div className="flex flex-wrap gap-2">
 									{Object.entries(selectedSuite.slices).map(([sliceName, cnt]) => (
 										<InfoTooltip key={sliceName} tooltip={describeSliceTooltip(sliceName, locale)}>
 											<TagBadge name={`${sliceName} (${cnt})`} size="sm" />
@@ -1773,16 +1773,16 @@ export function SuitesView({
 											{t('common.clear')}
 										</Button>
 										<Button type="button" size="sm" disabled={savingNote} onClick={handleSaveNote}>
-											<Save className="mr-1.5 size-3.5" />
+											<Save className="mr-1 size-3.5" />
 											{savingNote ? t('suites.note.saving') : t('suites.note.save')}
 										</Button>
 									</div>
 								</div>
 
-								<div className="space-y-2.5 border-t border-basalt-border/60 pt-3">
+								<div className="space-y-3 border-t border-basalt-border/60 pt-3">
 									<div className="flex flex-wrap items-center justify-between gap-2">
-										<div className="flex flex-wrap items-center gap-1.5">
-											<span className="inline-flex items-center gap-1.5 whitespace-nowrap text-basalt-sm font-semibold text-basalt-foreground">
+										<div className="flex flex-wrap items-center gap-2">
+											<span className="inline-flex items-center gap-2 whitespace-nowrap text-basalt-sm font-semibold text-basalt-foreground">
 												<BookOpen className="size-3.5 text-basalt-tag-violet-foreground" />
 												<span>{t('suites.glossary.title')}</span>
 											</span>
@@ -1809,7 +1809,7 @@ export function SuitesView({
 												</InfoBadge>
 											)}
 										</div>
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-2">
 											<Button
 												type="button"
 												size="sm"
@@ -1817,7 +1817,7 @@ export function SuitesView({
 												disabled={extractingGlossary}
 												onClick={() => void handleExtractGlossary()}
 											>
-												<Sparkles className="mr-1.5 size-3.5" />
+												<Sparkles className="mr-1 size-3.5" />
 												{extractingGlossary
 													? t('suites.glossary.extracting')
 													: selectedSuite.glossary
@@ -1859,7 +1859,7 @@ export function SuitesView({
 													disabled={savingGlossary}
 													onClick={() => void handleSaveGlossary()}
 												>
-													<Save className="mr-1.5 size-3.5" />
+													<Save className="mr-1 size-3.5" />
 													{savingGlossary ? t('suites.note.saving') : t('suites.glossary.save')}
 												</Button>
 											</div>

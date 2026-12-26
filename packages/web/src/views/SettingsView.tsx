@@ -154,7 +154,7 @@ export function SettingsView({
 				actions={
 					<div className="flex items-center gap-2">
 						<Button type="button" variant="outline" onClick={handleSyncRoso}>
-							<RefreshCw className="mr-1.5 size-3.5" />
+							<RefreshCw className="mr-1 size-3.5" />
 							{t('settings.action.syncRoso')}
 						</Button>
 						<Button
@@ -182,7 +182,7 @@ export function SettingsView({
 						/>
 					</div>
 					<Button type="button" size="sm" variant="outline" onClick={onOpenModels}>
-						<Cpu className="mr-1.5 size-3.5" />
+						<Cpu className="mr-1 size-3.5" />
 						{t('settings.models.openCatalog')}
 					</Button>
 				</LayerCard.Header>
@@ -249,7 +249,7 @@ export function SettingsView({
 				</LayerCard.Body>
 				<LayerCard.Footer>
 					<Button type="button" disabled={savingLarky} onClick={handleSaveLarky}>
-						<Save className="mr-1.5 size-3.5" />
+						<Save className="mr-1 size-3.5" />
 						{savingLarky ? t('settings.action.saving') : t('settings.larky.save')}
 					</Button>
 				</LayerCard.Footer>
@@ -291,14 +291,14 @@ export function SettingsView({
 							/>
 						</Field>
 					</div>
-					<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
+					<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 						<div className="mb-3 flex items-center gap-2 text-basalt-sm font-medium text-basalt-foreground">
 							<Sparkles className="size-3.5 text-basalt-primary" />
 							<span>{t('settings.magpie.queueTitle')}</span>
 						</div>
 						<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
 							<div className="flex items-center justify-between gap-3 rounded-basalt-sm border border-basalt-border/50 px-3 py-2">
-								<div className="space-y-0.5">
+								<div className="space-y-1">
 									<div className="text-basalt-sm font-medium">
 										{t('settings.magpie.autoRunTitle')}
 									</div>
@@ -309,7 +309,7 @@ export function SettingsView({
 								<Switch checked={autoAnalyzeRun} onCheckedChange={setAutoAnalyzeRun} />
 							</div>
 							<div className="flex items-center justify-between gap-3 rounded-basalt-sm border border-basalt-border/50 px-3 py-2">
-								<div className="space-y-0.5">
+								<div className="space-y-1">
 									<div className="text-basalt-sm font-medium">
 										{t('settings.magpie.autoGroupTitle')}
 									</div>
@@ -337,7 +337,7 @@ export function SettingsView({
 				</LayerCard.Body>
 				<LayerCard.Footer>
 					<Button type="button" disabled={saving} onClick={handleSave}>
-						<Save className="mr-1.5 size-3.5" />
+						<Save className="mr-1 size-3.5" />
 						{saving ? t('settings.action.saving') : t('common.save')}
 					</Button>
 				</LayerCard.Footer>
@@ -361,7 +361,7 @@ export function SettingsView({
 							disabled={rescoring}
 							onClick={onRescoreAll}
 						>
-							<RefreshCw className={`mr-1.5 size-3.5 ${rescoring ? 'animate-spin' : ''}`} />
+							<RefreshCw className={`mr-1 size-3.5 ${rescoring ? 'animate-spin' : ''}`} />
 							{t('settings.action.rescoreAll')}
 						</Button>
 					</div>

@@ -15,17 +15,17 @@ import { InfoBadge } from './MetricBadges.tsx'
 function markToneClasses(op: AlignmentStep['op'], mode: 'hover' | 'play' | null): string {
 	const ringWeight = mode === 'play' ? 'ring-1' : 'ring-2'
 	if (op === 'sub') {
-		return `rounded-basalt-sm bg-basalt-tag-danger px-0.5 font-medium text-basalt-tag-danger-foreground ${ringWeight} ring-basalt-tag-danger-border transition-colors`
+		return `rounded-basalt-sm bg-basalt-tag-danger px-1 font-medium text-basalt-tag-danger-foreground ${ringWeight} ring-basalt-tag-danger-border transition-colors`
 	}
 	if (op === 'del') {
-		return `rounded-basalt-sm bg-basalt-tag-warning px-0.5 font-medium text-basalt-tag-warning-foreground ${ringWeight} ring-basalt-tag-warning-border transition-colors`
+		return `rounded-basalt-sm bg-basalt-tag-warning px-1 font-medium text-basalt-tag-warning-foreground ${ringWeight} ring-basalt-tag-warning-border transition-colors`
 	}
 	if (op === 'ins') {
-		return `rounded-basalt-sm bg-basalt-tag-violet px-0.5 font-medium text-basalt-tag-violet-foreground ${ringWeight} ring-basalt-tag-violet-border transition-colors`
+		return `rounded-basalt-sm bg-basalt-tag-violet px-1 font-medium text-basalt-tag-violet-foreground ${ringWeight} ring-basalt-tag-violet-border transition-colors`
 	}
 	return mode === 'play'
-		? 'rounded-basalt-sm bg-basalt-primary/15 px-0.5 text-basalt-foreground ring-1 ring-basalt-primary/45 transition-colors'
-		: 'rounded-basalt-sm bg-basalt-primary/20 px-0.5 font-medium text-basalt-foreground ring-1 ring-basalt-primary/60 transition-colors'
+		? 'rounded-basalt-sm bg-basalt-primary/15 px-1 text-basalt-foreground ring-1 ring-basalt-primary/45 transition-colors'
+		: 'rounded-basalt-sm bg-basalt-primary/20 px-1 font-medium text-basalt-foreground ring-1 ring-basalt-primary/60 transition-colors'
 }
 
 function caretToneClasses(op: AlignmentStep['op']): string {
@@ -138,7 +138,7 @@ export function HighlightedTranscript({
 					aria-hidden="true"
 					data-highlight-caret={activeEntry.op}
 					data-highlight-mode={highlightMode ?? 'hover'}
-					className={`mx-0.5 inline-block h-[1.05em] w-0.5 rounded-full align-text-bottom ${caretToneClasses(activeEntry.op)}`}
+					className={`mx-1 inline-block h-4 w-0.5 rounded-full align-text-bottom ${caretToneClasses(activeEntry.op)}`}
 				/>
 				{after}
 			</span>
@@ -182,13 +182,13 @@ export function AlignmentTokenList({
 	const visibleTokens = errorsOnly ? tokens.filter((tok) => tok.op !== 'eq') : tokens
 
 	return (
-		<div className="space-y-2.5">
+		<div className="space-y-3">
 			{visibleTokens.length === 0 ? (
 				<InfoBadge tone="success" variant="soft">
 					{t('replay.diff.noErrorsInTrack')}
 				</InfoBadge>
 			) : (
-				<div className="flex flex-wrap items-center gap-1.5">
+				<div className="flex flex-wrap items-center gap-2">
 					{visibleTokens.map((tok) => {
 						const isPlaying = playingIndex === tok.index
 						const isApproxNeighbor = !isPlaying && Boolean(playingApproxNeighbors?.has(tok.index))
@@ -232,7 +232,7 @@ export function AlignmentTokenList({
 										`${(tok.clipStartMs / 1000).toFixed(2)}s–${(tok.clipEndMs / 1000).toFixed(2)}s`,
 									)
 								}
-								className={`h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium transition-all ${toneClass} ${stateClass}`}
+								className={`h-auto rounded-basalt-sm px-3 py-1 text-basalt-md font-medium transition-all ${toneClass} ${stateClass}`}
 								title={t('replay.diff.playClipTitle', {
 									startMs: Math.round(tok.clipStartMs),
 									endMs: Math.round(tok.clipEndMs),
@@ -278,7 +278,7 @@ export function MfaWordChips({
 		)
 	}
 	return (
-		<div className="flex flex-wrap gap-1.5">
+		<div className="flex flex-wrap gap-2">
 			{words.map((w, i) => (
 				<Button
 					key={`${w.unit}-${w.startMs}-${i}`}
@@ -292,10 +292,10 @@ export function MfaWordChips({
 							`${w.unit} (${Math.round(w.startMs)}–${Math.round(w.endMs)}ms)`,
 						)
 					}
-					className="h-auto rounded-basalt-sm px-2.5 py-1 text-basalt-md font-medium tabular-nums"
+					className="h-auto rounded-basalt-sm px-3 py-1 text-basalt-md font-medium tabular-nums"
 				>
 					<span>{w.unit}</span>
-					<span className="ml-1.5 rounded-basalt-sm bg-basalt-secondary px-1.5 py-0.5 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
+					<span className="ml-1 rounded-basalt-sm bg-basalt-secondary px-2 py-1 font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
 						{Math.round(w.startMs)}ms
 					</span>
 				</Button>

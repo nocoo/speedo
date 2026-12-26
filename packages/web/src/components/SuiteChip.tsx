@@ -145,7 +145,7 @@ export function SuiteLabel({
 
 	return (
 		<span
-			className={`inline-flex min-w-0 items-center gap-1.5 ${wrap ? 'whitespace-normal text-left leading-snug' : 'whitespace-nowrap leading-none'} ${className}`}
+			className={`inline-flex min-w-0 items-center gap-2 ${wrap ? 'whitespace-normal text-left leading-snug' : 'whitespace-nowrap leading-none'} ${className}`}
 		>
 			<SuiteLogo datasetId={datasetId} dataset={resolvedDataset} size={logoSize} />
 			<span className={`${wrap ? '' : 'truncate '}font-semibold leading-snug`}>
@@ -255,7 +255,7 @@ export function SuiteChip({
 					</Button>
 				) : (
 					<span
-						className={`inline-flex min-w-0 ${widthConstraint} items-center gap-1.5 ${className}`}
+						className={`inline-flex min-w-0 ${widthConstraint} items-center gap-2 ${className}`}
 					>
 						<SuiteLabel
 							datasetId={datasetId}
@@ -271,12 +271,12 @@ export function SuiteChip({
 				side="top"
 				align="start"
 				onClick={(e) => e.stopPropagation()}
-				className="w-[340px] overflow-hidden p-0 shadow-basalt-modal"
+				className="w-85 overflow-hidden p-0 shadow-basalt-modal"
 			>
-				<div className="h-[2px] w-full" style={{ background: identity.accentHex }} />
+				<div className="h-0.5 w-full" style={{ background: identity.accentHex }} />
 
-				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-3.5">
-					<div className="flex min-w-0 items-start gap-2.5">
+				<div className="flex items-start justify-between gap-3 border-b border-basalt-border/60 bg-basalt-muted/20 px-4 pb-3 pt-4">
+					<div className="flex min-w-0 items-start gap-3">
 						<div
 							className="flex size-10 shrink-0 items-center justify-center rounded-basalt-lg border shadow-basalt-control"
 							style={{

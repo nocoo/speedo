@@ -112,7 +112,7 @@ function PageHeaderSkeleton({
 				<Skeleton variant="line" width="52%" height={16} />
 			</div>
 			{withFilters ? (
-				<div className="flex flex-wrap items-center gap-2.5">
+				<div className="flex flex-wrap items-center gap-3">
 					<Skeleton variant="block" width={260} height={34} className="rounded-basalt-full" />
 					<Skeleton variant="block" width={300} height={34} className="rounded-basalt-md" />
 				</div>
@@ -126,7 +126,7 @@ function StatCardsRowSkeleton({ count = 4 }: { count?: 2 | 3 | 4 }) {
 		<StatGrid columns={count}>
 			{slots(count).map((id) => (
 				<LayerCard key={`stat-sk-${id}`} padding="md">
-					<div className="space-y-2.5">
+					<div className="space-y-3">
 						<div className="flex items-center justify-between gap-2">
 							<Skeleton variant="line" width="46%" height={13} />
 							<Skeleton variant="block" width={64} height={20} className="rounded-basalt-full" />
@@ -179,7 +179,7 @@ function TableCardSkeleton({
 			</LayerCard.Header>
 			<div className="divide-y divide-basalt-border/60">
 				<div
-					className="grid gap-3 bg-basalt-muted/20 px-basalt-card py-2.5"
+					className="grid gap-3 bg-basalt-muted/20 px-basalt-card py-3"
 					style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
 				>
 					{colSlots.map((cId) => (
@@ -227,14 +227,14 @@ export function LeaderboardChartCardSkeleton({ variant }: { variant: 'frontier' 
 			<LayerCard.Body className="space-y-3">
 				<div className="flex flex-wrap items-center gap-4">
 					{slots(4).map((id) => (
-						<div key={`leg-${id}`} className="flex items-center gap-1.5">
+						<div key={`leg-${id}`} className="flex items-center gap-2">
 							<Skeleton variant="circle" width={8} height={8} />
 							<Skeleton variant="line" width={isFrontier ? 110 : 72} height={12} />
 						</div>
 					))}
 				</div>
 				{isFrontier ? (
-					<div className="relative h-[460px] w-full overflow-hidden rounded-basalt-md border border-basalt-border/50 bg-basalt-background/30 p-6">
+					<div className="relative h-115 w-full overflow-hidden rounded-basalt-md border border-basalt-border/50 bg-basalt-background/30 p-6">
 						<div className="flex h-full flex-col justify-between">
 							{slots(5).map((id) => (
 								<div
@@ -254,7 +254,7 @@ export function LeaderboardChartCardSkeleton({ variant }: { variant: 'frontier' 
 						))}
 					</div>
 				) : (
-					<div className="flex h-[380px] w-full items-end gap-3 overflow-hidden rounded-basalt-md border border-basalt-border/50 bg-basalt-background/30 px-6 pb-10 pt-8">
+					<div className="flex h-95 w-full items-end gap-3 overflow-hidden rounded-basalt-md border border-basalt-border/50 bg-basalt-background/30 px-6 pb-10 pt-8">
 						{BAR_HEIGHT_ITEMS.map((bar) => (
 							<div
 								key={bar.id}
@@ -309,11 +309,11 @@ export function CasesListSkeleton({ rows = 8 }: { rows?: number }) {
 			className="block divide-y divide-basalt-border/60"
 		>
 			{slots(rows).map((id, idx) => (
-				<div key={`case-row-${id}`} className="flex items-center gap-2.5 px-basalt-card py-2.5">
+				<div key={`case-row-${id}`} className="flex items-center gap-3 px-basalt-card py-3">
 					<Skeleton variant="block" width={28} height={28} className="shrink-0 rounded-basalt-md" />
-					<div className="min-w-0 flex-1 space-y-1.5">
+					<div className="min-w-0 flex-1 space-y-2">
 						<Skeleton variant="line" width={idx % 2 === 0 ? '78%' : '64%'} height={14} />
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-2">
 							<Skeleton variant="line" width={112} height={12} />
 							<Skeleton variant="block" width={68} height={18} className="rounded-basalt-full" />
 							<Skeleton variant="block" width={48} height={18} className="rounded-basalt-full" />
@@ -332,15 +332,15 @@ export function CrossModelHistorySkeleton({ rows = 3 }: { rows?: number }) {
 		<output
 			aria-busy="true"
 			aria-label={t('common.skeleton.loadingCrossModel')}
-			className="block space-y-1.5"
+			className="block space-y-2"
 		>
 			{slots(rows).map((id) => (
 				<div
 					key={`cm-row-${id}`}
-					className="space-y-1.5 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2"
+					className="space-y-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-3 py-2"
 				>
 					<div className="flex items-center justify-between gap-2">
-						<div className="flex items-center gap-1.5">
+						<div className="flex items-center gap-2">
 							<Skeleton variant="circle" width={16} height={16} />
 							<Skeleton variant="line" width={108} height={13} />
 							<Skeleton variant="block" width={46} height={18} className="rounded-basalt-full" />
@@ -360,15 +360,15 @@ export function ExecutedCasesListSkeleton({ rows = 5 }: { rows?: number }) {
 		<output
 			aria-busy="true"
 			aria-label={t('common.skeleton.loadingExecutedCases')}
-			className="block space-y-2.5"
+			className="block space-y-3"
 		>
 			{slots(rows).map((id) => (
 				<div
 					key={`exec-case-${id}`}
-					className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+					className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 				>
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-2">
 							<Skeleton variant="line" width={132} height={14} />
 							<Skeleton variant="block" width={74} height={20} className="rounded-basalt-full" />
 							<Skeleton variant="block" width={54} height={20} className="rounded-basalt-full" />
@@ -455,7 +455,7 @@ export function ReplayCaseSkeleton() {
 						{slots(4).map((id) => (
 							<div
 								key={`rep-m-${id}`}
-								className="space-y-1.5 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-3"
+								className="space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-3"
 							>
 								<Skeleton variant="line" width="54%" height={12} />
 								<Skeleton variant="line" width="44%" height={18} />
@@ -474,13 +474,13 @@ export function AlignmentDiffSkeleton() {
 		<output
 			aria-busy="true"
 			aria-label={t('common.skeleton.loadingTokenAlignment')}
-			className="block space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
+			className="block space-y-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 		>
 			<div className="flex items-center justify-between gap-2">
 				<Skeleton variant="line" width={136} height={12} />
 				<Skeleton variant="line" width={92} height={12} />
 			</div>
-			<div className="flex flex-wrap gap-1.5">
+			<div className="flex flex-wrap gap-2">
 				{TOKEN_ITEMS.map((tok) => (
 					<Skeleton
 						key={tok.id}
@@ -515,7 +515,7 @@ export function BadCasesContentSkeleton() {
 							{slots(4).map((id) => (
 								<div
 									key={`bc-m-${id}`}
-									className="space-y-1.5 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-2.5"
+									className="space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-background/40 p-3"
 								>
 									<Skeleton variant="line" width="72%" height={11} />
 									<Skeleton variant="line" width="58%" height={18} />
@@ -538,7 +538,7 @@ export function BadCasesContentSkeleton() {
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-3">
 						{slots(5).map((id) => (
-							<div key={`ub-${id}`} className="space-y-1.5">
+							<div key={`ub-${id}`} className="space-y-2">
 								<div className="flex items-center justify-between gap-2">
 									<Skeleton variant="line" width={164} height={13} />
 									<Skeleton
@@ -580,7 +580,7 @@ export function BadCasesContentSkeleton() {
 					</LayerCard.Header>
 					<LayerCard.Body className="space-y-4">
 						{slots(3).map((id) => (
-							<div key={`tag-f-${id}`} className="space-y-1.5">
+							<div key={`tag-f-${id}`} className="space-y-2">
 								<Skeleton variant="line" width={72} height={13} />
 								<Skeleton variant="block" width="100%" height={34} className="rounded-basalt-md" />
 							</div>
@@ -611,7 +611,7 @@ export function ExecutionPlanSkeleton() {
 					<LayerCard.Header divided>
 						<Skeleton variant="line" width={148} height={18} />
 					</LayerCard.Header>
-					<LayerCard.Body className="space-y-2.5">
+					<LayerCard.Body className="space-y-3">
 						{slots(5).map((id) => (
 							<Skeleton
 								key={`plan-s-${id}`}
@@ -639,7 +639,7 @@ export function PlaygroundHistorySkeleton({ rows = 4 }: { rows?: number }) {
 			{slots(rows).map((id, idx) => (
 				<div
 					key={`pg-h-${id}`}
-					className="flex h-[34px] items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 px-3"
+					className="flex h-9 items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/60 px-3"
 				>
 					<Skeleton variant="line" width={idx % 2 === 0 ? '48%' : '58%'} height={13} />
 					<div className="flex items-center gap-2">
@@ -672,7 +672,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 								className="flex flex-col justify-between gap-3 rounded-basalt-lg border border-basalt-border/80 bg-basalt-card p-4"
 							>
 								<div className="flex items-start justify-between gap-2">
-									<div className="min-w-0 flex-1 space-y-1.5">
+									<div className="min-w-0 flex-1 space-y-2">
 										<Skeleton
 											variant="block"
 											width={132}
@@ -686,7 +686,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 										<Skeleton variant="line" width={72} height={11} />
 									</div>
 								</div>
-								<div className="flex items-center justify-between gap-2 border-t border-basalt-border/50 pt-2.5">
+								<div className="flex items-center justify-between gap-2 border-t border-basalt-border/50 pt-3">
 									<div className="flex min-w-0 flex-1 items-center gap-2">
 										<Skeleton
 											variant="block"
@@ -713,7 +713,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 							<Skeleton variant="block" width={276} height={34} className="rounded-basalt-full" />
 						</LayerCard.Header>
 						<div className="divide-y divide-basalt-border/60">
-							<div className="grid grid-cols-[36px_2fr_1.1fr_0.75fr_1fr_1.4fr_1.1fr] items-center gap-3 bg-basalt-muted/30 px-4 py-2.5">
+							<div className="grid grid-cols-[36px_2fr_1.1fr_0.75fr_1fr_1.4fr_1.1fr] items-center gap-3 bg-basalt-muted/30 px-4 py-3">
 								{slots(7).map((cId) => (
 									<Skeleton key={`pr-h-${cId}`} variant="line" width="65%" height={11} />
 								))}
@@ -721,10 +721,10 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 							{slots(5).map((rId) => (
 								<div
 									key={`pr-r-${rId}`}
-									className="grid grid-cols-[36px_2fr_1.1fr_0.75fr_1fr_1.4fr_1.1fr] items-start gap-3 px-4 py-3.5"
+									className="grid grid-cols-[36px_2fr_1.1fr_0.75fr_1fr_1.4fr_1.1fr] items-start gap-3 px-4 py-4"
 								>
 									<Skeleton variant="circle" width={24} height={24} />
-									<div className="space-y-1.5">
+									<div className="space-y-2">
 										<div className="flex items-center gap-2">
 											<Skeleton
 												variant="block"
@@ -742,7 +742,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 										/>
 										<Skeleton variant="line" width={148} height={11} />
 									</div>
-									<div className="flex flex-col items-end space-y-1.5">
+									<div className="flex flex-col items-end space-y-2">
 										<Skeleton
 											variant="block"
 											width={54}
@@ -763,7 +763,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 										<Skeleton variant="line" width={72} height={13} />
 										<Skeleton variant="line" width={58} height={11} />
 									</div>
-									<div className="space-y-1.5">
+									<div className="space-y-2">
 										<Skeleton
 											variant="block"
 											width={108}
@@ -851,7 +851,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 								<Skeleton variant="block" width={148} height={34} className="rounded-basalt-md" />
 								<Skeleton variant="block" width={88} height={34} className="rounded-basalt-md" />
 							</div>
-							<div className="flex flex-wrap gap-1.5 border-t border-basalt-border/60 pt-3">
+							<div className="flex flex-wrap gap-2 border-t border-basalt-border/60 pt-3">
 								{[
 									{ id: 'c0', w: 72 },
 									{ id: 'c1', w: 108 },
@@ -896,7 +896,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 					<StatCardsRowSkeleton count={4} />
 					<LayerCard>
 						<LayerCard.Body className="space-y-3">
-							<div className="flex flex-wrap items-center gap-2.5">
+							<div className="flex flex-wrap items-center gap-3">
 								<Skeleton
 									variant="block"
 									width={280}
@@ -917,14 +917,14 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 						{slots(8).map((id) => (
 							<LayerCard key={`mdl-${id}`}>
 								<LayerCard.Header divided>
-									<div className="flex items-center gap-2.5">
+									<div className="flex items-center gap-3">
 										<Skeleton
 											variant="block"
 											width={36}
 											height={36}
 											className="rounded-basalt-md"
 										/>
-										<div className="space-y-1.5">
+										<div className="space-y-2">
 											<Skeleton variant="line" width={128} height={15} />
 											<Skeleton variant="line" width={88} height={12} />
 										</div>
@@ -1020,7 +1020,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 							</LayerCard.Header>
 							<LayerCard.Body className="space-y-4">
 								{slots(4).map((id) => (
-									<div key={`run-cfg-${id}`} className="space-y-1.5">
+									<div key={`run-cfg-${id}`} className="space-y-2">
 										<Skeleton variant="line" width={96} height={13} />
 										<Skeleton
 											variant="block"
@@ -1088,7 +1088,7 @@ export function WorkspaceRouteSkeleton({ route }: { route: WorkspaceRoute }) {
 							<LayerCard.Header divided>
 								<Skeleton variant="line" width={124} height={18} />
 							</LayerCard.Header>
-							<LayerCard.Body className="space-y-2.5">
+							<LayerCard.Body className="space-y-3">
 								{slots(5).map((id) => (
 									<Skeleton
 										key={`ai-item-${id}`}

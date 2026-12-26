@@ -340,12 +340,12 @@ export function PlaygroundView({
 									>
 										{micHandle ? (
 											<>
-												<Square className="mr-1.5 size-4" />
+												<Square className="mr-1 size-4" />
 												{t('playground.mic.stop')}
 											</>
 										) : (
 											<>
-												<Mic className="mr-1.5 size-4" />
+												<Mic className="mr-1 size-4" />
 												{t('playground.mic.record')}
 											</>
 										)}
@@ -374,9 +374,9 @@ export function PlaygroundView({
 									return (
 										<div
 											key={choice.key}
-											className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 px-3 py-2.5 text-basalt-md"
+											className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border/70 px-3 py-3 text-basalt-md"
 										>
-											<div className="flex min-w-0 items-center gap-2.5">
+											<div className="flex min-w-0 items-center gap-3">
 												<Checkbox
 													id={choice.key}
 													checked={checked}
@@ -389,7 +389,7 @@ export function PlaygroundView({
 													<ModelLabel providerId={choice.spec.providerId} size="sm" />
 												</label>
 											</div>
-											<div className="flex shrink-0 items-center gap-1.5">
+											<div className="flex shrink-0 items-center gap-2">
 												<InfoBadge
 													tone={choice.spec.mode === 'streaming' ? 'info' : 'neutral'}
 													variant="outline"
@@ -432,7 +432,7 @@ export function PlaygroundView({
 							disabled={running}
 							onClick={handleRunPlayground}
 						>
-							<Play className="mr-1.5 size-4" />
+							<Play className="mr-1 size-4" />
 							{running
 								? t('playground.running')
 								: t('playground.runCount', { count: selectedTargets.length })}
@@ -449,7 +449,7 @@ export function PlaygroundView({
 								</LayerCard.Title>
 							</div>
 							{activeSession ? (
-								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
+								<div className="flex shrink-0 flex-wrap items-center gap-2">
 									<InfoBadge
 										tone="info"
 										variant="soft"
@@ -483,7 +483,7 @@ export function PlaygroundView({
 											)
 										}
 									>
-										<Play className="mr-1.5 size-3.5" />
+										<Play className="mr-1 size-3.5" />
 										{t('playground.output.playAudio')}
 									</Button>
 									<Button type="button" size="sm" variant="ghost" onClick={stopAudioPlayback}>
@@ -492,7 +492,7 @@ export function PlaygroundView({
 								</div>
 
 								{activeSession.refFormatted ? (
-									<div className="space-y-1.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5">
+									<div className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4">
 										<div className="text-basalt-xs font-medium uppercase tracking-wide text-basalt-muted-foreground">
 											{t('playground.reference')}
 										</div>
@@ -506,7 +506,7 @@ export function PlaygroundView({
 									{activeSession.outputs.map((out) => (
 										<div
 											key={`${out.providerId}-${out.mode}`}
-											className="space-y-2.5 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-3.5"
+											className="space-y-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 										>
 											<div className="flex items-start justify-between gap-2">
 												<ModelChip providerId={out.providerId} size="md" />
@@ -521,7 +521,7 @@ export function PlaygroundView({
 													{formatCallStatusLabel(out.callStatus, locale)}
 												</InfoBadge>
 											</div>
-											<div className="flex flex-wrap items-center gap-1.5">
+											<div className="flex flex-wrap items-center gap-2">
 												<MetricPill label="Wall" value={`${Math.round(out.wallElapsedMs)}ms`} />
 												{out.ttftMs !== null ? (
 													<MetricPill

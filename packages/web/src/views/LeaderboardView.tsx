@@ -264,7 +264,7 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 
 	return (
 		<ChartTooltip style={{ maxWidth: '20rem', minWidth: '16rem' }}>
-			<div className="mb-1.5 flex items-center justify-between gap-2">
+			<div className="mb-2 flex items-center justify-between gap-2">
 				<span className="inline-flex min-w-0 items-center gap-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
 					<span
 						aria-hidden="true"
@@ -282,12 +282,12 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 					{datum.timestamp}
 				</span>
 			</div>
-			<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+			<div className="mb-2 flex items-center gap-2 text-basalt-xs text-basalt-muted-foreground">
 				<span>{t('leaderboard.tooltip.suiteLabel')}</span>
 				<SuiteLabel datasetId={datum.datasetId} size="sm" />
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow
 					label={t('leaderboard.metric.unifiedMer')}
 					value={
@@ -447,7 +447,7 @@ function ParetoScatterTooltip({ active, payload }: CustomTooltipRenderArgs) {
 				)}
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				<ChartTooltipRow
 					label={t('leaderboard.tooltip.cases')}
 					value={datum.sampleCount}
@@ -513,14 +513,14 @@ function BreakdownBarTooltip({
 					{datum.timestamp}
 				</span>
 			</div>
-			<div className="mb-1.5 flex items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
+			<div className="mb-2 flex items-center gap-2 text-basalt-xs text-basalt-muted-foreground">
 				<SuiteLabel datasetId={datum.datasetId} size="sm" />
 				<span className="tabular-nums">
 					{t('leaderboard.tooltip.casesSuffix', { count: datum.sampleCount })}
 				</span>
 			</div>
 			<ChartTooltipDivider />
-			<div className="mt-1.5 space-y-1">
+			<div className="mt-2 space-y-1">
 				{payload.map((entry, idx) => (
 					<ChartTooltipRow
 						key={`${String(entry.dataKey ?? entry.name ?? idx)}-${idx}`}
@@ -534,7 +534,7 @@ function BreakdownBarTooltip({
 			{unit === 'ms' && datum.stableP50Ms > 0 ? (
 				<>
 					<ChartTooltipDivider />
-					<div className="mt-1.5">
+					<div className="mt-2">
 						<ChartTooltipRow
 							label={t('leaderboard.anatomy.stableP50Summary')}
 							value={`${datum.stableP50Ms}ms (${datum.wfcP50Ms} + Δ${datum.revisionLagP50Ms})`}
@@ -695,7 +695,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 				{paretoData.length > 0 ? (
 					<ChartFrame
 						ariaLabel={t('leaderboard.frontier.chartAriaLabel')}
-						size="h-[460px] w-full"
+						size="h-115 w-full"
 						legend={
 							<ChartLegend
 								items={[
@@ -880,7 +880,7 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 				{breakdownData.length > 0 ? (
 					<ChartFrame
 						ariaLabel={t('leaderboard.anatomy.chartAriaLabel')}
-						size="h-[380px] w-full"
+						size="h-95 w-full"
 						legend={
 							<ChartLegend
 								shape="bar"
@@ -1929,7 +1929,7 @@ export function LeaderboardView({
 								>
 									<ToggleGroupItem value="overall">{t(LENS_LABEL_KEYS.overall)}</ToggleGroupItem>
 									{focusOptions.map((opt) => (
-										<ToggleGroupItem key={opt.id} value={opt.id} className="gap-1.5">
+										<ToggleGroupItem key={opt.id} value={opt.id} className="gap-2">
 											<span>{t(LENS_LABEL_KEYS[opt.id])}</span>
 											<span className="tabular-nums opacity-60">{opt.sampleCount}</span>
 										</ToggleGroupItem>
@@ -2133,7 +2133,7 @@ export function LeaderboardView({
 
 			<LayerCard className="w-full">
 				<LayerCard.Body className="space-y-3">
-					<div className="flex flex-wrap items-center justify-between gap-2.5">
+					<div className="flex flex-wrap items-center justify-between gap-3">
 						<div className="flex flex-wrap items-center gap-2">
 							<Select
 								value={leaderboardDataset}
@@ -2142,7 +2142,7 @@ export function LeaderboardView({
 									syncLeaderboardUrl(trackMode, ds)
 								}}
 							>
-								<SelectTrigger className="w-[220px]">
+								<SelectTrigger className="w-55">
 									<SelectValue placeholder={t('leaderboard.filters.allSuites')} />
 								</SelectTrigger>
 								<SelectContent>
@@ -2190,7 +2190,7 @@ export function LeaderboardView({
 							</ToggleGroup>
 
 							<Select value={minSamples} onValueChange={setMinSamples}>
-								<SelectTrigger className="w-[140px]">
+								<SelectTrigger className="w-35">
 									<SelectValue placeholder={t('leaderboard.filters.minCases')} />
 								</SelectTrigger>
 								<SelectContent>
@@ -2212,7 +2212,7 @@ export function LeaderboardView({
 								variant={redlineOnly ? 'default' : 'outline'}
 								onClick={() => setRedlineOnly((v) => !v)}
 							>
-								<ShieldCheck className="mr-1.5 size-3.5" />
+								<ShieldCheck className="mr-1 size-3.5" />
 								{t('leaderboard.filters.passOnly')}
 							</Button>
 
@@ -2230,13 +2230,13 @@ export function LeaderboardView({
 
 							{hasActiveFilters ? (
 								<Button type="button" variant="ghost" onClick={resetFilters}>
-									<RotateCcw className="mr-1.5 size-3.5" />
+									<RotateCcw className="mr-1 size-3.5" />
 									{t('common.reset')}
 								</Button>
 							) : null}
 						</div>
 
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-2">
 							<MetricPill
 								value={t('leaderboard.pill.runsCount', {
 									matched: leaderboardRows.length,

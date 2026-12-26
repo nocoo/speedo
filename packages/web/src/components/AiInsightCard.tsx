@@ -185,7 +185,7 @@ export function AiInsightCard({
 						</InfoBadge>
 					) : null}
 				</div>
-				<div className="flex shrink-0 items-center gap-1.5">
+				<div className="flex shrink-0 items-center gap-2">
 					{latest && onOpenFullReport ? (
 						<Button
 							type="button"
@@ -207,9 +207,9 @@ export function AiInsightCard({
 						}}
 					>
 						{isRunning ? (
-							<RefreshCw className="mr-1.5 size-3.5 animate-spin" />
+							<RefreshCw className="mr-1 size-3.5 animate-spin" />
 						) : (
-							<Sparkles className="mr-1.5 size-3.5" />
+							<Sparkles className="mr-1 size-3.5" />
 						)}
 						{isRunning
 							? t('ai.action.analyzing')
@@ -221,12 +221,12 @@ export function AiInsightCard({
 			</LayerCard.Header>
 
 			{isRunning ? (
-				<LayerCard.Body className="space-y-2.5">
+				<LayerCard.Body className="space-y-3">
 					<p className="text-basalt-sm text-basalt-muted-foreground">
 						{t('ai.card.analyzingTarget', { targetId })}
 					</p>
 					{streamPreview ? (
-						<pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-basalt-md border border-basalt-border/60 bg-basalt-background/60 p-2.5 font-mono text-basalt-xs text-basalt-muted-foreground">
+						<pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-basalt-md border border-basalt-border/60 bg-basalt-background/60 p-3 font-mono text-basalt-xs text-basalt-muted-foreground">
 							{streamPreview.slice(-600)}
 						</pre>
 					) : (
@@ -270,17 +270,17 @@ export function AiInsightCard({
 							) : null}
 
 							{structured.rootCauses.length > 0 ? (
-								<div className="space-y-1.5">
+								<div className="space-y-2">
 									<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.rootCausesTitle')}
 									</div>
-									<div className="space-y-1.5">
+									<div className="space-y-2">
 										{structured.rootCauses.map((rc, idx) => (
 											<div
 												key={`${rc.category}-${idx}`}
-												className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2"
+												className="rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-3 py-2"
 											>
-												<div className="flex flex-wrap items-center gap-1.5">
+												<div className="flex flex-wrap items-center gap-2">
 													<InfoBadge tone={severityTone(rc.severity)} variant="soft">
 														{formatSeverityLabel(rc.severity, locale)}
 													</InfoBadge>
@@ -296,18 +296,18 @@ export function AiInsightCard({
 							) : null}
 
 							{structured.caseVerdicts && structured.caseVerdicts.length > 0 ? (
-								<div className="space-y-1.5">
+								<div className="space-y-2">
 									<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 										{t('ai.card.caseVerdicts')}
 									</div>
-									<div className="space-y-1.5">
+									<div className="space-y-2">
 										{structured.caseVerdicts.map((cv, idx) => (
 											<div
 												key={`${cv.sampleId}-${cv.runId ?? idx}`}
-												className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-2.5 py-2"
+												className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/60 bg-basalt-background/40 px-3 py-2"
 											>
-												<div className="min-w-0 flex-1 space-y-0.5">
-													<div className="flex flex-wrap items-center gap-1.5">
+												<div className="min-w-0 flex-1 space-y-1">
+													<div className="flex flex-wrap items-center gap-2">
 														<InfoBadge tone={severityTone(cv.severity)} variant="soft">
 															{formatSeverityLabel(cv.severity, locale)}
 														</InfoBadge>
