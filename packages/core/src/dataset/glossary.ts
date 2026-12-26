@@ -257,12 +257,19 @@ const CJK_OR_KANA_OR_HANGUL_RE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
 const SENTENCE_PUNCT_RE = /[,，。；;?!！？]/
 const COMBINING_MARK_RE = /\p{M}/u
 
+const LATIN_DIACRITIC_CHAR_RE = /[\u00C0-\u024F\u1E00-\u1EFF]/
+
 function escapeRegExp(input: string): string {
 	return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 export function hasCombiningDiacritic(text: string): boolean {
-	return COMBINING_MARK_RE.test(text.normalize('NFKD'))
+	for (const ch of text) {
+		if (LATIN_DIACRITIC_CHAR_RE.test(ch) && COMBINING_MARK_RE.test(ch.normalize('NFKD'))) {
+			return true
+		}
+	}
+	return false
 }
 
 export function cleanGlossaryTerm(raw: string): string {

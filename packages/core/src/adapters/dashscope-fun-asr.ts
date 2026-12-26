@@ -99,9 +99,14 @@ const CJK_CHAR_RE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/
 /**
  * Normalize hotword text for DashScope `speech-biasing`, which rejects combining
  * Latin diacritics (e.g. `í`, `é`, `ü`) with HTTP 400 `vocabulary format invalid`.
+ * Only strips combining marks on Latin characters so Japanese dakuten/handakuten remain intact.
  */
 export function sanitizeDashScopeHotword(raw: string): string {
-	return raw.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim()
+	return raw
+		.trim()
+		.replace(/[\u00C0-\u024F\u1E00-\u1EFF]/g, (ch) => ch.normalize('NFKD').replace(/\p{M}/gu, ''))
+		.replace(/\s+/g, ' ')
+		.trim()
 }
 
 // Prefix-tiered weights preserve core P0 recall as glossaries scale toward 500 terms.

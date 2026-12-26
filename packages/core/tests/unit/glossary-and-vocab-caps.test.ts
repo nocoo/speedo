@@ -1279,6 +1279,12 @@ describe('Model Vocabulary Capabilities, Suite Glossary Extractor, API & CLI', (
 		])
 
 		// Multilingual lint warns when lang tags are missing, and passes when bucketed
+		expect(hasCombiningDiacritic('Münchhausen')).toBe(true)
+		expect(hasCombiningDiacritic('バルセロナ')).toBe(false)
+		expect(hasCombiningDiacritic('ベイマックス')).toBe(false)
+		const { sanitizeDashScopeHotword } = await import('../../src/adapters/dashscope-fun-asr.ts')
+		expect(sanitizeDashScopeHotword('Münchhausen')).toBe('Munchhausen')
+		expect(sanitizeDashScopeHotword('バルセロナ')).toBe('バルセロナ')
 		const unbucketedLint = lintSuiteGlossary({
 			terms: ['侯义伯', '鳥取城北'],
 			samples: [zhCn, ja],
