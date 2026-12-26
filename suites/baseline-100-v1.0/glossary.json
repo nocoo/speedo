@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "1.0",
+  "datasetId": "baseline-100-v1.0",
+  "version": "2.0.0",
+  "source": "manual",
+  "summary": "English, Simplified Chinese, Spanish, French and Japanese clips cover customer support, finance, travel and education.",
+  "updatedAt": "2026-12-26T02:53:53.457Z",
+  "terms": [
+    "Oravec",
+    "Carpanedo",
+    "融e借",
+    "薪易贷",
+    "维萨御玺卡",
+    "丽思卡尔顿",
+    "薪享通",
+    "龙付",
+    "Aster Avenue",
+    "Briar Road",
+    "歯列",
+    "信用卡溢缴款",
+    "侧信道攻击",
+    "Mari Sol",
+    "Omar Reid",
+    "Rina Kell",
+    "Tara Voss",
+    "TeamViewer",
+    "Mashhad",
+    "Plaza de San Pedro",
+    "ファティマの聖母",
+    "カタルーニャ語",
+    "バルセロナ",
+    "极速借呗",
+    "深圳前海金服",
+    "京东白条",
+    "民生银行",
+    "百行征信",
+    "人行征信中心",
+    "招商银行",
+    "工商银行",
+    "建设银行",
+    "U盾",
+    "银联",
+    "Priority Pass",
+    "万豪酒店",
+    "寰宇堂休息室",
+    "云闪付",
+    "银联闪付",
+    "万事达世界卡",
+    "虹桥机场",
+    "余额宝",
+    "零钱通",
+    "APAC",
+    "GitHub Support",
+    "Snowflake Support",
+    "Manchester United",
+    "Formula One",
+    "Elmwick Drive",
+    "Dovetail Lane",
+    "USOC",
+    "故宫",
+    "珍宝馆",
+    "太和殿"
+  ],
+  "entries": [
+    {
+      "term": "Oravec",
+      "tier": "P0",
+      "category": "person",
+      "lang": "es,zh-CN",
+      "rationale": "Baseline rendered the cited author as Orabek and Work"
+    },
+    {
+      "term": "Carpanedo",
+      "tier": "P0",
+      "category": "person",
+      "lang": "es",
+      "rationale": "Baseline dropped a consonant from the athlete surname"
+    },
+    {
+      "term": "融e借",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Baseline replaced the loan brand with a common phrase"
+    },
+    {
+      "term": "薪易贷",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Baseline substituted a homophone in the loan name"
+    },
+    {
+      "term": "维萨御玺卡",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Baseline replaced the card tier with imperial seal characters"
+    },
+    {
+      "term": "丽思卡尔顿",
+      "tier": "P0",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Baseline used the wrong Chinese hotel brand spelling"
+    },
+    {
+      "term": "薪享通",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Baseline replaced the banking product with homophones"
+    },
+    {
+      "term": "龙付",
+      "tier": "P0",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Baseline used the wrong initial character for the payment brand"
+    },
+    {
+      "term": "Aster Avenue",
+      "tier": "P0",
+      "category": "location",
+      "lang": "en",
+      "rationale": "Baseline substituted Astor in the street name"
+    },
+    {
+      "term": "Briar Road",
+      "tier": "P0",
+      "category": "location",
+      "lang": "en",
+      "rationale": "Baseline rendered the street as Ryer Road"
+    },
+    {
+      "term": "歯列",
+      "tier": "P0",
+      "category": "term",
+      "lang": "ja",
+      "rationale": "Baseline substituted a homophone for the anatomical tooth row"
+    },
+    {
+      "term": "信用卡溢缴款",
+      "tier": "P0",
+      "category": "term",
+      "lang": "zh-CN",
+      "rationale": "Baseline misheard the credit card overpayment term"
+    },
+    {
+      "term": "侧信道攻击",
+      "tier": "P0",
+      "category": "term",
+      "lang": "zh-CN",
+      "rationale": "Baseline substituted the first character of the security term"
+    },
+    {
+      "term": "Mari Sol",
+      "tier": "P1",
+      "category": "person",
+      "lang": "en",
+      "rationale": "Two part name explicitly verified during a warranty handoff"
+    },
+    {
+      "term": "Omar Reid",
+      "tier": "P1",
+      "category": "person",
+      "lang": "en",
+      "rationale": "Case owner with a spelling sensitive surname"
+    },
+    {
+      "term": "Rina Kell",
+      "tier": "P1",
+      "category": "person",
+      "lang": "en",
+      "rationale": "Full caller name in a callback request"
+    },
+    {
+      "term": "Tara Voss",
+      "tier": "P1",
+      "category": "person",
+      "lang": "en",
+      "rationale": "Full account name in a recovery request"
+    },
+    {
+      "term": "TeamViewer",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "en",
+      "rationale": "Company named in earnings commentary"
+    },
+    {
+      "term": "Mashhad",
+      "tier": "P1",
+      "category": "location",
+      "lang": "fr",
+      "rationale": "City in the French aviation report"
+    },
+    {
+      "term": "Plaza de San Pedro",
+      "tier": "P1",
+      "category": "location",
+      "lang": "es",
+      "rationale": "Named square in the Spanish funeral report"
+    },
+    {
+      "term": "ファティマの聖母",
+      "tier": "P1",
+      "category": "title",
+      "lang": "ja",
+      "rationale": "Marian title in the pilgrimage description"
+    },
+    {
+      "term": "カタルーニャ語",
+      "tier": "P1",
+      "category": "term",
+      "lang": "ja",
+      "rationale": "Repeated regional language name in the Barcelona clip"
+    },
+    {
+      "term": "バルセロナ",
+      "tier": "P1",
+      "category": "location",
+      "lang": "ja",
+      "rationale": "City in the Japanese language survey"
+    },
+    {
+      "term": "极速借呗",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Loan platform named in a credit report"
+    },
+    {
+      "term": "深圳前海金服",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Financial provider listed on a credit account"
+    },
+    {
+      "term": "京东白条",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Consumer credit product in the reporting discussion"
+    },
+    {
+      "term": "民生银行",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Bank associated with the loan offer"
+    },
+    {
+      "term": "百行征信",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Credit bureau named in enterprise scoring"
+    },
+    {
+      "term": "人行征信中心",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Credit reporting institution named in the inquiry"
+    },
+    {
+      "term": "招商银行",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Bank named in repeated credit card discussions"
+    },
+    {
+      "term": "工商银行",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Bank named in the mobile lending clip"
+    },
+    {
+      "term": "建设银行",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Bank named in the loan comparison"
+    },
+    {
+      "term": "U盾",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Hardware banking token in a withdrawal request"
+    },
+    {
+      "term": "银联",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Card network in merchant and chip payment discussions"
+    },
+    {
+      "term": "Priority Pass",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Airport lounge membership in the benefits clip"
+    },
+    {
+      "term": "万豪酒店",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "zh-CN",
+      "rationale": "Hotel brand in the travel rewards clip"
+    },
+    {
+      "term": "寰宇堂休息室",
+      "tier": "P1",
+      "category": "location",
+      "lang": "zh-CN",
+      "rationale": "Named airport lounge in the benefits discussion"
+    },
+    {
+      "term": "云闪付",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Mobile payment brand in a points comparison"
+    },
+    {
+      "term": "银联闪付",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Contactless payment service in a card offer"
+    },
+    {
+      "term": "万事达世界卡",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Named card tier compared with Visa Signature"
+    },
+    {
+      "term": "虹桥机场",
+      "tier": "P1",
+      "category": "location",
+      "lang": "zh-CN",
+      "rationale": "Airport named in the lounge discussion"
+    },
+    {
+      "term": "余额宝",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Named savings product in a yield comparison"
+    },
+    {
+      "term": "零钱通",
+      "tier": "P1",
+      "category": "product",
+      "lang": "zh-CN",
+      "rationale": "Cash management product in a yield comparison"
+    },
+    {
+      "term": "APAC",
+      "tier": "P1",
+      "category": "acronym",
+      "lang": "en,fr",
+      "rationale": "Regional designation in the executive appointment"
+    },
+    {
+      "term": "GitHub Support",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "en",
+      "rationale": "Named developer support team in a callback request"
+    },
+    {
+      "term": "Snowflake Support",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "en",
+      "rationale": "Named data platform support team in a connector case"
+    },
+    {
+      "term": "Manchester United",
+      "tier": "P1",
+      "category": "organization",
+      "lang": "en",
+      "rationale": "Football club named in a sponsorship announcement"
+    },
+    {
+      "term": "Formula One",
+      "tier": "P1",
+      "category": "title",
+      "lang": "en",
+      "rationale": "Racing series in the earnings discussion"
+    },
+    {
+      "term": "Elmwick Drive",
+      "tier": "P1",
+      "category": "location",
+      "lang": "en",
+      "rationale": "Distinctive street name in the ownership handoff"
+    },
+    {
+      "term": "Dovetail Lane",
+      "tier": "P1",
+      "category": "location",
+      "lang": "en",
+      "rationale": "Street name in a mailing correction"
+    },
+    {
+      "term": "USOC",
+      "tier": "P2",
+      "category": "acronym",
+      "lang": "en,fr",
+      "rationale": "Legacy abbreviation for the United States Olympic Committee"
+    },
+    {
+      "term": "故宫",
+      "tier": "P2",
+      "category": "location",
+      "lang": "zh-CN",
+      "rationale": "Palace complex preserved from the legacy glossary"
+    },
+    {
+      "term": "珍宝馆",
+      "tier": "P2",
+      "category": "location",
+      "lang": "zh-CN",
+      "rationale": "Treasury gallery preserved from the legacy glossary"
+    },
+    {
+      "term": "太和殿",
+      "tier": "P2",
+      "category": "location",
+      "lang": "zh-CN",
+      "rationale": "Palace hall preserved from the legacy glossary"
+    }
+  ]
+}
