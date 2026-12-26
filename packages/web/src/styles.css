@@ -17,19 +17,18 @@
 	}
 }
 
-[data-radix-select-viewport] {
+:root [data-radix-select-viewport] {
 	max-height: min(22rem, calc(var(--radix-select-content-available-height, 22rem) - 0.5rem));
-	overflow-y: auto !important;
 	overscroll-behavior: contain;
-	scrollbar-width: thin !important;
+	scrollbar-width: thin;
 }
 
-[data-radix-select-viewport]::-webkit-scrollbar {
-	display: block !important;
+:root [data-radix-select-viewport]::-webkit-scrollbar {
+	display: block;
 	width: 6px;
 }
 
-[data-radix-select-viewport]::-webkit-scrollbar-thumb {
+:root [data-radix-select-viewport]::-webkit-scrollbar-thumb {
 	background-color: hsl(var(--basalt-border));
 	border-radius: 9999px;
 }

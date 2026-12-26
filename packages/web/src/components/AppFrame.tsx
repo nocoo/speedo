@@ -312,6 +312,7 @@ export function AppFrame({
 						breadcrumbs={[...breadcrumbs]}
 						breadcrumbsLabel={t('header.breadcrumbs')}
 						title={headerTitle}
+						titleAs="span"
 						actions={
 							<>
 								<ProjectLinks
