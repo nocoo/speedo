@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
 
 import {
@@ -14,6 +14,7 @@ import {
 	type ProviderDescriptor,
 } from '@speedo/shared'
 
+import { resolveRunTraceDir } from '../config/paths.ts'
 import {
 	loadDatasetBundle,
 	loadDatasetCatalogFromSources,
@@ -367,9 +368,54 @@ export function importBatchTracesBundle(
 	if (options.deriveComposed) {
 		const alreadyPrepared = new Set(prepared.map((p) => p.entry.datasetId))
 		const { catalog } = loadDatasetCatalogFromSources(toSuiteSourceInputs(options.datasetsRoot))
-		for (const catEntry of catalog.datasets) {
+		const candidateComposed = catalog.datasets.filter(
+			(e) => !alreadyPrepared.has(e.datasetId) && e.composedFrom && e.composedFrom.length > 0,
+		)
+		if (candidateComposed.length > 0) {
+			const neededSourceSuites = new Set<string>()
+			for (const entry of candidateComposed) {
+				for (const srcId of entry.composedFrom ?? []) {
+					if (!alreadyPrepared.has(srcId)) neededSourceSuites.add(srcId)
+				}
+			}
+			// Backfill tracesByAudioSha from existing completed batch runs of the same provider (multi-wave support)
+			if (neededSourceSuites.size > 0) {
+				const seenExistingSuite = new Set<string>()
+				for (const existing of options.evalDb.listRuns()) {
+					if (
+						existing.status !== 'completed' ||
+						existing.mode !== 'batch' ||
+						existing.providerId !== adapterMeta.providerId ||
+						!neededSourceSuites.has(existing.datasetId) ||
+						seenExistingSuite.has(existing.datasetId)
+					) {
+						continue
+					}
+					seenExistingSuite.add(existing.datasetId)
+					try {
+						const srcBundle = loadDatasetBundle(options.datasetsRoot, existing.datasetId)
+						const srcTraceDir = resolveRunTraceDir(
+							existing.traceDir,
+							options.runsRoot,
+							existing.runId,
+						)
+						for (const s of srcBundle.samples) {
+							if (tracesByAudioSha.has(s.audio.sha256)) continue
+							const tp = join(srcTraceDir, `${s.sampleId}.batch.json`)
+							if (!existsSync(tp)) continue
+							const parsed = JSON.parse(readFileSync(tp, 'utf8')) as Partial<BatchTraceFile>
+							if (parsed.kind === 'batch_trace') {
+								tracesByAudioSha.set(s.audio.sha256, parsed as BatchTraceFile)
+							}
+						}
+					} catch {
+						// Ignore unreadable historical trace dirs; composed suite will skip if incomplete
+					}
+				}
+			}
+		}
+		for (const catEntry of candidateComposed) {
 			if (alreadyPrepared.has(catEntry.datasetId)) continue
-			if (!catEntry.composedFrom || catEntry.composedFrom.length === 0) continue
 			const bundle = loadDatasetBundle(options.datasetsRoot, catEntry.datasetId)
 			const selector: DatasetRunSelector = { datasetId: catEntry.datasetId }
 			const { samples, selectedSamplesSha256 } = selectDatasetSamples(bundle, selector)

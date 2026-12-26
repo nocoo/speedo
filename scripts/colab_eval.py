@@ -45,6 +45,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +71,10 @@ DEFAULT_COLAB_FLEET_CANDIDATES = (
 )
 UPLOAD_MAX_BYTES = 75 * 1024 * 1024
 DRIVE_READONLY_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
+DEFAULT_MCP_PROJECT = "hexly-ai"
+DEFAULT_CONFLICT_WAIT_SEC = 600
+DEFAULT_CONFLICT_RETRIES = 3
+ACCOUNT_CONFLICT_EXIT_CODE = 75
 SUPPORTED_BACKENDS = (
     "faster-whisper",
     "hf-asr",
@@ -195,6 +201,114 @@ def resolve_colab_fleet_script(explicit: str | None) -> Path:
     raise FileNotFoundError(
         "colab_fleet.py not found. Pass --colab-fleet-script or set COLAB_FLEET_SCRIPT."
     )
+
+
+def resolve_tool_python() -> str:
+    override = os.environ.get("COLAB_FLEET_TOOL_PYTHON", "").strip()
+    if override:
+        return override
+    uv_py = (
+        Path.home()
+        / ".local"
+        / "share"
+        / "uv"
+        / "tools"
+        / "google-colab-cli"
+        / "bin"
+        / "python"
+    )
+    if uv_py.is_file():
+        return str(uv_py)
+    return sys.executable
+
+
+def resolve_colab_bin() -> str:
+    override = os.environ.get("COLAB_FLEET_BIN", "").strip()
+    if override:
+        return override
+    local_bin = Path.home() / ".local" / "bin" / "colab"
+    if local_bin.is_file():
+        return str(local_bin)
+    return shutil.which("colab") or "colab"
+
+
+def list_active_mcp_runtimes(colab_fleet_script: Path, mcp_project: str) -> list[dict[str, Any]]:
+    provisioner = colab_fleet_script.with_name("colab_mcp_provisioner.py")
+    if not provisioner.is_file():
+        raise FileNotFoundError(f"colab_mcp_provisioner.py not found next to {colab_fleet_script}")
+    proc = subprocess.run(
+        [resolve_tool_python(), str(provisioner), "--project", mcp_project, "runtimes"],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()[:400]
+        raise RuntimeError(f"MCP list_runtimes failed (exit {proc.returncode}): {detail}")
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    if not payload.get("ok"):
+        raise RuntimeError(f"MCP list_runtimes returned error: {payload}")
+    return list(payload.get("runtimes") or [])
+
+
+def format_runtime_brief(rt: dict[str, Any]) -> str:
+    spec = rt.get("runtimeSpec") or {}
+    return (
+        f"{rt.get('name', '?')} "
+        f"({spec.get('accelerator', '?')}/{spec.get('shape', '?')}, {spec.get('variant', '?')})"
+    )
+
+
+def ensure_account_slot_free(
+    colab_fleet_script: Path,
+    *,
+    mcp_project: str,
+    mode: str,
+    wait_sec: int,
+    max_retries: int,
+) -> tuple[bool, list[dict[str, Any]]]:
+    """Check whether another runtime occupies the Colab account slot before provisioning.
+
+    Never deletes external runtimes. In 'wait' mode, waits `wait_sec` (default 600s = 10m)
+    and retries up to `max_retries` (default 3) times. In 'fail' mode, returns immediately
+    so an Agent can schedule a non-blocking 10-minute timer instead of shell-sleeping.
+    """
+    runtimes = list_active_mcp_runtimes(colab_fleet_script, mcp_project)
+    if not runtimes:
+        return True, []
+
+    briefs = "; ".join(format_runtime_brief(r) for r in runtimes)
+    if mode == "fail" or max_retries <= 0:
+        print(
+            f"[colab_eval] ACCOUNT_CONFLICT: {len(runtimes)} active external runtime(s) on account: {briefs}",
+            file=sys.stderr,
+        )
+        print(
+            f"[colab_eval] Policy: never delete external runtimes; wait {wait_sec}s (10m) and retry up to {max_retries} times.",
+            file=sys.stderr,
+        )
+        return False, runtimes
+
+    for attempt in range(1, max_retries + 1):
+        now_s = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
+        print(
+            f"[colab_eval {now_s}] ACCOUNT_CONFLICT ({len(runtimes)} active: {briefs}). "
+            f"Waiting {wait_sec}s before retry {attempt}/{max_retries}...",
+            flush=True,
+        )
+        time.sleep(max(1, wait_sec))
+        runtimes = list_active_mcp_runtimes(colab_fleet_script, mcp_project)
+        if not runtimes:
+            print(f"[colab_eval] Account GPU slot is now free (after retry {attempt}/{max_retries}).", flush=True)
+            return True, []
+        briefs = "; ".join(format_runtime_brief(r) for r in runtimes)
+
+    print(
+        f"[colab_eval] ACCOUNT_CONFLICT persisted after {max_retries} retries ({max_retries * wait_sec // 60}m): {briefs}",
+        file=sys.stderr,
+    )
+    return False, runtimes
 
 
 def resolve_sa_key_path(explicit: str | None) -> Path:
@@ -463,8 +577,8 @@ def run_pip(packages: list[str], extra_args: list[str] | None = None) -> None:
 
 
 def ensure_deps(backend: str, transport: str) -> None:
-    os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
-    base_pkgs = ["hf_transfer", "soundfile"]
+    os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
+    base_pkgs = ["soundfile"]
     if transport == "gdrive":
         base_pkgs.append("zstandard")
     if backend == "faster-whisper":
@@ -1430,6 +1544,66 @@ def cmd_check_gdrive(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check_slot(args: argparse.Namespace) -> int:
+    colab_fleet = resolve_colab_fleet_script(args.colab_fleet_script)
+    runtimes = list_active_mcp_runtimes(colab_fleet, args.mcp_project)
+    if args.json:
+        print(json.dumps({"free": len(runtimes) == 0, "runtimes": runtimes}, ensure_ascii=False, indent=2))
+    elif not runtimes:
+        print(f"Colab Slot (project={args.mcp_project}): FREE (0 active runtimes)")
+    else:
+        print(f"Colab Slot (project={args.mcp_project}): BUSY ({len(runtimes)} active runtime(s))")
+        for rt in runtimes:
+            print(f"  - {format_runtime_brief(rt)}")
+    return 0 if not runtimes else ACCOUNT_CONFLICT_EXIT_CODE
+
+
+def cmd_progress(args: argparse.Namespace) -> int:
+    colab_fleet = resolve_colab_fleet_script(args.colab_fleet_script)
+    jid = int(args.job_id)
+    st = subprocess.run(
+        [sys.executable, str(colab_fleet), "status", "--job-id", str(jid)],
+        text=True,
+        stdin=subprocess.DEVNULL,
+    )
+    sessions_file = DEFAULT_COLAB_FLEET_STATE / "sessions.json"
+    print("\n=== Completed Suites on Remote (read-only Jupyter ls) ===")
+    ls_proc = subprocess.run(
+        [
+            resolve_colab_bin(),
+            "--config",
+            str(sessions_file),
+            "ls",
+            "-s",
+            f"cf-{jid}",
+            "/content/speedo_colab_work/traces_out",
+        ],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=30,
+    )
+    if ls_proc.returncode == 0 and ls_proc.stdout.strip():
+        suites = [ln.strip().rstrip("/") for ln in ls_proc.stdout.splitlines() if ln.strip()]
+        print(f"count={len(suites)}")
+        for s in suites:
+            print(f"  - {s}")
+    else:
+        print("(session not active or traces_out not created yet)")
+
+    print("\n=== CU Usage & Active MCP Runtimes ===")
+    subprocess.run(
+        [sys.executable, str(colab_fleet), "usage"],
+        text=True,
+        stdin=subprocess.DEVNULL,
+    )
+    runtimes = list_active_mcp_runtimes(colab_fleet, args.mcp_project)
+    print(f"active_mcp_runtimes={len(runtimes)}")
+    for rt in runtimes:
+        print(f"  - {format_runtime_brief(rt)}")
+    return st.returncode
+
+
 def cmd_import(args: argparse.Namespace) -> int:
     if args.bundle:
         bundle_path = Path(args.bundle).expanduser().resolve()
@@ -1600,6 +1774,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             str(worker_path),
             "--accel",
             args.accel,
+            "--mcp-project",
+            args.mcp_project,
             "--outputs",
             "/content/traces_bundle.tar.gz,/content/result.json",
             "--timeout",
@@ -1637,6 +1813,20 @@ def cmd_run(args: argparse.Namespace) -> int:
             print("  " + " ".join(safe_cmd))
             print(f"[colab_eval] worker script written to: {worker_path}")
             return 0
+
+        if not args.skip_slot_check:
+            eff_mode = args.conflict_mode
+            if eff_mode == "auto":
+                eff_mode = "fail" if args.async_mode else "wait"
+            slot_ok, _ = ensure_account_slot_free(
+                colab_fleet,
+                mcp_project=args.mcp_project,
+                mode=eff_mode,
+                wait_sec=int(args.conflict_wait_sec),
+                max_retries=int(args.conflict_retries),
+            )
+            if not slot_ok:
+                return ACCOUNT_CONFLICT_EXIT_CODE
 
         proc = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         sys.stdout.write(proc.stdout)
@@ -1690,6 +1880,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--gdrive-folder-id", default=None)
     p_chk.set_defaults(func=cmd_check_gdrive)
 
+    p_slot = sub.add_parser(
+        "check-slot",
+        help="Check whether Colab account GPU slot is free (exit 0=FREE, 75=BUSY)",
+    )
+    p_slot.add_argument("--mcp-project", default=DEFAULT_MCP_PROJECT)
+    p_slot.add_argument("--colab-fleet-script", default=None)
+    p_slot.add_argument("--json", action="store_true", default=False)
+    p_slot.set_defaults(func=cmd_check_slot)
+
+    p_prog = sub.add_parser(
+        "progress",
+        help="Read-only live progress check (status, completed remote suites, CU usage, runtimes)",
+    )
+    p_prog.add_argument("--job-id", type=int, required=True)
+    p_prog.add_argument("--mcp-project", default=DEFAULT_MCP_PROJECT)
+    p_prog.add_argument("--colab-fleet-script", default=None)
+    p_prog.set_defaults(func=cmd_progress)
+
     p_imp = sub.add_parser("import", help="Import completed Colab job traces into Speedo")
     p_imp.add_argument("--job-id", type=int, default=None, help="colab-fleet job ID")
     p_imp.add_argument("--bundle", default=None, help="Direct path to traces_bundle.tar.gz")
@@ -1728,6 +1936,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--gdrive-sa-key", default=None)
     p_run.add_argument("--gdrive-folder-id", default=None)
     p_run.add_argument("--colab-fleet-script", default=None)
+    p_run.add_argument("--mcp-project", default=DEFAULT_MCP_PROJECT)
+    p_run.add_argument(
+        "--conflict-mode",
+        choices=["auto", "wait", "fail"],
+        default="auto",
+        help="On active external runtime: 'fail' (exit 75 for Agent schedule, default on --async) or 'wait' (sleep 10m x 3)",
+    )
+    p_run.add_argument("--conflict-wait-sec", type=int, default=DEFAULT_CONFLICT_WAIT_SEC)
+    p_run.add_argument("--conflict-retries", type=int, default=DEFAULT_CONFLICT_RETRIES)
+    p_run.add_argument("--skip-slot-check", action="store_true", default=False)
     p_run.add_argument("--timeout", type=int, default=3900)
     p_run.add_argument("--provision-rounds", type=int, default=5)
     p_run.add_argument("--min-ccu", type=float, default=10.0)

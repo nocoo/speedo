@@ -542,4 +542,166 @@ describe('importBatchTracesBundle & tar parser', () => {
 		expect(second.importedRuns.length).toBe(2)
 		expect(second.importedRuns.every((r) => r.skipped === true)).toBe(true)
 	})
+
+	test('derives composed suite across multiple import waves using stored provider traces', async () => {
+		const fx = seedFixtureSuite()
+		const ds2Id = 'colab-unit-wave2-v1.0'
+		const ds2Dir = join(fx.datasetsRoot, ds2Id)
+		const audioDir2 = join(ds2Dir, 'audio')
+		mkdirSync(audioDir2, { recursive: true })
+		const wav2 = makeToneWav(160, 16000)
+		const sha2 = createHash('sha256').update(wav2).digest('hex')
+		writeFileSync(join(audioDir2, 'w2.wav'), wav2)
+
+		const sample2: ManifestSample = {
+			sampleId: 'w2',
+			tier: 'tier0_smoke',
+			audio: {
+				relativePath: 'audio/w2.wav',
+				sha256: sha2,
+				durationMs: 160,
+				sampleRate: 16000,
+				speechOnsetMs: 10,
+				speechOffsetMs: 150,
+			},
+			groundTruth: {
+				language: 'en',
+				refFormatted: 'Wave two complete.',
+				refSpoken: 'wave two complete',
+				entities: [],
+				isNonSpeechFixture: false,
+			},
+			wordAlignments: [],
+			tags: {
+				slice: 'en_mfa_latency',
+				subslice: 'librispeech_clean',
+				domain: 'general',
+				acoustic: 'clean',
+				phenomena: [],
+				speakerId: 'spk-2',
+				source: 'unit',
+				hasWordAlignments: false,
+			},
+		}
+		const manifest2Text = `${JSON.stringify(sample2)}\n`
+		const manifest2Sha = createHash('sha256').update(manifest2Text).digest('hex')
+		writeFileSync(join(ds2Dir, 'manifest.jsonl'), manifest2Text)
+		const card2: DatasetCard = {
+			datasetId: ds2Id,
+			name: 'Wave 2 Suite',
+			version: '1.0.0',
+			description: 'Second wave fixture',
+			manifestFile: 'manifest.jsonl',
+			manifestSha256: manifest2Sha,
+			sampleCount: 1,
+			speechSampleCount: 1,
+			nonSpeechCount: 0,
+			mfaWordAlignedSamples: 0,
+			totalDurationMs: 160,
+			audioFormat: '16000Hz_16bit_mono_pcm_wav',
+			alignerInfo: 'unit',
+			tierBreakdown: { tier0_smoke: 1 },
+			sliceBreakdown: { en_mfa_latency: 1 },
+			subsliceBreakdown: { librispeech_clean: 1 },
+			languageBreakdown: { en: 1 },
+			createdAt: '2026-12-26T00:00:00Z',
+		}
+		writeFileSync(join(ds2Dir, 'dataset.json'), JSON.stringify(card2, null, 2))
+		const catPath = join(fx.datasetsRoot, 'catalog.json')
+		const cat = JSON.parse(await Bun.file(catPath).text()) as DatasetCatalog
+		cat.datasets.push({
+			datasetId: ds2Id,
+			name: card2.name,
+			version: card2.version,
+			relativeDir: ds2Id,
+			manifestSha256: manifest2Sha,
+			sampleCount: 1,
+			speechSampleCount: 1,
+			nonSpeechCount: 0,
+			mfaWordAlignedSamples: 0,
+			totalDurationMs: 160,
+			tiers: card2.tierBreakdown,
+			slices: card2.sliceBreakdown,
+			languages: card2.languageBreakdown,
+			createdAt: card2.createdAt,
+		})
+		writeFileSync(catPath, JSON.stringify(cat, null, 2))
+
+		composeReferenceSuite({
+			targetRootDir: fx.datasetsRoot,
+			datasetId: 'focus-cross-wave-v1.0',
+			name: 'Focus Cross Wave',
+			description: 'Spans wave 1 and wave 2 suites',
+			sources: [
+				{
+					id: 'builtin',
+					kind: 'builtin',
+					path: fx.datasetsRoot,
+					label: 'Unit',
+					enabled: true,
+				},
+			],
+			items: [
+				{ sourceDatasetId: fx.datasetId, sourceSampleId: 's1' },
+				{ sourceDatasetId: ds2Id, sourceSampleId: 'w2' },
+			],
+		})
+
+		// Wave 1 import (cannot derive focus-cross-wave yet)
+		const wave1Dir = join(fx.rootDir, 'wave1')
+		mkdirSync(join(wave1Dir, fx.datasetId, 'traces'), { recursive: true })
+		for (const f of makeFixtureBundleFiles(fx.datasetId, fx.manifestSha256)) {
+			writeFileSync(join(wave1Dir, f.name), f.content)
+		}
+		const w1Lines: string[] = []
+		await runSpeedoCli(['import-traces', wave1Dir, '--derive-composed', '--json'], {
+			dataDir: fx.rootDir,
+			builtinSuitesDir: fx.datasetsRoot,
+			write: (l) => w1Lines.push(l),
+		})
+		const w1 = JSON.parse(w1Lines.join('\n')) as {
+			importedRuns: Array<{ datasetId: string }>
+		}
+		expect(w1.importedRuns.map((r) => r.datasetId)).toEqual([fx.datasetId])
+
+		// Wave 2 import backfills wave 1 trace and derives focus-cross-wave-v1.0
+		const wave2Dir = join(fx.rootDir, 'wave2')
+		mkdirSync(join(wave2Dir, ds2Id, 'traces'), { recursive: true })
+		const w2Manifest = {
+			schemaVersion: '1.0.0',
+			provider: {
+				providerId: 'colab-parakeet-v2',
+				adapterKind: 'colab-faster-whisper',
+				displayName: 'Parakeet TDT v2 (Colab G4)',
+				modelName: 'nvidia/parakeet-tdt-0.6b-v2',
+				modelVersion: 'rev-abc123',
+				location: 'local',
+				capabilities: DEFAULT_CAPABILITIES,
+			},
+			runs: [{ datasetId: ds2Id, manifestSha256: manifest2Sha, batchWallMs: 20 }],
+		}
+		const w2Trace: BatchTraceFile = {
+			kind: 'batch_trace',
+			sampleId: 'w2',
+			startedAtIso: '2026-12-26T00:00:00Z',
+			wallElapsedMs: 20,
+			callStatus: 'ok',
+			output: { text: 'Wave two complete.', engineReportedDecodeMs: 18, rawPayload: {} },
+		}
+		writeFileSync(join(wave2Dir, 'run_manifest.json'), JSON.stringify(w2Manifest))
+		writeFileSync(join(wave2Dir, ds2Id, 'traces', 'w2.batch.json'), JSON.stringify(w2Trace))
+
+		const w2Lines: string[] = []
+		await runSpeedoCli(['import-traces', wave2Dir, '--derive-composed', '--json'], {
+			dataDir: fx.rootDir,
+			builtinSuitesDir: fx.datasetsRoot,
+			write: (l) => w2Lines.push(l),
+		})
+		const w2 = JSON.parse(w2Lines.join('\n')) as {
+			importedRuns: Array<{ datasetId: string; derived?: boolean; normMer: number }>
+		}
+		const derived = w2.importedRuns.find((r) => r.datasetId === 'focus-cross-wave-v1.0')
+		expect(derived?.derived).toBe(true)
+		expect(derived?.normMer).toBe(0)
+	})
 })
