@@ -38,6 +38,7 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 - `speedo-asr-runtimes` ([SKILL.md](.agents/skills/speedo-asr-runtimes/SKILL.md)): manage local ASR & forced-alignment runtimes via Kiwy (`http://127.0.0.1:37070/v1`) and onboard new local models.
 - `speedo-colab-eval` ([SKILL.md](.agents/skills/speedo-colab-eval/SKILL.md)): evaluate open-source ASR models across Speedo's specified or full 26-suite matrix on Google Colab GPUs via `colab-fleet` + least-privilege GDrive sync and import immutable traces.
 - `speedo-synth-cases` ([SKILL.md](.agents/skills/speedo-synth-cases/SKILL.md)): compile, gate, align, and seal deterministic TTS synthetic ASR readiness suites from declarative blueprints.
+- `speedo-vocab-craft` ([SKILL.md](.agents/skills/speedo-vocab-craft/SKILL.md)): craft, red-team, lint, bucket, persist (`glossary.json`), and cross-model verify high-precision ASR suite glossaries without overfitting.
 
 ## Resources & Isolation
 
