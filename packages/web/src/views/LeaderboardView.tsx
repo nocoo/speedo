@@ -1581,7 +1581,6 @@ export function LeaderboardView({
 			{
 				id: 'run',
 				header: t('leaderboard.table.col.runModel'),
-				width: 220,
 				wrap: true,
 				accessor: (row) => (
 					<div className="space-y-1">
@@ -1632,7 +1631,6 @@ export function LeaderboardView({
 			{
 				id: 'dataset',
 				header: t('leaderboard.triangle.suite'),
-				width: 180,
 				wrap: true,
 				accessor: (row) => (
 					<div className="flex flex-wrap items-center gap-1">
@@ -1656,36 +1654,37 @@ export function LeaderboardView({
 						row.merPct === null &&
 						row.umerStatus === 'missing_dimension' ? (
 							<>
-								<div className="flex items-center gap-1">
-									<InfoBadge
-										tone="warning"
-										variant="soft"
-										dot
-										tooltip={t('leaderboard.table.rulePendingTooltip')}
-									>
-										{t('leaderboard.axes.missingSemBadge')}
-									</InfoBadge>
+								<InfoBadge
+									tone="warning"
+									variant="soft"
+									dot
+									className="shrink-0 whitespace-nowrap"
+									tooltip={t('leaderboard.table.rulePendingTooltip')}
+								>
+									{t('leaderboard.axes.missingSemBadge')}
+								</InfoBadge>
+								<div className="flex flex-wrap items-center justify-end gap-1">
+									{row.provisionalMerPct !== null ? (
+										<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground tabular-nums">
+											{t('leaderboard.axes.provisionalPrefix', {
+												pct: row.provisionalMerPct.toFixed(2),
+											})}
+										</span>
+									) : null}
 									{onComputeSemMer ? (
 										<Button
 											type="button"
 											size="sm"
 											variant="ghost"
 											disabled={computingSem}
-											className="h-6 px-1.5 text-basalt-xs"
+											className="h-6 shrink-0 whitespace-nowrap px-1.5 text-basalt-xs"
 											onClick={() => onComputeSemMer([row.runId])}
 										>
-											<Sparkles className="mr-1 size-3" />
+											<Sparkles className="mr-1 size-3 shrink-0" />
 											{t('leaderboard.axes.computeSem')}
 										</Button>
 									) : null}
 								</div>
-								{row.provisionalMerPct !== null ? (
-									<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-										{t('leaderboard.axes.provisionalPrefix', {
-											pct: row.provisionalMerPct.toFixed(2),
-										})}
-									</span>
-								) : null}
 							</>
 						) : (
 							<>
@@ -2076,9 +2075,9 @@ export function LeaderboardView({
 			{/* 4 Orthogonal Axes Control Bar */}
 			<LayerCard className="w-full" data-testid="four-axis-bar">
 				<LayerCard.Body className="space-y-3">
-					<div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+					<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 						{/* Axis 1: Model & Params */}
-						<div className="space-y-1.5">
+						<div className="min-w-0 space-y-1.5">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.modelParams')}
 							</div>
@@ -2117,7 +2116,7 @@ export function LeaderboardView({
 						</div>
 
 						{/* Axis 2: Eval Formula / UMER */}
-						<div className="space-y-1.5">
+						<div className="min-w-0 space-y-1.5">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.evalDim')}
 							</div>
@@ -2134,7 +2133,7 @@ export function LeaderboardView({
 						</div>
 
 						{/* Axis 3: Suite */}
-						<div className="space-y-1.5">
+						<div className="min-w-0 space-y-1.5">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.suite')}
 							</div>
@@ -2173,7 +2172,7 @@ export function LeaderboardView({
 						</div>
 
 						{/* Axis 4: Vocab Version */}
-						<div className="space-y-1.5">
+						<div className="min-w-0 space-y-1.5">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.vocab')}
 							</div>

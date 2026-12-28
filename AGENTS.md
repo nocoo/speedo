@@ -1,12 +1,12 @@
 # Speedo
 
 Local-first dual-track (Batch & Streaming) ASR evaluation and audio diagnostic workbench on Bun, `bun:sqlite` (WAL), React 19, Vite, and `@nocoo/basalt`.
-Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Providers & Scoring](docs/02-providers-harness-and-scoring.md) · [Datasets & Roadmap](docs/03-dataset-pipeline-quality-and-roadmap.md) · [TTS Eval](docs/04-tts-evaluation-architecture.md) · [Model Profile](docs/05-stt-model-profile-taxonomy.md) · [Retrospective](Retrospective.md)
+Docs: [README](README.md) · [Architecture](docs/01-architecture.md) · [Providers & Scoring](docs/02-providers-harness-and-scoring.md) · [Datasets & Roadmap](docs/03-dataset-pipeline-quality-and-roadmap.md) · [TTS Eval](docs/04-tts-evaluation-architecture.md) · [Model Profile](docs/05-stt-model-profile-taxonomy.md) · [4-Axis Eval](docs/06-orthogonal-evaluation-cube.md) · [Retrospective](Retrospective.md)
 
 ## Commands & Pitfalls
 
 - Dev / Prod: `bun run dev` starts daemon (`127.0.0.1:37069`) + Vite UI (`127.0.0.1:7069` -> `https://speedo.dev.hexly.ai`); `bun run start` builds `packages/web/dist` and serves API + SPA in a single low-memory Bun process on `127.0.0.1:7069` (same Caddy route). MAI Transcribe routes exclusively through Larky Gateway (`LARKY_MAI_BASE_URL` / `LARKY_API_KEY`, falling back to `~/.config/larky/keys/speedo.env` outside tests).
-- CLI: `bun run speedo -- <sources|datasets|sync-roso|run|import-traces|align|rescore --all>` (`sync-roso` imports Larky MAI gateway config from `~/.roso/app.sqlite` into `~/.speedo/app.sqlite`; `sources add <path>` mounts external suite repos; `import-traces <bundle> --derive-composed` ingests remote Colab GPU trace bundles).
+- CLI: `bun run speedo -- <sources|datasets|sync-roso|run|import-traces|align|rescore --all|migrate-v8|vocab|eval-dim>` (`sync-roso` imports Larky MAI gateway config from `~/.roso/app.sqlite` into `~/.speedo/app.sqlite`; `sources add <path>` mounts external suite repos; `import-traces <bundle> --derive-composed` ingests remote Colab GPU trace bundles; `migrate-v8` upgrades/reconciles `~/.speedo/eval.sqlite` safely with backup; `vocab ls` / `eval-dim` inspect vocab versions and recompute dimensions with 0 ASR).
 - Seeding: `uv run scripts/seed_dataset.py --preset <baseline-100|all-extended> --datasets-root <dir>`; seed env names live in `.env.example`.
 - Tests: `bun run test:e2e` runs Chromium on `127.0.0.1:27069` against prebuilt `packages/web/dist` (`bun run build` first; `SPEEDO_MOCK_PROVIDERS=1`).
 - Hooks: `bun run hooks:install` points `core.hooksPath` to `.githooks/` (`pre-push` runs L4 on port `27169`).

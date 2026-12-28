@@ -267,7 +267,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 								<TableHead className="min-w-48">
 									{t('leaderboard.standings.col.modelProfile')}
 								</TableHead>
-								<TableHead textAlign="end" className="min-w-32">
+								<TableHead textAlign="end" className="min-w-36">
 									{feFirst
 										? t('leaderboard.standings.col.falseEmission')
 										: t('leaderboard.standings.col.macroUnifiedMer')}
@@ -275,12 +275,12 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 								<TableHead textAlign="end" className="min-w-20">
 									{t('leaderboard.standings.col.vocabDelta')}
 								</TableHead>
-								<TableHead textAlign="end" className="min-w-32">
+								<TableHead textAlign="end" className="min-w-28">
 									{trackMode === 'streaming'
 										? t('leaderboard.standings.col.latencyAndNe')
 										: t('leaderboard.standings.col.speedAndGuard')}
 								</TableHead>
-								<TableHead className="min-w-60">{t('leaderboard.standings.col.verdict')}</TableHead>
+								<TableHead className="min-w-48">{t('leaderboard.standings.col.verdict')}</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -347,8 +347,12 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														<MerBadge pct={row.avgUnifiedMerPct} />
 													</Button>
 													{row.missingSemCount > 0 ? (
-														<div className="flex items-center gap-1">
-															<InfoBadge tone="warning" variant="outline">
+														<div className="flex flex-wrap items-center justify-end gap-1">
+															<InfoBadge
+																tone="warning"
+																variant="outline"
+																className="shrink-0 whitespace-nowrap"
+															>
 																{t('leaderboard.axes.missingSemShort', {
 																	count: row.missingSemCount,
 																})}
@@ -359,10 +363,10 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																	size="sm"
 																	variant="ghost"
 																	disabled={computingSem}
-																	className="h-6 px-1.5 text-basalt-xs"
+																	className="h-6 shrink-0 whitespace-nowrap px-1.5 text-basalt-xs"
 																	onClick={() => onComputeSemMer(row.pendingSemRunIds)}
 																>
-																	<Sparkles className="mr-1 size-3" />
+																	<Sparkles className="mr-1 size-3 shrink-0" />
 																	{computingSem
 																		? t('leaderboard.axes.computingSem')
 																		: t('leaderboard.axes.computeSem')}
@@ -405,11 +409,16 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 												</div>
 											) : hasData && row.missingSemCount > 0 ? (
 												<div className="flex flex-col items-end gap-1 tabular-nums">
-													<InfoBadge tone="warning" variant="soft" dot>
+													<InfoBadge
+														tone="warning"
+														variant="soft"
+														dot
+														className="shrink-0 whitespace-nowrap"
+													>
 														{t('leaderboard.axes.missingSemBadge')}
 													</InfoBadge>
 													{row.provisionalAvgMerPct !== null ? (
-														<span className="text-basalt-xs text-basalt-muted-foreground">
+														<span className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground">
 															{t('leaderboard.axes.provisionalPrefix', {
 																pct: row.provisionalAvgMerPct.toFixed(2),
 															})}
@@ -421,10 +430,10 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 															size="sm"
 															variant="outline"
 															disabled={computingSem}
-															className="h-6 px-2 text-basalt-xs"
+															className="h-6 shrink-0 whitespace-nowrap px-2 text-basalt-xs"
 															onClick={() => onComputeSemMer(row.pendingSemRunIds)}
 														>
-															<Sparkles className="mr-1 size-3" />
+															<Sparkles className="mr-1 size-3 shrink-0" />
 															{computingSem
 																? t('leaderboard.axes.computingSem')
 																: t('leaderboard.axes.computeSem')}

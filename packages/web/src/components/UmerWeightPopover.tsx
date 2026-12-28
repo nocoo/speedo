@@ -231,6 +231,7 @@ export function UmerWeightPopover({
 					<div className="flex items-center gap-2 border-t border-basalt-border/60 pt-3">
 						<Input
 							size="sm"
+							className="min-w-0 flex-1"
 							value={draftName}
 							onChange={(e) => setDraftName(e.target.value)}
 							placeholder={t('leaderboard.umer.savePresetPlaceholder')}
@@ -242,6 +243,7 @@ export function UmerWeightPopover({
 							type="button"
 							size="sm"
 							variant="secondary"
+							className="shrink-0 whitespace-nowrap"
 							disabled={saving || !draftName.trim()}
 							onClick={() => void handleSavePreset()}
 						>
