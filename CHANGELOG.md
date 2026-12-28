@@ -5,6 +5,23 @@ All notable changes to Speedo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.4.0] - 2026-12-29
+
+### Added
+
+- **4-Axis Orthogonal Evaluation & Schema v8**: Separated Model Params (`model_params_key`), Eval Dimensions (`run_dimensions`: independent `rule_mer` and `sem_mer`), Suite health (`is_full_suite`), and immutable content-addressed Vocab Versions (`vocab_versions`) with WAL-safe `speedo migrate-v8`, `vocab ls`, and `eval-dim` CLI commands (`db28bd9`, `4093a2b`, `ac2378b`).
+- **Live UMER Weight Formula & 4-Axis UI**: Added a unified 4-Axis Control Bar on Leaderboard, live UMER Weight Popover (built-in & custom presets, Rule/Sem slider, `Prefer Audio Arb` vs `Text Sem Only`, `Strict` vs `Provisional` missing-dimension handling), honest `Missing Sem MER` and run-health badges with 1-click compute, Suite Glossary Version History with active diffs, and live weighted UMER formulas in Replay (`f37e797`, `855597d`).
+- **Versioned Suite Glossaries & Language Bucketing**: Added disk-authoritative `glossary.json` sync and linter, per-language and non-speech hotword bucketing, adapter script-purity guards, `speedo-vocab-craft` skill, and curated glossaries for `baseline-100-v1.0` and `smoke-v1.0` (`24e60ba`, `e89d23d`, `56938f4`, `361797c`, `71f0b0e`, `c2f616a`, `245f80d`, `55b820f`, `373dfda`).
+- **Colab GPU Trace Import & Workflow**: Added `speedo import-traces` with `--derive-composed` and the `speedo-colab-eval` runner/skill for remote GPU open-source ASR sweeps (`9684a65`, `dbc0249`, `570f5c2`).
+
+### Changed
+
+- **Basalt 3.10 Alignment & Dependency Upgrades**: Upgraded `@nocoo/basalt` to `^3.10.0`, replaced bare HTML controls with Basalt primitives, normalized 4px spacing and `LayerCard` slots, and upgraded Vite 8.4.5, Playwright 1.66.1, `@types/bun` 1.5.0, and `base-ci v2026.29` (`9ed98b7`, `ec0493d`, `0cc4733`, `f7b0925`, `5d2161c`, `ac62335`, `213a4da`, `f3860c0`).
+
+### Fixed
+
+- **Non-Destructive Scoring & CloudStorage Sync**: Replaced full `sample_scores` deletion on semantic-judge/audio-arbitration passes with in-place patches preserving `sample_score_blobs` and `audit_tag` (`ac2378b`), and fixed CloudStorage sync rename drops (`5154918`).
+
 ## [v0.3.0] - 2026-12-24
 
 ### Added
