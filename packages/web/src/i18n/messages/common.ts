@@ -98,6 +98,12 @@ export const commonEn = {
 	'pager.perPage': '{count} / page',
 	'search.placeholder': 'Search...',
 	'search.clearAria': 'Clear search',
+	'health.has_errors': 'Has Errors',
+	'health.failed': 'Failed',
+	'health.saturated': 'Saturated',
+	'health.partial': 'Partial',
+	'health.running': 'Running',
+	'badge.params.tooltip': 'Non-default inference parameters: {label}',
 } as const
 
 export const commonZh: Record<keyof typeof commonEn, string> = {
@@ -200,4 +206,10 @@ export const commonZh: Record<keyof typeof commonEn, string> = {
 	'pager.perPage': '{count} 条/页',
 	'search.placeholder': '搜索…',
 	'search.clearAria': '清空搜索',
+	'health.has_errors': '含失败样本',
+	'health.failed': '已失败',
+	'health.saturated': '流式过载',
+	'health.partial': '部分样本',
+	'health.running': '运行中',
+	'badge.params.tooltip': '非默认推理参数：{label}',
 }

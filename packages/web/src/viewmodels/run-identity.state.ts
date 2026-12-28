@@ -1,4 +1,10 @@
-import type { EvalRunRecord, HotwordSource } from '@speedo/shared'
+import {
+	type EvalRunRecord,
+	type HotwordSource,
+	VOCAB_NONE_ID,
+	type VocabProvenance,
+	type VocabVersionRecord,
+} from '@speedo/shared'
 
 export type VocabFilterMode = 'all' | 'baseline' | 'vocab'
 
@@ -6,6 +12,11 @@ export interface RunVocabInfo {
 	hasVocab: boolean
 	count: number
 	source: HotwordSource
+	vocabId?: string
+	versionLabel?: string | null
+	isActive?: boolean
+	hasLangBuckets?: boolean
+	provenance?: VocabProvenance
 	shortLabel: string
 	label: string
 	previewTerms: string[]
@@ -157,39 +168,70 @@ export function hasHotwordsConfig(run: Pick<EvalRunRecord, 'invokeConfig'>): boo
 	return Boolean(run.invokeConfig?.hotwords && run.invokeConfig.hotwords.length > 0)
 }
 
-export function getRunVocabInfo(run: Pick<EvalRunRecord, 'invokeConfig'>): RunVocabInfo {
-	const terms = (run.invokeConfig?.hotwords ?? []).map((t) => t.trim()).filter(Boolean)
-	const count = terms.length
-	if (count === 0) {
+export function getRunVocabInfo(
+	run: Pick<EvalRunRecord, 'invokeConfig' | 'vocabId' | 'vocabProvenance'>,
+	vocab?: VocabVersionRecord | null,
+): RunVocabInfo {
+	const terms = (run.invokeConfig?.hotwords ?? vocab?.terms ?? [])
+		.map((t) => t.trim())
+		.filter(Boolean)
+	const count = vocab && vocab.kind !== 'none' ? vocab.termCount : terms.length
+	const vocabId = run.vocabId ?? vocab?.vocabId ?? (count === 0 ? VOCAB_NONE_ID : 'custom')
+	const provenance: VocabProvenance = run.vocabProvenance ?? (count === 0 ? 'none' : 'exact')
+
+	if (count === 0 || vocabId === VOCAB_NONE_ID) {
 		return {
 			hasVocab: false,
 			count: 0,
 			source: 'none',
+			vocabId: VOCAB_NONE_ID,
+			versionLabel: 'Baseline',
+			isActive: false,
+			hasLangBuckets: false,
+			provenance: 'none',
 			shortLabel: 'Baseline',
 			label: 'No Vocab',
 			previewTerms: [],
 		}
 	}
-	const source: HotwordSource = run.invokeConfig?.hotwordSource ?? 'custom'
+
+	const source: HotwordSource =
+		run.invokeConfig?.hotwordSource ??
+		(vocab?.kind === 'suite_glossary' ? 'suite_glossary' : 'custom')
+	const versionLabel = vocab?.versionLabel ?? null
+	const isActive = Boolean(vocab?.isActive)
+	const hasLangBuckets = Boolean(vocab?.hasLangBuckets)
+
 	const shortLabel =
-		source === 'suite_glossary'
-			? `Glossary · ${count}`
-			: source === 'suite_glossary+custom'
-				? `Glossary+ · ${count}`
-				: `Vocab · ${count}`
+		versionLabel && vocab?.kind === 'suite_glossary'
+			? `${versionLabel} · ${count}`
+			: versionLabel && vocab?.kind === 'custom'
+				? `Custom · ${count}`
+				: source === 'suite_glossary'
+					? `Glossary · ${count}`
+					: source === 'suite_glossary+custom'
+						? `Glossary+ · ${count}`
+						: `Vocab · ${count}`
 	const label =
-		source === 'suite_glossary'
-			? `Suite Glossary (${count} terms)`
-			: source === 'suite_glossary+custom'
-				? `Suite Glossary + Custom (${count} terms)`
-				: `Custom Vocab (${count} terms)`
+		versionLabel && vocab?.kind === 'suite_glossary'
+			? `Suite Glossary ${versionLabel} (${count} terms)`
+			: source === 'suite_glossary'
+				? `Suite Glossary (${count} terms)`
+				: source === 'suite_glossary+custom'
+					? `Suite Glossary + Custom (${count} terms)`
+					: `Custom Vocab (${count} terms)`
 	return {
 		hasVocab: true,
 		count,
 		source,
+		vocabId,
+		versionLabel,
+		isActive,
+		hasLangBuckets,
+		provenance,
 		shortLabel,
 		label,
-		previewTerms: terms.slice(0, 10),
+		previewTerms: (vocab?.terms ?? terms).slice(0, 10),
 	}
 }
 

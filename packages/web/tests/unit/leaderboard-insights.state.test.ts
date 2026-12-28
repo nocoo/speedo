@@ -158,7 +158,7 @@ function mkRun(params: {
 		item.overall.neNormalizedMean = params.neMean ?? null
 		item.overall.extMetrics = {
 			unifiedMer: params.mer,
-			semMer: params.mer * 0.9,
+			semMer: params.mer,
 			criticalErrorRate: params.cer ?? 0.01,
 			...(params.wbeMaeMs !== undefined ? { wbeMaeMs: params.wbeMaeMs } : {}),
 			...(params.wtsF1_100ms !== undefined ? { wtsF1_100ms: params.wtsF1_100ms } : {}),

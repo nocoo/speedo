@@ -11,6 +11,7 @@ import type {
 	DatasetDetailResponse,
 	DatasetGlossaryRecord,
 	DatasetRunSelector,
+	EvalDimensionId,
 	EvalGroupRecord,
 	EvalInvokeConfig,
 	EvalMode,
@@ -31,6 +32,8 @@ import type {
 	SliceAggregateRecord,
 	SuiteSourceConfig,
 	SuiteSourceStatus,
+	UmerWeightConfig,
+	VocabVersionRecord,
 } from '@speedo/shared'
 
 let inflightOverview: Promise<OverviewResponse> | null = null
@@ -52,9 +55,15 @@ export async function fetchOverview(): Promise<OverviewResponse> {
 			const providerMap = new Map<string, ProviderDescriptor>(
 				data.providers.map((p) => [p.providerId, p]),
 			)
+			const vocabMap = new Map<string, VocabVersionRecord>(
+				(data.vocabVersions ?? []).map((v) => [v.vocabId, v]),
+			)
 			for (const item of data.runs) {
 				if (!item.provider) {
 					item.provider = providerMap.get(item.run.providerId)
+				}
+				if (!item.vocab && item.run.vocabId) {
+					item.vocab = vocabMap.get(item.run.vocabId) ?? null
 				}
 			}
 			return data
@@ -251,6 +260,53 @@ export async function groupExistingRuns(params: {
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(params),
 	})
+}
+
+export async function fetchVocabVersions(
+	datasetId?: string,
+): Promise<{ vocabs: VocabVersionRecord[] }> {
+	const qs = datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : ''
+	return requestJson(`/api/stt/vocabs${qs}`)
+}
+
+export async function fetchUmerPresets(): Promise<{ presets: UmerWeightConfig[] }> {
+	return requestJson('/api/stt/umer-presets')
+}
+
+export async function saveCustomUmerPreset(
+	preset: UmerWeightConfig,
+): Promise<{ presets: UmerWeightConfig[] }> {
+	return requestJson('/api/stt/umer-presets', {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(preset),
+	})
+}
+
+export async function deleteCustomUmerPreset(id: string): Promise<{ presets: UmerWeightConfig[] }> {
+	return requestJson(`/api/stt/umer-presets/${encodeURIComponent(id)}`, {
+		method: 'DELETE',
+	})
+}
+
+export async function triggerRunDimensionCompute(
+	runId: string,
+	dimensionId: EvalDimensionId,
+	options?: { force?: boolean; async?: boolean },
+): Promise<{
+	runId: string
+	dimensionId: EvalDimensionId
+	queued?: boolean
+	summary?: RunSummaryItem | null
+}> {
+	return requestJson(
+		`/api/stt/runs/${encodeURIComponent(runId)}/dimensions/${encodeURIComponent(dimensionId)}`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(options ?? {}),
+		},
+	)
 }
 
 export async function triggerRescore(params: { runId?: string; all?: boolean }): Promise<{

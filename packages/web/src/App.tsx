@@ -3,11 +3,13 @@ import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
 import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
-import type {
-	DatasetRunSelector,
-	EvalMode,
-	OverviewResponse,
-	TtsOverviewResponse,
+import {
+	type DatasetRunSelector,
+	DEFAULT_UMER_WEIGHT_CONFIG,
+	type EvalMode,
+	type OverviewResponse,
+	type TtsOverviewResponse,
+	type UmerWeightConfig,
 } from '@speedo/shared'
 import {
 	type AnchorHTMLAttributes,
@@ -30,6 +32,7 @@ import {
 	setRunExcludedFromModelStats,
 	subscribeRunEvents,
 	triggerRescore,
+	triggerRunDimensionCompute,
 } from './services/api-client.ts'
 import {
 	fetchTtsOverview,
@@ -153,6 +156,8 @@ export function App() {
 	const [loading, setLoading] = useState(true)
 	const [liveState, setLiveState] = useState(initialLiveExecutionState)
 	const [rescoring, setRescoring] = useState(false)
+	const [computingSem, setComputingSem] = useState(false)
+	const [umerConfig, setUmerConfig] = useState<UmerWeightConfig>(DEFAULT_UMER_WEIGHT_CONFIG)
 	const [togglingRunId, setTogglingRunId] = useState<string | null>(null)
 	const [pendingSelector, setPendingSelector] = useState<DatasetRunSelector | null>(null)
 	const [pendingProviderSpec, setPendingProviderSpec] = useState<{
@@ -598,6 +603,28 @@ export function App() {
 		[navigate],
 	)
 
+	const handleUmerPresetsChanged = useCallback((nextPresets: UmerWeightConfig[]) => {
+		setOverview((prev) => (prev ? { ...prev, umerPresets: nextPresets } : prev))
+	}, [])
+
+	const handleComputeSemMer = useCallback(
+		async (runIds: readonly string[]) => {
+			if (runIds.length === 0) return
+			setComputingSem(true)
+			try {
+				for (const rid of runIds) {
+					await triggerRunDimensionCompute(rid, 'sem_mer', { async: true })
+				}
+				toast.success(t('leaderboard.umer.queuedSemToast', { count: runIds.length }))
+			} catch (err) {
+				toast.danger(err instanceof Error ? err.message : String(err))
+			} finally {
+				setComputingSem(false)
+			}
+		},
+		[t],
+	)
+
 	const drillReturnBack =
 		historyState.returnTo && historyState.returnTo.view !== nav.view ? makeBackAction() : undefined
 
@@ -733,6 +760,7 @@ export function App() {
 						datasets={overview.datasets}
 						suiteSources={overview.suiteSources}
 						runs={activeRuns}
+						vocabVersions={overview.vocabVersions ?? []}
 						initialDatasetId={nav.datasetId}
 						initialTab={nav.tab}
 						onSyncUrl={syncUrl}
@@ -845,6 +873,7 @@ export function App() {
 						providers={overview.providers}
 						runs={overview.runs}
 						groups={overview.groups}
+						umerConfig={umerConfig}
 						liveState={liveState}
 						stage={nav.stage === 'plan' ? 'plan' : 'configure'}
 						onStageChange={(nextStage) => {
@@ -949,6 +978,15 @@ export function App() {
 						providers={overview.providers}
 						datasets={overview.datasets}
 						excludedRunIds={overview.excludedRunIds}
+						vocabVersions={overview.vocabVersions ?? []}
+						umerPresets={overview.umerPresets ?? []}
+						umerConfig={umerConfig}
+						onUmerConfigChange={setUmerConfig}
+						onUmerPresetsChanged={handleUmerPresetsChanged}
+						onComputeSemMer={(runIds) => {
+							void handleComputeSemMer(runIds)
+						}}
+						computingSem={computingSem}
 						initialTrack={nav.track}
 						initialDatasetId={nav.datasetId}
 						onSyncUrl={syncUrl}
@@ -971,6 +1009,10 @@ export function App() {
 				return (
 					<ReplayCompareView
 						runs={overview.runs}
+						umerConfig={umerConfig}
+						umerPresets={overview.umerPresets ?? []}
+						onUmerConfigChange={setUmerConfig}
+						onUmerPresetsChanged={handleUmerPresetsChanged}
 						initialTab={replayTab}
 						initialRunId={nav.runId}
 						initialCompareRunId={nav.compareRunId}

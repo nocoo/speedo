@@ -18,7 +18,14 @@ import {
 import { TAG_COLORS } from '@nocoo/basalt/components/tag-badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { ArrowRight, BookOpen } from '@nocoo/basalt/icons'
-import { type EvalRunRecord, resolvePrimarySliceMer, type RunSummaryItem } from '@speedo/shared'
+import {
+	type EvalRunRecord,
+	extractModelParams,
+	resolvePrimarySliceMer,
+	type RunHealthStatus,
+	type RunSummaryItem,
+	type VocabVersionRecord,
+} from '@speedo/shared'
 import type { ReactNode } from 'react'
 
 import { type I18nContextValue, useI18n } from '../i18n/I18nProvider.tsx'
@@ -197,13 +204,15 @@ export function CountPill({
 
 export function VocabBadge({
 	run,
+	vocab,
 	showBaseline = false,
 }: {
-	run: Pick<EvalRunRecord, 'invokeConfig'>
+	run: Pick<EvalRunRecord, 'invokeConfig' | 'vocabId' | 'vocabProvenance'>
+	vocab?: VocabVersionRecord | null
 	showBaseline?: boolean
 }) {
 	const { locale, t } = useI18n()
-	const info = getRunVocabInfo(run)
+	const info = getRunVocabInfo(run, vocab)
 	if (!info.hasVocab) {
 		if (!showBaseline) return null
 		return (
@@ -217,15 +226,61 @@ export function VocabBadge({
 			</InfoBadge>
 		)
 	}
+	const isHistorical =
+		vocab !== undefined && vocab !== null && vocab.kind === 'suite_glossary' && !vocab.isActive
 	return (
 		<InfoBadge
 			tone="neutral"
 			variant="outline"
 			tooltip={describeHotwordsTooltip(info, locale)}
-			className={`shrink-0 whitespace-nowrap tabular-nums ${TAG_COLORS.violet.className}`}
+			className={`shrink-0 whitespace-nowrap tabular-nums ${
+				isHistorical ? TAG_COLORS.amber.className : TAG_COLORS.violet.className
+			}`}
 		>
 			<BookOpen className="size-3 shrink-0" />
 			<span>{info.shortLabel}</span>
+		</InfoBadge>
+	)
+}
+
+export function ModelParamsBadge({ run }: { run: Pick<EvalRunRecord, 'invokeConfig' | 'mode'> }) {
+	const { t } = useI18n()
+	const info = extractModelParams(run.invokeConfig, run.mode)
+	if (info.isDefault) return null
+	return (
+		<InfoBadge
+			tone="warning"
+			variant="outline"
+			tooltip={t('badge.params.tooltip', { label: info.label })}
+			className="shrink-0 whitespace-nowrap"
+		>
+			{info.label}
+		</InfoBadge>
+	)
+}
+
+export function RunHealthBadge({ health }: { health: RunHealthStatus }) {
+	const { t } = useI18n()
+	if (health === 'healthy') return null
+	const tone: BadgeTone =
+		health === 'failed' || health === 'saturated'
+			? 'danger'
+			: health === 'running'
+				? 'info'
+				: 'warning'
+	const labelKey =
+		health === 'failed'
+			? 'health.failed'
+			: health === 'saturated'
+				? 'health.saturated'
+				: health === 'partial'
+					? 'health.partial'
+					: health === 'running'
+						? 'health.running'
+						: 'health.has_errors'
+	return (
+		<InfoBadge tone={tone} variant="soft" dot className="shrink-0 whitespace-nowrap">
+			{t(labelKey)}
 		</InfoBadge>
 	)
 }

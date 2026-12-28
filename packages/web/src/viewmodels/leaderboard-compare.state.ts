@@ -1,13 +1,28 @@
 import {
-	computeUnifiedMer,
+	buildDimensionsFromSliceAggregate,
+	classifyRunHealth,
+	computeWeightedUmer,
+	DEFAULT_UMER_WEIGHT_CONFIG,
 	type EvalMode,
 	type HotwordSource,
+	type RunHealthStatus,
 	type RunSummaryItem,
 	type SampleDiffOutcome,
 	type SliceAggregateRecord,
+	type UmerWeightConfig,
+	type VocabProvenance,
+	type VocabVersionRecord,
+	type WeightedUmerResult,
 } from '@speedo/shared'
 
 import { type Locale, type MessageKey, translate } from '../i18n/index.ts'
+import {
+	getRunModelParamsInfo,
+	matchesParamVariantFilter,
+	matchesVocabAxis,
+	resolvePrimaryMerForConfig,
+	type VocabAxisMode,
+} from './four-axis.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
 import {
 	type AsrScoreDimensionId,
@@ -70,6 +85,13 @@ export interface LeaderboardRow {
 	normMerPct: number | null
 	semMerPct: number | null
 	unifiedMerPct: number | null
+	provisionalMerPct: number | null
+	umerStatus: WeightedUmerResult['status']
+	missingDimensions: string[]
+	usedAudioArb: boolean
+	health: RunHealthStatus
+	modelParamsLabel: string
+	isDefaultParams: boolean
 	criticalErrorRatePct: number | null
 	semanticStatus: 'completed' | 'pending'
 	fmtMerPct: number | null
@@ -104,6 +126,10 @@ export interface LeaderboardRow {
 	hotwordCount: number
 	hotwordSource: HotwordSource
 	vocabShortLabel: string
+	vocabId: string
+	vocabVersionLabel: string | null
+	vocabIsActive: boolean
+	vocabProvenance: VocabProvenance
 	bWerPct: number | null
 	uWerPct: number | null
 	startedAt: string
@@ -209,6 +235,11 @@ export function buildLeaderboardRows(params: {
 	excludedRunIds?: readonly string[]
 	hideExcluded?: boolean
 	vocabFilter?: VocabFilterMode
+	vocabAxisMode?: VocabAxisMode
+	activeVocabByDataset?: ReadonlyMap<string, VocabVersionRecord>
+	pinnedVocabId?: string | null
+	includeParamVariants?: boolean
+	umerConfig?: UmerWeightConfig
 	xMetric?: LeaderboardXMetric
 	providerPricingMap?: Readonly<Record<string, number>>
 	locale?: Locale
@@ -235,7 +266,21 @@ export function buildLeaderboardRows(params: {
 		if (excludedSet?.has(item.run.runId)) {
 			return false
 		}
-		if (!matchesVocabFilter(item.run, params.vocabFilter)) {
+		if (params.includeParamVariants === false && !matchesParamVariantFilter(item.run, false)) {
+			return false
+		}
+		if (params.vocabAxisMode) {
+			if (
+				!matchesVocabAxis(
+					item,
+					params.vocabAxisMode,
+					params.activeVocabByDataset,
+					params.pinnedVocabId,
+				)
+			) {
+				return false
+			}
+		} else if (!matchesVocabFilter(item.run, params.vocabFilter)) {
 			return false
 		}
 		return true
@@ -244,13 +289,36 @@ export function buildLeaderboardRows(params: {
 	let rows: LeaderboardRow[] = filtered.map((item) => {
 		const sliceAgg = item.slices.find((s) => s.sliceKey === targetSlice) ?? item.overall
 		const overall = item.overall
-		const semMerVal = sliceAgg?.extMetrics?.semMer ?? null
-		const unifiedMerVal =
-			semMerVal !== null ? computeUnifiedMer(sliceAgg?.normMer ?? null, semMerVal) : null
+		const effectiveUmerCfg: UmerWeightConfig = params.umerConfig ?? {
+			...DEFAULT_UMER_WEIGHT_CONFIG,
+			missingPolicy: 'provisional',
+		}
+		const umerRes =
+			targetSlice === 'ALL'
+				? resolvePrimaryMerForConfig(item, params.umerConfig)
+				: (() => {
+						const dims = buildDimensionsFromSliceAggregate(sliceAgg, item.run.normalizerVersion)
+						const u = computeWeightedUmer(dims, effectiveUmerCfg)
+						return {
+							value: u.value,
+							provisionalEstimate: u.provisionalEstimate,
+							status: u.status,
+							missingDimensions: u.missingDimensions,
+							ruleMer: sliceAgg?.normMer ?? null,
+							semMer: sliceAgg?.extMetrics?.semMer ?? null,
+							usedAudioArb: u.appliedTerms.some(
+								(t) => t.dimensionId === 'sem_mer' && t.usedAudioArb === true,
+							),
+						}
+					})()
+		const semMerVal = umerRes.semMer
+		const unifiedMerVal = umerRes.value
 		const merVal =
 			params.track === 'formatted'
 				? (sliceAgg?.fmtMer ?? null)
-				: (unifiedMerVal ?? sliceAgg?.normMer ?? null)
+				: params.umerConfig
+					? unifiedMerVal
+					: (unifiedMerVal ?? sliceAgg?.normMer ?? null)
 		const rtfx = sliceAgg?.rtfxThroughput ?? overall?.rtfxThroughput ?? null
 		const decodeCostMsPerSec = rtfx && rtfx > 0 ? Number((1000 / rtfx).toFixed(1)) : null
 		const hourlyPriceUsd =
@@ -284,9 +352,12 @@ export function buildLeaderboardRows(params: {
 		const merPct = merVal !== null ? Number((merVal * 100).toFixed(2)) : null
 		const semMerPct = pctOrNull(semMerVal)
 		const unifiedMerPct = pctOrNull(unifiedMerVal)
+		const provisionalMerPct = pctOrNull(umerRes.provisionalEstimate)
 		const criticalErrorRatePct = pctOrNull(sliceAgg?.extMetrics?.criticalErrorRate)
 		const overallScore5 = computeRunScorecard(item, params.locale ?? 'en').overallScore5
-		const vocab = getRunVocabInfo(item.run)
+		const vocab = getRunVocabInfo(item.run, item.vocab)
+		const paramInfo = getRunModelParamsInfo(item.run)
+		const health = classifyRunHealth(item.run, overall)
 		const identity = resolveModelIdentity(
 			item.run.providerId,
 			item.provider ? [item.provider] : undefined,
@@ -317,6 +388,13 @@ export function buildLeaderboardRows(params: {
 			normMerPct,
 			semMerPct,
 			unifiedMerPct,
+			provisionalMerPct,
+			umerStatus: umerRes.status,
+			missingDimensions: umerRes.missingDimensions,
+			usedAudioArb: umerRes.usedAudioArb,
+			health,
+			modelParamsLabel: paramInfo.label,
+			isDefaultParams: paramInfo.isDefault,
 			criticalErrorRatePct,
 			semanticStatus: semMerVal !== null ? 'completed' : 'pending',
 			fmtMerPct,
@@ -357,6 +435,10 @@ export function buildLeaderboardRows(params: {
 			hotwordCount: vocab.count,
 			hotwordSource: vocab.source,
 			vocabShortLabel: vocab.shortLabel,
+			vocabId: vocab.vocabId ?? 'none',
+			vocabVersionLabel: vocab.versionLabel ?? null,
+			vocabIsActive: vocab.isActive ?? false,
+			vocabProvenance: vocab.provenance ?? 'none',
 			bWerPct: pctOrNull(sliceAgg?.extMetrics?.bWer),
 			uWerPct: pctOrNull(sliceAgg?.extMetrics?.uWer),
 			startedAt: item.run.startedAt,

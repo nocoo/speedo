@@ -12,6 +12,7 @@ import {
 	SEMANTIC_CRITICAL_FLOOR,
 	SEMANTIC_SEVERITY_WEIGHTS,
 	type SemanticJudgeSeverity,
+	type UmerWeightConfig,
 } from '@speedo/shared'
 
 import { computeRevisionLagMs } from './leaderboard-compare.state.ts'
@@ -217,6 +218,7 @@ export function buildSampleMerDerivation(
 	detail: EvaluatedSampleDetail,
 	run: EvalRunRecord,
 	activeTrack: 'normalized' | 'formatted',
+	umerConfig?: UmerWeightConfig | null,
 ): SampleMerDerivation {
 	const { sample, score } = detail
 	const ext = score.extMetrics
@@ -253,7 +255,11 @@ export function buildSampleMerDerivation(
 		regime === 'speech' && score.normErrorRate === 0 && (score.fmtErrorRate ?? 0) > 0
 
 	const severity = ext?.semanticJudgeSeverity ?? null
-	const rawSemErr = ext?.semErrorRate ?? null
+	const preferTextOnly = umerConfig?.audioArbMode === 'text_only'
+	const rawSemErr =
+		preferTextOnly && ext?.textSemErrorRate !== undefined && ext.textSemErrorRate !== null
+			? ext.textSemErrorRate
+			: (ext?.semErrorRate ?? null)
 	const semMerPct = rawSemErr !== null && rawSemErr !== undefined ? rawSemErr * 100 : null
 	const semanticWeight = severity ? SEMANTIC_SEVERITY_WEIGHTS[severity] : null
 	const criticalBonusPp =
@@ -290,15 +296,29 @@ export function buildSampleMerDerivation(
 		formulaKind = 'pending'
 	}
 
-	const primaryRaw = resolvePrimarySampleMer(score)
+	const rawRuleW = umerConfig
+		? Math.max(0, umerConfig.weights.rule_mer ?? 0)
+		: DUAL_RULER_RULE_WEIGHT
+	const rawSemW = umerConfig
+		? Math.max(0, umerConfig.weights.sem_mer ?? 0)
+		: DUAL_RULER_SEMANTIC_WEIGHT
+	const weightSum = rawRuleW + rawSemW
+	const ruleWeight = weightSum > 0 ? rawRuleW / weightSum : DUAL_RULER_RULE_WEIGHT
+	const semWeight = weightSum > 0 ? rawSemW / weightSum : DUAL_RULER_SEMANTIC_WEIGHT
+
+	const primaryRaw = umerConfig
+		? score.normErrorRate !== null && rawSemErr !== null
+			? Number((ruleWeight * score.normErrorRate + semWeight * rawSemErr).toFixed(6))
+			: ruleWeight > 0 && semWeight === 0 && score.normErrorRate !== null
+				? score.normErrorRate
+				: resolvePrimarySampleMer(score)
+		: resolvePrimarySampleMer(score)
 	const primaryMerPct = primaryRaw !== null ? primaryRaw * 100 : null
 	const accuracyPct = primaryRaw !== null ? Math.max(0, 1 - primaryRaw) * 100 : null
 	const ruleContributionPct =
-		score.normErrorRate !== null ? DUAL_RULER_RULE_WEIGHT * score.normErrorRate * 100 : null
+		score.normErrorRate !== null ? ruleWeight * score.normErrorRate * 100 : null
 	const semContributionPct =
-		rawSemErr !== null && rawSemErr !== undefined
-			? DUAL_RULER_SEMANTIC_WEIGHT * rawSemErr * 100
-			: null
+		rawSemErr !== null && rawSemErr !== undefined ? semWeight * rawSemErr * 100 : null
 	const semanticDeltaPp =
 		primaryMerPct !== null && ruleBase.merPct !== null && semMerPct !== null
 			? primaryMerPct - ruleBase.merPct
@@ -402,8 +422,8 @@ export function buildSampleMerDerivation(
 		unified: {
 			primaryMerPct,
 			accuracyPct,
-			ruleWeightPct: DUAL_RULER_RULE_WEIGHT * 100,
-			semWeightPct: DUAL_RULER_SEMANTIC_WEIGHT * 100,
+			ruleWeightPct: Math.round(ruleWeight * 100),
+			semWeightPct: Math.round(semWeight * 100),
 			ruleContributionPct,
 			semContributionPct,
 			semanticDeltaPp,

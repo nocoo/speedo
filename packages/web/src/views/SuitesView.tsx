@@ -34,12 +34,18 @@ import {
 	BookOpen,
 	Database,
 	FolderOpen,
+	History,
 	Link2,
 	Play,
 	Save,
 	Sparkles,
 } from '@nocoo/basalt/icons'
-import type { DatasetCatalogEntry, RunSummaryItem, SuiteSourceStatus } from '@speedo/shared'
+import type {
+	DatasetCatalogEntry,
+	RunSummaryItem,
+	SuiteSourceStatus,
+	VocabVersionRecord,
+} from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 import {
 	Bar,
@@ -59,6 +65,7 @@ import {
 	InfoTooltip,
 	MerBadge,
 	MetricPill,
+	ModelParamsBadge,
 	RunBadge,
 	VocabBadge,
 } from '../components/MetricBadges.tsx'
@@ -103,6 +110,7 @@ import {
 	formatNormalizedErasurePct,
 	formatPctValue,
 } from '../viewmodels/format-metrics.state.ts'
+import { buildSuiteVocabHistory } from '../viewmodels/four-axis.state.ts'
 import type { NavigationState } from '../viewmodels/navigation.state.ts'
 import {
 	formatRunTimestamp,
@@ -308,6 +316,7 @@ export function SuitesView({
 	datasets,
 	suiteSources,
 	runs,
+	vocabVersions = [],
 	initialDatasetId,
 	initialTab,
 	onSyncUrl,
@@ -320,6 +329,7 @@ export function SuitesView({
 	datasets: readonly DatasetCatalogEntry[]
 	suiteSources?: readonly SuiteSourceStatus[]
 	runs: readonly RunSummaryItem[]
+	vocabVersions?: readonly VocabVersionRecord[]
 	initialDatasetId?: string
 	initialTab?: string
 	onSyncUrl: (next: NavigationState) => void
@@ -353,6 +363,7 @@ export function SuitesView({
 	const [noteDraft, setNoteDraft] = useState('')
 	const [savingNote, setSavingNote] = useState(false)
 	const [editingGlossary, setEditingGlossary] = useState(false)
+	const [showGlossaryHistory, setShowGlossaryHistory] = useState(false)
 	const [glossaryDraft, setGlossaryDraft] = useState('')
 	const [glossarySummaryDraft, setGlossarySummaryDraft] = useState('')
 	const [savingGlossary, setSavingGlossary] = useState(false)
@@ -974,7 +985,8 @@ export function SuitesView({
 					>
 						{formatEvalModeLabel(r.item.run.mode, locale)}
 					</InfoBadge>
-					<VocabBadge run={r.item.run} showBaseline={suiteVocabRunCount > 0} />
+					<ModelParamsBadge run={r.item.run} />
+					<VocabBadge run={r.item.run} vocab={r.item.vocab} showBaseline={suiteVocabRunCount > 0} />
 				</div>
 			),
 		},
@@ -1810,6 +1822,24 @@ export function SuitesView({
 											)}
 										</div>
 										<div className="flex items-center gap-2">
+											{(() => {
+												const suiteVocabHist = buildSuiteVocabHistory(
+													selectedSuite.datasetId,
+													vocabVersions,
+													runs,
+												)
+												return suiteVocabHist.length > 0 ? (
+													<Button
+														type="button"
+														size="sm"
+														variant={showGlossaryHistory ? 'secondary' : 'ghost'}
+														onClick={() => setShowGlossaryHistory((v) => !v)}
+													>
+														<History className="mr-1 size-3.5" />
+														{t('suites.glossary.historyBtn', { count: suiteVocabHist.length })}
+													</Button>
+												) : null
+											})()}
 											<Button
 												type="button"
 												size="sm"
@@ -1834,6 +1864,70 @@ export function SuitesView({
 											</Button>
 										</div>
 									</div>
+
+									{showGlossaryHistory
+										? (() => {
+												const suiteVocabHist = buildSuiteVocabHistory(
+													selectedSuite.datasetId,
+													vocabVersions,
+													runs,
+												)
+												if (suiteVocabHist.length === 0) {
+													return (
+														<p className="text-basalt-xs text-basalt-muted-foreground">
+															{t('suites.glossary.historyEmpty')}
+														</p>
+													)
+												}
+												return (
+													<div
+														className="space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/20 p-2.5"
+														data-testid="glossary-version-history"
+													>
+														{suiteVocabHist.map((entry) => (
+															<div
+																key={entry.vocab.vocabId}
+																className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/50 bg-basalt-card px-2.5 py-2 text-basalt-xs"
+															>
+																<div className="flex flex-wrap items-center gap-1.5">
+																	<span className="font-mono font-semibold text-basalt-foreground">
+																		{entry.vocab.versionLabel}
+																	</span>
+																	{entry.vocab.isActive ? (
+																		<InfoBadge tone="success" variant="soft">
+																			{t('suites.glossary.activeBadge')}
+																		</InfoBadge>
+																	) : null}
+																	{entry.vocab.hasLangBuckets ? (
+																		<InfoBadge tone="info" variant="outline">
+																			{t('suites.glossary.langBucketed')}
+																		</InfoBadge>
+																	) : null}
+																	<span className="tabular-nums text-basalt-muted-foreground">
+																		{entry.vocab.termCount}t
+																	</span>
+																	{entry.diffVsActive ? (
+																		<span className="tabular-nums text-basalt-muted-foreground">
+																			·{' '}
+																			{t('suites.glossary.diffSummary', {
+																				added: entry.diffVsActive.added.length,
+																				removed: entry.diffVsActive.removed.length,
+																			})}
+																		</span>
+																	) : null}
+																</div>
+																<span className="tabular-nums text-basalt-muted-foreground">
+																	{t('suites.glossary.versionRuns', {
+																		runs: entry.runCount,
+																		models: entry.modelCount,
+																	})}
+																</span>
+															</div>
+														))}
+													</div>
+												)
+											})()
+										: null}
 
 									{editingGlossary ? (
 										<div className="space-y-2">

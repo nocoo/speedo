@@ -10,16 +10,18 @@ import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Activity, BookOpen, Play, Plus, Trash2 } from '@nocoo/basalt/icons'
 import {
+	classifyRunHealth,
 	type DatasetCatalogEntry,
 	type DatasetRunSelector,
+	DEFAULT_UMER_WEIGHT_CONFIG,
 	type EvalGroupRecord,
 	type EvalMode,
 	type GroupStepProgress,
 	type HotwordSource,
 	type ProviderDescriptor,
-	resolvePrimarySliceMer,
 	type RunSummaryItem,
 	type StreamingVadMode,
+	type UmerWeightConfig,
 } from '@speedo/shared'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -28,7 +30,9 @@ import {
 	InfoBadge,
 	MerBadge,
 	MetricPill,
+	ModelParamsBadge,
 	RunBadge,
+	RunHealthBadge,
 	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip, ModelLabel } from '../components/ModelChip.tsx'
@@ -57,6 +61,7 @@ import {
 	describeModeTooltip,
 } from '../viewmodels/badge-tooltips.state.ts'
 import { formatDurationCompact } from '../viewmodels/cases.state.ts'
+import { evaluateRunUmer } from '../viewmodels/four-axis.state.ts'
 import {
 	buildDefaultEvalGroupName,
 	buildDefaultGroupNameFromRuns,
@@ -115,6 +120,7 @@ export function LiveRunsView({
 	providers,
 	runs,
 	groups,
+	umerConfig = DEFAULT_UMER_WEIGHT_CONFIG,
 	liveState,
 	stage: controlledStage,
 	onStageChange,
@@ -131,6 +137,7 @@ export function LiveRunsView({
 	providers: readonly ProviderDescriptor[]
 	runs: readonly RunSummaryItem[]
 	groups: readonly EvalGroupRecord[]
+	umerConfig?: UmerWeightConfig
 	liveState: LiveExecutionState
 	stage?: 'configure' | 'plan'
 	onStageChange?: (next: 'configure' | 'plan') => void
@@ -513,7 +520,9 @@ export function LiveRunsView({
 						>
 							{formatEvalModeLabel(r.run.mode, locale)}
 						</InfoBadge>
-						<VocabBadge run={r.run} />
+						<ModelParamsBadge run={r.run} />
+						<VocabBadge run={r.run} vocab={r.vocab} showBaseline />
+						<RunHealthBadge health={classifyRunHealth(r.run, r.overall)} />
 					</div>
 					<div className="flex flex-wrap items-center gap-2 text-basalt-xs text-basalt-muted-foreground">
 						<SuiteChip datasetId={r.run.datasetId} size="sm" wrap />
@@ -530,20 +539,33 @@ export function LiveRunsView({
 			textAlign: 'end',
 			wrap: true,
 			accessor: (r) => {
-				const primaryMer = resolvePrimarySliceMer(r.overall)
-				const semMer = r.overall?.extMetrics?.semMer
+				const ev = evaluateRunUmer(r, umerConfig)
 				const cer = r.overall?.extMetrics?.criticalErrorRate
 				return (
 					<div className="flex flex-col items-end gap-1">
-						<MerBadge
-							rate={primaryMer}
-							prefix={semMer !== undefined && semMer !== null ? 'Uni' : 'Rule'}
-						/>
-						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-							{semMer !== undefined && semMer !== null
-								? `Rule ${r.overall?.normMer !== null && r.overall?.normMer !== undefined ? `${(r.overall.normMer * 100).toFixed(1)}%` : '—'} · Sem ${(semMer * 100).toFixed(1)}%${cer !== undefined && cer !== null ? ` · CER ${(cer * 100).toFixed(1)}%` : ''}`
-								: `Fmt ${r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined ? `${(r.overall.fmtMer * 100).toFixed(2)}%` : 'N/A'}`}
-						</span>
+						{ev.umer.status === 'missing_dimension' && ev.umer.value === null ? (
+							<>
+								<InfoBadge tone="warning" variant="soft" dot>
+									{t('leaderboard.axes.missingSemBadge')}
+								</InfoBadge>
+								{ev.umer.provisionalEstimate !== null ? (
+									<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+										{t('leaderboard.axes.provisionalPrefix', {
+											pct: (ev.umer.provisionalEstimate * 100).toFixed(2),
+										})}
+									</span>
+								) : null}
+							</>
+						) : (
+							<>
+								<MerBadge rate={ev.umer.value} prefix={ev.semMer !== null ? 'Uni' : 'Rule'} />
+								<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+									{ev.semMer !== null
+										? `Rule ${ev.ruleMer !== null ? `${(ev.ruleMer * 100).toFixed(1)}%` : '—'} · Sem ${(ev.semMer * 100).toFixed(1)}%${cer !== undefined && cer !== null ? ` · CER ${(cer * 100).toFixed(1)}%` : ''}`
+										: `Fmt ${r.overall?.fmtMer !== null && r.overall?.fmtMer !== undefined ? `${(r.overall.fmtMer * 100).toFixed(2)}%` : 'N/A'}`}
+								</span>
+							</>
+						)}
 					</div>
 				)
 			},

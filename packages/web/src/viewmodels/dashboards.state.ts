@@ -5,9 +5,18 @@ import {
 	resolvePrimarySliceMer,
 	type RunSummaryItem,
 	type SliceExtMetrics,
+	type UmerWeightConfig,
+	type VocabVersionRecord,
+	type WeightedUmerResult,
 } from '@speedo/shared'
 
 import { type Locale, translate } from '../i18n/index.ts'
+import {
+	matchesParamVariantFilter,
+	matchesVocabAxis,
+	resolvePrimaryMerForConfig,
+	type VocabAxisMode,
+} from './four-axis.state.ts'
 import { computeRevisionLagMs, evaluateRedlines } from './leaderboard-compare.state.ts'
 import { isFullSuiteRun } from './leaderboard-insights.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
@@ -36,6 +45,9 @@ export interface HeatmapCell {
 	sampleCount: number
 	hasVocab: boolean
 	hotwordCount: number
+	vocabVersionLabel?: string | null
+	umerStatus?: WeightedUmerResult['status']
+	provisionalDisplayValue?: string | null
 	vocabDeltaPp?: number | null
 }
 
@@ -65,7 +77,15 @@ function pickBestRunForCell(
 	metric: HeatmapMetricMode,
 	trackMode: EvalMode,
 	datasetSampleCount = 0,
-): { run: RunSummaryItem; value: number | null; display: string; sub: string | null } | null {
+	umerConfig?: UmerWeightConfig,
+): {
+	run: RunSummaryItem
+	value: number | null
+	display: string
+	sub: string | null
+	umerStatus?: WeightedUmerResult['status']
+	provisionalDisplayValue?: string | null
+} | null {
 	if (candidates.length === 0) return null
 	const pool =
 		datasetSampleCount > 0
@@ -74,14 +94,26 @@ function pickBestRunForCell(
 	if (pool.length === 0) return null
 	const scored = pool.map((item) => {
 		const ov = item.overall
-		const primaryMer = resolvePrimarySliceMer(ov)
+		const umerRes = resolvePrimaryMerForConfig(item, umerConfig)
+		const primaryMer = umerRes.value
+		const provPct =
+			umerRes.provisionalEstimate !== null
+				? `${(umerRes.provisionalEstimate * 100).toFixed(1)}%`
+				: null
 		if (metric === 'norm_mer') {
 			const val = primaryMer !== null ? primaryMer * 100 : null
 			return {
 				run: item,
 				value: val,
-				display: val !== null ? `${val.toFixed(1)}%` : '—',
-				sub: ov?.sampleCount ? `${ov.sampleCount}c` : null,
+				display: val !== null ? `${val.toFixed(1)}%` : provPct ? `~${provPct}` : '—',
+				sub:
+					val === null && umerRes.status === 'missing_dimension'
+						? 'No Sem'
+						: ov?.sampleCount
+							? `${ov.sampleCount}c`
+							: null,
+				umerStatus: umerRes.status,
+				provisionalDisplayValue: val === null ? provPct : null,
 				higherBetter: false,
 			}
 		}
@@ -151,8 +183,20 @@ function pickBestRunForCell(
 
 	const withVal = scored.filter((s) => s.value !== null)
 	if (withVal.length === 0) {
-		const latest = [...pool].sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))[0]
-		return latest ? { run: latest, value: null, display: '—', sub: null } : null
+		const latest = [...scored].sort((a, b) =>
+			b.run.run.startedAt.localeCompare(a.run.run.startedAt),
+		)[0]
+		return latest
+			? {
+					run: latest.run,
+					value: null,
+					display: latest.display,
+					sub: latest.sub,
+					umerStatus: 'umerStatus' in latest ? latest.umerStatus : undefined,
+					provisionalDisplayValue:
+						'provisionalDisplayValue' in latest ? latest.provisionalDisplayValue : undefined,
+				}
+			: null
 	}
 	withVal.sort((a, b) => {
 		const av = a.value as number
@@ -160,7 +204,17 @@ function pickBestRunForCell(
 		return a.higherBetter ? bv - av : av - bv
 	})
 	const best = withVal[0]
-	return best ? { run: best.run, value: best.value, display: best.display, sub: best.sub } : null
+	return best
+		? {
+				run: best.run,
+				value: best.value,
+				display: best.display,
+				sub: best.sub,
+				umerStatus: 'umerStatus' in best ? best.umerStatus : undefined,
+				provisionalDisplayValue:
+					'provisionalDisplayValue' in best ? best.provisionalDisplayValue : undefined,
+			}
+		: null
 }
 
 export function buildModelSuiteHeatmap(
@@ -172,20 +226,39 @@ export function buildModelSuiteHeatmap(
 	metric: HeatmapMetricMode,
 	vocabFilter: HeatmapVocabMode = 'baseline',
 	locale: Locale = 'en',
+	axisOptions?: {
+		umerConfig?: UmerWeightConfig
+		vocabAxisMode?: VocabAxisMode
+		activeVocabByDataset?: ReadonlyMap<string, VocabVersionRecord>
+		pinnedVocabId?: string | null
+		includeParamVariants?: boolean
+	},
 ): ModelSuiteHeatmapData {
 	const excluded = new Set(excludedRunIds)
 	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
+	const includeParams = axisOptions?.includeParamVariants ?? true
+	const umerConfig = axisOptions?.umerConfig
 	const trackRuns = runs.filter(
 		(r) =>
 			r.run.mode === trackMode &&
 			!excluded.has(r.run.runId) &&
 			r.run.status === 'completed' &&
-			(r.overall?.failureRate ?? 0) < 0.5,
+			(r.overall?.failureRate ?? 0) < 0.5 &&
+			matchesParamVariantFilter(r.run, includeParams),
 	)
 	const isDeltaMode = vocabFilter === 'vocab_delta'
 	const eligibleRuns = isDeltaMode
 		? trackRuns
-		: trackRuns.filter((r) => matchesVocabFilter(r.run, vocabFilter))
+		: axisOptions?.vocabAxisMode
+			? trackRuns.filter((r) =>
+					matchesVocabAxis(
+						r,
+						axisOptions.vocabAxisMode,
+						axisOptions.activeVocabByDataset,
+						axisOptions.pinnedVocabId,
+					),
+				)
+			: trackRuns.filter((r) => matchesVocabFilter(r.run, vocabFilter))
 	const providerIds = new Set<string>()
 	for (const p of providers) {
 		if (trackMode === 'batch' ? p.capabilities.supportsBatch : p.capabilities.supportsStreaming) {
@@ -216,6 +289,8 @@ export function buildModelSuiteHeatmap(
 				value: number | null
 				display: string
 				sub: string | null
+				umerStatus?: WeightedUmerResult['status']
+				provisionalDisplayValue?: string | null
 				vocabDeltaPp?: number | null
 			}
 		>
@@ -228,6 +303,8 @@ export function buildModelSuiteHeatmap(
 				value: number | null
 				display: string
 				sub: string | null
+				umerStatus?: WeightedUmerResult['status']
+				provisionalDisplayValue?: string | null
 				vocabDeltaPp?: number | null
 			}
 		>()
@@ -237,16 +314,30 @@ export function buildModelSuiteHeatmap(
 					(r) =>
 						r.run.providerId === pid &&
 						r.run.datasetId === ds.datasetId &&
-						!getRunVocabInfo(r.run).hasVocab,
+						!getRunVocabInfo(r.run, r.vocab).hasVocab,
 				)
 				const vocabCands = trackRuns.filter(
 					(r) =>
 						r.run.providerId === pid &&
 						r.run.datasetId === ds.datasetId &&
-						getRunVocabInfo(r.run).hasVocab,
+						(axisOptions?.vocabAxisMode === 'active_latest'
+							? matchesVocabAxis(r, 'active_latest', axisOptions.activeVocabByDataset)
+							: getRunVocabInfo(r.run, r.vocab).hasVocab),
 				)
-				const bestBase = pickBestRunForCell(baseCands, 'norm_mer', trackMode, ds.sampleCount)
-				const bestVocab = pickBestRunForCell(vocabCands, 'norm_mer', trackMode, ds.sampleCount)
+				const bestBase = pickBestRunForCell(
+					baseCands,
+					'norm_mer',
+					trackMode,
+					ds.sampleCount,
+					umerConfig,
+				)
+				const bestVocab = pickBestRunForCell(
+					vocabCands,
+					'norm_mer',
+					trackMode,
+					ds.sampleCount,
+					umerConfig,
+				)
 				if (bestBase && bestVocab && bestBase.value !== null && bestVocab.value !== null) {
 					const delta = Number((bestVocab.value - bestBase.value).toFixed(2))
 					const sign = delta > 0 ? '+' : ''
@@ -263,7 +354,7 @@ export function buildModelSuiteHeatmap(
 			const cands = eligibleRuns.filter(
 				(r) => r.run.providerId === pid && r.run.datasetId === ds.datasetId,
 			)
-			const picked = pickBestRunForCell(cands, metric, trackMode, ds.sampleCount)
+			const picked = pickBestRunForCell(cands, metric, trackMode, ds.sampleCount, umerConfig)
 			if (picked) rowMap.set(ds.datasetId, picked)
 		}
 		rawMatrix.set(pid, rowMap)
@@ -346,7 +437,7 @@ export function buildModelSuiteHeatmap(
 				}
 			}
 			const redline = evaluateRedlines(picked.run, picked.run.overall, locale)
-			const vocab = getRunVocabInfo(picked.run.run)
+			const vocab = getRunVocabInfo(picked.run.run, picked.run.vocab)
 			cells[ds.datasetId] = {
 				status: 'measured',
 				datasetId: ds.datasetId,
@@ -360,6 +451,9 @@ export function buildModelSuiteHeatmap(
 				sampleCount: picked.run.overall?.sampleCount ?? picked.run.run.selectedSampleCount,
 				hasVocab: vocab.hasVocab,
 				hotwordCount: vocab.count,
+				vocabVersionLabel: vocab.versionLabel,
+				umerStatus: picked.umerStatus,
+				provisionalDisplayValue: picked.provisionalDisplayValue,
 				vocabDeltaPp: picked.vocabDeltaPp ?? null,
 			}
 		}

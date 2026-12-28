@@ -1071,6 +1071,101 @@ describe('SpeedoRouter Unit Contract (In-Process Request/Response)', () => {
 			const inclJson = (await inclRes.json()) as { excluded: boolean; excludedRunIds: string[] }
 			expect(inclJson.excluded).toBe(false)
 			expect(inclJson.excludedRunIds).toEqual([])
+
+			// 4-axis endpoints: vocabs, umer-presets CRUD, overview dimensions/vocab, and dimension compute
+			const ov4 = (await (await call('/api/stt/overview')).json()) as {
+				vocabVersions: Array<{ vocabId: string }>
+				umerPresets: Array<{ id: string }>
+				runs: Array<{
+					run: { runId: string; vocabId?: string }
+					dimensions?: Record<string, { value: number | null }>
+					vocab?: { vocabId: string } | null
+				}>
+			}
+			expect(ov4.vocabVersions.some((v) => v.vocabId === 'none')).toBe(true)
+			expect(ov4.umerPresets.length).toBeGreaterThanOrEqual(5)
+			expect(ov4.runs[0]?.dimensions?.rule_mer).toBeDefined()
+			expect(ov4.runs[0]?.vocab?.vocabId).toBe('none')
+
+			const vocabsRes = await call(`/api/stt/vocabs?datasetId=${datasetId}`)
+			expect(vocabsRes.status).toBe(200)
+			expect(((await vocabsRes.json()) as { vocabs: unknown[] }).vocabs).toBeArray()
+
+			expect((await call('/api/stt/umer-presets')).status).toBe(200)
+			expect(
+				(
+					await call('/api/stt/umer-presets', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ id: '', label: '', weights: {} }),
+					})
+				).status,
+			).toBe(400)
+			expect(
+				(
+					await call('/api/stt/umer-presets', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							id: 'custom:zero',
+							label: 'Zero',
+							weights: { rule_mer: 0, sem_mer: 0 },
+							audioArbMode: 'prefer_available',
+							missingPolicy: 'strict',
+						}),
+					})
+				).status,
+			).toBe(400)
+			const savePresetRes = await call('/api/stt/umer-presets', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					id: 'custom:api_mix',
+					label: 'API Mix 30/70',
+					weights: { rule_mer: 0.3, sem_mer: 0.7 },
+					audioArbMode: 'text_only',
+					missingPolicy: 'provisional',
+				}),
+			})
+			expect(savePresetRes.status).toBe(200)
+			expect(
+				((await savePresetRes.json()) as { presets: Array<{ id: string }> }).presets.some(
+					(p) => p.id === 'custom:api_mix',
+				),
+			).toBe(true)
+			const delPresetRes = await call('/api/stt/umer-presets/custom%3Aapi_mix', {
+				method: 'DELETE',
+			})
+			expect(delPresetRes.status).toBe(200)
+			expect(
+				((await delPresetRes.json()) as { presets: Array<{ id: string }> }).presets.some(
+					(p) => p.id === 'custom:api_mix',
+				),
+			).toBe(false)
+
+			expect(
+				(await call('/api/stt/runs/missing-run/dimensions/rule_mer', { method: 'POST' })).status,
+			).toBe(404)
+			expect(
+				(await call(`/api/stt/runs/${targetRunId}/dimensions/unknown`, { method: 'POST' })).status,
+			).toBe(400)
+			const ruleDimRes = await call(`/api/stt/runs/${targetRunId}/dimensions/rule_mer`, {
+				method: 'POST',
+			})
+			expect(ruleDimRes.status).toBe(200)
+			expect(((await ruleDimRes.json()) as { dimensionId: string }).dimensionId).toBe('rule_mer')
+			const semDimRes = await call(`/api/stt/runs/${targetRunId}/dimensions/sem_mer`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ force: true }),
+			})
+			expect(semDimRes.status).toBe(200)
+			const semDimJson = (await semDimRes.json()) as {
+				dimensionId: string
+				summary: { dimensions?: { sem_mer?: { status: string } } }
+			}
+			expect(semDimJson.dimensionId).toBe('sem_mer')
+			expect(semDimJson.summary.dimensions?.sem_mer?.status).toBe('computed')
 		} finally {
 			await router.waitForActiveJob()
 			router.close()

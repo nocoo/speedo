@@ -35,9 +35,11 @@ import {
 	Trophy,
 } from '@nocoo/basalt/icons'
 import {
+	DEFAULT_UMER_WEIGHT_CONFIG,
 	resolvePrimarySampleMer,
 	type RunSummaryItem,
 	type SampleDiffOutcome,
+	type UmerWeightConfig,
 } from '@speedo/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -65,6 +67,7 @@ import {
 	InfoTooltip,
 	MerBadge,
 	MetricPill,
+	ModelParamsBadge,
 	RunBadge,
 	RunSelectOption,
 	VocabBadge,
@@ -83,6 +86,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '../components/Select.tsx'
+import { UmerWeightPopover } from '../components/UmerWeightPopover.tsx'
 import {
 	type WorkspacePageBackAction,
 	WorkspacePageHeader,
@@ -212,6 +216,10 @@ function SliceCompareTooltip({ active, payload }: CustomTooltipRenderArgs) {
 
 export function ReplayCompareView({
 	runs,
+	umerConfig = DEFAULT_UMER_WEIGHT_CONFIG,
+	umerPresets = [],
+	onUmerConfigChange,
+	onUmerPresetsChanged,
 	initialTab,
 	initialRunId,
 	initialCompareRunId,
@@ -225,6 +233,10 @@ export function ReplayCompareView({
 	onRefreshOverview,
 }: {
 	runs: readonly RunSummaryItem[]
+	umerConfig?: UmerWeightConfig
+	umerPresets?: readonly UmerWeightConfig[]
+	onUmerConfigChange?: (next: UmerWeightConfig) => void
+	onUmerPresetsChanged?: (next: UmerWeightConfig[]) => void
 	initialTab?: ReplayTab
 	initialRunId?: string
 	initialCompareRunId?: string
@@ -768,8 +780,8 @@ export function ReplayCompareView({
 
 	const merDerivation = useMemo(() => {
 		if (!activeDetail || !inspectRunMeta) return null
-		return buildSampleMerDerivation(activeDetail, inspectRunMeta, metricTrack)
-	}, [activeDetail, inspectRunMeta, metricTrack])
+		return buildSampleMerDerivation(activeDetail, inspectRunMeta, metricTrack, umerConfig)
+	}, [activeDetail, inspectRunMeta, metricTrack, umerConfig])
 
 	const errorStepIndices = useMemo(
 		() => diffTokens.filter((tok) => tok.op !== 'eq').map((tok) => tok.index),
@@ -827,6 +839,14 @@ export function ReplayCompareView({
 								<Trophy className="mr-1 size-3.5" />
 								{t('replay.action.leaderboard')}
 							</Button>
+						) : null}
+						{onUmerConfigChange ? (
+							<UmerWeightPopover
+								value={umerConfig}
+								presets={umerPresets}
+								onChange={onUmerConfigChange}
+								onPresetsChanged={onUmerPresetsChanged}
+							/>
 						) : null}
 						<ToggleGroup
 							type="single"
@@ -989,12 +1009,22 @@ export function ReplayCompareView({
 										</InfoTooltip>
 									))}
 									{baselineRunSummary && candidateRunSummary ? (
-										<div className="inline-flex items-center gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/30 px-2 py-1">
-											<VocabBadge run={baselineRunSummary.run} showBaseline />
+										<div className="inline-flex flex-wrap items-center gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/30 px-2 py-1">
+											<ModelParamsBadge run={baselineRunSummary.run} />
+											<VocabBadge
+												run={baselineRunSummary.run}
+												vocab={baselineRunSummary.vocab}
+												showBaseline
+											/>
 											<span className="text-basalt-xs text-basalt-muted-foreground">
 												{t('replay.compare.vs')}
 											</span>
-											<VocabBadge run={candidateRunSummary.run} showBaseline />
+											<ModelParamsBadge run={candidateRunSummary.run} />
+											<VocabBadge
+												run={candidateRunSummary.run}
+												vocab={candidateRunSummary.vocab}
+												showBaseline
+											/>
 											{isVocabAbPair ? (
 												<InfoBadge
 													tone="info"

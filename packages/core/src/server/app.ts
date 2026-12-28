@@ -21,14 +21,17 @@ import type {
 	ManifestSample,
 	OverviewResponse,
 	ProviderDescriptor,
+	RunDimensionRecord,
 	RunStreamSseEvent,
 	RunSummaryItem,
 	SampleTracePayload,
 	SelectorPreviewCaseItem,
 	SelectorPreviewResponse,
 	StreamTraceRecord,
+	UmerWeightConfig,
+	VocabVersionRecord,
 } from '@speedo/shared'
-import { AUDIO_ARBITRATION_PROMPT_VERSION } from '@speedo/shared'
+import { AUDIO_ARBITRATION_PROMPT_VERSION, VOCAB_NONE_ID } from '@speedo/shared'
 
 import rootPkg from '../../../../package.json'
 import { isAllowedLarkyGatewayUrl } from '../adapters/larky-auth.ts'
@@ -328,6 +331,8 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		run: EvalRunRecord,
 		slicesMap?: Record<string, ReturnType<EvalDatabase['getSliceAggregates']>>,
 		providerMap?: ReadonlyMap<string, ProviderDescriptor>,
+		dimensionsMap?: Record<string, Record<string, RunDimensionRecord>>,
+		vocabMap?: ReadonlyMap<string, VocabVersionRecord>,
 	): RunSummaryItem => {
 		const provider = providerMap
 			? providerMap.get(run.providerId)
@@ -337,11 +342,23 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 				).find((p) => p.providerId === run.providerId)
 		const slices = slicesMap ? (slicesMap[run.runId] ?? []) : evalDb.getSliceAggregates(run.runId)
 		const overall = slices.find((s) => s.sliceKey === 'ALL') ?? null
+		let dimensions = dimensionsMap?.[run.runId]
+		if (!dimensions) {
+			const rows = evalDb.getRunDimensions(run.runId, 'ALL')
+			if (rows.length > 0) {
+				dimensions = {}
+				for (const d of rows) dimensions[d.dimensionId] = d
+			}
+		}
+		const vocabId = run.vocabId ?? VOCAB_NONE_ID
+		const vocab = vocabMap ? (vocabMap.get(vocabId) ?? null) : evalDb.getVocabVersion(vocabId)
 		return {
 			run,
 			provider,
 			overall,
 			slices,
+			...(dimensions ? { dimensions } : {}),
+			...(vocab ? { vocab } : {}),
 		}
 	}
 
@@ -379,21 +396,32 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 		)
 		const runs = evalDb.listRuns()
 		const overallByRun = evalDb.listOverallSliceAggregates()
+		const dimensionsByRun = evalDb.listOverallRunDimensions()
+		const vocabVersions = evalDb.listVocabVersions()
+		const vocabById = new Map<string, VocabVersionRecord>(vocabVersions.map((v) => [v.vocabId, v]))
 		return {
 			datasets: catalog.datasets,
 			suiteSources: catState.statuses,
 			providers,
-			runs: runs.map((run) => ({
-				run,
-				overall: overallByRun[run.runId] ?? null,
-				slices: [],
-			})),
+			runs: runs.map((run) => {
+				const dims = dimensionsByRun[run.runId]
+				const vocab = vocabById.get(run.vocabId ?? VOCAB_NONE_ID) ?? null
+				return {
+					run,
+					overall: overallByRun[run.runId] ?? null,
+					slices: [],
+					...(dims ? { dimensions: dims } : {}),
+					...(vocab ? { vocab } : {}),
+				}
+			}),
 			groups: evalDb.listGroups(),
 			aiEvaluations: evalDb.listAiEvaluations(),
 			playgroundSessions: [],
 			normalizerVersion: NORMALIZER_VERSION,
 			activeRun,
 			excludedRunIds: evalDb.listExcludedRunIds(),
+			vocabVersions,
+			umerPresets: settingsStore.listUmerPresets(),
 		}
 	}
 
@@ -1345,6 +1373,103 @@ export function createSpeedoRouter(options: SpeedoServerOptions): SpeedoRouterHa
 					summary: freshRun ? buildRunSummary(freshRun) : null,
 					...(updatedSample ? { updatedSample } : {}),
 				})
+			}
+
+			if (req.method === 'GET' && pathname === '/api/stt/vocabs') {
+				const datasetId = url.searchParams.get('datasetId') ?? undefined
+				return jsonResponse({ vocabs: evalDb.listVocabVersions(datasetId) }, 200, req)
+			}
+
+			if (req.method === 'GET' && pathname === '/api/stt/umer-presets') {
+				return jsonResponse({ presets: settingsStore.listUmerPresets() }, 200, req)
+			}
+
+			if (req.method === 'PUT' && pathname === '/api/stt/umer-presets') {
+				const body = (await req.json().catch(() => null)) as UmerWeightConfig | null
+				if (
+					!body ||
+					typeof body.id !== 'string' ||
+					!body.id.trim() ||
+					typeof body.label !== 'string' ||
+					!body.label.trim() ||
+					!body.weights ||
+					typeof body.weights !== 'object'
+				) {
+					return errorResponse('Invalid UMER preset payload', 400)
+				}
+				const hasPositive = Object.values(body.weights).some(
+					(v) => typeof v === 'number' && Number.isFinite(v) && v > 0,
+				)
+				if (!hasPositive) {
+					return errorResponse('UMER preset must have at least one positive weight', 400)
+				}
+				const presets = settingsStore.upsertCustomUmerPreset({
+					...body,
+					id: body.id.trim(),
+					label: body.label.trim(),
+					audioArbMode: body.audioArbMode === 'text_only' ? 'text_only' : 'prefer_available',
+					missingPolicy: body.missingPolicy === 'provisional' ? 'provisional' : 'strict',
+				})
+				return jsonResponse({ presets })
+			}
+
+			const umerPresetDelMatch = /^\/api\/stt\/umer-presets\/([^/]+)$/.exec(pathname)
+			if (req.method === 'DELETE' && umerPresetDelMatch?.[1]) {
+				const id = decodeURIComponent(umerPresetDelMatch[1])
+				const presets = settingsStore.deleteCustomUmerPreset(id)
+				return jsonResponse({ presets })
+			}
+
+			const runDimComputeMatch = /^\/api\/stt\/runs\/([^/]+)\/dimensions\/([^/]+)$/.exec(pathname)
+			if (req.method === 'POST' && runDimComputeMatch?.[1] && runDimComputeMatch[2]) {
+				const runId = decodeURIComponent(runDimComputeMatch[1])
+				const dimId = decodeURIComponent(runDimComputeMatch[2])
+				const run = evalDb.getRun(runId)
+				if (!run) return errorResponse('Run not found', 404)
+				if (dimId === 'rule_mer') {
+					const t0 = performance.now()
+					rescoreExistingRun({
+						datasetsRoot: getActiveSuiteSources(),
+						runsRoot,
+						evalDb,
+						runId,
+						audioArbModel: settingsStore.get().magpie.decisionModel,
+					})
+					const elapsedMs = Number((performance.now() - t0).toFixed(1))
+					broadcast({
+						type: 'rescore_completed',
+						runIds: [runId],
+						elapsedMs,
+						normalizerVersion: NORMALIZER_VERSION,
+					})
+					const freshRun = evalDb.getRun(runId)
+					return jsonResponse({
+						runId,
+						dimensionId: 'rule_mer',
+						elapsedMs,
+						summary: freshRun ? buildRunSummary(freshRun) : null,
+					})
+				}
+				if (dimId === 'sem_mer') {
+					const body = (await req.json().catch(() => ({}))) as {
+						force?: boolean
+						async?: boolean
+					}
+					if (body.async) {
+						const queued = semanticQueue.enqueue(runId, { force: body.force })
+						void queued.completion.catch(() => null)
+						return jsonResponse({ queued: true, runId, dimensionId: 'sem_mer' }, 202)
+					}
+					const result = await semanticQueue.runAndWait(runId, { force: body.force })
+					const freshRun = evalDb.getRun(runId)
+					return jsonResponse({
+						runId,
+						dimensionId: 'sem_mer',
+						result,
+						summary: freshRun ? buildRunSummary(freshRun) : null,
+					})
+				}
+				return errorResponse(`Unsupported dimensionId: ${dimId}`, 400)
 			}
 
 			if (req.method === 'GET' && pathname === '/api/stt/semantic-judge/stats') {

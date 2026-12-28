@@ -2,12 +2,19 @@ import {
 	type DatasetCatalogEntry,
 	type EvalMode,
 	type ProviderDescriptor,
-	resolvePrimarySliceMer,
 	type RunSummaryItem,
+	type UmerWeightConfig,
+	type VocabVersionRecord,
 } from '@speedo/shared'
 
 import { type Locale, translate } from '../i18n/index.ts'
 import { formatHotwordCapacityShort } from './badge-format.state.ts'
+import {
+	matchesParamVariantFilter,
+	matchesVocabAxis,
+	resolvePrimaryMerForConfig,
+	type VocabAxisMode,
+} from './four-axis.state.ts'
 import { computeRevisionLagMs, evaluateRedlines } from './leaderboard-compare.state.ts'
 import type { FocusLensId } from './leaderboard-lens.state.ts'
 import { resolveModelIdentity } from './model-identity.state.ts'
@@ -177,6 +184,10 @@ export interface ModelStandingRow {
 	evaluatedSuiteCount: number
 	totalSuiteCount: number
 	avgUnifiedMerPct: number | null
+	provisionalAvgMerPct: number | null
+	missingSemCount: number
+	pendingSemRunIds: string[]
+	usedAudioArbCount: number
 	avgRuleMerPct: number | null
 	avgSemMerPct: number | null
 	avgCerPct: number | null
@@ -299,18 +310,23 @@ function isValidCompletedRun(
 	item: RunSummaryItem,
 	trackMode: EvalMode,
 	excluded: Set<string>,
+	includeParamVariants = true,
+	umerConfig?: UmerWeightConfig,
 ): boolean {
 	if (item.run.mode !== trackMode) return false
 	if (excluded.has(item.run.runId)) return false
 	if (item.run.status !== 'completed') return false
 	if (!item.overall) return false
 	if (item.overall.failureRate >= 0.5) return false
-	return resolvePrimarySliceMer(item.overall) !== null
+	if (!includeParamVariants && !matchesParamVariantFilter(item.run, false)) return false
+	const res = resolvePrimaryMerForConfig(item, umerConfig)
+	return res.value !== null || res.provisionalEstimate !== null
 }
 
 function pickBestRunPerSuite(
 	runs: readonly RunSummaryItem[],
 	datasets: readonly DatasetCatalogEntry[],
+	umerConfig?: UmerWeightConfig,
 ): Map<string, RunSummaryItem> {
 	const sizeByDataset = new Map(datasets.map((d) => [d.datasetId, d.sampleCount]))
 	const bySuite = new Map<string, RunSummaryItem[]>()
@@ -326,8 +342,13 @@ function pickBestRunPerSuite(
 		const pool = fullSize > 0 ? cands.filter((r) => isFullSuiteRun(r, fullSize)) : cands
 		if (pool.length === 0) continue
 		const sorted = [...pool].sort((a, b) => {
-			const aMer = resolvePrimarySliceMer(a.overall) ?? Number.POSITIVE_INFINITY
-			const bMer = resolvePrimarySliceMer(b.overall) ?? Number.POSITIVE_INFINITY
+			const aRes = resolvePrimaryMerForConfig(a, umerConfig)
+			const bRes = resolvePrimaryMerForConfig(b, umerConfig)
+			const aComplete = aRes.value !== null
+			const bComplete = bRes.value !== null
+			if (aComplete !== bComplete) return aComplete ? -1 : 1
+			const aMer = aRes.value ?? aRes.provisionalEstimate ?? Number.POSITIVE_INFINITY
+			const bMer = bRes.value ?? bRes.provisionalEstimate ?? Number.POSITIVE_INFINITY
 			if (aMer !== bMer) return aMer - bMer
 			return b.run.startedAt.localeCompare(a.run.startedAt)
 		})
@@ -344,6 +365,11 @@ export function buildModelStandings(params: {
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
 	vocabFilter?: VocabFilterMode
+	vocabAxisMode?: VocabAxisMode
+	activeVocabByDataset?: ReadonlyMap<string, VocabVersionRecord>
+	pinnedVocabId?: string | null
+	includeParamVariants?: boolean
+	umerConfig?: UmerWeightConfig
 	rankBy?: RegimePrimaryMetric
 	locale?: Locale
 }): ModelStandingRow[] {
@@ -354,18 +380,29 @@ export function buildModelStandings(params: {
 		excludedRunIds,
 		trackMode,
 		vocabFilter = 'baseline',
+		vocabAxisMode,
+		activeVocabByDataset,
+		pinnedVocabId,
+		includeParamVariants = true,
+		umerConfig,
 		rankBy = 'mer',
 		locale = 'en',
 	} = params
 	const excluded = new Set(excludedRunIds)
 	const scopedRuns = filterRunsByDatasets(runs, datasets)
-	const eligible = scopedRuns.filter((r) => isValidCompletedRun(r, trackMode, excluded))
+	const eligible = scopedRuns.filter((r) =>
+		isValidCompletedRun(r, trackMode, excluded, includeParamVariants, umerConfig),
+	)
 
 	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
 	const datasetMap = new Map(datasets.map((d) => [d.datasetId, d]))
 	const glossaryDatasets = datasets.filter((d) => (d.glossary?.terms.length ?? 0) > 0)
 	const glossaryDatasetIds = new Set(glossaryDatasets.map((d) => d.datasetId))
-	const useGlossaryScope = vocabFilter === 'vocab' && glossaryDatasets.length > 0
+	const effectiveVocabOnly =
+		vocabAxisMode === 'active_latest' ||
+		vocabAxisMode === 'any_vocab' ||
+		(!vocabAxisMode && vocabFilter === 'vocab')
+	const useGlossaryScope = effectiveVocabOnly && glossaryDatasets.length > 0
 	const activeDatasets = useGlossaryScope ? glossaryDatasets : datasets
 	const evaluatedSuitePool = new Set(eligible.map((r) => r.run.datasetId))
 	const totalSuiteCount =
@@ -392,10 +429,11 @@ export function buildModelStandings(params: {
 		const baseBest = pickBestRunPerSuite(
 			modelRuns.filter((r) => !hasHotwordsConfig(r.run)),
 			datasets,
+			umerConfig,
 		)
 		baseBestByProvider.set(pid, baseBest)
 		for (const [dsId, item] of baseBest.entries()) {
-			const mer = resolvePrimarySliceMer(item.overall)
+			const mer = resolvePrimaryMerForConfig(item, umerConfig).value
 			if (mer === null) continue
 			const merPct = Number((mer * 100).toFixed(2))
 			const cur = suiteBestBaselineMer.get(dsId)
@@ -412,22 +450,29 @@ export function buildModelStandings(params: {
 		const provider = providerMap.get(pid)
 		const identity = resolveModelIdentity(pid, providers)
 		const modelRuns = eligibleByProvider.get(pid) ?? []
-		const filteredRuns = modelRuns.filter(
-			(r) =>
-				matchesVocabFilter(r.run, vocabFilter) &&
-				(!useGlossaryScope || glossaryDatasetIds.has(r.run.datasetId)),
-		)
-		const bestBySuite = pickBestRunPerSuite(filteredRuns, activeDatasets)
+		const filteredRuns = modelRuns.filter((r) => {
+			if (useGlossaryScope && !glossaryDatasetIds.has(r.run.datasetId)) return false
+			if (vocabAxisMode) {
+				return matchesVocabAxis(r, vocabAxisMode, activeVocabByDataset, pinnedVocabId)
+			}
+			return matchesVocabFilter(r.run, vocabFilter)
+		})
+		const bestBySuite = pickBestRunPerSuite(filteredRuns, activeDatasets, umerConfig)
 		const baseBySuite = baseBestByProvider.get(pid) ?? new Map<string, RunSummaryItem>()
 		const vocabRunsForPair = modelRuns.filter(
 			(r) =>
-				hasHotwordsConfig(r.run) &&
+				(vocabAxisMode === 'active_latest'
+					? matchesVocabAxis(r, 'active_latest', activeVocabByDataset)
+					: hasHotwordsConfig(r.run)) &&
 				(glossaryDatasetIds.size === 0 || glossaryDatasetIds.has(r.run.datasetId)),
 		)
-		const vocabBySuite = pickBestRunPerSuite(vocabRunsForPair, datasets)
+		const vocabBySuite = pickBestRunPerSuite(vocabRunsForPair, datasets, umerConfig)
 
 		const suiteItems = [...bestBySuite.values()]
 		const uniVals: number[] = []
+		const provisionalVals: number[] = []
+		const pendingSemRunIds: string[] = []
+		let usedAudioArbCount = 0
 		const ruleVals: number[] = []
 		const semVals: number[] = []
 		const cerVals: number[] = []
@@ -456,7 +501,15 @@ export function buildModelStandings(params: {
 		for (const item of suiteItems) {
 			const ov = item.overall
 			if (!ov) continue
-			const primary = resolvePrimarySliceMer(ov)
+			const umerRes = resolvePrimaryMerForConfig(item, umerConfig)
+			if (umerRes.usedAudioArb) usedAudioArbCount++
+			if (umerRes.status === 'missing_dimension' && umerRes.missingDimensions.includes('sem_mer')) {
+				pendingSemRunIds.push(item.run.runId)
+			}
+			if (umerRes.provisionalEstimate !== null) {
+				provisionalVals.push(Number((umerRes.provisionalEstimate * 100).toFixed(2)))
+			}
+			const primary = umerRes.value
 			if (primary !== null) {
 				const pct = Number((primary * 100).toFixed(2))
 				uniVals.push(pct)
@@ -483,10 +536,12 @@ export function buildModelStandings(params: {
 					bestRunMer = pct
 					bestRunId = item.run.runId
 				}
+			} else if (!bestRunId) {
+				bestRunId = item.run.runId
 			}
-			if (ov.normMer !== null) ruleVals.push(ov.normMer * 100)
-			if (ov.extMetrics?.semMer !== null && ov.extMetrics?.semMer !== undefined) {
-				semVals.push(ov.extMetrics.semMer * 100)
+			if (umerRes.ruleMer !== null) ruleVals.push(umerRes.ruleMer * 100)
+			if (umerRes.semMer !== null) {
+				semVals.push(umerRes.semMer * 100)
 			}
 			if (
 				ov.extMetrics?.criticalErrorRate !== null &&
@@ -526,11 +581,11 @@ export function buildModelStandings(params: {
 		perModelSuiteMers.set(pid, suiteMerMap)
 
 		const baseMers = [...baseBySuite.values()]
-			.map((r) => resolvePrimarySliceMer(r.overall))
+			.map((r) => resolvePrimaryMerForConfig(r, umerConfig).value)
 			.filter((v): v is number => v !== null)
 			.map((v) => v * 100)
 		const vocabMers = [...vocabBySuite.values()]
-			.map((r) => resolvePrimarySliceMer(r.overall))
+			.map((r) => resolvePrimaryMerForConfig(r, umerConfig).value)
 			.filter((v): v is number => v !== null)
 			.map((v) => v * 100)
 
@@ -541,8 +596,8 @@ export function buildModelStandings(params: {
 			const bItem = baseBySuite.get(dsId)
 			if (!bItem) continue
 			if (bItem.run.selectedSamplesSha256 !== vItem.run.selectedSamplesSha256) continue
-			const bMer = resolvePrimarySliceMer(bItem.overall)
-			const vMer = resolvePrimarySliceMer(vItem.overall)
+			const bMer = resolvePrimaryMerForConfig(bItem, umerConfig).value
+			const vMer = resolvePrimaryMerForConfig(vItem, umerConfig).value
 			if (bMer !== null && vMer !== null) {
 				pairedBaseMers.push(bMer * 100)
 				pairedVocabMers.push(vMer * 100)
@@ -577,6 +632,10 @@ export function buildModelStandings(params: {
 			evaluatedSuiteCount: suiteItems.length,
 			totalSuiteCount,
 			avgUnifiedMerPct: meanOf(uniVals),
+			provisionalAvgMerPct: meanOf(provisionalVals),
+			missingSemCount: pendingSemRunIds.length,
+			pendingSemRunIds,
+			usedAudioArbCount,
 			avgRuleMerPct: meanOf(ruleVals),
 			avgSemMerPct: meanOf(semVals),
 			avgCerPct: meanOf(cerVals),
@@ -609,6 +668,11 @@ export function buildModelStandings(params: {
 
 	rawRows.sort((a, b) => {
 		if (a.avgUnifiedMerPct === null && b.avgUnifiedMerPct === null) {
+			if (a.provisionalAvgMerPct !== null && b.provisionalAvgMerPct !== null) {
+				return a.provisionalAvgMerPct - b.provisionalAvgMerPct
+			}
+			if (a.provisionalAvgMerPct !== null) return -1
+			if (b.provisionalAvgMerPct !== null) return 1
 			return a.canonicalName.localeCompare(b.canonicalName)
 		}
 		if (a.avgUnifiedMerPct === null) return 1
@@ -944,6 +1008,8 @@ export function buildOperatingRegimeMatrix(params: {
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
 	regimes?: readonly OperatingRegimeDefinition[]
+	umerConfig?: UmerWeightConfig
+	includeParamVariants?: boolean
 	locale?: Locale
 }): OperatingRegimeMatrix {
 	const {
@@ -953,11 +1019,13 @@ export function buildOperatingRegimeMatrix(params: {
 		excludedRunIds,
 		trackMode,
 		regimes: regimeOverride,
+		umerConfig,
+		includeParamVariants = true,
 		locale = 'en',
 	} = params
 	const excluded = new Set(excludedRunIds)
 	const eligible = filterRunsByDatasets(runs, datasets).filter((r) =>
-		isValidCompletedRun(r, trackMode, excluded),
+		isValidCompletedRun(r, trackMode, excluded, includeParamVariants, umerConfig),
 	)
 	const providerMap = new Map(providers.map((p) => [p.providerId, p]))
 
@@ -1002,14 +1070,14 @@ export function buildOperatingRegimeMatrix(params: {
 			const regRuns = modelRuns.filter(
 				(r) => reg.datasetIds.includes(r.run.datasetId) && matchesVocabFilter(r.run, reg.vocabMode),
 			)
-			const bestBySuite = pickBestRunPerSuite(regRuns, datasets)
+			const bestBySuite = pickBestRunPerSuite(regRuns, datasets, umerConfig)
 			const mers: number[] = []
 			const fes: number[] = []
 			let bestRunId = ''
 			let bestRunMer = Number.POSITIVE_INFINITY
 			let anyVocab = false
 			for (const item of bestBySuite.values()) {
-				const m = resolvePrimarySliceMer(item.overall)
+				const m = resolvePrimaryMerForConfig(item, umerConfig).value
 				if (m === null) continue
 				const pct = m * 100
 				mers.push(pct)
@@ -1139,9 +1207,20 @@ export function buildScenarioChampions(params: {
 	runs: readonly RunSummaryItem[]
 	excludedRunIds: readonly string[]
 	trackMode: EvalMode
+	umerConfig?: UmerWeightConfig
+	includeParamVariants?: boolean
 	locale?: Locale
 }): ScenarioChampionCard[] {
-	const { providers, datasets, runs, excludedRunIds, trackMode, locale = 'en' } = params
+	const {
+		providers,
+		datasets,
+		runs,
+		excludedRunIds,
+		trackMode,
+		umerConfig,
+		includeParamVariants = true,
+		locale = 'en',
+	} = params
 	const baseStandings = buildModelStandings({
 		providers,
 		datasets,
@@ -1149,6 +1228,8 @@ export function buildScenarioChampions(params: {
 		excludedRunIds,
 		trackMode,
 		vocabFilter: 'baseline',
+		umerConfig,
+		includeParamVariants,
 		locale,
 	})
 	const vocabStandings = buildModelStandings({
@@ -1158,6 +1239,8 @@ export function buildScenarioChampions(params: {
 		excludedRunIds,
 		trackMode,
 		vocabFilter: 'vocab',
+		umerConfig,
+		includeParamVariants,
 		locale,
 	})
 	const regimeMatrix = buildOperatingRegimeMatrix({
@@ -1166,6 +1249,8 @@ export function buildScenarioChampions(params: {
 		runs,
 		excludedRunIds,
 		trackMode,
+		umerConfig,
+		includeParamVariants,
 		locale,
 	})
 

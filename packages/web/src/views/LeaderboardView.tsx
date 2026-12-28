@@ -18,12 +18,16 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import { ToggleGroup, ToggleGroupItem } from '@nocoo/basalt/components/toggle-group'
-import { RotateCcw, ShieldCheck } from '@nocoo/basalt/icons'
-import type {
-	DatasetCatalogEntry,
-	EvalMode,
-	ProviderDescriptor,
-	RunSummaryItem,
+import { RotateCcw, ShieldCheck, Sparkles } from '@nocoo/basalt/icons'
+import {
+	type DatasetCatalogEntry,
+	DEFAULT_UMER_WEIGHT_CONFIG,
+	type EvalMode,
+	type ProviderDescriptor,
+	type RunSummaryItem,
+	type UmerWeightConfig,
+	VOCAB_NONE_ID,
+	type VocabVersionRecord,
 } from '@speedo/shared'
 import { memo, startTransition, useEffect, useMemo, useState } from 'react'
 import {
@@ -51,7 +55,9 @@ import {
 	InfoBadge,
 	MerBadge,
 	MetricPill,
+	ModelParamsBadge,
 	RunBadge,
+	RunHealthBadge,
 	VocabBadge,
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
@@ -66,6 +72,7 @@ import {
 } from '../components/Select.tsx'
 import { StreamingTriangleCard } from '../components/StreamingTriangleCard.tsx'
 import { SuiteChip, SuiteLabel } from '../components/SuiteChip.tsx'
+import { UmerWeightPopover } from '../components/UmerWeightPopover.tsx'
 import { VendorLogo, VendorLogoGlyph } from '../components/VendorLogo.tsx'
 import { WorkspacePageHeader } from '../components/WorkspacePageHeader.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -82,6 +89,7 @@ import {
 	type HeatmapVocabMode,
 } from '../viewmodels/dashboards.state.ts'
 import { formatNormalizedErasurePct } from '../viewmodels/format-metrics.state.ts'
+import { buildActiveVocabMap, type VocabAxisMode } from '../viewmodels/four-axis.state.ts'
 import {
 	buildLeaderboardRows,
 	computeFrontierAxisRange,
@@ -1138,6 +1146,13 @@ export function LeaderboardView({
 	providers,
 	datasets = [],
 	excludedRunIds,
+	vocabVersions = [],
+	umerPresets = [],
+	umerConfig = DEFAULT_UMER_WEIGHT_CONFIG,
+	onUmerConfigChange,
+	onUmerPresetsChanged,
+	onComputeSemMer,
+	computingSem = false,
 	initialTrack,
 	initialDatasetId,
 	onSyncUrl,
@@ -1148,6 +1163,13 @@ export function LeaderboardView({
 	providers: readonly ProviderDescriptor[]
 	datasets?: readonly DatasetCatalogEntry[]
 	excludedRunIds: readonly string[]
+	vocabVersions?: readonly VocabVersionRecord[]
+	umerPresets?: readonly UmerWeightConfig[]
+	umerConfig?: UmerWeightConfig
+	onUmerConfigChange?: (next: UmerWeightConfig) => void
+	onUmerPresetsChanged?: (next: UmerWeightConfig[]) => void
+	onComputeSemMer?: (runIds: readonly string[]) => void
+	computingSem?: boolean
 	initialTrack?: EvalMode
 	initialDatasetId?: string
 	onSyncUrl: (next: NavigationState) => void
@@ -1159,13 +1181,54 @@ export function LeaderboardView({
 	const [metricTrack, setMetricTrack] = useState<MetricTrack>('normalized')
 	const [suiteScopeOverride, setSuiteScopeOverride] = useState<LeaderboardSuiteScope | null>(null)
 	const [leaderboardDataset, setLeaderboardDataset] = useState<string>(initialDatasetId ?? 'all')
-	const [standingsVocabMode, setStandingsVocabMode] = useState<VocabFilterMode>('baseline')
+	const [vocabAxisMode, setVocabAxisMode] = useState<VocabAxisMode>('baseline')
+	const [pinnedVocabId, setPinnedVocabId] = useState<string | null>(null)
+	const [includeParamVariants, setIncludeParamVariants] = useState(false)
 	const [matrixView, setMatrixView] = useState<'regimes' | 'suites'>('regimes')
 	const [suiteMatrixMetric, setSuiteMatrixMetric] = useState<HeatmapMetricMode>('norm_mer')
 	const [suiteMatrixVocab, setSuiteMatrixVocab] = useState<HeatmapVocabMode>('baseline')
 	const [frontierScaleMode, setFrontierScaleMode] = useState<FrontierScaleMode>('focused')
 	const [lensChoice, setLensChoice] = useState<LeaderboardLensId>('overall')
 	const [chartsReady, setChartsReady] = useState(false)
+
+	const activeVocabByDataset = useMemo(() => buildActiveVocabMap(vocabVersions), [vocabVersions])
+
+	const standingsVocabMode: VocabFilterMode =
+		vocabAxisMode === 'baseline'
+			? 'baseline'
+			: vocabAxisMode === 'active_latest' || vocabAxisMode === 'any_vocab'
+				? 'vocab'
+				: 'all'
+
+	const pinnedSuiteVocabOptions = useMemo(() => {
+		const targetDatasetId =
+			leaderboardDataset !== 'all'
+				? leaderboardDataset
+				: lensChoice !== 'overall'
+					? (resolveFocusLensOptions(datasets).find((o) => o.id === lensChoice)?.datasetId ?? null)
+					: null
+		if (!targetDatasetId) return []
+		const seen = new Set<string>()
+		const list: VocabVersionRecord[] = []
+		for (const v of vocabVersions) {
+			if (v.datasetId === targetDatasetId && !seen.has(v.vocabId)) {
+				seen.add(v.vocabId)
+				list.push(v)
+			}
+		}
+		for (const r of runs) {
+			if (r.run.datasetId === targetDatasetId && r.vocab && !seen.has(r.vocab.vocabId)) {
+				seen.add(r.vocab.vocabId)
+				list.push(r.vocab)
+			}
+		}
+		return list.sort((a, b) => {
+			if (a.kind === 'none') return -1
+			if (b.kind === 'none') return 1
+			if (a.isActive !== b.isActive) return a.isActive ? -1 : 1
+			return b.createdAt.localeCompare(a.createdAt)
+		})
+	}, [leaderboardDataset, lensChoice, datasets, vocabVersions, runs])
 
 	useEffect(() => {
 		const raf = requestAnimationFrame(() => {
@@ -1238,7 +1301,6 @@ export function LeaderboardView({
 	}
 	const [selectedProviders, setSelectedProviders] = useState<string[]>([])
 	const [scope, setScope] = useState<LeaderboardScope>('all')
-	const [vocabFilter, setVocabFilter] = useState<VocabFilterMode>('all')
 	const [minSamples, setMinSamples] = useState<string>('0')
 	const [redlineOnly, setRedlineOnly] = useState(false)
 	const [hideExcluded, setHideExcluded] = useState(true)
@@ -1290,7 +1352,11 @@ export function LeaderboardView({
 				datasetId: leaderboardDataset,
 				providerIds: selectedProviders,
 				scope,
-				vocabFilter,
+				vocabAxisMode,
+				activeVocabByDataset,
+				pinnedVocabId,
+				includeParamVariants,
+				umerConfig,
 				minSamples: Number(minSamples) || 0,
 				redlineOnly,
 				excludedRunIds,
@@ -1306,7 +1372,11 @@ export function LeaderboardView({
 			leaderboardDataset,
 			selectedProviders,
 			scope,
-			vocabFilter,
+			vocabAxisMode,
+			activeVocabByDataset,
+			pinnedVocabId,
+			includeParamVariants,
+			umerConfig,
 			minSamples,
 			redlineOnly,
 			excludedRunIds,
@@ -1321,7 +1391,9 @@ export function LeaderboardView({
 		leaderboardDataset !== 'all' ||
 		selectedProviders.length > 0 ||
 		scope !== 'all' ||
-		vocabFilter !== 'all' ||
+		vocabAxisMode !== 'baseline' ||
+		pinnedVocabId !== null ||
+		includeParamVariants ||
 		minSamples !== '0' ||
 		redlineOnly ||
 		!hideExcluded
@@ -1330,7 +1402,9 @@ export function LeaderboardView({
 		setLeaderboardDataset('all')
 		setSelectedProviders([])
 		setScope('all')
-		setVocabFilter('all')
+		setVocabAxisMode('baseline')
+		setPinnedVocabId(null)
+		setIncludeParamVariants(false)
 		setMinSamples('0')
 		setRedlineOnly(false)
 		setHideExcluded(true)
@@ -1520,18 +1594,26 @@ export function LeaderboardView({
 						/>
 						<div className="flex flex-wrap items-center gap-1">
 							<ModelChip providerId={row.providerId} size="sm" wrap />
-							{row.hasVocab ? (
+							{runsById.get(row.runId) ? (
+								<>
+									<ModelParamsBadge run={runsById.get(row.runId)!.run} />
+									<VocabBadge
+										run={runsById.get(row.runId)!.run}
+										vocab={runsById.get(row.runId)!.vocab}
+										showBaseline
+									/>
+								</>
+							) : row.hasVocab ? (
 								<VocabBadge
-									run={
-										runsById.get(row.runId)?.run ?? {
-											invokeConfig: {
-												hotwords: Array.from({ length: row.hotwordCount }, () => ''),
-												hotwordSource: row.hotwordSource,
-											},
-										}
-									}
+									run={{
+										invokeConfig: {
+											hotwords: Array.from({ length: row.hotwordCount }, () => ''),
+											hotwordSource: row.hotwordSource,
+										},
+									}}
 								/>
 							) : null}
+							<RunHealthBadge health={row.health} />
 							{row.isParetoOptimal ? (
 								<InfoBadge
 									tone="success"
@@ -1570,38 +1652,77 @@ export function LeaderboardView({
 				wrap: true,
 				accessor: (row) => (
 					<div className="flex flex-col items-end gap-1">
-						<div className="flex items-center gap-1">
-							<MerBadge pct={row.merPct} />
-							{metricTrack === 'normalized' && row.semanticStatus === 'pending' ? (
-								<InfoBadge
-									tone="neutral"
-									variant="outline"
-									tooltip={t('leaderboard.table.rulePendingTooltip')}
-								>
-									{t('leaderboard.table.ruleBadge')}
-								</InfoBadge>
-							) : null}
-						</div>
-						<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-							{metricTrack === 'formatted'
-								? t('leaderboard.table.ruleOnlySub', {
-										rule: row.normMerPct !== null ? `${row.normMerPct.toFixed(2)}%` : '—',
-									})
-								: row.semMerPct !== null
-									? `${t('leaderboard.table.ruleSemSub', {
-											rule: row.normMerPct !== null ? `${row.normMerPct.toFixed(1)}%` : '—',
-											sem: `${row.semMerPct.toFixed(1)}%`,
-										})}${
-											row.criticalErrorRatePct !== null
-												? t('leaderboard.table.cerSuffix', {
-														cer: row.criticalErrorRatePct.toFixed(1),
-													})
-												: ''
-										}`
-									: t('leaderboard.table.fmtSemPendingSub', {
-											fmt: row.fmtMerPct !== null ? `${row.fmtMerPct.toFixed(2)}%` : '—',
+						{metricTrack === 'normalized' &&
+						row.merPct === null &&
+						row.umerStatus === 'missing_dimension' ? (
+							<>
+								<div className="flex items-center gap-1">
+									<InfoBadge
+										tone="warning"
+										variant="soft"
+										dot
+										tooltip={t('leaderboard.table.rulePendingTooltip')}
+									>
+										{t('leaderboard.axes.missingSemBadge')}
+									</InfoBadge>
+									{onComputeSemMer ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="ghost"
+											disabled={computingSem}
+											className="h-6 px-1.5 text-basalt-xs"
+											onClick={() => onComputeSemMer([row.runId])}
+										>
+											<Sparkles className="mr-1 size-3" />
+											{t('leaderboard.axes.computeSem')}
+										</Button>
+									) : null}
+								</div>
+								{row.provisionalMerPct !== null ? (
+									<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+										{t('leaderboard.axes.provisionalPrefix', {
+											pct: row.provisionalMerPct.toFixed(2),
 										})}
-						</span>
+									</span>
+								) : null}
+							</>
+						) : (
+							<>
+								<div className="flex items-center gap-1">
+									<MerBadge pct={row.merPct} />
+									{metricTrack === 'normalized' && row.semanticStatus === 'pending' ? (
+										<InfoBadge
+											tone="neutral"
+											variant="outline"
+											tooltip={t('leaderboard.table.rulePendingTooltip')}
+										>
+											{t('leaderboard.table.ruleBadge')}
+										</InfoBadge>
+									) : null}
+								</div>
+								<span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+									{metricTrack === 'formatted'
+										? t('leaderboard.table.ruleOnlySub', {
+												rule: row.normMerPct !== null ? `${row.normMerPct.toFixed(2)}%` : '—',
+											})
+										: row.semMerPct !== null
+											? `${t('leaderboard.table.ruleSemSub', {
+													rule: row.normMerPct !== null ? `${row.normMerPct.toFixed(1)}%` : '—',
+													sem: `${row.semMerPct.toFixed(1)}%`,
+												})}${
+													row.criticalErrorRatePct !== null
+														? t('leaderboard.table.cerSuffix', {
+																cer: row.criticalErrorRatePct.toFixed(1),
+															})
+														: ''
+												}`
+											: t('leaderboard.table.fmtSemPendingSub', {
+													fmt: row.fmtMerPct !== null ? `${row.fmtMerPct.toFixed(2)}%` : '—',
+												})}
+								</span>
+							</>
+						)}
 					</div>
 				),
 				sortValue: (row) => row.merPct ?? 999,
@@ -1761,7 +1882,17 @@ export function LeaderboardView({
 				),
 			},
 		],
-		[metricTrack, trackMode, runsById, onOpenRunDetail, onOpenReplay, locale, t],
+		[
+			metricTrack,
+			trackMode,
+			runsById,
+			onOpenRunDetail,
+			onOpenReplay,
+			onComputeSemMer,
+			computingSem,
+			locale,
+			t,
+		],
 	)
 
 	const effectiveExcluded = useMemo(
@@ -1778,10 +1909,22 @@ export function LeaderboardView({
 						runs: overallRuns,
 						excludedRunIds: effectiveExcluded,
 						trackMode,
+						umerConfig,
+						includeParamVariants,
 						locale,
 					})
 				: [],
-		[lens, providers, overallDatasets, overallRuns, effectiveExcluded, trackMode, locale],
+		[
+			lens,
+			providers,
+			overallDatasets,
+			overallRuns,
+			effectiveExcluded,
+			trackMode,
+			umerConfig,
+			includeParamVariants,
+			locale,
+		],
 	)
 
 	const standingsPrimaryMetric = activeFocus ? focusLensPrimaryMetric(activeFocus.id) : 'mer'
@@ -1794,6 +1937,11 @@ export function LeaderboardView({
 				excludedRunIds: effectiveExcluded,
 				trackMode,
 				vocabFilter: standingsVocabMode,
+				vocabAxisMode,
+				activeVocabByDataset,
+				pinnedVocabId,
+				includeParamVariants,
+				umerConfig,
 				rankBy: standingsPrimaryMetric,
 				locale,
 			}),
@@ -1804,6 +1952,11 @@ export function LeaderboardView({
 			effectiveExcluded,
 			trackMode,
 			standingsVocabMode,
+			vocabAxisMode,
+			activeVocabByDataset,
+			pinnedVocabId,
+			includeParamVariants,
+			umerConfig,
 			standingsPrimaryMetric,
 			locale,
 		],
@@ -1818,6 +1971,8 @@ export function LeaderboardView({
 			excludedRunIds: effectiveExcluded,
 			trackMode,
 			...(useFocus ? { regimes: focusRegimes } : {}),
+			umerConfig,
+			includeParamVariants,
 			locale,
 		})
 	}, [
@@ -1829,6 +1984,8 @@ export function LeaderboardView({
 		overallRuns,
 		effectiveExcluded,
 		trackMode,
+		umerConfig,
+		includeParamVariants,
 		locale,
 	])
 
@@ -1844,6 +2001,23 @@ export function LeaderboardView({
 						suiteMatrixMetric,
 						suiteMatrixVocab,
 						locale,
+						{
+							umerConfig,
+							...(suiteMatrixVocab !== 'vocab_delta'
+								? {
+										vocabAxisMode:
+											suiteMatrixVocab === 'baseline'
+												? 'baseline'
+												: suiteMatrixVocab === 'vocab'
+													? vocabAxisMode === 'active_latest'
+														? 'active_latest'
+														: 'any_vocab'
+													: 'all',
+										activeVocabByDataset,
+									}
+								: { activeVocabByDataset }),
+							includeParamVariants,
+						},
 					)
 				: null,
 		[
@@ -1855,6 +2029,10 @@ export function LeaderboardView({
 			trackMode,
 			suiteMatrixMetric,
 			suiteMatrixVocab,
+			umerConfig,
+			vocabAxisMode,
+			activeVocabByDataset,
+			includeParamVariants,
 			locale,
 		],
 	)
@@ -1881,23 +2059,6 @@ export function LeaderboardView({
 					<div className="flex flex-wrap items-center gap-2">
 						<ToggleGroup
 							type="single"
-							value={trackMode}
-							onValueChange={(v) => {
-								if (v === 'batch' || v === 'streaming') {
-									setTrackMode(v)
-									setSelectedProviders([])
-									setLeaderboardDataset('all')
-									syncLeaderboardUrl(v, 'all')
-								}
-							}}
-						>
-							<ToggleGroupItem value="batch">{t('leaderboard.track.batch')}</ToggleGroupItem>
-							<ToggleGroupItem value="streaming">
-								{t('leaderboard.track.streaming')}
-							</ToggleGroupItem>
-						</ToggleGroup>
-						<ToggleGroup
-							type="single"
 							value={metricTrack}
 							onValueChange={(v) => {
 								if (v === 'normalized' || v === 'formatted') setMetricTrack(v)
@@ -1912,71 +2073,202 @@ export function LeaderboardView({
 				}
 			/>
 
-			{focusOptions.length > 0 || mixedSuiteSizes ? (
-				<LayerCard className="w-full">
-					<LayerCard.Body className="space-y-2">
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							{focusOptions.length > 0 ? (
+			{/* 4 Orthogonal Axes Control Bar */}
+			<LayerCard className="w-full" data-testid="four-axis-bar">
+				<LayerCard.Body className="space-y-3">
+					<div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+						{/* Axis 1: Model & Params */}
+						<div className="space-y-1.5">
+							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+								{t('leaderboard.axes.modelParams')}
+							</div>
+							<div className="flex flex-wrap items-center gap-1.5">
 								<ToggleGroup
 									type="single"
-									value={lens}
-									aria-label={t('leaderboard.lens.label')}
+									value={trackMode}
 									onValueChange={(v) => {
-										if (v === 'overall' || focusOptions.some((o) => o.id === v)) {
-											selectLens(v as LeaderboardLensId)
+										if (v === 'batch' || v === 'streaming') {
+											setTrackMode(v)
+											setSelectedProviders([])
+											setLeaderboardDataset('all')
+											setPinnedVocabId(null)
+											syncLeaderboardUrl(v, 'all')
 										}
 									}}
 								>
-									<ToggleGroupItem value="overall">{t(LENS_LABEL_KEYS.overall)}</ToggleGroupItem>
-									{focusOptions.map((opt) => (
-										<ToggleGroupItem key={opt.id} value={opt.id} className="gap-2">
-											<span>{t(LENS_LABEL_KEYS[opt.id])}</span>
-											<span className="tabular-nums opacity-60">{opt.sampleCount}</span>
-										</ToggleGroupItem>
-									))}
+									<ToggleGroupItem value="batch">{t('leaderboard.track.batch')}</ToggleGroupItem>
+									<ToggleGroupItem value="streaming">
+										{t('leaderboard.track.streaming')}
+									</ToggleGroupItem>
 								</ToggleGroup>
-							) : (
-								<span />
-							)}
-							{lens === 'overall' && mixedSuiteSizes ? (
-								<ToggleGroup
-									type="single"
-									value={suiteScope}
-									onValueChange={(v) => {
-										if (v === 'core_small' || v === 'large' || v === 'all') {
-											setSuiteScopeOverride(v)
-											const nextDatasets = filterDatasetsByScope(realDatasets, v)
-											if (
-												leaderboardDataset !== 'all' &&
-												!nextDatasets.some((d) => d.datasetId === leaderboardDataset)
-											) {
-												setLeaderboardDataset('all')
-												syncLeaderboardUrl(trackMode, 'all')
-											}
-										}
-									}}
+								<Button
+									type="button"
+									size="sm"
+									variant={includeParamVariants ? 'secondary' : 'outline'}
+									aria-pressed={includeParamVariants}
+									onClick={() => setIncludeParamVariants((v) => !v)}
+									className="text-basalt-xs"
 								>
-									<ToggleGroupItem value="core_small">
-										{t('leaderboard.scope.coreSmall', { count: smallSuiteCount })}
-									</ToggleGroupItem>
-									<ToggleGroupItem value="large">
-										{t('leaderboard.scope.large', { count: largeSuiteCount })}
-									</ToggleGroupItem>
-									<ToggleGroupItem value="all">
-										{t('leaderboard.scope.all', { count: realDatasets.length })}
-									</ToggleGroupItem>
-								</ToggleGroup>
-							) : null}
+									{includeParamVariants
+										? t('leaderboard.axes.includeVariants')
+										: t('leaderboard.axes.defaultParamsOnly')}
+								</Button>
+							</div>
 						</div>
-						<p className="text-basalt-xs text-basalt-muted-foreground">
-							{activeFocus
-								? activeFocus.description ||
-									t('leaderboard.matrix.suiteCases', { count: activeFocus.sampleCount })
-								: t('leaderboard.lens.overallDesc')}
-						</p>
-					</LayerCard.Body>
-				</LayerCard>
-			) : null}
+
+						{/* Axis 2: Eval Formula / UMER */}
+						<div className="space-y-1.5">
+							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+								{t('leaderboard.axes.evalDim')}
+							</div>
+							<div className="flex flex-wrap items-center gap-1.5">
+								{onUmerConfigChange ? (
+									<UmerWeightPopover
+										value={umerConfig}
+										presets={umerPresets}
+										onChange={onUmerConfigChange}
+										onPresetsChanged={onUmerPresetsChanged}
+									/>
+								) : null}
+							</div>
+						</div>
+
+						{/* Axis 3: Suite */}
+						<div className="space-y-1.5">
+							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+								{t('leaderboard.axes.suite')}
+							</div>
+							<div className="flex flex-wrap items-center gap-1.5">
+								{lens === 'overall' && mixedSuiteSizes ? (
+									<ToggleGroup
+										type="single"
+										value={suiteScope}
+										onValueChange={(v) => {
+											if (v === 'core_small' || v === 'large' || v === 'all') {
+												setSuiteScopeOverride(v)
+												const nextDatasets = filterDatasetsByScope(realDatasets, v)
+												if (
+													leaderboardDataset !== 'all' &&
+													!nextDatasets.some((d) => d.datasetId === leaderboardDataset)
+												) {
+													setLeaderboardDataset('all')
+													setPinnedVocabId(null)
+													syncLeaderboardUrl(trackMode, 'all')
+												}
+											}
+										}}
+									>
+										<ToggleGroupItem value="core_small">
+											{t('leaderboard.scope.coreSmall', { count: smallSuiteCount })}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="large">
+											{t('leaderboard.scope.large', { count: largeSuiteCount })}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="all">
+											{t('leaderboard.scope.all', { count: realDatasets.length })}
+										</ToggleGroupItem>
+									</ToggleGroup>
+								) : null}
+							</div>
+						</div>
+
+						{/* Axis 4: Vocab Version */}
+						<div className="space-y-1.5">
+							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
+								{t('leaderboard.axes.vocab')}
+							</div>
+							<div className="flex flex-wrap items-center gap-1.5">
+								<ToggleGroup
+									type="single"
+									value={vocabAxisMode === 'pinned' ? 'all' : vocabAxisMode}
+									onValueChange={(v) => {
+										if (
+											v === 'baseline' ||
+											v === 'active_latest' ||
+											v === 'any_vocab' ||
+											v === 'all'
+										) {
+											setVocabAxisMode(v)
+											setPinnedVocabId(null)
+										}
+									}}
+								>
+									<ToggleGroupItem value="baseline">
+										{t('leaderboard.vocab.baseline')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="active_latest">
+										{t('leaderboard.axes.vocabActive')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="any_vocab">
+										{t('leaderboard.axes.vocabAny')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="all">{t('leaderboard.vocab.all')}</ToggleGroupItem>
+								</ToggleGroup>
+								{pinnedSuiteVocabOptions.length > 0 ? (
+									<Select
+										value={pinnedVocabId ?? '__unpinned__'}
+										onValueChange={(val) => {
+											if (val === '__unpinned__') {
+												setPinnedVocabId(null)
+												if (vocabAxisMode === 'pinned') setVocabAxisMode('all')
+											} else {
+												setPinnedVocabId(val)
+												setVocabAxisMode('pinned')
+											}
+										}}
+									>
+										<SelectTrigger className="h-8 w-44 text-basalt-xs">
+											<SelectValue placeholder={t('leaderboard.axes.vocabPinnedPlaceholder')} />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="__unpinned__">
+												{t('leaderboard.axes.vocabPinnedPlaceholder')}
+											</SelectItem>
+											{pinnedSuiteVocabOptions.map((v) => (
+												<SelectItem key={v.vocabId} value={v.vocabId}>
+													{v.vocabId === VOCAB_NONE_ID
+														? t('leaderboard.vocab.baseline')
+														: `${v.versionLabel} · ${v.termCount}t${v.isActive ? ' ★' : ''}`}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								) : null}
+							</div>
+						</div>
+					</div>
+
+					{focusOptions.length > 0 ? (
+						<div className="flex flex-wrap items-center justify-between gap-2 border-t border-basalt-border/60 pt-2.5">
+							<ToggleGroup
+								type="single"
+								value={lens}
+								aria-label={t('leaderboard.lens.label')}
+								onValueChange={(v) => {
+									if (v === 'overall' || focusOptions.some((o) => o.id === v)) {
+										selectLens(v as LeaderboardLensId)
+										setPinnedVocabId(null)
+									}
+								}}
+							>
+								<ToggleGroupItem value="overall">{t(LENS_LABEL_KEYS.overall)}</ToggleGroupItem>
+								{focusOptions.map((opt) => (
+									<ToggleGroupItem key={opt.id} value={opt.id} className="gap-2">
+										<span>{t(LENS_LABEL_KEYS[opt.id])}</span>
+										<span className="tabular-nums opacity-60">{opt.sampleCount}</span>
+									</ToggleGroupItem>
+								))}
+							</ToggleGroup>
+							<p className="text-basalt-xs text-basalt-muted-foreground">
+								{activeFocus
+									? activeFocus.description ||
+										t('leaderboard.matrix.suiteCases', { count: activeFocus.sampleCount })
+									: t('leaderboard.lens.overallDesc')}
+							</p>
+						</div>
+					) : null}
+				</LayerCard.Body>
+			</LayerCard>
 
 			{lens === 'overall' ? (
 				<ScenarioChampionsStrip champions={scenarioChampions} onOpenRunDetail={onOpenRunDetail} />
@@ -1992,8 +2284,10 @@ export function LeaderboardView({
 				standings={modelStandings}
 				trackMode={trackMode}
 				vocabMode={standingsVocabMode}
+				vocabAxisMode={vocabAxisMode}
 				primaryMetric={standingsPrimaryMetric}
-				onVocabModeChange={setStandingsVocabMode}
+				onComputeSemMer={onComputeSemMer}
+				computingSem={computingSem}
 				onOpenRunDetail={onOpenRunDetail}
 			/>
 
@@ -2139,6 +2433,7 @@ export function LeaderboardView({
 								value={leaderboardDataset}
 								onValueChange={(ds) => {
 									setLeaderboardDataset(ds)
+									setPinnedVocabId(null)
 									syncLeaderboardUrl(trackMode, ds)
 								}}
 							>
@@ -2171,22 +2466,6 @@ export function LeaderboardView({
 								<ToggleGroupItem value="latest_per_model">
 									{t('leaderboard.filters.latestPerModel')}
 								</ToggleGroupItem>
-							</ToggleGroup>
-
-							<ToggleGroup
-								type="single"
-								value={vocabFilter}
-								onValueChange={(v) => {
-									if (v === 'all' || v === 'baseline' || v === 'vocab') {
-										setVocabFilter(v)
-									}
-								}}
-							>
-								<ToggleGroupItem value="all">{t('leaderboard.vocab.allVocab')}</ToggleGroupItem>
-								<ToggleGroupItem value="baseline">
-									{t('leaderboard.vocab.baseline')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="vocab">{t('leaderboard.vocab.plusVocab')}</ToggleGroupItem>
 							</ToggleGroup>
 
 							<Select value={minSamples} onValueChange={setMinSamples}>

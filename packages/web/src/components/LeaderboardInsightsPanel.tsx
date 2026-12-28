@@ -18,12 +18,14 @@ import {
 	Cpu,
 	Gauge,
 	ShieldCheck,
+	Sparkles,
 	Trophy,
 } from '@nocoo/basalt/icons'
 import type { EvalMode } from '@speedo/shared'
 import { memo } from 'react'
 
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { VocabAxisMode } from '../viewmodels/four-axis.state.ts'
 import type {
 	ModelStandingRow,
 	OperatingRegimeCell,
@@ -194,8 +196,11 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 	standings,
 	trackMode,
 	vocabMode,
+	vocabAxisMode,
 	primaryMetric = 'mer',
 	onVocabModeChange,
+	onComputeSemMer,
+	computingSem = false,
 	onOpenRunDetail,
 }: {
 	title?: string
@@ -203,13 +208,20 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 	standings: readonly ModelStandingRow[]
 	trackMode: EvalMode
 	vocabMode: VocabFilterMode
+	vocabAxisMode?: VocabAxisMode
 	primaryMetric?: RegimePrimaryMetric
-	onVocabModeChange: (mode: VocabFilterMode) => void
+	onVocabModeChange?: (mode: VocabFilterMode) => void
+	onComputeSemMer?: (runIds: readonly string[]) => void
+	computingSem?: boolean
 	onOpenRunDetail: (runId: string) => void
 }) {
 	const { t } = useI18n()
-	const measuredCount = standings.filter((s) => s.evaluatedSuiteCount > 0).length
+	const measuredCount = standings.filter((s) => s.avgUnifiedMerPct !== null).length
 	const feFirst = primaryMetric === 'false_emission'
+	const isVocabOnly =
+		vocabAxisMode === 'active_latest' ||
+		vocabAxisMode === 'any_vocab' ||
+		(!vocabAxisMode && vocabMode === 'vocab')
 
 	return (
 		<LayerCard className="w-full">
@@ -228,19 +240,21 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 						<span className="text-basalt-xs text-basalt-muted-foreground">{note}</span>
 					) : null}
 				</div>
-				<ToggleGroup
-					type="single"
-					value={vocabMode}
-					onValueChange={(v) => {
-						if (v === 'baseline' || v === 'vocab' || v === 'all') onVocabModeChange(v)
-					}}
-				>
-					<ToggleGroupItem value="baseline">{t('leaderboard.vocab.baseline')}</ToggleGroupItem>
-					<ToggleGroupItem value="vocab">
-						{t('leaderboard.vocab.plusVocabGlossary')}
-					</ToggleGroupItem>
-					<ToggleGroupItem value="all">{t('leaderboard.vocab.bestConfig')}</ToggleGroupItem>
-				</ToggleGroup>
+				{onVocabModeChange ? (
+					<ToggleGroup
+						type="single"
+						value={vocabMode}
+						onValueChange={(v) => {
+							if (v === 'baseline' || v === 'vocab' || v === 'all') onVocabModeChange(v)
+						}}
+					>
+						<ToggleGroupItem value="baseline">{t('leaderboard.vocab.baseline')}</ToggleGroupItem>
+						<ToggleGroupItem value="vocab">
+							{t('leaderboard.vocab.plusVocabGlossary')}
+						</ToggleGroupItem>
+						<ToggleGroupItem value="all">{t('leaderboard.vocab.bestConfig')}</ToggleGroupItem>
+					</ToggleGroup>
+				) : null}
 			</LayerCard.Header>
 			{standings.length === 0 ? (
 				<LayerCard.Empty title={t('leaderboard.standings.empty', { mode: trackMode })} />
@@ -271,14 +285,18 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 						</TableHeader>
 						<TableBody>
 							{standings.map((row) => {
+								const hasComplete = row.avgUnifiedMerPct !== null
 								const hasData = row.evaluatedSuiteCount > 0
 								return (
-									<TableRow key={row.providerId} className={!hasData ? 'opacity-60' : undefined}>
+									<TableRow
+										key={row.providerId}
+										className={!hasComplete ? 'opacity-70' : undefined}
+									>
 										<TableCell className="text-center align-top">
 											<span
-												className={`inline-flex size-6 items-center justify-center rounded-basalt-full border text-basalt-xs font-bold tabular-nums ${rankBadgeClass(row.rank, hasData)}`}
+												className={`inline-flex size-6 items-center justify-center rounded-basalt-full border text-basalt-xs font-bold tabular-nums ${rankBadgeClass(row.rank, hasComplete)}`}
 											>
-												{hasData ? row.rank : '—'}
+												{hasComplete ? row.rank : '—'}
 											</span>
 										</TableCell>
 										<TableCell className="align-top">
@@ -286,7 +304,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 												<div className="flex flex-wrap items-center gap-2">
 													<ModelChip providerId={row.providerId} size="md" />
 													<InfoBadge
-														tone={row.rank === 1 && hasData ? 'success' : 'neutral'}
+														tone={row.rank === 1 && hasComplete ? 'success' : 'neutral'}
 														variant="soft"
 													>
 														{row.roleTag}
@@ -299,7 +317,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													<span>·</span>
 													<span>
 														{row.evaluatedSuiteCount}/{row.totalSuiteCount}{' '}
-														{vocabMode === 'vocab'
+														{isVocabOnly
 															? t('leaderboard.standings.glossaryUnit')
 															: t('leaderboard.standings.suitesUnit')}
 													</span>
@@ -328,7 +346,31 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													>
 														<MerBadge pct={row.avgUnifiedMerPct} />
 													</Button>
-													{vocabMode === 'vocab' && row.pairedBaselineAvgMerPct !== null ? (
+													{row.missingSemCount > 0 ? (
+														<div className="flex items-center gap-1">
+															<InfoBadge tone="warning" variant="outline">
+																{t('leaderboard.axes.missingSemShort', {
+																	count: row.missingSemCount,
+																})}
+															</InfoBadge>
+															{onComputeSemMer && row.pendingSemRunIds.length > 0 ? (
+																<Button
+																	type="button"
+																	size="sm"
+																	variant="ghost"
+																	disabled={computingSem}
+																	className="h-6 px-1.5 text-basalt-xs"
+																	onClick={() => onComputeSemMer(row.pendingSemRunIds)}
+																>
+																	<Sparkles className="mr-1 size-3" />
+																	{computingSem
+																		? t('leaderboard.axes.computingSem')
+																		: t('leaderboard.axes.computeSem')}
+																</Button>
+															) : null}
+														</div>
+													) : null}
+													{isVocabOnly && row.pairedBaselineAvgMerPct !== null ? (
 														<span className="text-basalt-xs font-medium text-basalt-tag-violet-foreground">
 															{t('leaderboard.standings.vsBasePaired', {
 																pct: row.pairedBaselineAvgMerPct.toFixed(2),
@@ -361,7 +403,35 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 														</span>
 													) : null}
 												</div>
-											) : vocabMode === 'vocab' && !row.supportsVocab ? (
+											) : hasData && row.missingSemCount > 0 ? (
+												<div className="flex flex-col items-end gap-1 tabular-nums">
+													<InfoBadge tone="warning" variant="soft" dot>
+														{t('leaderboard.axes.missingSemBadge')}
+													</InfoBadge>
+													{row.provisionalAvgMerPct !== null ? (
+														<span className="text-basalt-xs text-basalt-muted-foreground">
+															{t('leaderboard.axes.provisionalPrefix', {
+																pct: row.provisionalAvgMerPct.toFixed(2),
+															})}
+														</span>
+													) : null}
+													{onComputeSemMer && row.pendingSemRunIds.length > 0 ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="outline"
+															disabled={computingSem}
+															className="h-6 px-2 text-basalt-xs"
+															onClick={() => onComputeSemMer(row.pendingSemRunIds)}
+														>
+															<Sparkles className="mr-1 size-3" />
+															{computingSem
+																? t('leaderboard.axes.computingSem')
+																: t('leaderboard.axes.computeSem')}
+														</Button>
+													) : null}
+												</div>
+											) : isVocabOnly && !row.supportsVocab ? (
 												<span className="text-basalt-xs text-basalt-muted-foreground">
 													{t('leaderboard.vocab.noVocab')}
 												</span>

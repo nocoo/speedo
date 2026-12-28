@@ -25,6 +25,7 @@ import type {
 	SelectorPreviewResponse,
 	SliceAggregateRecord,
 	SuiteSourceStatus,
+	UmerWeightConfig,
 } from '@speedo/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -32,6 +33,7 @@ import {
 	addSuiteSourceApi,
 	browseFoldersApi,
 	compareRuns,
+	deleteCustomUmerPreset,
 	deleteDatasetGlossary,
 	deleteSuiteSourceApi,
 	extractDatasetGlossaryApi,
@@ -55,6 +57,7 @@ import {
 	reloadSuiteSourcesApi,
 	runPlaygroundAudio,
 	runPlaygroundCase,
+	saveCustomUmerPreset,
 	saveDatasetGlossary,
 	saveDatasetNote,
 	saveSampleAudit,
@@ -393,6 +396,22 @@ export function useSemanticJudgeTrigger() {
 		}
 	}, [])
 	return { runSemanticJudge: run, semanticJudging: running }
+}
+
+export function useUmerPresetMutation() {
+	const [saving, setSaving] = useState(false)
+	const savePreset = useCallback(async (preset: UmerWeightConfig) => {
+		setSaving(true)
+		try {
+			return await saveCustomUmerPreset(preset)
+		} finally {
+			setSaving(false)
+		}
+	}, [])
+	const removePreset = useCallback(async (id: string) => {
+		return deleteCustomUmerPreset(id)
+	}, [])
+	return { savePreset, removePreset, saving }
 }
 
 export function useSampleTrace(

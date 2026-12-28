@@ -553,15 +553,26 @@ export function MerDerivationCard({
 
 											{audioArbitration.overrodeSemantic ? (
 												<div
-													className={`flex items-center gap-2 rounded-basalt-sm border px-3 py-2 text-basalt-xs ${TAG_COLORS.success.className}`}
+													className={`flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border px-3 py-2 text-basalt-xs ${TAG_COLORS.success.className}`}
 												>
-													<CheckCircle2 className="size-3.5 shrink-0" />
-													<span>
-														{t('replay.derivation.audioArb.overrideBanner', {
-															prevSeverity: audioArbitration.originalTextSeverity
-																? formatSeverityLabel(audioArbitration.originalTextSeverity, locale)
-																: 'N/A',
-															prevSem: fmtPct(audioArbitration.originalTextSemMerPct),
+													<div className="flex items-center gap-2">
+														<CheckCircle2 className="size-3.5 shrink-0" />
+														<span>
+															{t('replay.derivation.audioArb.overrideBanner', {
+																prevSeverity: audioArbitration.originalTextSeverity
+																	? formatSeverityLabel(
+																			audioArbitration.originalTextSeverity,
+																			locale,
+																		)
+																	: 'N/A',
+																prevSem: fmtPct(audioArbitration.originalTextSemMerPct),
+															})}
+														</span>
+													</div>
+													<span className="font-mono font-semibold tabular-nums">
+														{t('replay.derivation.textVsArbCompare', {
+															text: fmtPct(audioArbitration.originalTextSemMerPct),
+															arb: fmtPct(semantic.semMerPct),
 														})}
 													</span>
 												</div>
