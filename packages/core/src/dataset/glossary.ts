@@ -14,6 +14,7 @@ import {
 } from '@speedo/shared'
 
 import type { EvalDatabase } from '../db/eval-db.ts'
+import { buildVocabSnapshotHash } from '../scoring/dimensions.ts'
 
 export const SUITE_GLOSSARY_FILENAME = 'glossary.json'
 
@@ -438,19 +439,24 @@ export function syncSuiteGlossaryFromDisk(
 ): DatasetGlossaryRecord | null {
 	const file = loadSuiteGlossaryFile(datasetDir)
 	if (!file) return evalDb.getDatasetGlossary(datasetId)
-	const existing = evalDb.getDatasetGlossary(datasetId)
+	const existingActive = evalDb.getActiveVocabVersion(datasetId)
+	const diskSnap = buildVocabSnapshotHash(file.terms, file.entries)
+	const expectedLabel = `v${file.version}`
 	if (
-		existing &&
-		existing.source === file.source &&
-		existing.summary === file.summary &&
-		existing.terms.length === file.terms.length &&
-		existing.terms.every((t, idx) => t === file.terms[idx])
+		existingActive &&
+		existingActive.contentSha256 === diskSnap.contentSha256 &&
+		existingActive.versionLabel === expectedLabel &&
+		existingActive.source === file.source &&
+		existingActive.summary === file.summary &&
+		existingActive.hasLangBuckets === diskSnap.hasLangBuckets
 	) {
-		return existing
+		return evalDb.getDatasetGlossary(datasetId)
 	}
 	return evalDb.upsertDatasetGlossary({
 		datasetId,
 		terms: file.terms,
+		entries: file.entries,
+		versionLabel: expectedLabel,
 		source: file.source,
 		summary: file.summary,
 		modelUsed: `glossary.json@${file.version}`,
@@ -464,13 +470,14 @@ export function syncAllSuiteGlossariesFromDisk(
 	let synced = 0
 	for (const [datasetId, dir] of datasetDirs) {
 		if (!existsSync(join(dir, SUITE_GLOSSARY_FILENAME))) continue
-		const before = evalDb.getDatasetGlossary(datasetId)
-		const after = syncSuiteGlossaryFromDisk(datasetId, dir, evalDb)
+		const before = evalDb.getActiveVocabVersion(datasetId)
+		syncSuiteGlossaryFromDisk(datasetId, dir, evalDb)
+		const after = evalDb.getActiveVocabVersion(datasetId)
 		if (
 			after &&
 			(!before ||
-				before.terms.length !== after.terms.length ||
-				before.terms.some((t, i) => t !== after.terms[i]) ||
+				before.vocabId !== after.vocabId ||
+				before.versionLabel !== after.versionLabel ||
 				before.summary !== after.summary)
 		) {
 			synced++

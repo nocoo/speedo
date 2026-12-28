@@ -263,27 +263,35 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		const dir = makeTempDir()
 		const evalDb = new EvalDatabase(join(dir, 'eval.sqlite'))
 		try {
-			expect(EVAL_DB_SCHEMA_VERSION).toBe(7)
-			expect(evalDb.getSchemaVersion()).toBe(7)
+			expect(EVAL_DB_SCHEMA_VERSION).toBe(8)
+			expect(evalDb.getSchemaVersion()).toBe(8)
 
-			const glossaryCols = evalDb.db
-				.query<{ name: string }, []>('PRAGMA table_info(dataset_glossaries)')
+			const vocabCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(vocab_versions)')
 				.all()
 				.map((c) => c.name)
-			expect(glossaryCols).toEqual([
-				'dataset_id',
-				'terms_json',
-				'source',
-				'summary',
-				'model_used',
-				'updated_at',
-			])
+			expect(vocabCols).toContain('vocab_id')
+			expect(vocabCols).toContain('content_sha256')
+			expect(vocabCols).toContain('model_used')
+			expect(vocabCols).toContain('is_active')
+
+			const dimCols = evalDb.db
+				.query<{ name: string }, []>('PRAGMA table_info(run_dimensions)')
+				.all()
+				.map((c) => c.name)
+			expect(dimCols).toContain('dimension_id')
+			expect(dimCols).toContain('status')
+			expect(dimCols).toContain('value')
 
 			const runCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(eval_runs)')
 				.all()
 				.map((c) => c.name)
 			expect(runCols).toContain('semantic_judge_version')
+			expect(runCols).toContain('model_params_key')
+			expect(runCols).toContain('vocab_id')
+			expect(runCols).toContain('vocab_provenance')
+			expect(runCols).toContain('is_full_suite')
 
 			const semCols = evalDb.db
 				.query<{ name: string }, []>('PRAGMA table_info(semantic_judgments)')
@@ -399,7 +407,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const migrated = new EvalDatabase(dbPath)
 		try {
-			expect(migrated.getSchemaVersion()).toBe(7)
+			expect(migrated.getSchemaVersion()).toBe(8)
 			expect(migrated.db.query('PRAGMA foreign_key_check').all()).toEqual([])
 
 			// Verify dataset_glossaries CRUD on migrated DB
@@ -523,7 +531,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 		// Verify idempotent re-open and semantic_judgments cache CRUD
 		const reopened = new EvalDatabase(dbPath)
 		try {
-			expect(reopened.getSchemaVersion()).toBe(7)
+			expect(reopened.getSchemaVersion()).toBe(8)
 			expect(reopened.listAiEvaluations()).toHaveLength(4)
 			reopened.upsertSemanticJudgments([
 				{
@@ -695,7 +703,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const upgraded = new EvalDatabase(dbPath)
 		try {
-			expect(upgraded.getSchemaVersion()).toBe(7)
+			expect(upgraded.getSchemaVersion()).toBe(8)
 			const tok1 = upgraded.getCacheToken()
 			upgraded.upsertDatasetNote('ds-v4', 'note')
 			const tok2 = upgraded.getCacheToken()
@@ -729,7 +737,7 @@ describe('EvalDatabase v2 Schema, Lossless Migration & Cross-Run Queries', () =>
 
 		const db = new EvalDatabase(dbPath)
 		try {
-			expect(db.getSchemaVersion()).toBe(7)
+			expect(db.getSchemaVersion()).toBe(8)
 			expect(db.listDatasetNotes()['ds-keep']?.note).toBe('STT intact')
 
 			db.tts.upsertDataset({

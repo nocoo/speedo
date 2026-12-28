@@ -16,7 +16,13 @@ import type {
 	StreamTraceRecord,
 	SuiteGlossaryEntry,
 } from '@speedo/shared'
-import { AUDIO_ARBITRATION_PROMPT_VERSION } from '@speedo/shared'
+import {
+	AUDIO_ARBITRATION_PROMPT_VERSION,
+	extractModelParams,
+	VOCAB_NONE_ID,
+	type VocabKind,
+	type VocabProvenance,
+} from '@speedo/shared'
 
 import { parseRiffPcm16MonoWav } from '../audio/wav.ts'
 import { resolveRunTraceDir } from '../config/paths.ts'
@@ -28,6 +34,7 @@ import {
 	type SuiteSourceInput,
 } from '../dataset/loader.ts'
 import type { EvalDatabase } from '../db/eval-db.ts'
+import { computeRunDimensions } from '../scoring/dimensions.ts'
 import {
 	type ScoredRunOutput,
 	scoreRunFromTraces,
@@ -231,6 +238,43 @@ export async function executeEvaluationRun(
 		bunVersion: Bun.version,
 	}
 
+	const diskGlossaryFile =
+		invokeConfig.hotwords &&
+		invokeConfig.hotwords.length > 0 &&
+		(invokeConfig.hotwordSource === 'suite_glossary' ||
+			invokeConfig.hotwordSource === 'suite_glossary+custom')
+			? loadSuiteGlossaryFile(bundle.datasetDir)
+			: null
+	const suiteGlossaryEntries = diskGlossaryFile?.entries
+
+	const modelParams = extractModelParams(invokeConfig, mode)
+	let resolvedVocabId = VOCAB_NONE_ID
+	let resolvedVocabProvenance: VocabProvenance = 'none'
+	if (!existingRun && invokeConfig.hotwords && invokeConfig.hotwords.length > 0) {
+		const kind: VocabKind =
+			invokeConfig.hotwordSource === 'suite_glossary'
+				? 'suite_glossary'
+				: invokeConfig.hotwordSource === 'suite_glossary+custom'
+					? 'suite_glossary_plus_custom'
+					: 'custom'
+		const savedVocab = options.evalDb.upsertVocabVersion({
+			datasetId: kind === 'custom' ? null : bundle.card.datasetId,
+			kind,
+			terms: invokeConfig.hotwords,
+			entries: suiteGlossaryEntries,
+			versionLabel:
+				kind === 'suite_glossary' && diskGlossaryFile ? `v${diskGlossaryFile.version}` : undefined,
+			source: diskGlossaryFile?.source ?? 'manual',
+			summary: diskGlossaryFile?.summary,
+			modelUsed: diskGlossaryFile ? `glossary.json@${diskGlossaryFile.version}` : '',
+			setActive: false,
+		})
+		resolvedVocabId = savedVocab.vocabId
+		resolvedVocabProvenance = 'exact'
+	}
+	const isFullSuite =
+		bundle.card.sampleCount <= 0 || samples.length >= Math.ceil(bundle.card.sampleCount * 0.9)
+
 	const startedAt = existingRun ? existingRun.startedAt : new Date().toISOString()
 	const initialRun: EvalRunRecord = existingRun
 		? { ...existingRun, status: 'running' }
@@ -253,6 +297,11 @@ export async function executeEvaluationRun(
 				startedAt,
 				completedAt: null,
 				scoredAt: null,
+				modelParamsKey: modelParams.key,
+				modelParams: modelParams.params,
+				vocabId: resolvedVocabId,
+				vocabProvenance: resolvedVocabProvenance,
+				isFullSuite,
 			}
 	if (existingRun) {
 		options.evalDb.updateRunExecutionState(
@@ -265,14 +314,6 @@ export async function executeEvaluationRun(
 		options.evalDb.insertRun(initialRun)
 	}
 	options.onRunCreated?.(initialRun)
-
-	const suiteGlossaryEntries =
-		invokeConfig.hotwords &&
-		invokeConfig.hotwords.length > 0 &&
-		(invokeConfig.hotwordSource === 'suite_glossary' ||
-			invokeConfig.hotwordSource === 'suite_glossary+custom')
-			? loadSuiteGlossaryFile(bundle.datasetDir)?.entries
-			: undefined
 
 	if (!options.skipWarmup && options.adapter.warmup) {
 		const warmupSample =
@@ -382,11 +423,21 @@ export async function executeEvaluationRun(
 		semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
 		audioArbitrations,
 	})
+	const samplesById = new Map(samples.map((s) => [s.sampleId, s]))
+	const runDims = computeRunDimensions({
+		runId,
+		sampleScores: scored.sampleScores,
+		samplesById,
+		normalizerVersion: scored.normalizerVersion,
+		semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+	})
 	options.evalDb.replaceRunScores(
 		runId,
 		scored.normalizerVersion,
 		scored.sampleScores,
 		scored.sliceAggregates,
+		undefined,
+		runDims,
 	)
 
 	const updatedRun = options.evalDb.getRun(runId) ?? initialRun
@@ -453,12 +504,21 @@ export function rescoreExistingRun(options: {
 		audioArbitrations,
 		audioArbModel: options.audioArbModel,
 	})
+	const samplesById = new Map(samples.map((s) => [s.sampleId, s]))
+	const runDims = computeRunDimensions({
+		runId: run.runId,
+		sampleScores: scored.sampleScores,
+		samplesById,
+		normalizerVersion: scored.normalizerVersion,
+		semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+	})
 	options.evalDb.replaceRunScores(
 		run.runId,
 		scored.normalizerVersion,
 		scored.sampleScores,
 		scored.sliceAggregates,
 		selectedSamplesSha256,
+		runDims,
 	)
 	return scored
 }

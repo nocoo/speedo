@@ -1,5 +1,6 @@
 import type { AiEvaluationRecord, AiEvaluationScope, AiTriggerSource } from './ai.ts'
 import type { DatasetCatalogEntry, SuiteSourceStatus } from './dataset.ts'
+import type { UmerWeightConfig, VocabVersionRecord } from './dimensions.ts'
 import type { ProviderDescriptor } from './provider.ts'
 import type {
 	ActiveRunSnapshot,
@@ -23,6 +24,8 @@ export interface OverviewResponse {
 	normalizerVersion: string
 	activeRun: ActiveRunSnapshot | null
 	excludedRunIds: string[]
+	vocabVersions?: VocabVersionRecord[]
+	umerPresets?: UmerWeightConfig[]
 }
 
 export type RunStreamSseEvent =

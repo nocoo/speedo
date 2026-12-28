@@ -10,8 +10,10 @@ import {
 	type DeploymentLocation,
 	type EvalInvokeConfig,
 	type EvalRunRecord,
+	extractModelParams,
 	type ProviderCapabilities,
 	type ProviderDescriptor,
+	VOCAB_NONE_ID,
 } from '@speedo/shared'
 
 import { resolveRunTraceDir } from '../config/paths.ts'
@@ -23,6 +25,7 @@ import {
 	type SuiteSourceInput,
 } from '../dataset/loader.ts'
 import type { EvalDatabase, StoredProviderRecord } from '../db/eval-db.ts'
+import { computeRunDimensions } from '../scoring/dimensions.ts'
 import { type ScoredRunOutput, scoreRunFromTraces } from '../scoring/engine.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
@@ -540,6 +543,9 @@ export function importBatchTracesBundle(
 
 		const nowIso = new Date().toISOString()
 		const batchWallMs = entry.batchWallMs ?? null
+		const modelParams = extractModelParams(baseInvokeConfig, 'batch')
+		const isFullSuite =
+			bundle.card.sampleCount <= 0 || samples.length >= Math.ceil(bundle.card.sampleCount * 0.9)
 		const runRecord: EvalRunRecord = {
 			runId,
 			datasetId: bundle.card.datasetId,
@@ -559,6 +565,11 @@ export function importBatchTracesBundle(
 			startedAt: entry.startedAt ?? nowIso,
 			completedAt: entry.completedAt ?? nowIso,
 			scoredAt: null,
+			modelParamsKey: modelParams.key,
+			modelParams: modelParams.params,
+			vocabId: baseInvokeConfig.hotwords?.length ? undefined : VOCAB_NONE_ID,
+			vocabProvenance: baseInvokeConfig.hotwords?.length ? 'exact' : 'none',
+			isFullSuite,
 		}
 		options.evalDb.insertRun(runRecord)
 
@@ -575,12 +586,21 @@ export function importBatchTracesBundle(
 			semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
 			audioArbitrations,
 		})
+		const samplesById = new Map(samples.map((s) => [s.sampleId, s]))
+		const runDims = computeRunDimensions({
+			runId,
+			sampleScores: scored.sampleScores,
+			samplesById,
+			normalizerVersion: scored.normalizerVersion,
+			semanticPromptVersion: SEMANTIC_JUDGE_PROMPT_VERSION,
+		})
 		options.evalDb.replaceRunScores(
 			runId,
 			scored.normalizerVersion,
 			scored.sampleScores,
 			scored.sliceAggregates,
 			selectedSamplesSha256,
+			runDims,
 		)
 
 		const updatedRun = options.evalDb.getRun(runId) ?? runRecord

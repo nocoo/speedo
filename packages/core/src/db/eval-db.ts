@@ -17,16 +17,19 @@ import {
 	type DatasetGlossaryRecord,
 	type DatasetRunSelector,
 	type DeploymentLocation,
+	type DimensionStatus,
 	type EvalGroupRecord,
 	type EvalInvokeConfig,
 	type EvalMode,
 	type EvalRunRecord,
 	type EvalRunStatus,
+	extractModelParams,
 	type ManifestSample,
 	type PlaygroundSessionRecord,
 	type PlaygroundSourceKind,
 	type PlaygroundTargetResult,
 	type ProviderCapabilities,
+	type RunDimensionRecord,
 	type SampleExtMetrics,
 	type SampleScoreRecord,
 	type SemanticJudgeSeverity,
@@ -34,12 +37,30 @@ import {
 	type SliceAggregateRecord,
 	type SliceExtMetrics,
 	SUITE_GLOSSARY_MAX_TERMS,
+	type SuiteGlossaryEntry,
+	VOCAB_NONE_ID,
+	type VocabKind,
+	type VocabProvenance,
+	type VocabVersionRecord,
 } from '@speedo/shared'
 
+import {
+	buildVocabSnapshotHash,
+	computeRunDimensionsFromAggregates,
+	computeVocabId,
+} from '../scoring/dimensions.ts'
+import {
+	EVAL_RUNS_V8_COLUMNS,
+	migrateDatabaseV7ToV8InPlace,
+	MODEL_EXCLUDED_RUNS_V8_DDL,
+	RUN_DIMENSIONS_V8_DDL,
+	seedVocabNoneRow,
+	VOCAB_VERSIONS_V8_DDL,
+} from './migrate-v8.ts'
 import { decodeSampleScoreBlob, encodeSampleScoreBlob } from './score-blobs.ts'
 import { TtsEvalStore } from './tts-store.ts'
 
-export const EVAL_DB_SCHEMA_VERSION = 7
+export const EVAL_DB_SCHEMA_VERSION = 8
 
 export interface StoredProviderRecord {
 	providerId: string
@@ -548,14 +569,113 @@ export class EvalDatabase {
 		if (currentVersion >= EVAL_DB_SCHEMA_VERSION) return
 
 		if (!this.tableExists('eval_runs')) {
-			this.db.run(CORE_TABLES_V2_DDL)
+			this.db.run(`
+				CREATE TABLE IF NOT EXISTS datasets (
+					dataset_id TEXT PRIMARY KEY,
+					name TEXT NOT NULL,
+					version TEXT NOT NULL,
+					manifest_sha256 TEXT NOT NULL,
+					sample_count INTEGER NOT NULL,
+					speech_sample_count INTEGER NOT NULL,
+					non_speech_count INTEGER NOT NULL,
+					total_duration_ms INTEGER NOT NULL,
+					manifest_path TEXT NOT NULL,
+					created_at TEXT NOT NULL
+				);
+
+				CREATE TABLE IF NOT EXISTS dataset_samples (
+					dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+					sample_id TEXT NOT NULL,
+					tier TEXT NOT NULL CHECK (tier IN ('tier0_smoke', 'tier1_golden', 'tier2_stress')),
+					speaker_id TEXT NOT NULL,
+					language TEXT NOT NULL,
+					duration_ms INTEGER NOT NULL,
+					sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
+					speech_onset_ms REAL,
+					speech_offset_ms REAL,
+					is_non_speech INTEGER NOT NULL DEFAULT 0,
+					tags_json TEXT NOT NULL,
+					ground_truth_json TEXT NOT NULL,
+					word_alignments_json TEXT NOT NULL,
+					audio_rel_path TEXT NOT NULL,
+					audio_sha256 TEXT NOT NULL,
+					PRIMARY KEY (dataset_id, sample_id)
+				);
+
+				CREATE TABLE IF NOT EXISTS providers (
+					provider_id TEXT PRIMARY KEY,
+					adapter_kind TEXT NOT NULL,
+					display_name TEXT NOT NULL,
+					model_name TEXT NOT NULL,
+					model_version TEXT NOT NULL,
+					location TEXT NOT NULL CHECK (location IN ('cloud', 'local')),
+					capabilities_json TEXT NOT NULL,
+					default_config_json TEXT NOT NULL,
+					created_at TEXT NOT NULL,
+					updated_at TEXT NOT NULL
+				);
+			`)
+			this.db.run(VOCAB_VERSIONS_V8_DDL)
+			seedVocabNoneRow(this.db)
+			this.db.run(`CREATE TABLE IF NOT EXISTS eval_runs (${EVAL_RUNS_V8_COLUMNS});`)
+			this.db.run(`
+				CREATE TABLE IF NOT EXISTS eval_groups (
+					group_id TEXT PRIMARY KEY,
+					name TEXT NOT NULL,
+					description TEXT NOT NULL,
+					dataset_id TEXT NOT NULL REFERENCES datasets(dataset_id),
+					selector_json TEXT NOT NULL,
+					selected_samples_sha256 TEXT NOT NULL,
+					baseline_run_id TEXT,
+					run_ids_json TEXT NOT NULL,
+					status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'partial_failed')),
+					created_at TEXT NOT NULL,
+					completed_at TEXT
+				);
+
+				CREATE TABLE IF NOT EXISTS playground_sessions (
+					session_id TEXT PRIMARY KEY,
+					title TEXT NOT NULL,
+					source_kind TEXT NOT NULL CHECK (source_kind IN ('dataset_sample', 'upload_wav', 'mic_recording')),
+					dataset_id TEXT,
+					sample_id TEXT,
+					duration_ms INTEGER NOT NULL,
+					sample_rate INTEGER NOT NULL CHECK (sample_rate IN (8000, 16000)),
+					audio_path TEXT NOT NULL,
+					ref_formatted TEXT,
+					ref_spoken TEXT,
+					hotwords_json TEXT NOT NULL,
+					outputs_json TEXT NOT NULL,
+					created_at TEXT NOT NULL
+				);
+
+				CREATE TABLE IF NOT EXISTS dataset_notes (
+					dataset_id TEXT PRIMARY KEY,
+					note TEXT NOT NULL DEFAULT '',
+					updated_at TEXT NOT NULL
+				);
+
+				CREATE TABLE IF NOT EXISTS semantic_judgments (
+					pair_hash TEXT PRIMARY KEY,
+					judge_model TEXT NOT NULL,
+					prompt_version TEXT NOT NULL,
+					severity TEXT NOT NULL CHECK (severity IN ('equivalent', 'minor', 'moderate', 'critical')),
+					sem_weight REAL NOT NULL,
+					suspected_dirty_gt INTEGER NOT NULL DEFAULT 0,
+					reason TEXT NOT NULL DEFAULT '',
+					judged_at TEXT NOT NULL
+				);
+			`)
+			this.db.run(MODEL_EXCLUDED_RUNS_V8_DDL)
 			this.db.run(`CREATE TABLE IF NOT EXISTS sample_scores (${SAMPLE_SCORES_V5_COLUMNS});`)
 			this.db.run(SAMPLE_SCORE_BLOBS_DDL)
 			this.db.run(
 				`CREATE TABLE IF NOT EXISTS run_slice_aggregates (${SLICE_AGGREGATES_V2_COLUMNS});`,
 			)
+			this.db.run(RUN_DIMENSIONS_V8_DDL)
 			this.db.run(`CREATE TABLE IF NOT EXISTS ai_evaluations (${AI_EVALUATIONS_V2_COLUMNS});`)
 			this.db.run(INDEXES_V5_DDL)
+			this.db.run('CREATE INDEX IF NOT EXISTS idx_runs_vocab ON eval_runs(vocab_id);')
 			this.db.run(TTS_TABLES_V6_DDL)
 			this.db.run(AUDIO_ARBITRATIONS_V7_DDL)
 			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
@@ -580,12 +700,19 @@ export class EvalDatabase {
 		if (this.getSchemaVersion() < 7) {
 			this.migrateV6ToV7()
 		}
+		if (this.getSchemaVersion() < 8) {
+			this.migrateV7ToV8()
+		}
+	}
+
+	private migrateV7ToV8(): void {
+		migrateDatabaseV7ToV8InPlace(this.db)
 	}
 
 	private migrateV6ToV7(): void {
 		const tx = this.db.transaction(() => {
 			this.db.run(AUDIO_ARBITRATIONS_V7_DDL)
-			this.db.run(`PRAGMA user_version = ${EVAL_DB_SCHEMA_VERSION};`)
+			this.db.run('PRAGMA user_version = 7;')
 		})
 		tx()
 	}
@@ -1055,6 +1182,45 @@ export class EvalDatabase {
 	}
 
 	insertRun(run: EvalRunRecord): void {
+		const extractedParams = extractModelParams(run.invokeConfig, run.mode)
+		const modelParamsKey = run.modelParamsKey ?? extractedParams.key
+		const modelParams = run.modelParams ?? extractedParams.params
+
+		let vocabId = run.vocabId ?? VOCAB_NONE_ID
+		let vocabProvenance: VocabProvenance = run.vocabProvenance ?? 'none'
+		const rawHw = run.invokeConfig.hotwords ?? []
+		if (!run.vocabId && rawHw.length > 0) {
+			const src = run.invokeConfig.hotwordSource
+			const kind: VocabKind =
+				src === 'suite_glossary'
+					? 'suite_glossary'
+					: src === 'suite_glossary+custom'
+						? 'suite_glossary_plus_custom'
+						: 'custom'
+			const saved = this.upsertVocabVersion({
+				datasetId: kind === 'custom' ? null : run.datasetId,
+				kind,
+				terms: rawHw,
+				source: 'manual',
+				setActive: false,
+			})
+			vocabId = saved.vocabId
+			vocabProvenance = 'exact'
+		} else if (vocabId === VOCAB_NONE_ID) {
+			seedVocabNoneRow(this.db)
+		}
+
+		const dsCountRow = this.db
+			.query<{ sample_count: number }, [string]>(
+				'SELECT sample_count FROM datasets WHERE dataset_id = ?',
+			)
+			.get(run.datasetId)
+		const dsCount = dsCountRow?.sample_count ?? 0
+		const isFullSuite =
+			run.isFullSuite !== undefined
+				? run.isFullSuite
+				: dsCount <= 0 || run.selectedSampleCount >= Math.ceil(dsCount * 0.9)
+
 		this.db
 			.query(
 				`
@@ -1062,8 +1228,8 @@ export class EvalDatabase {
 					run_id, dataset_id, provider_id, mode, group_id, selector_json, selected_sample_count,
 					selected_samples_sha256, status, config_fingerprint, invoke_config_json,
 					normalizer_version, semantic_judge_version, env_snapshot_json, batch_wall_ms, trace_dir, started_at,
-					completed_at, scored_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					completed_at, scored_at, model_params_key, model_params_json, vocab_id, vocab_provenance, is_full_suite
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			`,
 			)
 			.run(
@@ -1086,6 +1252,11 @@ export class EvalDatabase {
 				run.startedAt,
 				run.completedAt,
 				run.scoredAt,
+				modelParamsKey,
+				JSON.stringify(modelParams),
+				vocabId,
+				vocabProvenance,
+				isFullSuite ? 1 : 0,
 			)
 		this.writeSeq++
 	}
@@ -1114,6 +1285,7 @@ export class EvalDatabase {
 		sampleScores: SampleScoreRecord[],
 		sliceAggregates: SliceAggregateRecord[],
 		selectedSamplesSha256?: string,
+		dimensions?: readonly RunDimensionRecord[],
 	): void {
 		const existingAudits = new Map<string, { tag: AuditTag | null; note: string | null }>()
 		const auditRows = this.db
@@ -1184,6 +1356,30 @@ export class EvalDatabase {
 			: null
 		const allSlice = sliceAggregates.find((a) => a.sliceKey === 'ALL')
 		const semanticJudgeVersion = allSlice?.extMetrics?.semanticJudgeVersion ?? null
+		const scoredAtIso = new Date().toISOString()
+		const resolvedDimensions =
+			dimensions ??
+			computeRunDimensionsFromAggregates({
+				runId,
+				sliceAggregates,
+				normalizerVersion,
+				semanticPromptVersion: semanticJudgeVersion ?? undefined,
+				computedAt: scoredAtIso,
+			})
+		const insDim = this.db.query(`
+			INSERT INTO run_dimensions (
+				run_id, dimension_id, slice_key, status, value, evaluator_version,
+				evaluated_count, eligible_count, details_json, computed_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(run_id, dimension_id, slice_key) DO UPDATE SET
+				status = excluded.status,
+				value = excluded.value,
+				evaluator_version = excluded.evaluator_version,
+				evaluated_count = excluded.evaluated_count,
+				eligible_count = excluded.eligible_count,
+				details_json = excluded.details_json,
+				computed_at = excluded.computed_at
+		`)
 
 		const tx = this.db.transaction(() => {
 			delScores.run(runId)
@@ -1278,21 +1474,241 @@ export class EvalDatabase {
 					a.extMetrics ? JSON.stringify(a.extMetrics) : null,
 				)
 			}
+			for (const d of resolvedDimensions) {
+				insDim.run(
+					runId,
+					d.dimensionId,
+					d.sliceKey,
+					d.status,
+					d.value,
+					d.evaluatorVersion,
+					d.evaluatedCount,
+					d.eligibleCount,
+					JSON.stringify(d.details),
+					d.computedAt,
+				)
+			}
 			if (selectedSamplesSha256) {
 				updRun.run(
 					normalizerVersion,
 					semanticJudgeVersion,
 					selectedSamplesSha256,
-					new Date().toISOString(),
+					scoredAtIso,
 					runId,
 				)
 				updGroupSha?.run(selectedSamplesSha256, runId)
 			} else {
-				updRun.run(normalizerVersion, semanticJudgeVersion, new Date().toISOString(), runId)
+				updRun.run(normalizerVersion, semanticJudgeVersion, scoredAtIso, runId)
 			}
 		})
 		tx()
 		this.writeSeq++
+	}
+
+	/**
+	 * Non-destructive single-dimension writer: upserts ONLY the specified dimension rows
+	 * in run_dimensions without touching other dimensions, sample_scores, or sample_score_blobs.
+	 */
+	upsertRunDimensions(
+		runId: string,
+		dimensionId: string,
+		records: readonly RunDimensionRecord[],
+	): void {
+		const delDim = this.db.query('DELETE FROM run_dimensions WHERE run_id = ? AND dimension_id = ?')
+		const insDim = this.db.query(`
+			INSERT INTO run_dimensions (
+				run_id, dimension_id, slice_key, status, value, evaluator_version,
+				evaluated_count, eligible_count, details_json, computed_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`)
+		const tx = this.db.transaction(() => {
+			delDim.run(runId, dimensionId)
+			for (const d of records) {
+				insDim.run(
+					runId,
+					dimensionId,
+					d.sliceKey,
+					d.status,
+					d.value,
+					d.evaluatorVersion,
+					d.evaluatedCount,
+					d.eligibleCount,
+					JSON.stringify(d.details),
+					d.computedAt,
+				)
+			}
+		})
+		tx()
+		this.writeSeq++
+	}
+
+	/**
+	 * Non-destructive update for semantic judging & audio arbitration:
+	 * patches sample_scores.ext_metrics_json IN PLACE (never touching sample_score_blobs or audit_tag/audit_note!),
+	 * upserts ONLY the affected dimension in run_dimensions, and updates slice aggregates.
+	 */
+	patchRunSampleExtMetricsAndDimensions(params: {
+		runId: string
+		sampleScores: readonly SampleScoreRecord[]
+		sliceAggregates: readonly SliceAggregateRecord[]
+		dimensionId: string
+		dimensionRecords: readonly RunDimensionRecord[]
+		semanticJudgeVersion?: string | null
+	}): void {
+		const updSampleExt = this.db.query(
+			'UPDATE sample_scores SET ext_metrics_json = ? WHERE run_id = ? AND sample_id = ?',
+		)
+		const delAggs = this.db.query('DELETE FROM run_slice_aggregates WHERE run_id = ?')
+		const insAgg = this.db.query(`
+			INSERT INTO run_slice_aggregates (
+				run_id, slice_key, sample_count, speech_sample_count, failure_rate, empty_rate,
+				norm_mer, fmt_mer, sub_rate, del_rate, ins_rate, entity_fnr, tail3_exact_match_rate,
+				false_emission_rate, looping_rate, rtfx_throughput, rtfx_sample_p50, rtfx_sample_p95,
+				rtfx_engine, ttft_p50_ms, ttft_p90_ms, ttft_p95_ms, ttft_p99_ms, wfc_p50_ms, wfc_p90_ms,
+				wfc_p95_ms, stable_latency_p50_ms, stable_latency_p90_ms, stable_latency_p95_ms,
+				stable_latency_p99_ms, endpoint_p50_ms, endpoint_p95_ms, premature_cutoff_rate,
+				ne_formatted_mean, ne_normalized_mean, ext_metrics_json
+			) VALUES (
+				?, ?, ?, ?, ?, ?,
+				?, ?, ?, ?, ?, ?, ?,
+				?, ?, ?, ?, ?,
+				?, ?, ?, ?, ?, ?, ?,
+				?, ?, ?, ?,
+				?, ?, ?, ?,
+				?, ?, ?
+			)
+		`)
+		const delDim = this.db.query('DELETE FROM run_dimensions WHERE run_id = ? AND dimension_id = ?')
+		const insDim = this.db.query(`
+			INSERT INTO run_dimensions (
+				run_id, dimension_id, slice_key, status, value, evaluator_version,
+				evaluated_count, eligible_count, details_json, computed_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`)
+		const updRun = this.db.query(
+			'UPDATE eval_runs SET semantic_judge_version = COALESCE(?, semantic_judge_version), scored_at = ? WHERE run_id = ?',
+		)
+		const allSlice = params.sliceAggregates.find((a) => a.sliceKey === 'ALL')
+		const semVer = params.semanticJudgeVersion ?? allSlice?.extMetrics?.semanticJudgeVersion ?? null
+		const nowIso = new Date().toISOString()
+
+		const tx = this.db.transaction(() => {
+			for (const s of params.sampleScores) {
+				updSampleExt.run(
+					s.extMetrics ? JSON.stringify(s.extMetrics) : null,
+					params.runId,
+					s.sampleId,
+				)
+			}
+			delAggs.run(params.runId)
+			for (const a of params.sliceAggregates) {
+				insAgg.run(
+					params.runId,
+					a.sliceKey,
+					a.sampleCount,
+					a.speechSampleCount,
+					a.failureRate,
+					a.emptyRate,
+					a.normMer,
+					a.fmtMer,
+					a.subRate,
+					a.delRate,
+					a.insRate,
+					a.entityFnr,
+					a.tail3ExactMatchRate,
+					a.falseEmissionRate,
+					a.loopingRate,
+					a.rtfxThroughput,
+					a.rtfxSampleP50,
+					a.rtfxSampleP95,
+					a.rtfxEngine,
+					a.ttftP50Ms,
+					a.ttftP90Ms,
+					a.ttftP95Ms,
+					a.ttftP99Ms,
+					a.wfcP50Ms,
+					a.wfcP90Ms,
+					a.wfcP95Ms,
+					a.stableLatencyP50Ms,
+					a.stableLatencyP90Ms,
+					a.stableLatencyP95Ms,
+					a.stableLatencyP99Ms,
+					a.endpointP50Ms,
+					a.endpointP95Ms,
+					a.prematureCutoffRate,
+					a.neFormattedMean,
+					a.neNormalizedMean,
+					a.extMetrics ? JSON.stringify(a.extMetrics) : null,
+				)
+			}
+			delDim.run(params.runId, params.dimensionId)
+			for (const d of params.dimensionRecords) {
+				insDim.run(
+					params.runId,
+					params.dimensionId,
+					d.sliceKey,
+					d.status,
+					d.value,
+					d.evaluatorVersion,
+					d.evaluatedCount,
+					d.eligibleCount,
+					JSON.stringify(d.details),
+					d.computedAt,
+				)
+			}
+			updRun.run(semVer, nowIso, params.runId)
+		})
+		tx()
+		this.writeSeq++
+	}
+
+	getRunDimensions(runId: string, sliceKey?: string): RunDimensionRecord[] {
+		const rows = sliceKey
+			? this.db
+					.query<Record<string, unknown>, [string, string]>(
+						'SELECT * FROM run_dimensions WHERE run_id = ? AND slice_key = ? ORDER BY dimension_id ASC',
+					)
+					.all(runId, sliceKey)
+			: this.db
+					.query<Record<string, unknown>, [string]>(
+						'SELECT * FROM run_dimensions WHERE run_id = ? ORDER BY dimension_id ASC, CASE WHEN slice_key = "ALL" THEN 0 ELSE 1 END, slice_key ASC',
+					)
+					.all(runId)
+		return rows.map((r) => this.mapRunDimensionRow(r))
+	}
+
+	listOverallRunDimensions(): Record<string, Record<string, RunDimensionRecord>> {
+		const rows = this.db
+			.query<Record<string, unknown>, []>("SELECT * FROM run_dimensions WHERE slice_key = 'ALL'")
+			.all()
+		const out: Record<string, Record<string, RunDimensionRecord>> = {}
+		for (const row of rows) {
+			const rec = this.mapRunDimensionRow(row)
+			let bucket = out[rec.runId]
+			if (!bucket) {
+				bucket = {}
+				out[rec.runId] = bucket
+			}
+			bucket[rec.dimensionId] = rec
+		}
+		return out
+	}
+
+	private mapRunDimensionRow(row: Record<string, unknown>): RunDimensionRecord {
+		return {
+			runId: String(row.run_id),
+			dimensionId: String(row.dimension_id),
+			sliceKey: String(row.slice_key),
+			status: row.status as DimensionStatus,
+			value: row.value !== null && row.value !== undefined ? Number(row.value) : null,
+			evaluatorVersion: String(row.evaluator_version),
+			evaluatedCount: Number(row.evaluated_count ?? 0),
+			eligibleCount: Number(row.eligible_count ?? 0),
+			details: row.details_json
+				? (JSON.parse(String(row.details_json)) as Record<string, unknown>)
+				: {},
+			computedAt: String(row.computed_at),
+		}
 	}
 
 	getRun(runId: string): EvalRunRecord | null {
@@ -1825,109 +2241,211 @@ export class EvalDatabase {
 		return { datasetId, note: clean, updatedAt }
 	}
 
+	private mapVocabRow(row: Record<string, unknown>): VocabVersionRecord {
+		return {
+			vocabId: String(row.vocab_id),
+			datasetId: (row.dataset_id as string | null) ?? null,
+			kind: row.kind as VocabKind,
+			versionLabel: String(row.version_label),
+			contentSha256: String(row.content_sha256),
+			termCount: Number(row.term_count),
+			hasLangBuckets: Number(row.has_lang_buckets) > 0,
+			terms: JSON.parse(String(row.terms_json || '[]')) as string[],
+			...(row.entries_json
+				? { entries: JSON.parse(String(row.entries_json)) as SuiteGlossaryEntry[] }
+				: {}),
+			source: row.source as VocabVersionRecord['source'],
+			modelUsed: String(row.model_used ?? ''),
+			summary: String(row.summary ?? ''),
+			isActive: Number(row.is_active) > 0,
+			createdAt: String(row.created_at),
+		}
+	}
+
+	getVocabVersion(vocabId: string): VocabVersionRecord | null {
+		const row = this.db
+			.query<Record<string, unknown>, [string]>('SELECT * FROM vocab_versions WHERE vocab_id = ?')
+			.get(vocabId)
+		return row ? this.mapVocabRow(row) : null
+	}
+
+	getActiveVocabVersion(datasetId: string): VocabVersionRecord | null {
+		const row = this.db
+			.query<Record<string, unknown>, [string]>(
+				'SELECT * FROM vocab_versions WHERE dataset_id = ? AND is_active = 1 LIMIT 1',
+			)
+			.get(datasetId)
+		return row ? this.mapVocabRow(row) : null
+	}
+
+	listVocabVersions(datasetId?: string): VocabVersionRecord[] {
+		const rows = datasetId
+			? this.db
+					.query<Record<string, unknown>, [string]>(
+						'SELECT * FROM vocab_versions WHERE dataset_id = ? ORDER BY is_active DESC, created_at DESC',
+					)
+					.all(datasetId)
+			: this.db
+					.query<Record<string, unknown>, []>(
+						"SELECT * FROM vocab_versions ORDER BY CASE WHEN vocab_id = 'none' THEN 0 ELSE 1 END, dataset_id ASC, is_active DESC, created_at DESC",
+					)
+					.all()
+		return rows.map((r) => this.mapVocabRow(r))
+	}
+
+	upsertVocabVersion(input: {
+		datasetId: string | null
+		kind: VocabKind
+		terms: readonly string[]
+		entries?: readonly SuiteGlossaryEntry[]
+		versionLabel?: string
+		source: 'none' | 'manual' | 'ai' | 'legacy_inferred'
+		summary?: string
+		modelUsed?: string
+		setActive?: boolean
+		createdAt?: string
+	}): VocabVersionRecord {
+		const snap = buildVocabSnapshotHash(
+			input.terms.slice(0, SUITE_GLOSSARY_MAX_TERMS),
+			input.entries,
+		)
+		if (snap.terms.length === 0 || input.kind === 'none') {
+			seedVocabNoneRow(this.db)
+			return this.getVocabVersion(VOCAB_NONE_ID)!
+		}
+		const targetDatasetId = input.kind === 'custom' ? null : input.datasetId
+		const vocabId = computeVocabId(input.kind, targetDatasetId, snap.contentSha256)
+		const summary = (input.summary ?? '').trim().slice(0, 600)
+		const modelUsed = (input.modelUsed ?? '').trim().slice(0, 120)
+		const createdAt = input.createdAt || new Date().toISOString()
+		const shouldActivate = Boolean(input.setActive && targetDatasetId)
+
+		const existing = this.getVocabVersion(vocabId)
+		const defaultLabel =
+			input.versionLabel?.trim() ||
+			existing?.versionLabel ||
+			(input.kind === 'custom'
+				? `Custom (${snap.terms.length}t)`
+				: input.kind === 'suite_glossary_plus_custom'
+					? `Glossary+ (${snap.terms.length}t)`
+					: 'v1.0.0')
+
+		const tx = this.db.transaction(() => {
+			if (shouldActivate && targetDatasetId) {
+				this.db
+					.query('UPDATE vocab_versions SET is_active = 0 WHERE dataset_id = ? AND is_active = 1')
+					.run(targetDatasetId)
+			}
+			this.db
+				.query(
+					`
+					INSERT INTO vocab_versions (
+						vocab_id, dataset_id, kind, version_label, content_sha256, term_count,
+						has_lang_buckets, terms_json, entries_json, source, model_used, summary,
+						is_active, created_at
+					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					ON CONFLICT(vocab_id) DO UPDATE SET
+						version_label = COALESCE(NULLIF(excluded.version_label, ''), vocab_versions.version_label),
+						entries_json = COALESCE(excluded.entries_json, vocab_versions.entries_json),
+						has_lang_buckets = MAX(vocab_versions.has_lang_buckets, excluded.has_lang_buckets),
+						source = CASE WHEN excluded.source = 'legacy_inferred' THEN vocab_versions.source ELSE excluded.source END,
+						model_used = CASE WHEN excluded.model_used != '' THEN excluded.model_used ELSE vocab_versions.model_used END,
+						summary = CASE WHEN excluded.summary != '' THEN excluded.summary ELSE vocab_versions.summary END,
+						is_active = CASE WHEN ? = 1 THEN 1 ELSE vocab_versions.is_active END
+				`,
+				)
+				.run(
+					vocabId,
+					targetDatasetId,
+					input.kind,
+					defaultLabel,
+					snap.contentSha256,
+					snap.terms.length,
+					snap.hasLangBuckets ? 1 : 0,
+					JSON.stringify(snap.terms),
+					input.entries && input.entries.length > 0 ? JSON.stringify(input.entries) : null,
+					input.source,
+					modelUsed,
+					summary,
+					shouldActivate ? 1 : 0,
+					createdAt,
+					shouldActivate ? 1 : 0,
+				)
+		})
+		tx()
+		this.writeSeq++
+		return this.getVocabVersion(vocabId)!
+	}
+
 	listDatasetGlossaries(): Record<string, DatasetGlossaryRecord> {
 		const rows = this.db
-			.query<
-				{
-					dataset_id: string
-					terms_json: string
-					source: string
-					summary: string
-					model_used: string
-					updated_at: string
-				},
-				[]
-			>(
-				'SELECT dataset_id, terms_json, source, summary, model_used, updated_at FROM dataset_glossaries',
+			.query<Record<string, unknown>, []>(
+				'SELECT * FROM vocab_versions WHERE dataset_id IS NOT NULL AND is_active = 1',
 			)
 			.all()
 		const out: Record<string, DatasetGlossaryRecord> = {}
 		for (const row of rows) {
-			out[row.dataset_id] = {
-				datasetId: row.dataset_id,
-				terms: JSON.parse(row.terms_json || '[]') as string[],
-				source: row.source === 'ai' ? 'ai' : 'manual',
-				summary: row.summary ?? '',
-				modelUsed: row.model_used ?? '',
-				updatedAt: row.updated_at,
+			const v = this.mapVocabRow(row)
+			if (!v.datasetId) continue
+			out[v.datasetId] = {
+				datasetId: v.datasetId,
+				terms: v.terms,
+				source: v.source === 'ai' ? 'ai' : 'manual',
+				summary: v.summary,
+				modelUsed: v.modelUsed,
+				updatedAt: v.createdAt,
 			}
 		}
 		return out
 	}
 
 	getDatasetGlossary(datasetId: string): DatasetGlossaryRecord | null {
-		const row = this.db
-			.query<
-				{
-					dataset_id: string
-					terms_json: string
-					source: string
-					summary: string
-					model_used: string
-					updated_at: string
-				},
-				[string]
-			>(
-				'SELECT dataset_id, terms_json, source, summary, model_used, updated_at FROM dataset_glossaries WHERE dataset_id = ?',
-			)
-			.get(datasetId)
-		if (!row) return null
+		const v = this.getActiveVocabVersion(datasetId)
+		if (!v || !v.datasetId) return null
 		return {
-			datasetId: row.dataset_id,
-			terms: JSON.parse(row.terms_json || '[]') as string[],
-			source: row.source === 'ai' ? 'ai' : 'manual',
-			summary: row.summary ?? '',
-			modelUsed: row.model_used ?? '',
-			updatedAt: row.updated_at,
+			datasetId: v.datasetId,
+			terms: v.terms,
+			source: v.source === 'ai' ? 'ai' : 'manual',
+			summary: v.summary,
+			modelUsed: v.modelUsed,
+			updatedAt: v.createdAt,
 		}
 	}
 
 	upsertDatasetGlossary(input: {
 		datasetId: string
 		terms: readonly string[]
+		entries?: readonly SuiteGlossaryEntry[]
+		versionLabel?: string
 		source: 'ai' | 'manual'
 		summary?: string
 		modelUsed?: string
 	}): DatasetGlossaryRecord {
-		const seen = new Set<string>()
-		const terms: string[] = []
-		for (const raw of input.terms) {
-			const clean = raw.trim().replace(/\s+/g, ' ')
-			if (!clean || clean.length > 64) continue
-			const key = clean.toLowerCase()
-			if (seen.has(key)) continue
-			seen.add(key)
-			terms.push(clean)
-			if (terms.length >= SUITE_GLOSSARY_MAX_TERMS) break
-		}
-		const summary = (input.summary ?? '').trim().slice(0, 600)
-		const modelUsed = (input.modelUsed ?? '').trim().slice(0, 120)
-		const updatedAt = new Date().toISOString()
-		this.db
-			.query(
-				`INSERT INTO dataset_glossaries (dataset_id, terms_json, source, summary, model_used, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?)
-				 ON CONFLICT(dataset_id) DO UPDATE SET
-				   terms_json = excluded.terms_json,
-				   source = excluded.source,
-				   summary = excluded.summary,
-				   model_used = excluded.model_used,
-				   updated_at = excluded.updated_at`,
-			)
-			.run(input.datasetId, JSON.stringify(terms), input.source, summary, modelUsed, updatedAt)
-		this.writeSeq++
+		const saved = this.upsertVocabVersion({
+			datasetId: input.datasetId,
+			kind: 'suite_glossary',
+			terms: input.terms,
+			entries: input.entries,
+			versionLabel: input.versionLabel,
+			source: input.source,
+			summary: input.summary,
+			modelUsed: input.modelUsed,
+			setActive: true,
+		})
 		return {
 			datasetId: input.datasetId,
-			terms,
+			terms: saved.terms,
 			source: input.source,
-			summary,
-			modelUsed,
-			updatedAt,
+			summary: saved.summary,
+			modelUsed: saved.modelUsed,
+			updatedAt: saved.createdAt,
 		}
 	}
 
 	deleteDatasetGlossary(datasetId: string): boolean {
-		const res = this.db.query('DELETE FROM dataset_glossaries WHERE dataset_id = ?').run(datasetId)
+		const res = this.db
+			.query('UPDATE vocab_versions SET is_active = 0 WHERE dataset_id = ? AND is_active = 1')
+			.run(datasetId)
 		if (res.changes > 0) this.writeSeq++
 		return res.changes > 0
 	}
@@ -1957,14 +2475,24 @@ export class EvalDatabase {
 		return this.listExcludedRunIds()
 	}
 
-	getSemanticJudgmentMap(promptVersion?: string): Map<string, SemanticJudgmentRecord> {
-		const rows = promptVersion
-			? this.db
-					.query<Record<string, unknown>, [string]>(
-						'SELECT * FROM semantic_judgments WHERE prompt_version = ?',
-					)
-					.all(promptVersion)
-			: this.db.query<Record<string, unknown>, []>('SELECT * FROM semantic_judgments').all()
+	getSemanticJudgmentMap(
+		promptVersion?: string,
+		judgeModel?: string,
+	): Map<string, SemanticJudgmentRecord> {
+		const rows =
+			promptVersion && judgeModel
+				? this.db
+						.query<Record<string, unknown>, [string, string]>(
+							'SELECT * FROM semantic_judgments WHERE prompt_version = ? AND judge_model = ?',
+						)
+						.all(promptVersion, judgeModel)
+				: promptVersion
+					? this.db
+							.query<Record<string, unknown>, [string]>(
+								'SELECT * FROM semantic_judgments WHERE prompt_version = ?',
+							)
+							.all(promptVersion)
+					: this.db.query<Record<string, unknown>, []>('SELECT * FROM semantic_judgments').all()
 		const map = new Map<string, SemanticJudgmentRecord>()
 		for (const row of rows) {
 			const rec: SemanticJudgmentRecord = {
@@ -2204,18 +2732,21 @@ export class EvalDatabase {
 	}
 
 	private mapRunRow(row: Record<string, unknown>): EvalRunRecord {
+		const invokeConfig = JSON.parse(String(row.invoke_config_json)) as EvalInvokeConfig
+		const mode = row.mode as EvalMode
+		const fallbackParams = extractModelParams(invokeConfig, mode)
 		return {
 			runId: String(row.run_id),
 			datasetId: String(row.dataset_id),
 			providerId: String(row.provider_id),
-			mode: row.mode as EvalMode,
+			mode,
 			groupId: (row.group_id as string | null) ?? null,
 			selector: JSON.parse(String(row.selector_json)) as DatasetRunSelector,
 			selectedSampleCount: Number(row.selected_sample_count),
 			selectedSamplesSha256: String(row.selected_samples_sha256),
 			status: row.status as EvalRunStatus,
 			configFingerprint: String(row.config_fingerprint),
-			invokeConfig: JSON.parse(String(row.invoke_config_json)) as EvalInvokeConfig,
+			invokeConfig,
 			normalizerVersion: String(row.normalizer_version),
 			semanticJudgeVersion: (row.semantic_judge_version as string | null) ?? null,
 			envSnapshot: JSON.parse(String(row.env_snapshot_json)) as Record<string, unknown>,
@@ -2224,6 +2755,13 @@ export class EvalDatabase {
 			startedAt: String(row.started_at),
 			completedAt: (row.completed_at as string | null) ?? null,
 			scoredAt: (row.scored_at as string | null) ?? null,
+			modelParamsKey: row.model_params_key ? String(row.model_params_key) : fallbackParams.key,
+			modelParams: row.model_params_json
+				? (JSON.parse(String(row.model_params_json)) as Record<string, string | number | boolean>)
+				: fallbackParams.params,
+			vocabId: row.vocab_id ? String(row.vocab_id) : VOCAB_NONE_ID,
+			vocabProvenance: (row.vocab_provenance as VocabProvenance | undefined) ?? 'none',
+			isFullSuite: row.is_full_suite !== undefined ? Number(row.is_full_suite) > 0 : true,
 		}
 	}
 

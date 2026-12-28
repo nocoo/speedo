@@ -1,4 +1,5 @@
 import type { DatasetRunSelector, ManifestSample } from './dataset.ts'
+import type { RunDimensionRecord, VocabProvenance, VocabVersionRecord } from './dimensions.ts'
 import type {
 	BatchRawOutput,
 	EvalInvokeConfig,
@@ -83,6 +84,11 @@ export interface EvalRunRecord {
 	startedAt: string
 	completedAt: string | null
 	scoredAt: string | null
+	modelParamsKey?: string
+	modelParams?: Record<string, string | number | boolean>
+	vocabId?: string
+	vocabProvenance?: VocabProvenance
+	isFullSuite?: boolean
 }
 
 export interface EvalGroupRecord {
@@ -104,6 +110,8 @@ export interface RunSummaryItem {
 	provider?: ProviderDescriptor
 	overall: SliceAggregateRecord | null
 	slices: SliceAggregateRecord[]
+	dimensions?: Record<string, RunDimensionRecord>
+	vocab?: VocabVersionRecord | null
 }
 
 export interface EvaluatedSampleDetail {

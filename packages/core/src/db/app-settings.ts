@@ -20,6 +20,8 @@ import {
 	type RedactedAppSettings,
 	type SpeedoAppSettings,
 	type SuiteSourceConfig,
+	UMER_WEIGHT_PRESETS,
+	type UmerWeightConfig,
 } from '@speedo/shared'
 
 import {
@@ -797,6 +799,72 @@ export class AppSettingsStore {
 				: {}),
 		})
 		return true
+	}
+
+	listUmerPresets(): UmerWeightConfig[] {
+		const custom = this.listCustomUmerPresets()
+		return [...UMER_WEIGHT_PRESETS, ...custom]
+	}
+
+	listCustomUmerPresets(): UmerWeightConfig[] {
+		const row = this.db
+			.query<{ value_json: string }, []>(
+				"SELECT value_json FROM app_settings WHERE key = 'umer_presets'",
+			)
+			.get()
+		if (!row) return []
+		try {
+			const parsed = JSON.parse(row.value_json) as UmerWeightConfig[]
+			return Array.isArray(parsed) ? parsed : []
+		} catch {
+			return []
+		}
+	}
+
+	upsertCustomUmerPreset(input: UmerWeightConfig): UmerWeightConfig[] {
+		const id = input.id.trim().startsWith('custom:')
+			? input.id.trim()
+			: `custom:${input.id.trim() || randomBytes(4).toString('hex')}`
+		const cleanWeights: Record<string, number> = {}
+		let sum = 0
+		for (const [k, v] of Object.entries(input.weights)) {
+			if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+				cleanWeights[k] = Number(v.toFixed(4))
+				sum += v
+			}
+		}
+		if (sum <= 0) {
+			throw new Error('UMER preset weights must sum to a positive number')
+		}
+		const clean: UmerWeightConfig = {
+			id,
+			label: (input.label || id).trim().slice(0, 64),
+			weights: cleanWeights,
+			audioArbMode: input.audioArbMode === 'text_only' ? 'text_only' : 'prefer_available',
+			missingPolicy: input.missingPolicy === 'provisional' ? 'provisional' : 'strict',
+		}
+		const existing = this.listCustomUmerPresets().filter((p) => p.id !== id)
+		const next = [...existing, clean]
+		this.db
+			.query(
+				`INSERT INTO app_settings (key, value_json, updated_at)
+				 VALUES ('umer_presets', ?, ?)
+				 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+			)
+			.run(JSON.stringify(next), new Date().toISOString())
+		return this.listUmerPresets()
+	}
+
+	deleteCustomUmerPreset(id: string): UmerWeightConfig[] {
+		const next = this.listCustomUmerPresets().filter((p) => p.id !== id)
+		this.db
+			.query(
+				`INSERT INTO app_settings (key, value_json, updated_at)
+				 VALUES ('umer_presets', ?, ?)
+				 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+			)
+			.run(JSON.stringify(next), new Date().toISOString())
+		return this.listUmerPresets()
 	}
 
 	close(): void {

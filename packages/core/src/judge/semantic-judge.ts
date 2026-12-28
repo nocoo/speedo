@@ -12,6 +12,7 @@ import {
 } from '@speedo/shared'
 
 import type { EvalDatabase } from '../db/eval-db.ts'
+import { computeRunDimensions } from '../scoring/dimensions.ts'
 import { buildSliceAggregatesForRun } from '../scoring/engine.ts'
 import { normalizeFormatted, NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import {
@@ -509,13 +510,23 @@ export async function judgeRunSemantics(params: {
 		batchWallMs: run.batchWallMs,
 		semanticPromptVersion: promptVersion,
 	})
+	const semDimensions = computeRunDimensions({
+		runId: params.runId,
+		sampleScores: updatedScores,
+		samplesById,
+		dimensions: ['sem_mer'],
+		semanticPromptVersion: promptVersion,
+		judgeModel,
+	})
 
-	params.evalDb.replaceRunScores(
-		params.runId,
-		run.normalizerVersion || NORMALIZER_VERSION,
-		updatedScores,
+	params.evalDb.patchRunSampleExtMetricsAndDimensions({
+		runId: params.runId,
+		sampleScores: updatedScores,
 		sliceAggregates,
-	)
+		dimensionId: 'sem_mer',
+		dimensionRecords: semDimensions,
+		semanticJudgeVersion: promptVersion,
+	})
 
 	const allSlice = sliceAggregates.find((a) => a.sliceKey === 'ALL')
 	const ext = allSlice?.extMetrics

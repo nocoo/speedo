@@ -54,6 +54,7 @@ import {
 } from '../dataset/loader.ts'
 import { AppSettingsStore, resolveLarkyMaiCredentials } from '../db/app-settings.ts'
 import { EvalDatabase } from '../db/eval-db.ts'
+import { migrateLiveDatabaseV7ToV8 } from '../db/migrate-v8.ts'
 import {
 	importBatchTracesBundle,
 	mergeStoredProviderDescriptors,
@@ -64,6 +65,7 @@ import { extractDatasetGlossary } from '../judge/glossary-extractor.ts'
 import { judgeRunSemantics } from '../judge/semantic-judge.ts'
 import { analyzeBadCases } from '../scoring/bad-cases.ts'
 import { buildCompareRunsResponse } from '../scoring/compare.ts'
+import { computeRunDimensions } from '../scoring/dimensions.ts'
 import { NORMALIZER_VERSION } from '../scoring/normalizer.ts'
 import { SEMANTIC_JUDGE_PROMPT_VERSION } from '../scoring/semantic.ts'
 import { createSpeedoServer } from '../server/app.ts'
@@ -279,6 +281,28 @@ export async function runSpeedoCli(rawArgs: string[], deps?: CliRuntimeDeps): Pr
 			})
 		case 'arbitrate':
 			return handleArbitrate(restArgs, {
+				suiteSources: loadSuiteSources(),
+				appDbPath,
+				evalDbPath,
+				env,
+				mockEnabled,
+				fetchImpl,
+				write,
+			})
+		case 'migrate-v8':
+			return handleMigrateV8(restArgs, {
+				suiteSources: loadSuiteSources(),
+				evalDbPath,
+				write,
+			})
+		case 'vocab':
+			return handleVocab(restArgs, {
+				suiteSources: loadSuiteSources(),
+				evalDbPath,
+				write,
+			})
+		case 'eval-dim':
+			return handleEvalDim(restArgs, {
 				suiteSources: loadSuiteSources(),
 				appDbPath,
 				evalDbPath,
@@ -2420,6 +2444,163 @@ function splitCsv(raw: string): string[] {
 		.filter(Boolean)
 }
 
+function handleMigrateV8(
+	args: string[],
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		evalDbPath: string
+		write: (s: string) => void
+	},
+): void {
+	const { values } = parseArgs({
+		args,
+		options: {
+			'dry-run': { type: 'boolean', default: false },
+			'backup-dir': { type: 'string' },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+	})
+	const report = migrateLiveDatabaseV7ToV8({
+		dbPath: ctx.evalDbPath,
+		datasetsRoot: ctx.suiteSources,
+		backupDir: values['backup-dir'],
+		dryRun: values['dry-run'],
+	})
+	if (values.json) {
+		ctx.write(JSON.stringify(report, null, 2))
+		return
+	}
+	ctx.write(
+		`[migrate-v8${report.dryRun ? ' dry-run' : ''}] user_version=${report.userVersionAfter} runs=${report.totalRuns} slices=${report.totalSlices} vocabs=${report.vocabVersionsCreated} dims=${report.dimensionsWritten}`,
+	)
+	if (!report.dryRun) {
+		ctx.write(
+			`  parity: judged=${report.judgedRunsVerified} (maxUmerDelta=${report.maxUmerParityDelta}) nullMer=${report.nullMerRunsVerified} (maxRuleDelta=${report.maxRuleMerParityDelta}) orphansPruned=${report.orphanExclusionsRemoved.length}`,
+		)
+		if (report.backupPath) ctx.write(`  backup: ${report.backupPath}`)
+	}
+}
+
+function handleVocab(
+	args: string[],
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		evalDbPath: string
+		write: (s: string) => void
+	},
+): void {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			dataset: { type: 'string' },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+	})
+	const action = positionals[0] ?? 'ls'
+	if (action !== 'ls' && action !== 'list') {
+		throw new Error(`Unknown vocab subcommand '${action}'. Use 'vocab ls [datasetId]'.`)
+	}
+	const datasetId = values.dataset ?? positionals[1]
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	try {
+		const versions = evalDb.listVocabVersions(datasetId)
+		if (values.json) {
+			ctx.write(JSON.stringify(versions, null, 2))
+			return
+		}
+		if (versions.length === 0) {
+			ctx.write('No vocabulary versions found.')
+			return
+		}
+		for (const v of versions) {
+			const activeTag = v.isActive ? ' [ACTIVE]' : ''
+			const langTag = v.hasLangBuckets ? ' [lang-bucketed]' : ''
+			ctx.write(
+				`${(v.datasetId ?? '(global)').padEnd(32)} | ${v.versionLabel.padEnd(14)} | ${String(v.termCount).padStart(4)}t | ${v.vocabId.slice(0, 28)}${activeTag}${langTag}`,
+			)
+		}
+	} finally {
+		evalDb.close()
+	}
+}
+
+async function handleEvalDim(
+	args: string[],
+	ctx: {
+		suiteSources: SuiteSourceInput[]
+		appDbPath: string
+		evalDbPath: string
+		env: Record<string, string | undefined>
+		mockEnabled: boolean
+		fetchImpl: typeof globalThis.fetch
+		write: (s: string) => void
+	},
+): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args,
+		options: {
+			'run-id': { type: 'string' },
+			dataset: { type: 'string' },
+			all: { type: 'boolean', default: false },
+			'batch-size': { type: 'string' },
+			json: { type: 'boolean', default: false },
+		},
+		allowPositionals: true,
+	})
+	const dimId = positionals[0]
+	if (dimId !== 'rule_mer' && dimId !== 'sem_mer') {
+		throw new Error(
+			`Unsupported dimension '${dimId ?? ''}'. Supported dimensions: rule_mer, sem_mer`,
+		)
+	}
+	if (dimId === 'sem_mer') {
+		const forwardArgs: string[] = []
+		if (values['run-id']) forwardArgs.push('--run-id', values['run-id'])
+		if (values.dataset) forwardArgs.push('--dataset', values.dataset)
+		if (values.all) forwardArgs.push('--all')
+		if (values['batch-size']) forwardArgs.push('--batch-size', values['batch-size'])
+		if (values.json) forwardArgs.push('--json')
+		return handleJudgeSemantic(forwardArgs, ctx)
+	}
+
+	const evalDb = new EvalDatabase(ctx.evalDbPath)
+	try {
+		const runs = values['run-id']
+			? [evalDb.getRun(values['run-id'])].filter((r): r is NonNullable<typeof r> => Boolean(r))
+			: values.all || Boolean(values.dataset)
+				? evalDb.listRuns().filter((r) => !values.dataset || r.datasetId === values.dataset)
+				: []
+		if (runs.length === 0) {
+			throw new Error('Specify --run-id <id>, --dataset <id>, or --all')
+		}
+		const updated: Array<{ runId: string; value: number | null; slices: number }> = []
+		for (const run of runs) {
+			const bundle = loadDatasetBundle(ctx.suiteSources, run.datasetId)
+			const samplesById = new Map(bundle.samples.map((s) => [s.sampleId, s]))
+			const scores = evalDb.getSampleScores(run.runId)
+			const dims = computeRunDimensions({
+				runId: run.runId,
+				sampleScores: scores,
+				samplesById,
+				dimensions: ['rule_mer'],
+				normalizerVersion: run.normalizerVersion || NORMALIZER_VERSION,
+			})
+			evalDb.upsertRunDimensions(run.runId, 'rule_mer', dims)
+			const allDim = dims.find((d) => d.sliceKey === 'ALL')
+			updated.push({ runId: run.runId, value: allDim?.value ?? null, slices: dims.length })
+		}
+		if (values.json) {
+			ctx.write(JSON.stringify({ dimensionId: 'rule_mer', updated }, null, 2))
+			return
+		}
+		ctx.write(`[eval-dim] rule_mer recomputed for ${updated.length} run(s) (0 ASR calls)`)
+	} finally {
+		evalDb.close()
+	}
+}
+
 function buildHelpText(): string {
 	return `Speedo CLI — Local Dual-Track ASR Evaluation Workbench
 
@@ -2445,6 +2626,9 @@ Commands (append --json on read/write commands for machine-readable JSON):
   align [options]                 Enrich Suite wordAlignments via Kiwy Qwen3-ForcedAligner (--dataset <id> | --all, --dry-run, --rescore)
   judge-semantic [options]        Run Magpie semantic adjudicator (--run-id <id> | --dataset <id> | --all | --stats)
   arbitrate [options]             Run Decision 2 audio arbitration (--run-id <id> [--sample-id <id>] [--scope disputed|dirty_gt|critical|non_speech|all] [--stats])
+  vocab [ls [datasetId]]          List immutable vocabulary versions across suites and custom lists
+  eval-dim <rule_mer|sem_mer>     Compute a single independent dimension on existing runs (0 ASR calls; --run-id <id> | --dataset <id> | --all)
+  migrate-v8 [--dry-run]          Safe WAL-locked v7 -> v8 clone-and-swap migration with backup & 100% parity check
   exclude <runId> [--undo]        Exclude or re-include a run from model scorecard & leaderboard
   compare --dataset <id>          Multi-model comparison matrix on a Suite (--mode batch|streaming)
   compare <runA> <runB>           Paired 2-run statistical comparison with Bootstrap 95% CI

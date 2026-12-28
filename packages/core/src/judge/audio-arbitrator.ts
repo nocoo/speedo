@@ -18,8 +18,9 @@ import {
 } from '@speedo/shared'
 
 import type { EvalDatabase } from '../db/eval-db.ts'
+import { computeRunDimensions } from '../scoring/dimensions.ts'
 import { buildSliceAggregatesForRun } from '../scoring/engine.ts'
-import { normalizeFormatted, NORMALIZER_VERSION } from '../scoring/normalizer.ts'
+import { normalizeFormatted } from '../scoring/normalizer.ts'
 import { computeAudioArbitrationHash } from '../scoring/semantic.ts'
 import type { FetchLike } from './semantic-judge.ts'
 
@@ -593,13 +594,22 @@ export async function arbitrateRunAudio(params: {
 		batchWallMs: run.batchWallMs,
 		semanticPromptVersion: run.semanticJudgeVersion ?? undefined,
 	})
+	const semDimensions = computeRunDimensions({
+		runId: params.runId,
+		sampleScores: updatedScores,
+		samplesById,
+		dimensions: ['sem_mer'],
+		semanticPromptVersion: run.semanticJudgeVersion ?? undefined,
+	})
 
-	params.evalDb.replaceRunScores(
-		params.runId,
-		run.normalizerVersion || NORMALIZER_VERSION,
-		updatedScores,
+	params.evalDb.patchRunSampleExtMetricsAndDimensions({
+		runId: params.runId,
+		sampleScores: updatedScores,
 		sliceAggregates,
-	)
+		dimensionId: 'sem_mer',
+		dimensionRecords: semDimensions,
+		semanticJudgeVersion: run.semanticJudgeVersion ?? undefined,
+	})
 
 	const updatedBySample = new Map(updatedScores.map((s) => [s.sampleId, s]))
 	let overriddenCount = 0

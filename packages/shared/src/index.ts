@@ -1,6 +1,7 @@
 export * from './ai.ts'
 export * from './api.ts'
 export * from './dataset.ts'
+export * from './dimensions.ts'
 export * from './provider.ts'
 export * from './run.ts'
 export * from './scoring.ts'
