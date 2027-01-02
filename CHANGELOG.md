@@ -5,6 +5,13 @@ All notable changes to Speedo are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.4.1] - 2027-01-02
+
+### Changed
+
+- **Basalt 3.10.5 Upgrade & Mobile Safari Responsive Shell**: Upgraded `@nocoo/basalt` from `^3.10.0` to `^3.10.5`, added light/dark `theme-color` (`#f2f2f2`/`#131313`) and L0 root `html` immersion styling (`min-height: 100%`), migrated `AppFrame` from `layout="workspace"` to default responsive `<AppShell>` with mobile `<SidebarDrawer>`, `<AppHeaderMenuButton>`, `<SidebarToggle mode="dismiss" />` (`en`/`zh` i18n parity), direct-child `<ContentIsland>`, and dual desktop/mobile scroll restoration (`af795bb`).
+- **SheetBody & 6-Zone Polish**: Migrated `ModelsView` right inspector drawer to `<SheetBody>` without `p-0` overrides, stripped 29 redundant `shrink-0 whitespace-nowrap` classes while adding `shrink whitespace-normal` to multi-line card/list buttons, snapped off-4px spacing tokens to the 4px ladder, lifted `LayerCard.Empty` out of `LayerCard.Body` to avoid double padding, added `grid-cols-1` + `min-w-0` across all responsive/bare grids and `col-span-*` items, and wrapped wide multi-option `ToggleGroup` toolbars in `ScrollableControl` so all 16 STT/TTS routes pass WebKit zero-overflow verification down to `320x568` (`af795bb`).
+
 ## [v0.4.0] - 2026-12-29
 
 ### Added

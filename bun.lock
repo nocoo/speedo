@@ -11,18 +11,18 @@
     },
     "packages/core": {
       "name": "@speedo/core",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "dependencies": {
         "@speedo/shared": "workspace:*",
       },
     },
     "packages/shared": {
       "name": "@speedo/shared",
-      "version": "0.4.0",
+      "version": "0.4.1",
     },
     "packages/web": {
       "name": "@speedo/web",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "dependencies": {
         "@nocoo/basalt": "^3.10.5",
         "@speedo/shared": "workspace:*",
