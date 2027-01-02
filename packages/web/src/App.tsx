@@ -178,6 +178,15 @@ export function App() {
 		islandElRef.current = el
 	}, [])
 
+	const getCurrentScrollTop = useCallback(() => {
+		const el = islandElRef.current
+		if (el) {
+			const overflowY = window.getComputedStyle(el).overflowY
+			if (overflowY === 'auto' || overflowY === 'scroll') return el.scrollTop
+		}
+		return window.scrollY
+	}, [])
+
 	const navigate = useCallback(
 		(
 			next: NavigationState,
@@ -202,7 +211,7 @@ export function App() {
 			}
 
 			const prevEntryId = historyStateRef.current.entryId
-			scrollPositionsRef.current.set(prevEntryId, islandElRef.current?.scrollTop ?? 0)
+			scrollPositionsRef.current.set(prevEntryId, getCurrentScrollTop())
 
 			if (currentUrl === nextUrl) {
 				navRef.current = next
@@ -237,7 +246,7 @@ export function App() {
 			setNav(next)
 			setScrollIntent((prev) => ({ seq: prev.seq + 1, mode: 'top' }))
 		},
-		[],
+		[getCurrentScrollTop],
 	)
 
 	const syncUrl = useCallback(
@@ -265,10 +274,7 @@ export function App() {
 				label: resolved.label,
 				onClick: () => {
 					if (resolved.useBrowserBack) {
-						scrollPositionsRef.current.set(
-							historyStateRef.current.entryId,
-							islandElRef.current?.scrollTop ?? 0,
-						)
+						scrollPositionsRef.current.set(historyStateRef.current.entryId, getCurrentScrollTop())
 						window.history.back()
 					} else {
 						navigate(resolved.fallbackTarget)
@@ -276,7 +282,7 @@ export function App() {
 				},
 			}
 		},
-		[historyState, locale, navigate],
+		[getCurrentScrollTop, historyState, locale, navigate],
 	)
 
 	const navigateRef = useRef(navigate)
@@ -380,10 +386,7 @@ export function App() {
 
 	useEffect(() => {
 		const onPopState = (event: PopStateEvent) => {
-			scrollPositionsRef.current.set(
-				historyStateRef.current.entryId,
-				islandElRef.current?.scrollTop ?? 0,
-			)
+			scrollPositionsRef.current.set(historyStateRef.current.entryId, getCurrentScrollTop())
 			const nextNav = parseNavigationLocation(window.location.pathname, window.location.search)
 			const restoredState = parseHistoryState(event.state) ?? {
 				entryId: nextEntryIdRef.current++,
@@ -398,7 +401,7 @@ export function App() {
 		}
 		window.addEventListener('popstate', onPopState)
 		return () => window.removeEventListener('popstate', onPopState)
-	}, [])
+	}, [getCurrentScrollTop])
 
 	useEffect(() => {
 		return subscribeRunEvents((ev) => {

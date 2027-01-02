@@ -98,21 +98,21 @@ export function UmerWeightPopover({
 					<span>{t('leaderboard.umer.triggerLabel', { weights: weightSummary })}</span>
 					{value.audioArbMode === 'text_only' ? (
 						<span
-							className={`rounded-basalt-sm border px-1.5 py-0 text-basalt-xs ${TAG_COLORS.info.className}`}
+							className={`rounded-basalt-sm border px-2 py-0 text-basalt-xs ${TAG_COLORS.info.className}`}
 						>
 							Text
 						</span>
 					) : null}
 					{value.missingPolicy === 'provisional' ? (
 						<span
-							className={`rounded-basalt-sm border px-1.5 py-0 text-basalt-xs ${TAG_COLORS.amber.className}`}
+							className={`rounded-basalt-sm border px-2 py-0 text-basalt-xs ${TAG_COLORS.amber.className}`}
 						>
 							Est
 						</span>
 					) : null}
 				</Button>
 			</PopoverTrigger>
-			<PopoverContent align="start" className="w-80 space-y-3 p-4">
+			<PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] space-y-3 p-4">
 				<div className="space-y-1">
 					<div className="text-basalt-sm font-semibold text-basalt-foreground">
 						{t('leaderboard.umer.title')}
@@ -123,21 +123,20 @@ export function UmerWeightPopover({
 				</div>
 
 				{/* Presets */}
-				<div className="space-y-1.5">
+				<div className="space-y-2">
 					<div className="text-basalt-xs font-medium text-basalt-muted-foreground">
 						{t('leaderboard.umer.presets')}
 					</div>
-					<div className="flex flex-wrap gap-1.5">
+					<div className="flex flex-wrap gap-2">
 						{allPresets.map((preset) => {
 							const active = value.id === preset.id
 							const isCustom = !BUILTIN_IDS.has(preset.id)
 							return (
-								<div key={preset.id} className="inline-flex items-center gap-0.5">
+								<div key={preset.id} className="inline-flex items-center gap-1">
 									<Button
 										type="button"
 										size="sm"
 										variant={active ? 'default' : 'outline'}
-										className="h-7 px-2 text-basalt-xs"
 										onClick={() => onChange(preset)}
 									>
 										{preset.label}
@@ -145,9 +144,9 @@ export function UmerWeightPopover({
 									{isCustom ? (
 										<Button
 											type="button"
-											size="sm"
+											size="icon-sm"
 											variant="ghost"
-											className="size-7 p-0 text-basalt-muted-foreground hover:text-basalt-danger"
+											className="text-basalt-muted-foreground hover:text-basalt-danger"
 											aria-label={t('leaderboard.umer.deletePresetAria', {
 												label: preset.label,
 											})}
@@ -179,7 +178,7 @@ export function UmerWeightPopover({
 				</div>
 
 				{/* Audio Arb Mode */}
-				<div className="space-y-1.5">
+				<div className="space-y-2">
 					<div className="text-basalt-xs font-medium text-basalt-muted-foreground">
 						{t('leaderboard.umer.audioArbLabel')}
 					</div>
@@ -203,7 +202,7 @@ export function UmerWeightPopover({
 				</div>
 
 				{/* Missing Policy */}
-				<div className="space-y-1.5">
+				<div className="space-y-2">
 					<div className="text-basalt-xs font-medium text-basalt-muted-foreground">
 						{t('leaderboard.umer.missingPolicyLabel')}
 					</div>
@@ -243,7 +242,6 @@ export function UmerWeightPopover({
 							type="button"
 							size="sm"
 							variant="secondary"
-							className="shrink-0 whitespace-nowrap"
 							disabled={saving || !draftName.trim()}
 							onClick={() => void handleSavePreset()}
 						>

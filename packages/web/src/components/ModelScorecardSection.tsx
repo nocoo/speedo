@@ -250,7 +250,7 @@ export function ModelScorecardSection({
 
 	return (
 		<div className="grid grid-cols-1 items-stretch gap-basalt-layout xl:grid-cols-12">
-			<LayerCard className="h-full xl:col-span-5">
+			<LayerCard className="h-full min-w-0 xl:col-span-5">
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>{t('models.scorecard.ui.radarTitle')}</LayerCard.Title>
@@ -283,15 +283,14 @@ export function ModelScorecardSection({
 						</Select>
 					) : null}
 				</LayerCard.Header>
-				<LayerCard.Body className="flex flex-1 flex-col justify-between gap-3">
-					{overallScore5 === null || radarData.length === 0 ? (
-						<div className="flex flex-1 items-center justify-center">
-							<LayerCard.Empty
-								title={t('models.scorecard.ui.noScoredTitle')}
-								description={t('models.scorecard.ui.noScoredDesc')}
-							/>
-						</div>
-					) : (
+				{overallScore5 === null || radarData.length === 0 ? (
+					<LayerCard.Empty
+						className="flex-1"
+						title={t('models.scorecard.ui.noScoredTitle')}
+						description={t('models.scorecard.ui.noScoredDesc')}
+					/>
+				) : (
+					<LayerCard.Body className="flex flex-1 flex-col justify-between gap-3">
 						<>
 							<ChartFrame
 								ariaLabel={t('models.scorecard.ui.radarAria')}
@@ -450,11 +449,11 @@ export function ModelScorecardSection({
 								</div>
 							) : null}
 						</>
-					)}
-				</LayerCard.Body>
+					</LayerCard.Body>
+				)}
 			</LayerCard>
 
-			<LayerCard className="h-full xl:col-span-7">
+			<LayerCard className="h-full min-w-0 xl:col-span-7">
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>{t('models.scorecard.ui.metricsTitle')}</LayerCard.Title>
@@ -634,7 +633,7 @@ export function ModelScorecardSection({
 			</LayerCard>
 
 			{gapBars.length > 0 ? (
-				<LayerCard className="xl:col-span-12">
+				<LayerCard className="min-w-0 xl:col-span-12">
 					<LayerCard.Header divided>
 						<div className="flex flex-wrap items-center gap-2">
 							<LayerCard.Title>{t('models.scorecard.ui.gapTitle')}</LayerCard.Title>

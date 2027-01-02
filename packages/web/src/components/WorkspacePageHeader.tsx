@@ -67,7 +67,9 @@ export function WorkspacePageHeader({
 						</h1>
 					</div>
 					{actions ? (
-						<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
+						<div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+							{actions}
+						</div>
 					) : null}
 				</div>
 
@@ -84,7 +86,9 @@ export function WorkspacePageHeader({
 				) : null}
 			</div>
 
-			{filters ? <div className="flex flex-wrap items-center gap-3">{filters}</div> : null}
+			{filters ? (
+				<div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">{filters}</div>
+			) : null}
 		</header>
 	)
 }

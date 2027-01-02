@@ -3,6 +3,7 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import {
 	Sheet,
+	SheetBody,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
@@ -19,6 +20,7 @@ import { ListPager } from '../components/ListPager.tsx'
 import { CountPill, InfoBadge, MerBadge, MetricPill } from '../components/MetricBadges.tsx'
 import { ModelDetailView } from '../components/ModelDetailView.tsx'
 import { ModelInspectorPanel } from '../components/ModelInspectorPanel.tsx'
+import { ScrollableControl } from '../components/ScrollableControl.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
@@ -233,7 +235,7 @@ export function ModelsView({
 							type="button"
 							size="sm"
 							variant="link"
-							className="h-auto min-h-0 max-w-full justify-start p-0 text-left font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
+							className="h-auto min-h-0 max-w-full shrink justify-start whitespace-normal p-0 text-left font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
 							onClick={() => onSelectModelPage(e.provider.providerId)}
 						>
 							<span className="truncate">{e.provider.displayName}</span>
@@ -597,7 +599,7 @@ export function ModelsView({
 								setPage(1)
 							}}
 							placeholder={t('models.catalog.filter.searchPlaceholder')}
-							className="min-w-52 flex-1"
+							className="w-full min-w-0 flex-1 sm:min-w-52"
 						/>
 						<Select
 							value={filter.vendorId}
@@ -679,96 +681,106 @@ export function ModelsView({
 						</ToggleGroup>
 					</div>
 
-					<div className="flex flex-wrap items-center justify-between gap-2">
-						<div className="flex flex-wrap items-center gap-2">
-							<ToggleGroup
-								type="single"
-								value={filter.location}
-								onValueChange={(v) => {
-									if (v) {
-										setFilter((prev) => ({ ...prev, location: v as ModelLocationFilter }))
+					<div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+						<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+							<ScrollableControl>
+								<ToggleGroup
+									type="single"
+									value={filter.location}
+									onValueChange={(v) => {
+										if (v) {
+											setFilter((prev) => ({ ...prev, location: v as ModelLocationFilter }))
+											setPage(1)
+										}
+									}}
+								>
+									<ToggleGroupItem value="all">
+										{t('models.catalog.filter.locationAll')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="cloud">
+										{t('models.catalog.filter.locationCloud')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="local">
+										{t('models.catalog.filter.locationLocal')}
+									</ToggleGroupItem>
+								</ToggleGroup>
+							</ScrollableControl>
+							<ScrollableControl>
+								<ToggleGroup
+									type="single"
+									value={filter.track}
+									onValueChange={(v) => {
+										if (v) {
+											setFilter((prev) => ({ ...prev, track: v as ModelTrackFilter }))
+											setPage(1)
+										}
+									}}
+								>
+									<ToggleGroupItem value="all">
+										{t('models.catalog.filter.trackAll')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="batch">
+										{t('models.catalog.filter.trackBatch')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="streaming">
+										{t('models.catalog.filter.trackStreaming')}
+									</ToggleGroupItem>
+								</ToggleGroup>
+							</ScrollableControl>
+							<ScrollableControl>
+								<ToggleGroup
+									type="multiple"
+									value={filter.features}
+									onValueChange={(next) => {
+										setFilter((prev) => ({ ...prev, features: next as ModelFeatureFilter[] }))
 										setPage(1)
-									}
-								}}
-							>
-								<ToggleGroupItem value="all">
-									{t('models.catalog.filter.locationAll')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="cloud">
-									{t('models.catalog.filter.locationCloud')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="local">
-									{t('models.catalog.filter.locationLocal')}
-								</ToggleGroupItem>
-							</ToggleGroup>
-							<ToggleGroup
-								type="single"
-								value={filter.track}
-								onValueChange={(v) => {
-									if (v) {
-										setFilter((prev) => ({ ...prev, track: v as ModelTrackFilter }))
-										setPage(1)
-									}
-								}}
-							>
-								<ToggleGroupItem value="all">{t('models.catalog.filter.trackAll')}</ToggleGroupItem>
-								<ToggleGroupItem value="batch">
-									{t('models.catalog.filter.trackBatch')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="streaming">
-									{t('models.catalog.filter.trackStreaming')}
-								</ToggleGroupItem>
-							</ToggleGroup>
-							<ToggleGroup
-								type="multiple"
-								value={filter.features}
-								onValueChange={(next) => {
-									setFilter((prev) => ({ ...prev, features: next as ModelFeatureFilter[] }))
-									setPage(1)
-								}}
-							>
-								<ToggleGroupItem value="diarization">
-									{t('models.catalog.filter.featureDiarization')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="wordTimestamps">
-									{t('models.catalog.filter.featureWordTs')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="hotwords">
-									{t('models.catalog.filter.featureHotwords')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="codeSwitching">
-									{t('models.catalog.filter.featureCodeSwitch')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="cleanMode">
-									{t('models.catalog.filter.featureClean')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="telephony8k">
-									{t('models.catalog.filter.feature8k')}
-								</ToggleGroupItem>
-							</ToggleGroup>
-							<ToggleGroup
-								type="single"
-								value={filter.status}
-								onValueChange={(v) => {
-									if (v) {
-										setFilter((prev) => ({ ...prev, status: v as ModelStatusFilter }))
-										setPage(1)
-									}
-								}}
-							>
-								<ToggleGroupItem value="all">
-									{t('models.catalog.filter.statusAll')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="ready">
-									{t('models.catalog.filter.statusReady')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="setup">
-									{t('models.catalog.filter.statusSetup')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="evaluated">
-									{t('models.catalog.filter.statusEvaluated')}
-								</ToggleGroupItem>
-							</ToggleGroup>
+									}}
+								>
+									<ToggleGroupItem value="diarization">
+										{t('models.catalog.filter.featureDiarization')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="wordTimestamps">
+										{t('models.catalog.filter.featureWordTs')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="hotwords">
+										{t('models.catalog.filter.featureHotwords')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="codeSwitching">
+										{t('models.catalog.filter.featureCodeSwitch')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="cleanMode">
+										{t('models.catalog.filter.featureClean')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="telephony8k">
+										{t('models.catalog.filter.feature8k')}
+									</ToggleGroupItem>
+								</ToggleGroup>
+							</ScrollableControl>
+							<ScrollableControl>
+								<ToggleGroup
+									type="single"
+									value={filter.status}
+									onValueChange={(v) => {
+										if (v) {
+											setFilter((prev) => ({ ...prev, status: v as ModelStatusFilter }))
+											setPage(1)
+										}
+									}}
+								>
+									<ToggleGroupItem value="all">
+										{t('models.catalog.filter.statusAll')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="ready">
+										{t('models.catalog.filter.statusReady')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="setup">
+										{t('models.catalog.filter.statusSetup')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="evaluated">
+										{t('models.catalog.filter.statusEvaluated')}
+									</ToggleGroupItem>
+								</ToggleGroup>
+							</ScrollableControl>
 						</div>
 
 						<div className="flex items-center gap-2">
@@ -843,8 +855,8 @@ export function ModelsView({
 								const isInspected = inspectedEntry?.provider.providerId === provider.providerId
 								const pr = probes[provider.providerId]
 								return (
-									<LayerCard key={provider.providerId} outlined={isInspected}>
-										<LayerCard.Header divided className="items-center gap-3">
+									<LayerCard key={provider.providerId} outlined={isInspected} className="min-w-0">
+										<LayerCard.Header divided className="gap-3">
 											<div className="flex min-w-0 flex-1 items-center gap-3">
 												<div className="flex size-9 shrink-0 items-center justify-center rounded-basalt-md border border-basalt-border/60 bg-basalt-background/60">
 													<VendorLogo
@@ -863,7 +875,7 @@ export function ModelsView({
 														type="button"
 														size="sm"
 														variant="link"
-														className="h-auto min-h-0 max-w-full justify-start p-0 text-left text-basalt-base font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
+														className="h-auto min-h-0 max-w-full shrink justify-start whitespace-normal p-0 text-left text-basalt-base font-semibold leading-snug text-basalt-foreground hover:text-basalt-primary hover:underline"
 														onClick={() => onSelectModelPage(provider.providerId)}
 													>
 														<span className="truncate">{provider.displayName}</span>
@@ -1058,7 +1070,7 @@ export function ModelsView({
 											</div>
 										</LayerCard.Body>
 
-										<LayerCard.Footer className="flex flex-wrap items-center justify-between gap-2">
+										<LayerCard.Footer className="justify-between gap-2">
 											<div className="flex items-center gap-2">
 												<Button
 													type="button"
@@ -1124,10 +1136,10 @@ export function ModelsView({
 					if (!open) setInspectedProviderId(null)
 				}}
 			>
-				<SheetContent side="right" className="w-full gap-0 overflow-hidden p-0 sm:max-w-xl sm:p-0">
+				<SheetContent side="right" className="w-full sm:max-w-xl">
 					{inspectedEntry ? (
 						<>
-							<SheetHeader className="border-b border-basalt-border/70 px-basalt-card py-basalt-card pe-12 sm:px-basalt-card-lg sm:py-basalt-card sm:pe-12">
+							<SheetHeader className="border-b border-basalt-border/70 pb-basalt-card">
 								<div className="flex items-start justify-between gap-3">
 									<div className="flex min-w-0 items-start gap-3">
 										<VendorLogo
@@ -1197,7 +1209,7 @@ export function ModelsView({
 									</Button>
 								</div>
 							</SheetHeader>
-							<div className="min-h-0 flex-1 overflow-y-auto p-basalt-card sm:px-basalt-card-lg sm:py-basalt-card">
+							<SheetBody>
 								<ModelInspectorPanel
 									key={inspectedEntry.provider.providerId}
 									entry={inspectedEntry}
@@ -1215,7 +1227,7 @@ export function ModelsView({
 										onOpenRunDetail(runId)
 									}}
 								/>
-							</div>
+							</SheetBody>
 						</>
 					) : null}
 				</SheetContent>

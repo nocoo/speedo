@@ -131,7 +131,7 @@ export function AiInsightCard({
 						variant="ghost"
 						size="sm"
 						aria-expanded={expanded}
-						className="h-auto gap-2 text-left"
+						className="h-auto min-w-0 shrink gap-2 whitespace-normal text-left"
 						onClick={() => setExpanded((prev) => !prev)}
 					>
 						{expanded ? (

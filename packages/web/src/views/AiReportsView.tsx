@@ -24,6 +24,7 @@ import {
 	RunSelectOption,
 	SimpleMarkdownView,
 } from '../components/MetricBadges.tsx'
+import { ScrollableControl } from '../components/ScrollableControl.tsx'
 import {
 	Select,
 	SelectContent,
@@ -187,37 +188,39 @@ export function AiReportsView({
 					</Button>
 				}
 				filters={
-					<div className="flex w-full flex-wrap items-center gap-3">
-						<ToggleGroup
-							type="single"
-							value={scope}
-							onValueChange={(v) => {
-								if (v === 'run' || v === 'group' || v === 'model' || v === 'suite') {
-									setScope(v)
-									const nextTarget =
-										v === 'group'
-											? (groups[0]?.groupId ?? '')
-											: v === 'model'
-												? (evaluatedProviders[0]?.providerId ?? '')
-												: v === 'suite'
-													? (datasets[0]?.datasetId ?? '')
-													: (runs[0]?.run.runId ?? '')
-									setTargetId(nextTarget)
-									syncAiUrl(v, nextTarget, selectedEvalId)
-								}
-							}}
-						>
-							<ToggleGroupItem value="run">{t('ai.scope.singleRun')}</ToggleGroupItem>
-							<ToggleGroupItem value="group" disabled={groups.length === 0}>
-								{t('ai.scope.group', { count: groups.length })}
-							</ToggleGroupItem>
-							<ToggleGroupItem value="model" disabled={evaluatedProviders.length === 0}>
-								{t('ai.scope.model', { count: evaluatedProviders.length })}
-							</ToggleGroupItem>
-							<ToggleGroupItem value="suite" disabled={datasets.length === 0}>
-								{t('ai.scope.suite', { count: datasets.length })}
-							</ToggleGroupItem>
-						</ToggleGroup>
+					<div className="flex w-full min-w-0 flex-wrap items-center gap-3">
+						<ScrollableControl>
+							<ToggleGroup
+								type="single"
+								value={scope}
+								onValueChange={(v) => {
+									if (v === 'run' || v === 'group' || v === 'model' || v === 'suite') {
+										setScope(v)
+										const nextTarget =
+											v === 'group'
+												? (groups[0]?.groupId ?? '')
+												: v === 'model'
+													? (evaluatedProviders[0]?.providerId ?? '')
+													: v === 'suite'
+														? (datasets[0]?.datasetId ?? '')
+														: (runs[0]?.run.runId ?? '')
+										setTargetId(nextTarget)
+										syncAiUrl(v, nextTarget, selectedEvalId)
+									}
+								}}
+							>
+								<ToggleGroupItem value="run">{t('ai.scope.singleRun')}</ToggleGroupItem>
+								<ToggleGroupItem value="group" disabled={groups.length === 0}>
+									{t('ai.scope.group', { count: groups.length })}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="model" disabled={evaluatedProviders.length === 0}>
+									{t('ai.scope.model', { count: evaluatedProviders.length })}
+								</ToggleGroupItem>
+								<ToggleGroupItem value="suite" disabled={datasets.length === 0}>
+									{t('ai.scope.suite', { count: datasets.length })}
+								</ToggleGroupItem>
+							</ToggleGroup>
+						</ScrollableControl>
 
 						<Select
 							value={targetId}
@@ -226,7 +229,7 @@ export function AiReportsView({
 								syncAiUrl(scope, nextTarget, selectedEvalId)
 							}}
 						>
-							<SelectTrigger className="min-w-80 flex-1">
+							<SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-80">
 								<SelectValue placeholder={t('ai.selectTarget')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -283,18 +286,18 @@ export function AiReportsView({
 			) : null}
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-4">
+				<LayerCard className="min-w-0 xl:col-span-4">
 					<LayerCard.Header divided>
 						<LayerCard.Title className="flex items-center gap-2">
 							<span>{t('ai.reportsList')}</span>
 							<CountPill count={evaluations.length} />
 						</LayerCard.Title>
 					</LayerCard.Header>
-					<LayerCard.Body className="space-y-3">
-						{evaluations.length === 0 ? (
-							<LayerCard.Empty title={t('ai.noReports')} />
-						) : (
-							evaluations.map((ev) => (
+					{evaluations.length === 0 ? (
+						<LayerCard.Empty title={t('ai.noReports')} />
+					) : (
+						<LayerCard.Body className="space-y-3">
+							{evaluations.map((ev) => (
 								<Button
 									key={ev.evalId}
 									type="button"
@@ -304,9 +307,9 @@ export function AiReportsView({
 										setSelectedEvalId(ev.evalId)
 										syncAiUrl(scope, targetId, ev.evalId)
 									}}
-									className="h-auto w-full flex-col items-start gap-2 px-3 py-3 text-left"
+									className="h-auto w-full shrink flex-col items-start gap-2 whitespace-normal px-3 py-3 text-left"
 								>
-									<div className="flex w-full items-center justify-between gap-2">
+									<div className="flex w-full flex-wrap items-center justify-between gap-2">
 										<InfoBadge
 											tone={
 												ev.verdictLevel === 'pass'
@@ -317,13 +320,12 @@ export function AiReportsView({
 											}
 											variant="soft"
 											dot
-											className="shrink-0 whitespace-nowrap"
 											tooltip={describeVerdictTooltip(ev.verdictLevel ?? ev.status, locale)}
 										>
 											{formatEvalScopeLabel(ev.scope, locale)} ·{' '}
 											{formatVerdictLabel(ev.verdictLevel ?? ev.status, locale)}
 										</InfoBadge>
-										<span className="shrink-0 whitespace-nowrap tabular-nums text-basalt-xs text-basalt-muted-foreground">
+										<span className="tabular-nums text-basalt-xs text-basalt-muted-foreground">
 											{formatRunTimestamp(ev.createdAt)}
 										</span>
 									</div>
@@ -344,12 +346,12 @@ export function AiReportsView({
 										) : null}
 									</div>
 								</Button>
-							))
-						)}
-					</LayerCard.Body>
+							))}
+						</LayerCard.Body>
+					)}
 				</LayerCard>
 
-				<LayerCard className="xl:col-span-8">
+				<LayerCard className="min-w-0 xl:col-span-8">
 					<LayerCard.Header divided>
 						<div className="min-w-0 space-y-1">
 							<LayerCard.Title>

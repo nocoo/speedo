@@ -582,7 +582,6 @@ export function LiveRunsView({
 						type="button"
 						size="sm"
 						variant="outline"
-						className="shrink-0 whitespace-nowrap"
 						onClick={() => onOpenReplay(r.run.runId)}
 					>
 						{t('models.detail.runsTable.details')}
@@ -591,7 +590,6 @@ export function LiveRunsView({
 						type="button"
 						size="sm"
 						variant="ghost"
-						className="shrink-0 whitespace-nowrap"
 						onClick={() => onOpenAiEval('run', r.run.runId)}
 					>
 						{t('runs.builder.aiJudge')}
@@ -670,7 +668,7 @@ export function LiveRunsView({
 			/>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout 2xl:grid-cols-12">
-				<LayerCard className="2xl:col-span-4">
+				<LayerCard className="min-w-0 2xl:col-span-4">
 					<LayerCard.Header divided>
 						<LayerCard.Title>{t('runs.builder.newRun')}</LayerCard.Title>
 					</LayerCard.Header>
@@ -1002,12 +1000,12 @@ export function LiveRunsView({
 										</SelectContent>
 									</Select>
 								</div>
-								<div className="flex items-center gap-2">
+								<div className="flex flex-wrap items-center gap-2">
 									<Button
 										type="button"
 										size="sm"
 										variant="secondary"
-										className="flex-1 whitespace-nowrap"
+										className="flex-1"
 										onClick={handleAddSpec}
 									>
 										<Plus className="mr-1 size-3.5" />
@@ -1020,7 +1018,7 @@ export function LiveRunsView({
 											type="button"
 											size="sm"
 											variant="outline"
-											className="flex-1 whitespace-nowrap"
+											className="flex-1"
 											onClick={handleAddVocabAbPair}
 										>
 											<BookOpen className="mr-1 size-3.5" />
@@ -1045,7 +1043,7 @@ export function LiveRunsView({
 					</LayerCard.Body>
 				</LayerCard>
 
-				<div className="space-y-basalt-layout 2xl:col-span-8">
+				<div className="min-w-0 space-y-basalt-layout 2xl:col-span-8">
 					{showLiveCard ? (
 						<LayerCard>
 							<LayerCard.Header divided>

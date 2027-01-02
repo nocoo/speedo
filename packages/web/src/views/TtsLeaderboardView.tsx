@@ -39,6 +39,7 @@ import {
 import { FrontierScatterNode } from '../components/FrontierScatterNode.tsx'
 import { CountPill, InfoBadge, MerBadge, RunBadge } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
+import { ScrollableControl } from '../components/ScrollableControl.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
@@ -332,23 +333,25 @@ export function TtsLeaderboardView({
 							</SelectContent>
 						</Select>
 
-						<ToggleGroup
-							type="single"
-							value={location}
-							onValueChange={(v) => {
-								if (v === 'all' || v === 'local' || v === 'cloud') setLocation(v)
-							}}
-						>
-							<ToggleGroupItem value="all">{t('tts.filter.allLocations')}</ToggleGroupItem>
-							<ToggleGroupItem value="local">{t('tts.location.local')}</ToggleGroupItem>
-							<ToggleGroupItem value="cloud">{t('tts.location.cloud')}</ToggleGroupItem>
-						</ToggleGroup>
+						<ScrollableControl>
+							<ToggleGroup
+								type="single"
+								value={location}
+								onValueChange={(v) => {
+									if (v === 'all' || v === 'local' || v === 'cloud') setLocation(v)
+								}}
+							>
+								<ToggleGroupItem value="all">{t('tts.filter.allLocations')}</ToggleGroupItem>
+								<ToggleGroupItem value="local">{t('tts.location.local')}</ToggleGroupItem>
+								<ToggleGroupItem value="cloud">{t('tts.location.cloud')}</ToggleGroupItem>
+							</ToggleGroup>
+						</ScrollableControl>
 
 						<SearchInput
 							value={search}
 							onValueChange={setSearch}
 							placeholder={t('search.placeholder')}
-							className="w-48"
+							className="w-full sm:w-48"
 						/>
 
 						<div className="flex items-center gap-2 text-xs text-basalt-muted-foreground">
@@ -381,7 +384,7 @@ export function TtsLeaderboardView({
 						</span>
 						<CountPill count={paretoPoints.length} />
 					</div>
-					<div className="flex flex-wrap items-center gap-2">
+					<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
 						<ToggleGroup
 							type="single"
 							value={paretoX}
@@ -392,17 +395,19 @@ export function TtsLeaderboardView({
 							<ToggleGroupItem value="ttfa">TTFA (ms)</ToggleGroupItem>
 							<ToggleGroupItem value="rtf">RTF</ToggleGroupItem>
 						</ToggleGroup>
-						<ToggleGroup
-							type="single"
-							value={paretoY}
-							onValueChange={(v) => {
-								if (v === 'auto' || v === 'human' || v === 'elo') setParetoY(v)
-							}}
-						>
-							<ToggleGroupItem value="auto">{t('tts.col.autoScore')}</ToggleGroupItem>
-							<ToggleGroupItem value="human">{t('tts.col.humanMos')}</ToggleGroupItem>
-							<ToggleGroupItem value="elo">{t('tts.col.elo')}</ToggleGroupItem>
-						</ToggleGroup>
+						<ScrollableControl>
+							<ToggleGroup
+								type="single"
+								value={paretoY}
+								onValueChange={(v) => {
+									if (v === 'auto' || v === 'human' || v === 'elo') setParetoY(v)
+								}}
+							>
+								<ToggleGroupItem value="auto">{t('tts.col.autoScore')}</ToggleGroupItem>
+								<ToggleGroupItem value="human">{t('tts.col.humanMos')}</ToggleGroupItem>
+								<ToggleGroupItem value="elo">{t('tts.col.elo')}</ToggleGroupItem>
+							</ToggleGroup>
+						</ScrollableControl>
 					</div>
 				</LayerCard.Header>
 				{paretoPoints.length === 0 ? (
@@ -571,17 +576,19 @@ export function TtsLeaderboardView({
 						</span>
 						<CountPill count={rows.length} />
 					</div>
-					<ToggleGroup
-						type="single"
-						value={eloSource}
-						onValueChange={(v) => {
-							if (v === 'all' || v === 'human' || v === 'audio_llm_pairwise') setEloSource(v)
-						}}
-					>
-						<ToggleGroupItem value="all">{t('tts.ab.sourceAll')}</ToggleGroupItem>
-						<ToggleGroupItem value="human">{t('tts.ab.sourceHuman')}</ToggleGroupItem>
-						<ToggleGroupItem value="audio_llm_pairwise">{t('tts.ab.sourceLlm')}</ToggleGroupItem>
-					</ToggleGroup>
+					<ScrollableControl>
+						<ToggleGroup
+							type="single"
+							value={eloSource}
+							onValueChange={(v) => {
+								if (v === 'all' || v === 'human' || v === 'audio_llm_pairwise') setEloSource(v)
+							}}
+						>
+							<ToggleGroupItem value="all">{t('tts.ab.sourceAll')}</ToggleGroupItem>
+							<ToggleGroupItem value="human">{t('tts.ab.sourceHuman')}</ToggleGroupItem>
+							<ToggleGroupItem value="audio_llm_pairwise">{t('tts.ab.sourceLlm')}</ToggleGroupItem>
+						</ToggleGroup>
+					</ScrollableControl>
 				</LayerCard.Header>
 				<DataTable
 					data={rows}

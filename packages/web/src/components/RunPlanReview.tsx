@@ -381,7 +381,7 @@ export function RunPlanReview({
 			</LayerCard>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-5">
+				<LayerCard className="min-w-0 xl:col-span-5">
 					<LayerCard.Header divided>
 						<LayerCard.Title>{t('runs.planReview.suiteBreakdownTitle')}</LayerCard.Title>
 					</LayerCard.Header>
@@ -442,7 +442,7 @@ export function RunPlanReview({
 					</LayerCard.Body>
 				</LayerCard>
 
-				<LayerCard className="xl:col-span-7">
+				<LayerCard className="min-w-0 xl:col-span-7">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>{t('runs.planReview.includedCasesTitle')}</LayerCard.Title>

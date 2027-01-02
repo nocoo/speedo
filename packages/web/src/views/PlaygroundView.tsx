@@ -261,7 +261,7 @@ export function PlaygroundView({
 			/>
 
 			<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-5">
+				<LayerCard className="min-w-0 xl:col-span-5">
 					<LayerCard.Header divided>
 						<LayerCard.Title>{t('playground.input.title')}</LayerCard.Title>
 					</LayerCard.Header>
@@ -440,7 +440,7 @@ export function PlaygroundView({
 					</LayerCard.Body>
 				</LayerCard>
 
-				<div className="space-y-basalt-layout xl:col-span-7">
+				<div className="min-w-0 space-y-basalt-layout xl:col-span-7">
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="min-w-0">
@@ -508,13 +508,12 @@ export function PlaygroundView({
 											key={`${out.providerId}-${out.mode}`}
 											className="space-y-3 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
 										>
-											<div className="flex items-start justify-between gap-2">
+											<div className="flex flex-wrap items-start justify-between gap-2">
 												<ModelChip providerId={out.providerId} size="md" />
 												<InfoBadge
 													tone={getCallStatusTone(out.callStatus)}
 													variant="soft"
 													dot
-													className="shrink-0 whitespace-nowrap"
 													tooltip={`${describeModeTooltip(out.mode, locale)} · ${describeCallStatusTooltip(out.callStatus, locale)}`}
 												>
 													{formatEvalModeLabel(out.mode, locale)} ·{' '}
@@ -577,7 +576,7 @@ export function PlaygroundView({
 										variant={activeSession?.sessionId === sess.sessionId ? 'secondary' : 'outline'}
 										size="sm"
 										onClick={() => setActiveSession(sess)}
-										className="w-full justify-between gap-2 text-basalt-md"
+										className="h-auto w-full shrink flex-wrap justify-between gap-2 whitespace-normal text-left text-basalt-md"
 									>
 										<span className="truncate font-medium">{sess.title}</span>
 										<div className="flex shrink-0 items-center gap-2">

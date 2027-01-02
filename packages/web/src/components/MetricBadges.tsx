@@ -131,12 +131,7 @@ export function MerBadge({
 	const tone: BadgeTone = resolvedPct <= 5 ? 'success' : resolvedPct <= 15 ? 'warning' : 'danger'
 
 	return (
-		<InfoBadge
-			tooltip={tip}
-			tone={tone}
-			variant={variant}
-			className="shrink-0 whitespace-nowrap tabular-nums"
-		>
+		<InfoBadge tooltip={tip} tone={tone} variant={variant} className="tabular-nums">
 			{prefix ? `${prefix} ` : ''}
 			{resolvedPct.toFixed(2)}%
 		</InfoBadge>
@@ -159,12 +154,7 @@ export function MetricPill({
 	const { locale } = useI18n()
 	const tip = tooltip ?? (label ? describeMetricLabelTooltip(label, locale) : undefined)
 	return (
-		<InfoBadge
-			tooltip={tip}
-			tone={tone}
-			variant={variant}
-			className="shrink-0 whitespace-nowrap tabular-nums"
-		>
+		<InfoBadge tooltip={tip} tone={tone} variant={variant} className="tabular-nums">
 			{label ? (
 				<span
 					className={
@@ -191,12 +181,7 @@ export function CountPill({
 	tooltip?: ReactNode
 }) {
 	return (
-		<InfoBadge
-			tooltip={tooltip}
-			tone={tone}
-			variant={variant}
-			className="shrink-0 whitespace-nowrap tabular-nums"
-		>
+		<InfoBadge tooltip={tooltip} tone={tone} variant={variant} className="tabular-nums">
 			{count}
 		</InfoBadge>
 	)
@@ -216,12 +201,7 @@ export function VocabBadge({
 	if (!info.hasVocab) {
 		if (!showBaseline) return null
 		return (
-			<InfoBadge
-				tone="neutral"
-				variant="outline"
-				tooltip={describeHotwordsTooltip(info, locale)}
-				className="shrink-0 whitespace-nowrap"
-			>
+			<InfoBadge tone="neutral" variant="outline" tooltip={describeHotwordsTooltip(info, locale)}>
 				{t('badge.vocab.baseline')}
 			</InfoBadge>
 		)
@@ -233,7 +213,7 @@ export function VocabBadge({
 			tone="neutral"
 			variant="outline"
 			tooltip={describeHotwordsTooltip(info, locale)}
-			className={`shrink-0 whitespace-nowrap tabular-nums ${
+			className={`tabular-nums ${
 				isHistorical ? TAG_COLORS.amber.className : TAG_COLORS.violet.className
 			}`}
 		>
@@ -252,7 +232,6 @@ export function ModelParamsBadge({ run }: { run: Pick<EvalRunRecord, 'invokeConf
 			tone="warning"
 			variant="outline"
 			tooltip={t('badge.params.tooltip', { label: info.label })}
-			className="shrink-0 whitespace-nowrap"
 		>
 			{info.label}
 		</InfoBadge>
@@ -279,7 +258,7 @@ export function RunHealthBadge({ health }: { health: RunHealthStatus }) {
 						? 'health.running'
 						: 'health.has_errors'
 	return (
-		<InfoBadge tone={tone} variant="soft" dot className="shrink-0 whitespace-nowrap">
+		<InfoBadge tone={tone} variant="soft" dot>
 			{t(labelKey)}
 		</InfoBadge>
 	)
@@ -470,7 +449,7 @@ export function RunBadge({
 					side="top"
 					align="start"
 					onClick={(e) => e.stopPropagation()}
-					className="w-85 overflow-hidden p-0 shadow-basalt-modal"
+					className="w-85 max-w-[calc(100vw-2rem)] overflow-hidden p-0"
 				>
 					<div className="h-0.5 w-full" style={{ background: swatch.cssColor }} />
 
@@ -699,7 +678,7 @@ export function RunBadge({
 				side="top"
 				align="start"
 				onClick={(e) => e.stopPropagation()}
-				className="w-85 overflow-hidden p-0 shadow-basalt-modal"
+				className="w-85 max-w-[calc(100vw-2rem)] overflow-hidden p-0"
 			>
 				<div className="h-0.5 w-full" style={{ background: swatch.cssColor }} />
 

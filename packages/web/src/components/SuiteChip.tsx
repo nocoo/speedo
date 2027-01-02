@@ -243,7 +243,7 @@ export function SuiteChip({
 						variant="ghost"
 						size="sm"
 						onClick={handleOpenSuite}
-						className={`h-auto min-w-0 ${widthConstraint} justify-start text-left ${className}`}
+						className={`h-auto min-w-0 shrink ${widthConstraint} justify-start whitespace-normal text-left ${className}`}
 					>
 						<SuiteLabel
 							datasetId={datasetId}
@@ -271,7 +271,7 @@ export function SuiteChip({
 				side="top"
 				align="start"
 				onClick={(e) => e.stopPropagation()}
-				className="w-85 overflow-hidden p-0 shadow-basalt-modal"
+				className="w-85 max-w-[calc(100vw-2rem)] overflow-hidden p-0"
 			>
 				<div className="h-0.5 w-full" style={{ background: identity.accentHex }} />
 

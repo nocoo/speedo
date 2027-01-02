@@ -1,9 +1,10 @@
-import { AppHeader, ProjectLinks } from '@nocoo/basalt/components/app-header'
+import { AppHeader, AppHeaderMenuButton, ProjectLinks } from '@nocoo/basalt/components/app-header'
 import { AppMain, AppShell, AppSkipLink } from '@nocoo/basalt/components/app-shell'
 import {
 	ContentIsland,
 	Sidebar,
 	SidebarBrand,
+	SidebarDrawer,
 	SidebarFooter,
 	SidebarGroup,
 	SidebarHeader,
@@ -30,7 +31,7 @@ import {
 	Sparkles,
 	Trophy,
 } from '@nocoo/basalt/icons'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
 import rootPkg from '../../../../package.json'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -85,6 +86,11 @@ export interface AppScrollIntent {
 	top?: number
 }
 
+function isIslandScrollOwner(el: HTMLElement): boolean {
+	const overflowY = window.getComputedStyle(el).overflowY
+	return overflowY === 'auto' || overflowY === 'scroll'
+}
+
 export function AppFrame({
 	activeDomain,
 	onSwitchDomain,
@@ -123,31 +129,48 @@ export function AppFrame({
 	children: ReactNode
 }) {
 	const { t } = useI18n()
-	const islandWrapRef = useRef<HTMLDivElement>(null)
+	const [mobileOpen, setMobileOpen] = useState(false)
+	const mobileTriggerRef = useRef<HTMLButtonElement>(null)
+	const mobileNavId = useId()
+	const islandId = useId()
 
 	useEffect(() => {
-		const island = islandWrapRef.current?.querySelector<HTMLElement>('[data-basalt-island]') ?? null
+		setMobileOpen(false)
+	}, [activeRoute, activeDomain])
+
+	useEffect(() => {
+		const island = document.getElementById(islandId)
 		onIslandElement?.(island)
 		return () => {
 			onIslandElement?.(null)
 		}
-	}, [onIslandElement])
+	}, [islandId, onIslandElement])
 
 	useEffect(() => {
-		const island = islandWrapRef.current?.querySelector<HTMLElement>('[data-basalt-island]')
+		const island = document.getElementById(islandId)
 		if (!island) return
+		const useIsland = isIslandScrollOwner(island)
 		if (scrollIntent.mode === 'top') {
-			island.scrollTo({ top: 0 })
+			if (useIsland) {
+				island.scrollTo({ top: 0 })
+			} else {
+				window.scrollTo({ top: 0 })
+			}
 			return
 		}
 		const targetTop = scrollIntent.top ?? 0
 		if (targetTop <= 0) {
-			island.scrollTo({ top: 0 })
+			if (useIsland) {
+				island.scrollTo({ top: 0 })
+			} else {
+				window.scrollTo({ top: 0 })
+			}
 			return
 		}
 		let cancelled = false
 		let observer: MutationObserver | null = null
 		let timeoutId: ReturnType<typeof setTimeout> | null = null
+		const listenTarget: EventTarget = useIsland ? island : window
 
 		const cleanup = () => {
 			cancelled = true
@@ -157,22 +180,27 @@ export function AppFrame({
 				clearTimeout(timeoutId)
 				timeoutId = null
 			}
-			island.removeEventListener('wheel', cleanup)
-			island.removeEventListener('pointerdown', cleanup)
-			island.removeEventListener('keydown', cleanup)
+			listenTarget.removeEventListener('wheel', cleanup)
+			listenTarget.removeEventListener('pointerdown', cleanup)
+			listenTarget.removeEventListener('keydown', cleanup)
 		}
 
 		const applyRestore = () => {
 			if (cancelled) return false
-			island.scrollTop = targetTop
-			return island.scrollHeight >= targetTop + island.clientHeight - 4
+			if (useIsland) {
+				island.scrollTop = targetTop
+				return island.scrollHeight >= targetTop + island.clientHeight - 4
+			}
+			window.scrollTo({ top: targetTop })
+			const docEl = document.documentElement
+			return docEl.scrollHeight >= targetTop + window.innerHeight - 4
 		}
 
 		const rafId = requestAnimationFrame(() => {
 			if (applyRestore() || cancelled) return
-			island.addEventListener('wheel', cleanup, { once: true, passive: true })
-			island.addEventListener('pointerdown', cleanup, { once: true, passive: true })
-			island.addEventListener('keydown', cleanup, { once: true })
+			listenTarget.addEventListener('wheel', cleanup, { once: true, passive: true })
+			listenTarget.addEventListener('pointerdown', cleanup, { once: true, passive: true })
+			listenTarget.addEventListener('keydown', cleanup, { once: true })
 			observer = new MutationObserver(() => {
 				if (applyRestore()) cleanup()
 			})
@@ -184,132 +212,175 @@ export function AppFrame({
 			cancelAnimationFrame(rafId)
 			cleanup()
 		}
-	}, [scrollIntent])
+	}, [islandId, scrollIntent])
 
 	const navItems = activeDomain === 'tts' ? TTS_NAV_ITEMS : STT_NAV_ITEMS
 
-	const renderNavGroup = (group: 'evaluate' | 'analyze' | 'system', label: string) => {
-		const items = navItems.filter((i) => i.group === group)
+	const renderSidebar = (inDrawer: boolean) => {
+		const isCollapsed = inDrawer ? false : collapsed
+		const handleNav = (route: WorkspaceRoute) => {
+			if (inDrawer) setMobileOpen(false)
+			onNavigate(route)
+		}
+		const handleOpenRun = (runId: string) => {
+			if (inDrawer) setMobileOpen(false)
+			onOpenRun(runId)
+		}
+		const renderNavGroup = (group: 'evaluate' | 'analyze' | 'system', label: string) => {
+			const items = navItems.filter((i) => i.group === group)
+			return (
+				<SidebarGroup key={group} label={label} defaultOpen>
+					{items.map((item) => (
+						<SidebarItem
+							key={item.route}
+							active={
+								activeRoute === item.route ||
+								(activeRoute === 'run-progress' && item.route === 'runs')
+							}
+							icon={<item.icon className="size-basalt-icon-lg shrink-0" />}
+							label={t(item.labelKey)}
+							onClick={() => handleNav(item.route)}
+						/>
+					))}
+				</SidebarGroup>
+			)
+		}
+
 		return (
-			<SidebarGroup key={group} label={label} defaultOpen>
-				{items.map((item) => (
-					<SidebarItem
-						key={item.route}
-						active={
-							activeRoute === item.route ||
-							(activeRoute === 'run-progress' && item.route === 'runs')
+			<Sidebar resizable={!inDrawer}>
+				<SidebarHeader>
+					<SidebarBrand
+						logo={
+							<img
+								src="/logo-64.png"
+								srcSet="/logo-64.png 1x, /logo-128.png 2x"
+								alt=""
+								width={24}
+								height={24}
+								data-testid="sidebar-logo"
+								className="size-6 shrink-0 object-contain"
+							/>
 						}
-						icon={<item.icon className="size-basalt-icon-lg shrink-0" />}
-						label={t(item.labelKey)}
-						onClick={() => onNavigate(item.route)}
+						name={t('common.appName')}
+						version={`v${rootPkg.version}`}
+						action={
+							inDrawer ? (
+								<SidebarToggle
+									mode="dismiss"
+									onDismiss={() => setMobileOpen(false)}
+									dismissLabel={t('nav.sidebar.close')}
+								/>
+							) : (
+								<SidebarToggle
+									expandLabel={t('nav.sidebar.expand')}
+									collapseLabel={t('nav.sidebar.collapse')}
+								/>
+							)
+						}
 					/>
-				))}
-			</SidebarGroup>
+				</SidebarHeader>
+				<SidebarNav>
+					{!isCollapsed ? (
+						<div className="px-2 pb-2">
+							<ToggleGroup
+								type="single"
+								appearance="surface"
+								fullWidth
+								value={activeDomain}
+								aria-label={t('nav.domain.switchAria')}
+								onValueChange={(next) => {
+									if (next === 'stt' || next === 'tts') {
+										onSwitchDomain(next)
+									}
+								}}
+							>
+								<ToggleGroupItem
+									value="stt"
+									data-testid="domain-switch-stt"
+									className="gap-2 text-basalt-xs font-medium"
+								>
+									<Mic className="size-3.5 shrink-0" />
+									<span>{t('nav.domain.stt')}</span>
+								</ToggleGroupItem>
+								<ToggleGroupItem
+									value="tts"
+									data-testid="domain-switch-tts"
+									className="gap-2 text-basalt-xs font-medium"
+								>
+									<AudioLines className="size-3.5 shrink-0" />
+									<span>{t('nav.domain.tts')}</span>
+								</ToggleGroupItem>
+							</ToggleGroup>
+						</div>
+					) : (
+						<div className="flex justify-center pb-2">
+							<Tooltip delayDuration={0}>
+								<TooltipTrigger asChild>
+									<SidebarIconItem
+										active={false}
+										aria-label={t('nav.domain.switchAria')}
+										onClick={() => onSwitchDomain(activeDomain === 'stt' ? 'tts' : 'stt')}
+									>
+										{activeDomain === 'tts' ? (
+											<AudioLines className="size-basalt-icon-lg shrink-0" />
+										) : (
+											<Mic className="size-basalt-icon-lg shrink-0" />
+										)}
+									</SidebarIconItem>
+								</TooltipTrigger>
+								<TooltipContent side="right" sideOffset={8}>
+									{activeDomain === 'stt' ? t('nav.domain.tts') : t('nav.domain.stt')}
+								</TooltipContent>
+							</Tooltip>
+						</div>
+					)}
+					{renderNavGroup('evaluate', t('nav.group.workbench'))}
+					{renderNavGroup('analyze', t('nav.group.diagnostics'))}
+					{renderNavGroup('system', t('nav.group.system'))}
+				</SidebarNav>
+				<SidebarFooter className="px-2 pt-1 pb-3">
+					<SidebarTelemetryPanel
+						telemetry={telemetry}
+						normalizerVersion={normalizerVersion}
+						collapsed={isCollapsed}
+						loading={loading}
+						rescoring={rescoring}
+						onNavigate={handleNav}
+						onOpenRun={handleOpenRun}
+						onRescoreAll={onRescoreAll}
+					/>
+				</SidebarFooter>
+			</Sidebar>
 		)
 	}
 
 	return (
 		<SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>
-			<AppShell layout="workspace" className="relative">
+			<AppShell className="relative">
 				<AppSkipLink>{t('common.skipToContent')}</AppSkipLink>
-				<Sidebar>
-					<SidebarHeader>
-						<SidebarBrand
-							logo={
-								<img
-									src="/logo-64.png"
-									srcSet="/logo-64.png 1x, /logo-128.png 2x"
-									alt=""
-									width={24}
-									height={24}
-									data-testid="sidebar-logo"
-									className="size-6 shrink-0 object-contain"
-								/>
-							}
-							name={t('common.appName')}
-							version={`v${rootPkg.version}`}
-							action={
-								<SidebarToggle
-									expandLabel={t('nav.sidebar.expand')}
-									collapseLabel={t('nav.sidebar.collapse')}
-								/>
-							}
-						/>
-					</SidebarHeader>
-					<SidebarNav>
-						{!collapsed ? (
-							<div className="px-2 pb-2">
-								<ToggleGroup
-									type="single"
-									appearance="surface"
-									fullWidth
-									value={activeDomain}
-									aria-label={t('nav.domain.switchAria')}
-									onValueChange={(next) => {
-										if (next === 'stt' || next === 'tts') {
-											onSwitchDomain(next)
-										}
-									}}
-								>
-									<ToggleGroupItem
-										value="stt"
-										data-testid="domain-switch-stt"
-										className="gap-2 text-basalt-xs font-medium"
-									>
-										<Mic className="size-3.5 shrink-0" />
-										<span>{t('nav.domain.stt')}</span>
-									</ToggleGroupItem>
-									<ToggleGroupItem
-										value="tts"
-										data-testid="domain-switch-tts"
-										className="gap-2 text-basalt-xs font-medium"
-									>
-										<AudioLines className="size-3.5 shrink-0" />
-										<span>{t('nav.domain.tts')}</span>
-									</ToggleGroupItem>
-								</ToggleGroup>
-							</div>
-						) : (
-							<div className="flex justify-center pb-2">
-								<Tooltip delayDuration={0}>
-									<TooltipTrigger asChild>
-										<SidebarIconItem
-											active={false}
-											aria-label={t('nav.domain.switchAria')}
-											onClick={() => onSwitchDomain(activeDomain === 'stt' ? 'tts' : 'stt')}
-										>
-											{activeDomain === 'tts' ? (
-												<AudioLines className="size-basalt-icon-lg shrink-0" />
-											) : (
-												<Mic className="size-basalt-icon-lg shrink-0" />
-											)}
-										</SidebarIconItem>
-									</TooltipTrigger>
-									<TooltipContent side="right" sideOffset={8}>
-										{activeDomain === 'stt' ? t('nav.domain.tts') : t('nav.domain.stt')}
-									</TooltipContent>
-								</Tooltip>
-							</div>
-						)}
-						{renderNavGroup('evaluate', t('nav.group.workbench'))}
-						{renderNavGroup('analyze', t('nav.group.diagnostics'))}
-						{renderNavGroup('system', t('nav.group.system'))}
-					</SidebarNav>
-					<SidebarFooter className="px-2 pt-1 pb-3">
-						<SidebarTelemetryPanel
-							telemetry={telemetry}
-							normalizerVersion={normalizerVersion}
-							collapsed={collapsed}
-							loading={loading}
-							rescoring={rescoring}
-							onNavigate={onNavigate}
-							onOpenRun={onOpenRun}
-							onRescoreAll={onRescoreAll}
-						/>
-					</SidebarFooter>
-				</Sidebar>
+				<div className="hidden md:flex">{renderSidebar(false)}</div>
+				<SidebarDrawer
+					id={mobileNavId}
+					open={mobileOpen}
+					onOpenChange={setMobileOpen}
+					returnFocusRef={mobileTriggerRef}
+					title={t('nav.sidebar.drawerTitle')}
+					description={t('nav.sidebar.drawerDescription')}
+				>
+					{renderSidebar(true)}
+				</SidebarDrawer>
 				<AppMain>
 					<AppHeader
+						leading={
+							<AppHeaderMenuButton
+								ref={mobileTriggerRef}
+								className="md:hidden"
+								label={t('nav.sidebar.open')}
+								aria-expanded={mobileOpen}
+								aria-controls={mobileNavId}
+								onClick={() => setMobileOpen(true)}
+							/>
+						}
 						breadcrumbs={[...breadcrumbs]}
 						breadcrumbsLabel={t('header.breadcrumbs')}
 						title={headerTitle}
@@ -335,12 +406,7 @@ export function AppFrame({
 							</>
 						}
 					/>
-					<div
-						ref={islandWrapRef}
-						className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm"
-					>
-						<ContentIsland>{children}</ContentIsland>
-					</div>
+					<ContentIsland id={islandId}>{children}</ContentIsland>
 				</AppMain>
 			</AppShell>
 		</SidebarProvider>
