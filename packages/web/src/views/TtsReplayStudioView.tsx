@@ -432,14 +432,14 @@ export function TtsReplayStudioView({
 					})
 				}}
 			>
-				<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
 					<TabsList>
 						<TabsTrigger value="detail">{t('tts.replay.tab.detail')}</TabsTrigger>
 						<TabsTrigger value="replay">{t('tts.replay.tab.replay')}</TabsTrigger>
 						<TabsTrigger value="ab">{t('tts.replay.tab.ab')}</TabsTrigger>
 					</TabsList>
 
-					<div className="flex flex-wrap items-center gap-2">
+					<div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto">
 						<Select
 							value={runId}
 							onValueChange={(next) => {
@@ -447,15 +447,18 @@ export function TtsReplayStudioView({
 								onSyncUrl({ tab, runId: next, compareRunId: compareRunId || undefined })
 							}}
 						>
-							<SelectTrigger className="w-60" aria-label={t('tts.replay.primaryRunLabel')}>
+							<SelectTrigger
+								className="w-full min-w-0 max-w-full sm:w-60"
+								aria-label={t('tts.replay.primaryRunLabel')}
+							>
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
 								{completedRuns.map((r) => (
 									<SelectItem key={r.run.runId} value={r.run.runId}>
-										<span className="inline-flex items-center gap-2">
+										<span className="inline-flex min-w-0 max-w-full items-center gap-2 overflow-hidden">
 											<ModelLabel providerId={r.run.providerId} size="sm" />
-											<span className="text-basalt-muted-foreground">
+											<span className="truncate text-basalt-muted-foreground">
 												({r.run.voiceId}) · {r.run.datasetId}
 											</span>
 										</span>
@@ -472,7 +475,10 @@ export function TtsReplayStudioView({
 								onSyncUrl({ tab, runId: runId || undefined, compareRunId: val || undefined })
 							}}
 						>
-							<SelectTrigger className="w-60" aria-label={t('tts.replay.compareRunLabel')}>
+							<SelectTrigger
+								className="w-full min-w-0 max-w-full sm:w-60"
+								aria-label={t('tts.replay.compareRunLabel')}
+							>
 								<SelectValue placeholder={t('tts.replay.noCompareRun')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -481,9 +487,11 @@ export function TtsReplayStudioView({
 									.filter((r) => r.run.runId !== runId)
 									.map((r) => (
 										<SelectItem key={r.run.runId} value={r.run.runId}>
-											<span className="inline-flex items-center gap-2">
+											<span className="inline-flex min-w-0 max-w-full items-center gap-2 overflow-hidden">
 												<ModelLabel providerId={r.run.providerId} size="sm" />
-												<span className="text-basalt-muted-foreground">({r.run.voiceId})</span>
+												<span className="truncate text-basalt-muted-foreground">
+													({r.run.voiceId})
+												</span>
 											</span>
 										</SelectItem>
 									))}
@@ -497,7 +505,9 @@ export function TtsReplayStudioView({
 					{loading ? (
 						<ReplayCaseSkeleton />
 					) : !detail ? (
-						<Empty title={t('tts.replay.emptyRunDetail')} size="sm" />
+						<LayerCard>
+							<LayerCard.Empty title={t('tts.replay.emptyRunDetail')} />
+						</LayerCard>
 					) : (
 						<>
 							{compareResult ? (
@@ -655,7 +665,9 @@ export function TtsReplayStudioView({
 				{/* TAB 2: SAMPLE REPLAY, ANCHOR & KEYBOARD RATING STUDIO */}
 				<TabsContent value="replay" className="mt-4 space-y-basalt-layout">
 					{!detail || !currentRow ? (
-						<Empty title={t('tts.replay.emptySamples')} size="sm" />
+						<LayerCard>
+							<LayerCard.Empty title={t('tts.replay.emptySamples')} />
+						</LayerCard>
 					) : (
 						<>
 							<LayerCard>
@@ -770,7 +782,7 @@ export function TtsReplayStudioView({
 
 							<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
 								{/* Human Rating Studio */}
-								<LayerCard className="xl:col-span-7">
+								<LayerCard className="min-w-0 xl:col-span-7">
 									<LayerCard.Header divided>
 										<span className="font-semibold text-basalt-foreground">
 											{t('tts.replay.ratingStudioTitle')}
@@ -851,7 +863,7 @@ export function TtsReplayStudioView({
 								</LayerCard>
 
 								{/* Real-Podcast 5.0 Anchor + STT Diff */}
-								<div className="space-y-basalt-layout xl:col-span-5">
+								<div className="min-w-0 space-y-basalt-layout xl:col-span-5">
 									<LayerCard>
 										<LayerCard.Header divided>
 											<span className="font-semibold text-basalt-foreground">

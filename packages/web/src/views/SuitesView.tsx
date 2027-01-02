@@ -71,6 +71,7 @@ import {
 } from '../components/MetricBadges.tsx'
 import { ModelChip } from '../components/ModelChip.tsx'
 import { SliceChartSkeleton } from '../components/PageSkeletons.tsx'
+import { ScrollableControl } from '../components/ScrollableControl.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import {
 	Select,
@@ -531,7 +532,7 @@ export function SuitesView({
 										setSelectedDatasetId(row.datasetId)
 										syncSuiteUrl(row.datasetId, historyMode)
 									}}
-									className={`h-auto whitespace-normal px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
+									className={`h-auto shrink whitespace-normal px-1 py-0 text-left text-basalt-md font-semibold ${isSelected ? 'text-basalt-primary' : ''}`}
 								>
 									<span className="leading-snug">{row.name}</span>
 								</Button>
@@ -1189,7 +1190,7 @@ export function SuitesView({
 			</StatGrid>
 
 			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-7">
+				<LayerCard className="min-w-0 xl:col-span-7">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>{t('suites.chart.inventoryTitle')}</LayerCard.Title>
@@ -1373,7 +1374,7 @@ export function SuitesView({
 					</LayerCard.Body>
 				</LayerCard>
 
-				<LayerCard className="xl:col-span-5">
+				<LayerCard className="min-w-0 xl:col-span-5">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>
@@ -1447,7 +1448,7 @@ export function SuitesView({
 
 			<LayerCard>
 				<LayerCard.Header divided className="flex-col items-stretch gap-3">
-					<div className="flex flex-wrap items-center justify-between gap-2">
+					<div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2">
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>{t('suites.directory.title')}</LayerCard.Title>
 							<CountPill
@@ -1459,37 +1460,39 @@ export function SuitesView({
 								tooltip={t('suites.directory.countTooltip')}
 							/>
 						</div>
-						<ToggleGroup
-							type="single"
-							value={dirFilter.category}
-							onValueChange={(v) => {
-								if (v) {
-									setDirFilter((prev) => ({
-										...prev,
-										category: v as 'all' | SuiteCategory,
-									}))
-								}
-							}}
-						>
-							<ToggleGroupItem value="all">
-								{t('suites.directory.cat.all')} ({categoryCounts.all})
-							</ToggleGroupItem>
-							<ToggleGroupItem value="focus">
-								{t('suites.directory.cat.focus')} ({categoryCounts.focus})
-							</ToggleGroupItem>
-							<ToggleGroupItem value="core">
-								{t('suites.directory.cat.core')} ({categoryCounts.core})
-							</ToggleGroupItem>
-							<ToggleGroupItem value="realworld">
-								{t('suites.directory.cat.realworld')} ({categoryCounts.realworld})
-							</ToggleGroupItem>
-							<ToggleGroupItem value="synthetic">
-								{t('suites.directory.cat.synthetic')} ({categoryCounts.synthetic})
-							</ToggleGroupItem>
-						</ToggleGroup>
+						<ScrollableControl>
+							<ToggleGroup
+								type="single"
+								value={dirFilter.category}
+								onValueChange={(v) => {
+									if (v) {
+										setDirFilter((prev) => ({
+											...prev,
+											category: v as 'all' | SuiteCategory,
+										}))
+									}
+								}}
+							>
+								<ToggleGroupItem value="all">
+									{t('suites.directory.cat.all')} ({categoryCounts.all})
+								</ToggleGroupItem>
+								<ToggleGroupItem value="focus">
+									{t('suites.directory.cat.focus')} ({categoryCounts.focus})
+								</ToggleGroupItem>
+								<ToggleGroupItem value="core">
+									{t('suites.directory.cat.core')} ({categoryCounts.core})
+								</ToggleGroupItem>
+								<ToggleGroupItem value="realworld">
+									{t('suites.directory.cat.realworld')} ({categoryCounts.realworld})
+								</ToggleGroupItem>
+								<ToggleGroupItem value="synthetic">
+									{t('suites.directory.cat.synthetic')} ({categoryCounts.synthetic})
+								</ToggleGroupItem>
+							</ToggleGroup>
+						</ScrollableControl>
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
-						<div className="min-w-56 flex-1">
+						<div className="w-full min-w-0 flex-1 sm:min-w-56">
 							<SearchInput
 								value={dirFilter.query}
 								onValueChange={(q) => setDirFilter((prev) => ({ ...prev, query: q }))}
@@ -1691,7 +1694,7 @@ export function SuitesView({
 					/>
 
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-						<LayerCard className="xl:col-span-6">
+						<LayerCard className="min-w-0 xl:col-span-6">
 							<LayerCard.Header divided>
 								<div className="flex min-w-0 items-center gap-3">
 									<SuiteLogo
@@ -1881,15 +1884,15 @@ export function SuitesView({
 												}
 												return (
 													<div
-														className="space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/20 p-2.5"
+														className="space-y-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-muted/20 p-3"
 														data-testid="glossary-version-history"
 													>
 														{suiteVocabHist.map((entry) => (
 															<div
 																key={entry.vocab.vocabId}
-																className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/50 bg-basalt-card px-2.5 py-2 text-basalt-xs"
+																className="flex flex-wrap items-center justify-between gap-2 rounded-basalt-sm border border-basalt-border/50 bg-basalt-card px-3 py-2 text-basalt-xs"
 															>
-																<div className="flex flex-wrap items-center gap-1.5">
+																<div className="flex flex-wrap items-center gap-2">
 																	<span className="font-mono font-semibold text-basalt-foreground">
 																		{entry.vocab.versionLabel}
 																	</span>
@@ -1980,7 +1983,7 @@ export function SuitesView({
 							</LayerCard.Body>
 						</LayerCard>
 
-						<LayerCard className="xl:col-span-6">
+						<LayerCard className="min-w-0 xl:col-span-6">
 							<LayerCard.Header divided>
 								<div className="flex items-center gap-2">
 									<LayerCard.Title>

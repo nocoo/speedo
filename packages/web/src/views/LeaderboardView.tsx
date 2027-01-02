@@ -63,6 +63,7 @@ import {
 import { ModelChip } from '../components/ModelChip.tsx'
 import { ModelSuiteHeatmapTable } from '../components/ModelSuiteHeatmapCard.tsx'
 import { LeaderboardChartCardSkeleton } from '../components/PageSkeletons.tsx'
+import { ScrollableControl } from '../components/ScrollableControl.tsx'
 import {
 	Select,
 	SelectContent,
@@ -652,7 +653,7 @@ const FrontierChartCard = memo(function FrontierChartCard({
 						</Button>
 					) : null}
 				</div>
-				<div className="flex flex-wrap items-center gap-2">
+				<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
 					<ToggleGroup
 						type="single"
 						value={scaleMode}
@@ -663,44 +664,46 @@ const FrontierChartCard = memo(function FrontierChartCard({
 						<ToggleGroupItem value="focused">{t('leaderboard.frontier.focused')}</ToggleGroupItem>
 						<ToggleGroupItem value="full">{t('leaderboard.frontier.fullRange')}</ToggleGroupItem>
 					</ToggleGroup>
-					<ToggleGroup
-						type="single"
-						value={activeXMetric}
-						onValueChange={(v) => {
-							if (
-								v === 'decode_cost' ||
-								v === 'hourly_price' ||
-								v === 'stable_p90' ||
-								v === 'ttft_p50'
-							) {
-								onXMetricChange(v)
-							}
-						}}
-					>
-						{trackMode === 'batch' ? (
-							<>
-								<ToggleGroupItem value="decode_cost">
-									{t('leaderboard.frontier.decodeCostAxis')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="hourly_price">
-									{t('leaderboard.frontier.hourlyCostAxis')}
-								</ToggleGroupItem>
-							</>
-						) : (
-							<>
-								<ToggleGroupItem value="stable_p90">
-									{t('leaderboard.frontier.stableP90Axis')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="ttft_p50">
-									{t('leaderboard.frontier.ttftP50Axis')}
-								</ToggleGroupItem>
-							</>
-						)}
-					</ToggleGroup>
+					<ScrollableControl>
+						<ToggleGroup
+							type="single"
+							value={activeXMetric}
+							onValueChange={(v) => {
+								if (
+									v === 'decode_cost' ||
+									v === 'hourly_price' ||
+									v === 'stable_p90' ||
+									v === 'ttft_p50'
+								) {
+									onXMetricChange(v)
+								}
+							}}
+						>
+							{trackMode === 'batch' ? (
+								<>
+									<ToggleGroupItem value="decode_cost">
+										{t('leaderboard.frontier.decodeCostAxis')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="hourly_price">
+										{t('leaderboard.frontier.hourlyCostAxis')}
+									</ToggleGroupItem>
+								</>
+							) : (
+								<>
+									<ToggleGroupItem value="stable_p90">
+										{t('leaderboard.frontier.stableP90Axis')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="ttft_p50">
+										{t('leaderboard.frontier.ttftP50Axis')}
+									</ToggleGroupItem>
+								</>
+							)}
+						</ToggleGroup>
+					</ScrollableControl>
 				</div>
 			</LayerCard.Header>
-			<LayerCard.Body className="space-y-3">
-				{paretoData.length > 0 ? (
+			{paretoData.length > 0 ? (
+				<LayerCard.Body className="space-y-3">
 					<ChartFrame
 						ariaLabel={t('leaderboard.frontier.chartAriaLabel')}
 						size="h-115 w-full"
@@ -818,10 +821,10 @@ const FrontierChartCard = memo(function FrontierChartCard({
 							</ScatterChart>
 						</ResponsiveContainer>
 					</ChartFrame>
-				) : (
-					<LayerCard.Empty title={t('leaderboard.frontier.empty', { mode: trackMode })} />
-				)}
-			</LayerCard.Body>
+				</LayerCard.Body>
+			) : (
+				<LayerCard.Empty title={t('leaderboard.frontier.empty', { mode: trackMode })} />
+			)}
 		</LayerCard>
 	)
 })
@@ -884,8 +887,8 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 					</ToggleGroupItem>
 				</ToggleGroup>
 			</LayerCard.Header>
-			<LayerCard.Body>
-				{breakdownData.length > 0 ? (
+			{breakdownData.length > 0 ? (
+				<LayerCard.Body>
 					<ChartFrame
 						ariaLabel={t('leaderboard.anatomy.chartAriaLabel')}
 						size="h-95 w-full"
@@ -1133,10 +1136,10 @@ const ErrorAnatomyChartCard = memo(function ErrorAnatomyChartCard({
 							)}
 						</ResponsiveContainer>
 					</ChartFrame>
-				) : (
-					<LayerCard.Empty title={t('leaderboard.frontier.empty', { mode: trackMode })} />
-				)}
-			</LayerCard.Body>
+				</LayerCard.Body>
+			) : (
+				<LayerCard.Empty title={t('leaderboard.frontier.empty', { mode: trackMode })} />
+			)}
 		</LayerCard>
 	)
 })
@@ -1658,7 +1661,6 @@ export function LeaderboardView({
 									tone="warning"
 									variant="soft"
 									dot
-									className="shrink-0 whitespace-nowrap"
 									tooltip={t('leaderboard.table.rulePendingTooltip')}
 								>
 									{t('leaderboard.axes.missingSemBadge')}
@@ -1677,7 +1679,7 @@ export function LeaderboardView({
 											size="sm"
 											variant="ghost"
 											disabled={computingSem}
-											className="h-6 shrink-0 whitespace-nowrap px-1.5 text-basalt-xs"
+											className="text-basalt-xs"
 											onClick={() => onComputeSemMer([row.runId])}
 										>
 											<Sparkles className="mr-1 size-3 shrink-0" />
@@ -1863,18 +1865,11 @@ export function LeaderboardView({
 							type="button"
 							size="sm"
 							variant="outline"
-							className="shrink-0 whitespace-nowrap"
 							onClick={() => onOpenRunDetail(row.runId)}
 						>
 							{t('leaderboard.table.detailsBtn')}
 						</Button>
-						<Button
-							type="button"
-							size="sm"
-							variant="ghost"
-							className="shrink-0 whitespace-nowrap"
-							onClick={() => onOpenReplay(row.runId)}
-						>
+						<Button type="button" size="sm" variant="ghost" onClick={() => onOpenReplay(row.runId)}>
 							{t('leaderboard.table.replayBtn')}
 						</Button>
 					</div>
@@ -2077,11 +2072,11 @@ export function LeaderboardView({
 				<LayerCard.Body className="space-y-3">
 					<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 						{/* Axis 1: Model & Params */}
-						<div className="min-w-0 space-y-1.5">
+						<div className="min-w-0 space-y-2">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.modelParams')}
 							</div>
-							<div className="flex flex-wrap items-center gap-1.5">
+							<div className="flex flex-wrap items-center gap-2">
 								<ToggleGroup
 									type="single"
 									value={trackMode}
@@ -2116,11 +2111,11 @@ export function LeaderboardView({
 						</div>
 
 						{/* Axis 2: Eval Formula / UMER */}
-						<div className="min-w-0 space-y-1.5">
+						<div className="min-w-0 space-y-2">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.evalDim')}
 							</div>
-							<div className="flex flex-wrap items-center gap-1.5">
+							<div className="flex flex-wrap items-center gap-2">
 								{onUmerConfigChange ? (
 									<UmerWeightPopover
 										value={umerConfig}
@@ -2133,76 +2128,80 @@ export function LeaderboardView({
 						</div>
 
 						{/* Axis 3: Suite */}
-						<div className="min-w-0 space-y-1.5">
+						<div className="min-w-0 space-y-2">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.suite')}
 							</div>
-							<div className="flex flex-wrap items-center gap-1.5">
+							<div className="flex flex-wrap items-center gap-2">
 								{lens === 'overall' && mixedSuiteSizes ? (
-									<ToggleGroup
-										type="single"
-										value={suiteScope}
-										onValueChange={(v) => {
-											if (v === 'core_small' || v === 'large' || v === 'all') {
-												setSuiteScopeOverride(v)
-												const nextDatasets = filterDatasetsByScope(realDatasets, v)
-												if (
-													leaderboardDataset !== 'all' &&
-													!nextDatasets.some((d) => d.datasetId === leaderboardDataset)
-												) {
-													setLeaderboardDataset('all')
-													setPinnedVocabId(null)
-													syncLeaderboardUrl(trackMode, 'all')
+									<ScrollableControl>
+										<ToggleGroup
+											type="single"
+											value={suiteScope}
+											onValueChange={(v) => {
+												if (v === 'core_small' || v === 'large' || v === 'all') {
+													setSuiteScopeOverride(v)
+													const nextDatasets = filterDatasetsByScope(realDatasets, v)
+													if (
+														leaderboardDataset !== 'all' &&
+														!nextDatasets.some((d) => d.datasetId === leaderboardDataset)
+													) {
+														setLeaderboardDataset('all')
+														setPinnedVocabId(null)
+														syncLeaderboardUrl(trackMode, 'all')
+													}
 												}
-											}
-										}}
-									>
-										<ToggleGroupItem value="core_small">
-											{t('leaderboard.scope.coreSmall', { count: smallSuiteCount })}
-										</ToggleGroupItem>
-										<ToggleGroupItem value="large">
-											{t('leaderboard.scope.large', { count: largeSuiteCount })}
-										</ToggleGroupItem>
-										<ToggleGroupItem value="all">
-											{t('leaderboard.scope.all', { count: realDatasets.length })}
-										</ToggleGroupItem>
-									</ToggleGroup>
+											}}
+										>
+											<ToggleGroupItem value="core_small">
+												{t('leaderboard.scope.coreSmall', { count: smallSuiteCount })}
+											</ToggleGroupItem>
+											<ToggleGroupItem value="large">
+												{t('leaderboard.scope.large', { count: largeSuiteCount })}
+											</ToggleGroupItem>
+											<ToggleGroupItem value="all">
+												{t('leaderboard.scope.all', { count: realDatasets.length })}
+											</ToggleGroupItem>
+										</ToggleGroup>
+									</ScrollableControl>
 								) : null}
 							</div>
 						</div>
 
 						{/* Axis 4: Vocab Version */}
-						<div className="min-w-0 space-y-1.5">
+						<div className="min-w-0 space-y-2">
 							<div className="text-basalt-xs font-semibold uppercase tracking-wide text-basalt-muted-foreground">
 								{t('leaderboard.axes.vocab')}
 							</div>
-							<div className="flex flex-wrap items-center gap-1.5">
-								<ToggleGroup
-									type="single"
-									value={vocabAxisMode === 'pinned' ? 'all' : vocabAxisMode}
-									onValueChange={(v) => {
-										if (
-											v === 'baseline' ||
-											v === 'active_latest' ||
-											v === 'any_vocab' ||
-											v === 'all'
-										) {
-											setVocabAxisMode(v)
-											setPinnedVocabId(null)
-										}
-									}}
-								>
-									<ToggleGroupItem value="baseline">
-										{t('leaderboard.vocab.baseline')}
-									</ToggleGroupItem>
-									<ToggleGroupItem value="active_latest">
-										{t('leaderboard.axes.vocabActive')}
-									</ToggleGroupItem>
-									<ToggleGroupItem value="any_vocab">
-										{t('leaderboard.axes.vocabAny')}
-									</ToggleGroupItem>
-									<ToggleGroupItem value="all">{t('leaderboard.vocab.all')}</ToggleGroupItem>
-								</ToggleGroup>
+							<div className="flex flex-wrap items-center gap-2">
+								<ScrollableControl>
+									<ToggleGroup
+										type="single"
+										value={vocabAxisMode === 'pinned' ? 'all' : vocabAxisMode}
+										onValueChange={(v) => {
+											if (
+												v === 'baseline' ||
+												v === 'active_latest' ||
+												v === 'any_vocab' ||
+												v === 'all'
+											) {
+												setVocabAxisMode(v)
+												setPinnedVocabId(null)
+											}
+										}}
+									>
+										<ToggleGroupItem value="baseline">
+											{t('leaderboard.vocab.baseline')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="active_latest">
+											{t('leaderboard.axes.vocabActive')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="any_vocab">
+											{t('leaderboard.axes.vocabAny')}
+										</ToggleGroupItem>
+										<ToggleGroupItem value="all">{t('leaderboard.vocab.all')}</ToggleGroupItem>
+									</ToggleGroup>
+								</ScrollableControl>
 								{pinnedSuiteVocabOptions.length > 0 ? (
 									<Select
 										value={pinnedVocabId ?? '__unpinned__'}
@@ -2216,7 +2215,7 @@ export function LeaderboardView({
 											}
 										}}
 									>
-										<SelectTrigger className="h-8 w-44 text-basalt-xs">
+										<SelectTrigger className="w-44 text-basalt-xs">
 											<SelectValue placeholder={t('leaderboard.axes.vocabPinnedPlaceholder')} />
 										</SelectTrigger>
 										<SelectContent>
@@ -2238,26 +2237,28 @@ export function LeaderboardView({
 					</div>
 
 					{focusOptions.length > 0 ? (
-						<div className="flex flex-wrap items-center justify-between gap-2 border-t border-basalt-border/60 pt-2.5">
-							<ToggleGroup
-								type="single"
-								value={lens}
-								aria-label={t('leaderboard.lens.label')}
-								onValueChange={(v) => {
-									if (v === 'overall' || focusOptions.some((o) => o.id === v)) {
-										selectLens(v as LeaderboardLensId)
-										setPinnedVocabId(null)
-									}
-								}}
-							>
-								<ToggleGroupItem value="overall">{t(LENS_LABEL_KEYS.overall)}</ToggleGroupItem>
-								{focusOptions.map((opt) => (
-									<ToggleGroupItem key={opt.id} value={opt.id} className="gap-2">
-										<span>{t(LENS_LABEL_KEYS[opt.id])}</span>
-										<span className="tabular-nums opacity-60">{opt.sampleCount}</span>
-									</ToggleGroupItem>
-								))}
-							</ToggleGroup>
+						<div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-basalt-border/60 pt-3">
+							<ScrollableControl>
+								<ToggleGroup
+									type="single"
+									value={lens}
+									aria-label={t('leaderboard.lens.label')}
+									onValueChange={(v) => {
+										if (v === 'overall' || focusOptions.some((o) => o.id === v)) {
+											selectLens(v as LeaderboardLensId)
+											setPinnedVocabId(null)
+										}
+									}}
+								>
+									<ToggleGroupItem value="overall">{t(LENS_LABEL_KEYS.overall)}</ToggleGroupItem>
+									{focusOptions.map((opt) => (
+										<ToggleGroupItem key={opt.id} value={opt.id} className="gap-2">
+											<span>{t(LENS_LABEL_KEYS[opt.id])}</span>
+											<span className="tabular-nums opacity-60">{opt.sampleCount}</span>
+										</ToggleGroupItem>
+									))}
+								</ToggleGroup>
+							</ScrollableControl>
 							<p className="text-basalt-xs text-basalt-muted-foreground">
 								{activeFocus
 									? activeFocus.description ||
@@ -2318,7 +2319,7 @@ export function LeaderboardView({
 								}
 							/>
 						</div>
-						<div className="flex flex-wrap items-center gap-2">
+						<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
 							<ToggleGroup
 								type="single"
 								value={matrixView}
@@ -2333,58 +2334,67 @@ export function LeaderboardView({
 							</ToggleGroup>
 							{matrixView === 'suites' ? (
 								<>
-									<ToggleGroup
-										type="single"
-										value={suiteMatrixVocab}
-										onValueChange={(v) => {
-											if (v === 'baseline' || v === 'vocab' || v === 'vocab_delta' || v === 'all') {
-												setSuiteMatrixVocab(v)
-											}
-										}}
-									>
-										<ToggleGroupItem value="baseline">
-											{t('leaderboard.vocab.baseline')}
-										</ToggleGroupItem>
-										<ToggleGroupItem value="vocab">
-											{t('leaderboard.vocab.plusVocab')}
-										</ToggleGroupItem>
-										<ToggleGroupItem value="vocab_delta">
-											{t('leaderboard.vocab.vocabDelta')}
-										</ToggleGroupItem>
-										<ToggleGroupItem value="all">{t('leaderboard.vocab.all')}</ToggleGroupItem>
-									</ToggleGroup>
-									{suiteMatrixVocab !== 'vocab_delta' ? (
+									<ScrollableControl>
 										<ToggleGroup
 											type="single"
-											value={suiteMatrixMetric}
+											value={suiteMatrixVocab}
 											onValueChange={(v) => {
 												if (
-													v === 'norm_mer' ||
-													v === 'score5' ||
-													v === 'speed' ||
-													v === 'alignment'
+													v === 'baseline' ||
+													v === 'vocab' ||
+													v === 'vocab_delta' ||
+													v === 'all'
 												) {
-													setSuiteMatrixMetric(v)
+													setSuiteMatrixVocab(v)
 												}
 											}}
 										>
-											<ToggleGroupItem value="norm_mer">
-												{t('leaderboard.metric.unifiedMer')}
+											<ToggleGroupItem value="baseline">
+												{t('leaderboard.vocab.baseline')}
 											</ToggleGroupItem>
-											<ToggleGroupItem value="score5">
-												{t('leaderboard.metric.score5')}
+											<ToggleGroupItem value="vocab">
+												{t('leaderboard.vocab.plusVocab')}
 											</ToggleGroupItem>
-											<ToggleGroupItem value="speed">
-												{trackMode === 'streaming'
-													? t('leaderboard.metric.latency')
-													: t('leaderboard.metric.rtfx')}
+											<ToggleGroupItem value="vocab_delta">
+												{t('leaderboard.vocab.vocabDelta')}
 											</ToggleGroupItem>
-											<ToggleGroupItem value="alignment">
-												{trackMode === 'streaming'
-													? t('leaderboard.metric.revisionLag')
-													: t('leaderboard.metric.wbeMae')}
-											</ToggleGroupItem>
+											<ToggleGroupItem value="all">{t('leaderboard.vocab.all')}</ToggleGroupItem>
 										</ToggleGroup>
+									</ScrollableControl>
+									{suiteMatrixVocab !== 'vocab_delta' ? (
+										<ScrollableControl>
+											<ToggleGroup
+												type="single"
+												value={suiteMatrixMetric}
+												onValueChange={(v) => {
+													if (
+														v === 'norm_mer' ||
+														v === 'score5' ||
+														v === 'speed' ||
+														v === 'alignment'
+													) {
+														setSuiteMatrixMetric(v)
+													}
+												}}
+											>
+												<ToggleGroupItem value="norm_mer">
+													{t('leaderboard.metric.unifiedMer')}
+												</ToggleGroupItem>
+												<ToggleGroupItem value="score5">
+													{t('leaderboard.metric.score5')}
+												</ToggleGroupItem>
+												<ToggleGroupItem value="speed">
+													{trackMode === 'streaming'
+														? t('leaderboard.metric.latency')
+														: t('leaderboard.metric.rtfx')}
+												</ToggleGroupItem>
+												<ToggleGroupItem value="alignment">
+													{trackMode === 'streaming'
+														? t('leaderboard.metric.revisionLag')
+														: t('leaderboard.metric.wbeMae')}
+												</ToggleGroupItem>
+											</ToggleGroup>
+										</ScrollableControl>
 									) : null}
 								</>
 							) : null}
@@ -2426,8 +2436,8 @@ export function LeaderboardView({
 
 			<LayerCard className="w-full">
 				<LayerCard.Body className="space-y-3">
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<div className="flex flex-wrap items-center gap-2">
+					<div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+						<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
 							<Select
 								value={leaderboardDataset}
 								onValueChange={(ds) => {
@@ -2436,7 +2446,7 @@ export function LeaderboardView({
 									syncLeaderboardUrl(trackMode, ds)
 								}}
 							>
-								<SelectTrigger className="w-55">
+								<SelectTrigger className="w-full sm:w-55">
 									<SelectValue placeholder={t('leaderboard.filters.allSuites')} />
 								</SelectTrigger>
 								<SelectContent>
@@ -2449,23 +2459,25 @@ export function LeaderboardView({
 								</SelectContent>
 							</Select>
 
-							<ToggleGroup
-								type="single"
-								value={scope}
-								onValueChange={(v) => {
-									if (v === 'all' || v === 'best_per_model' || v === 'latest_per_model') {
-										setScope(v)
-									}
-								}}
-							>
-								<ToggleGroupItem value="all">{t('leaderboard.filters.allRuns')}</ToggleGroupItem>
-								<ToggleGroupItem value="best_per_model">
-									{t('leaderboard.filters.bestPerModel')}
-								</ToggleGroupItem>
-								<ToggleGroupItem value="latest_per_model">
-									{t('leaderboard.filters.latestPerModel')}
-								</ToggleGroupItem>
-							</ToggleGroup>
+							<ScrollableControl>
+								<ToggleGroup
+									type="single"
+									value={scope}
+									onValueChange={(v) => {
+										if (v === 'all' || v === 'best_per_model' || v === 'latest_per_model') {
+											setScope(v)
+										}
+									}}
+								>
+									<ToggleGroupItem value="all">{t('leaderboard.filters.allRuns')}</ToggleGroupItem>
+									<ToggleGroupItem value="best_per_model">
+										{t('leaderboard.filters.bestPerModel')}
+									</ToggleGroupItem>
+									<ToggleGroupItem value="latest_per_model">
+										{t('leaderboard.filters.latestPerModel')}
+									</ToggleGroupItem>
+								</ToggleGroup>
+							</ScrollableControl>
 
 							<Select value={minSamples} onValueChange={setMinSamples}>
 								<SelectTrigger className="w-35">

@@ -356,7 +356,7 @@ export function BadCasesView({
 							onSyncUrl({ view: 'bad-cases', runId: nextRunId })
 						}}
 					>
-						<SelectTrigger className="w-95 max-w-full">
+						<SelectTrigger className="w-full max-w-full sm:w-95">
 							<SelectValue placeholder={t('badcases.selectRun')} />
 						</SelectTrigger>
 						<SelectContent>
@@ -402,7 +402,7 @@ export function BadCasesView({
 
 					{report.diagnostics ? (
 						<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
-							<LayerCard className="xl:col-span-5">
+							<LayerCard className="min-w-0 xl:col-span-5">
 								<LayerCard.Header divided>
 									<div className="flex items-center gap-2">
 										<LayerCard.Title>{t('badcases.scorecard.title')}</LayerCard.Title>
@@ -521,7 +521,7 @@ export function BadCasesView({
 								</LayerCard.Body>
 							</LayerCard>
 
-							<LayerCard className="xl:col-span-7">
+							<LayerCard className="min-w-0 xl:col-span-7">
 								<LayerCard.Header divided>
 									<LayerCard.Title>{t('badcases.behaviors.title')}</LayerCard.Title>
 									<CountPill
@@ -565,31 +565,28 @@ export function BadCasesView({
 					) : null}
 
 					<div className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12">
-						<div className="xl:col-span-8">
+						<div className="min-w-0 xl:col-span-8">
 							<Tabs value={bucketTab} onValueChange={(v) => setBucketTab(v as BadCaseBucketTab)}>
 								<TabsList className="flex-nowrap overflow-x-auto">
-									<TabsTrigger value="redlines" className="shrink-0 gap-2 whitespace-nowrap">
+									<TabsTrigger value="redlines">
 										<span>{t('badcases.tab.redlines')}</span>
 										<CountPill
 											count={report.redlineBreaches.length}
 											tone={report.redlineBreaches.length > 0 ? 'danger' : 'neutral'}
 										/>
 									</TabsTrigger>
-									<TabsTrigger
-										value="format_divergence"
-										className="shrink-0 gap-2 whitespace-nowrap"
-									>
+									<TabsTrigger value="format_divergence">
 										<span>{t('badcases.tab.formatting')}</span>
 										<CountPill count={report.formatDivergences.length} />
 									</TabsTrigger>
-									<TabsTrigger value="entities" className="shrink-0 gap-2 whitespace-nowrap">
+									<TabsTrigger value="entities">
 										<span>{t('badcases.tab.entities')}</span>
 										<CountPill
 											count={report.entityMisses.length}
 											tone={report.entityMisses.length > 0 ? 'warning' : 'neutral'}
 										/>
 									</TabsTrigger>
-									<TabsTrigger value="confusions" className="shrink-0 gap-2 whitespace-nowrap">
+									<TabsTrigger value="confusions">
 										<span>{t('badcases.tab.confusions')}</span>
 										<CountPill count={report.topConfusions.length} />
 									</TabsTrigger>
@@ -677,7 +674,7 @@ export function BadCasesView({
 							</Tabs>
 						</div>
 
-						<LayerCard className="xl:col-span-4">
+						<LayerCard className="min-w-0 xl:col-span-4">
 							<LayerCard.Header divided>
 								<LayerCard.Title>{t('badcases.form.title')}</LayerCard.Title>
 							</LayerCard.Header>

@@ -85,7 +85,7 @@ export const ScenarioChampionsStrip = memo(function ScenarioChampionsStrip({
 	if (champions.length === 0) return null
 
 	return (
-		<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-basalt-layout">
+		<div className="grid grid-cols-[repeat(auto-fill,minmax(min(260px,100%),1fr))] gap-basalt-layout">
 			{champions.map((card) => {
 				const clickable = Boolean(card.runId)
 				return (
@@ -348,11 +348,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 													</Button>
 													{row.missingSemCount > 0 ? (
 														<div className="flex flex-wrap items-center justify-end gap-1">
-															<InfoBadge
-																tone="warning"
-																variant="outline"
-																className="shrink-0 whitespace-nowrap"
-															>
+															<InfoBadge tone="warning" variant="outline">
 																{t('leaderboard.axes.missingSemShort', {
 																	count: row.missingSemCount,
 																})}
@@ -363,7 +359,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 																	size="sm"
 																	variant="ghost"
 																	disabled={computingSem}
-																	className="h-6 shrink-0 whitespace-nowrap px-1.5 text-basalt-xs"
+																	className="text-basalt-xs"
 																	onClick={() => onComputeSemMer(row.pendingSemRunIds)}
 																>
 																	<Sparkles className="mr-1 size-3 shrink-0" />
@@ -409,12 +405,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 												</div>
 											) : hasData && row.missingSemCount > 0 ? (
 												<div className="flex flex-col items-end gap-1 tabular-nums">
-													<InfoBadge
-														tone="warning"
-														variant="soft"
-														dot
-														className="shrink-0 whitespace-nowrap"
-													>
+													<InfoBadge tone="warning" variant="soft" dot>
 														{t('leaderboard.axes.missingSemBadge')}
 													</InfoBadge>
 													{row.provisionalAvgMerPct !== null ? (
@@ -430,7 +421,7 @@ export const ModelStandingsCard = memo(function ModelStandingsCard({
 															size="sm"
 															variant="outline"
 															disabled={computingSem}
-															className="h-6 shrink-0 whitespace-nowrap px-2 text-basalt-xs"
+															className="text-basalt-xs"
 															onClick={() => onComputeSemMer(row.pendingSemRunIds)}
 														>
 															<Sparkles className="mr-1 size-3 shrink-0" />

@@ -330,7 +330,7 @@ export function RunDetailPanel({
 	return (
 		<div className="space-y-basalt-layout">
 			<div className="flex flex-wrap items-end justify-between gap-3">
-				<div className="min-w-70 flex-1 max-w-xl">
+				<div className="w-full min-w-0 flex-1 max-w-xl sm:min-w-70">
 					<Field label={t('runs.detail.runField')}>
 						<Select value={run.runId} onValueChange={onSelectRun}>
 							<SelectTrigger>
@@ -831,235 +831,240 @@ export function RunDetailPanel({
 							/>
 						</div>
 					) : null}
-					<LayerCard.Body className="space-y-3">
-						{loadingSamples ? (
-							<ExecutedCasesListSkeleton rows={5} />
-						) : pagedCases.length === 0 ? (
-							<LayerCard.Empty
-								title={t('runs.detail.emptyCasesTitle')}
-								description={t('runs.detail.emptyCasesDesc')}
-							/>
-						) : (
-							<>
-								{pagedCases.map(({ sample, score }) => (
-									<div
-										key={sample.sampleId}
-										className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
-									>
-										<div className="flex flex-wrap items-center justify-between gap-2">
-											<div className="flex flex-wrap items-center gap-2">
-												<Code className="text-basalt-sm">{sample.sampleId}</Code>
-												<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice, locale)}>
-													<TagBadge name={sample.tags.slice} size="sm" />
-												</InfoTooltip>
-												<InfoBadge
-													tone={sample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
-													variant="outline"
-													tooltip={describeLanguageTooltip(
-														sample.groundTruth.language,
-														sample.groundTruth.isNonSpeechFixture,
-														locale,
-													)}
-												>
-													{formatLanguageBadgeLabel(
-														sample.groundTruth.language,
-														sample.groundTruth.isNonSpeechFixture,
-														locale,
-													)}
-												</InfoBadge>
-												{score.auditTag ? (
+					{!loadingSamples && pagedCases.length === 0 ? (
+						<LayerCard.Empty
+							title={t('runs.detail.emptyCasesTitle')}
+							description={t('runs.detail.emptyCasesDesc')}
+						/>
+					) : (
+						<LayerCard.Body className="space-y-3">
+							{loadingSamples ? (
+								<ExecutedCasesListSkeleton rows={5} />
+							) : (
+								<>
+									{pagedCases.map(({ sample, score }) => (
+										<div
+											key={sample.sampleId}
+											className="space-y-2 rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4"
+										>
+											<div className="flex flex-wrap items-center justify-between gap-2">
+												<div className="flex flex-wrap items-center gap-2">
+													<Code className="text-basalt-sm">{sample.sampleId}</Code>
+													<InfoTooltip tooltip={describeSliceTooltip(sample.tags.slice, locale)}>
+														<TagBadge name={sample.tags.slice} size="sm" />
+													</InfoTooltip>
 													<InfoBadge
-														tone="info"
-														variant="soft"
-														tooltip={describeAuditTagTooltip(score.auditTag, locale)}
-													>
-														{formatAuditTagLabel(score.auditTag, locale)}
-													</InfoBadge>
-												) : null}
-											</div>
-											<div className="flex flex-wrap items-center gap-2">
-												<InfoBadge
-													tone={getCallStatusTone(score.callStatus)}
-													variant="soft"
-													dot
-													tooltip={describeCallStatusTooltip(score.callStatus, locale)}
-												>
-													{formatCallStatusLabel(score.callStatus, locale)}
-												</InfoBadge>
-												<MerBadge rate={score.normErrorRate} prefix="Rule" />
-												{score.extMetrics?.semanticJudgeSeverity ? (
-													<InfoBadge
-														tone={
-															getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity).tone
-														}
-														variant="soft"
-														tooltip={
-															score.extMetrics.semanticReason ||
-															t('runs.detail.semanticSeverityFallback', {
-																severity: score.extMetrics.semanticJudgeSeverity,
-															})
-														}
-													>
-														{t(
-															getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity)
-																.labelKey,
+														tone={sample.groundTruth.isNonSpeechFixture ? 'warning' : 'neutral'}
+														variant="outline"
+														tooltip={describeLanguageTooltip(
+															sample.groundTruth.language,
+															sample.groundTruth.isNonSpeechFixture,
+															locale,
 														)}
-														{score.extMetrics.semErrorRate !== undefined &&
-														score.extMetrics.semErrorRate !== null
-															? ` (${(score.extMetrics.semErrorRate * 100).toFixed(1)}%)`
-															: ''}
+													>
+														{formatLanguageBadgeLabel(
+															sample.groundTruth.language,
+															sample.groundTruth.isNonSpeechFixture,
+															locale,
+														)}
 													</InfoBadge>
-												) : null}
-												{score.extMetrics?.audioArbOutcome ? (
+													{score.auditTag ? (
+														<InfoBadge
+															tone="info"
+															variant="soft"
+															tooltip={describeAuditTagTooltip(score.auditTag, locale)}
+														>
+															{formatAuditTagLabel(score.auditTag, locale)}
+														</InfoBadge>
+													) : null}
+												</div>
+												<div className="flex flex-wrap items-center gap-2">
 													<InfoBadge
-														tone={score.extMetrics.audioArbOverrodeSemantic ? 'success' : 'warning'}
+														tone={getCallStatusTone(score.callStatus)}
 														variant="soft"
-														tooltip={t('runs.detail.audioArbRowTooltip', {
-															outcome: score.extMetrics.audioArbOutcome,
-															faith: (score.extMetrics.audioArbFaithfulness ?? 0).toFixed(2),
-															dirtyGt: ((score.extMetrics.audioArbDirtyGtProb ?? 0) * 100).toFixed(
-																0,
-															),
-														})}
+														dot
+														tooltip={describeCallStatusTooltip(score.callStatus, locale)}
 													>
-														{score.extMetrics.audioArbOverrodeSemantic
-															? t('runs.detail.audioArbWaivedBadge')
-															: t('runs.detail.audioArbConfirmedBadge')}
+														{formatCallStatusLabel(score.callStatus, locale)}
 													</InfoBadge>
-												) : null}
-												{score.extMetrics?.suspectedDirtyGt ? (
-													<InfoBadge
-														tone="warning"
-														variant="outline"
-														tooltip={t('runs.detail.suspectedDirtyGtTooltip')}
-													>
-														{t('runs.detail.suspectedDirtyGt')}
-													</InfoBadge>
-												) : null}
-												{score.extMetrics?.tradSimpDiffCount ? (
-													<InfoBadge
-														tone="neutral"
-														variant="outline"
-														tooltip={t('runs.detail.tradSimpDiffTooltip', {
-															count: score.extMetrics.tradSimpDiffCount,
-														})}
-													>
-														{t('runs.detail.tradSimpDiff', {
-															count: score.extMetrics.tradSimpDiffCount,
-														})}
-													</InfoBadge>
-												) : null}
-												<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />
-												<MetricPill
-													value={
-														score.wallElapsedMs !== null
-															? `${Math.round(score.wallElapsedMs)}ms`
-															: '—'
-													}
-													tooltip={t('runs.progress.caseLatencyTooltip')}
-												/>
-												{score.ttftMs !== null ? (
+													<MerBadge rate={score.normErrorRate} prefix="Rule" />
+													{score.extMetrics?.semanticJudgeSeverity ? (
+														<InfoBadge
+															tone={
+																getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity)
+																	.tone
+															}
+															variant="soft"
+															tooltip={
+																score.extMetrics.semanticReason ||
+																t('runs.detail.semanticSeverityFallback', {
+																	severity: score.extMetrics.semanticJudgeSeverity,
+																})
+															}
+														>
+															{t(
+																getSemanticSeverityBadge(score.extMetrics.semanticJudgeSeverity)
+																	.labelKey,
+															)}
+															{score.extMetrics.semErrorRate !== undefined &&
+															score.extMetrics.semErrorRate !== null
+																? ` (${(score.extMetrics.semErrorRate * 100).toFixed(1)}%)`
+																: ''}
+														</InfoBadge>
+													) : null}
+													{score.extMetrics?.audioArbOutcome ? (
+														<InfoBadge
+															tone={
+																score.extMetrics.audioArbOverrodeSemantic ? 'success' : 'warning'
+															}
+															variant="soft"
+															tooltip={t('runs.detail.audioArbRowTooltip', {
+																outcome: score.extMetrics.audioArbOutcome,
+																faith: (score.extMetrics.audioArbFaithfulness ?? 0).toFixed(2),
+																dirtyGt: (
+																	(score.extMetrics.audioArbDirtyGtProb ?? 0) * 100
+																).toFixed(0),
+															})}
+														>
+															{score.extMetrics.audioArbOverrodeSemantic
+																? t('runs.detail.audioArbWaivedBadge')
+																: t('runs.detail.audioArbConfirmedBadge')}
+														</InfoBadge>
+													) : null}
+													{score.extMetrics?.suspectedDirtyGt ? (
+														<InfoBadge
+															tone="warning"
+															variant="outline"
+															tooltip={t('runs.detail.suspectedDirtyGtTooltip')}
+														>
+															{t('runs.detail.suspectedDirtyGt')}
+														</InfoBadge>
+													) : null}
+													{score.extMetrics?.tradSimpDiffCount ? (
+														<InfoBadge
+															tone="neutral"
+															variant="outline"
+															tooltip={t('runs.detail.tradSimpDiffTooltip', {
+																count: score.extMetrics.tradSimpDiffCount,
+															})}
+														>
+															{t('runs.detail.tradSimpDiff', {
+																count: score.extMetrics.tradSimpDiffCount,
+															})}
+														</InfoBadge>
+													) : null}
+													<MerBadge rate={score.fmtErrorRate} prefix="Fmt" variant="outline" />
 													<MetricPill
-														label="TTFT"
-														value={`${Math.round(score.ttftMs)}ms`}
-														tone="info"
-													/>
-												) : null}
-												{score.wfcMedianMs !== null ? (
-													<MetricPill label="WFC" value={`${Math.round(score.wfcMedianMs)}ms`} />
-												) : null}
-												{(() => {
-													const lag = computeRevisionLagMs(
-														score.wfcMedianMs,
-														score.stableLatencyMedianMs,
-													)
-													if (lag === null) return null
-													return (
-														<MetricPill
-															label="Δ"
-															value={`+${lag}ms`}
-															tone={lag <= 150 ? 'success' : lag >= 800 ? 'warning' : 'neutral'}
-														/>
-													)
-												})()}
-												{score.extMetrics?.wbeMaeMs !== null &&
-												score.extMetrics?.wbeMaeMs !== undefined ? (
-													<MetricPill
-														label="MAE"
-														value={`${Math.round(score.extMetrics.wbeMaeMs)}ms`}
-														tone={
-															score.extMetrics.wbeMaeMs <= 35
-																? 'success'
-																: score.extMetrics.wbeMaeMs <= 100
-																	? 'info'
-																	: 'warning'
+														value={
+															score.wallElapsedMs !== null
+																? `${Math.round(score.wallElapsedMs)}ms`
+																: '—'
 														}
+														tooltip={t('runs.progress.caseLatencyTooltip')}
 													/>
-												) : null}
-												{sample.alignmentMeta && sample.alignmentMeta.healthScore < 0.75 ? (
-													<InfoBadge
-														tone="danger"
-														variant="soft"
-														tooltip={t('runs.detail.lowAlignHealthTooltip', {
-															pct: (sample.alignmentMeta.healthScore * 100).toFixed(1),
-														})}
+													{score.ttftMs !== null ? (
+														<MetricPill
+															label="TTFT"
+															value={`${Math.round(score.ttftMs)}ms`}
+															tone="info"
+														/>
+													) : null}
+													{score.wfcMedianMs !== null ? (
+														<MetricPill label="WFC" value={`${Math.round(score.wfcMedianMs)}ms`} />
+													) : null}
+													{(() => {
+														const lag = computeRevisionLagMs(
+															score.wfcMedianMs,
+															score.stableLatencyMedianMs,
+														)
+														if (lag === null) return null
+														return (
+															<MetricPill
+																label="Δ"
+																value={`+${lag}ms`}
+																tone={lag <= 150 ? 'success' : lag >= 800 ? 'warning' : 'neutral'}
+															/>
+														)
+													})()}
+													{score.extMetrics?.wbeMaeMs !== null &&
+													score.extMetrics?.wbeMaeMs !== undefined ? (
+														<MetricPill
+															label="MAE"
+															value={`${Math.round(score.extMetrics.wbeMaeMs)}ms`}
+															tone={
+																score.extMetrics.wbeMaeMs <= 35
+																	? 'success'
+																	: score.extMetrics.wbeMaeMs <= 100
+																		? 'info'
+																		: 'warning'
+															}
+														/>
+													) : null}
+													{sample.alignmentMeta && sample.alignmentMeta.healthScore < 0.75 ? (
+														<InfoBadge
+															tone="danger"
+															variant="soft"
+															tooltip={t('runs.detail.lowAlignHealthTooltip', {
+																pct: (sample.alignmentMeta.healthScore * 100).toFixed(1),
+															})}
+														>
+															{t('runs.detail.lowAlignHealthBadge', {
+																pct: (sample.alignmentMeta.healthScore * 100).toFixed(0),
+															})}
+														</InfoBadge>
+													) : null}
+													{score.neNormalized !== null ? (
+														<MetricPill
+															label="NE"
+															value={formatNormalizedErasurePct(score.neNormalized)}
+															tone={score.neNormalized > 0.5 ? 'warning' : 'neutral'}
+														/>
+													) : null}
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														onClick={() => onReplayCase(sample.sampleId)}
 													>
-														{t('runs.detail.lowAlignHealthBadge', {
-															pct: (sample.alignmentMeta.healthScore * 100).toFixed(0),
-														})}
-													</InfoBadge>
-												) : null}
-												{score.neNormalized !== null ? (
-													<MetricPill
-														label="NE"
-														value={formatNormalizedErasurePct(score.neNormalized)}
-														tone={score.neNormalized > 0.5 ? 'warning' : 'neutral'}
-													/>
-												) : null}
-												<Button
-													type="button"
-													size="sm"
-													variant="outline"
-													onClick={() => onReplayCase(sample.sampleId)}
-												>
-													<Activity className="mr-1 size-3.5" />
-													{t('runs.progress.replay')}
-												</Button>
+														<Activity className="mr-1 size-3.5" />
+														{t('runs.progress.replay')}
+													</Button>
+												</div>
+											</div>
+											<div className="text-basalt-sm text-basalt-muted-foreground">
+												Ref:{' '}
+												{sample.groundTruth.refFormatted || t('runs.progress.nonSpeechPlaceholder')}
+											</div>
+											<div className="text-basalt-base">
+												Hyp:{' '}
+												{score.errorMessage
+													? t('models.inspector.test.errPrefix', { msg: score.errorMessage })
+													: score.hypRaw || t('models.inspector.test.emptyOutput')}
 											</div>
 										</div>
-										<div className="text-basalt-sm text-basalt-muted-foreground">
-											Ref:{' '}
-											{sample.groundTruth.refFormatted || t('runs.progress.nonSpeechPlaceholder')}
-										</div>
-										<div className="text-basalt-base">
-											Hyp:{' '}
-											{score.errorMessage
-												? t('models.inspector.test.errPrefix', { msg: score.errorMessage })
-												: score.hypRaw || t('models.inspector.test.emptyOutput')}
-										</div>
-									</div>
-								))}
+									))}
 
-								{totalPages > 1 ? (
-									<div className="border-t border-basalt-border/60 pt-3">
-										<ListPager
-											page={safePage}
-											totalItems={filteredCases.length}
-											pageSize={pageSize}
-											onPageChange={(next) => {
-												setPage(next)
-												executedCasesCardRef.current?.scrollIntoView({
-													behavior: 'smooth',
-													block: 'nearest',
-												})
-											}}
-											ariaLabel={t('runs.detail.pagerBottomAria')}
-										/>
-									</div>
-								) : null}
-							</>
-						)}
-					</LayerCard.Body>
+									{totalPages > 1 ? (
+										<div className="border-t border-basalt-border/60 pt-3">
+											<ListPager
+												page={safePage}
+												totalItems={filteredCases.length}
+												pageSize={pageSize}
+												onPageChange={(next) => {
+													setPage(next)
+													executedCasesCardRef.current?.scrollIntoView({
+														behavior: 'smooth',
+														block: 'nearest',
+													})
+												}}
+												ariaLabel={t('runs.detail.pagerBottomAria')}
+											/>
+										</div>
+									) : null}
+								</>
+							)}
+						</LayerCard.Body>
+					)}
 				</LayerCard>
 			</div>
 		</div>

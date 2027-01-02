@@ -257,7 +257,7 @@ export function SuiteSourcesPanel({
 
 			<div className="rounded-basalt-md border border-basalt-border/70 bg-basalt-background/40 p-4 space-y-3">
 				<div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-					<div className="md:col-span-8">
+					<div className="min-w-0 md:col-span-8">
 						<Field label={t('suites.sources.pathLabel')}>
 							<Input
 								value={pathInput}
@@ -266,7 +266,7 @@ export function SuiteSourcesPanel({
 							/>
 						</Field>
 					</div>
-					<div className="md:col-span-4">
+					<div className="min-w-0 md:col-span-4">
 						<Field label={t('suites.sources.labelLabel')}>
 							<Input
 								value={labelInput}
@@ -399,7 +399,7 @@ export function SuiteSourcesPanel({
 										<Button
 											type="button"
 											variant="ghost"
-											className="h-auto flex-1 justify-start gap-2 px-1 py-1 text-left font-normal"
+											className="h-auto min-w-0 flex-1 shrink justify-start gap-2 whitespace-normal px-1 py-1 text-left font-normal"
 											onClick={() => {
 												void handleNavigateFolder(entry.path)
 											}}

@@ -171,7 +171,7 @@ export function TtsPlaygroundView({
 			/>
 
 			<div className="grid grid-cols-1 gap-basalt-layout xl:grid-cols-12">
-				<LayerCard className="xl:col-span-5">
+				<LayerCard className="min-w-0 xl:col-span-5">
 					<LayerCard.Header divided>
 						<span className="font-semibold text-basalt-foreground">
 							{t('tts.playground.composerTitle')}
@@ -275,7 +275,7 @@ export function TtsPlaygroundView({
 					</LayerCard.Body>
 				</LayerCard>
 
-				<div className="space-y-basalt-layout xl:col-span-7">
+				<div className="min-w-0 space-y-basalt-layout xl:col-span-7">
 					<LayerCard>
 						<LayerCard.Header divided>
 							<span className="font-semibold text-basalt-foreground">
@@ -382,7 +382,7 @@ export function TtsPlaygroundView({
 											size="sm"
 											aria-pressed={isActive}
 											onClick={() => setActiveSession(sess)}
-											className="h-auto w-full justify-between gap-3 text-left"
+											className="h-auto w-full shrink flex-wrap justify-between gap-3 whitespace-normal text-left"
 										>
 											<span className="truncate font-medium text-basalt-foreground">
 												{sess.title}

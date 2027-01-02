@@ -416,7 +416,7 @@ export function CasesView({
 								onSyncUrl({ view: 'cases', datasetId: val })
 							}}
 						>
-							<SelectTrigger className="w-70 sm:w-75">
+							<SelectTrigger className="w-full sm:w-75">
 								<SelectValue placeholder={t('cases.filter.suitePlaceholder')} />
 							</SelectTrigger>
 							<SelectContent>
@@ -447,7 +447,7 @@ export function CasesView({
 							value={filter.search}
 							onValueChange={(next) => updateFilter((prev) => ({ ...prev, search: next }))}
 							placeholder={t('cases.filter.searchPlaceholder')}
-							className="min-w-55 flex-1"
+							className="w-full min-w-0 flex-1 sm:min-w-55"
 						/>
 						<Select
 							value={filter.tier}
@@ -665,7 +665,7 @@ export function CasesView({
 				ref={casesCardRef}
 				className="grid grid-cols-1 items-start gap-basalt-layout xl:grid-cols-12"
 			>
-				<LayerCard className="xl:col-span-7">
+				<LayerCard className="min-w-0 xl:col-span-7">
 					<LayerCard.Header divided>
 						<div className="flex items-center gap-2">
 							<LayerCard.Title>{t('cases.title')}</LayerCard.Title>
@@ -749,7 +749,7 @@ export function CasesView({
 													sampleId: row.sampleId,
 												})
 											}}
-											className="block h-auto min-w-0 flex-1 text-left"
+											className="block h-auto min-w-0 flex-1 shrink whitespace-normal text-left"
 										>
 											<div className="line-clamp-1 text-basalt-base font-medium">
 												{row.groundTruth.isNonSpeechFixture ? (
@@ -832,7 +832,7 @@ export function CasesView({
 					) : null}
 				</LayerCard>
 
-				<div className="xl:col-span-5 xl:sticky xl:top-4">
+				<div className="min-w-0 xl:col-span-5 xl:sticky xl:top-4">
 					<LayerCard>
 						<LayerCard.Header divided>
 							<div className="min-w-0">

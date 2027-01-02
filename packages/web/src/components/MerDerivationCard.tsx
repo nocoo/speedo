@@ -145,7 +145,7 @@ export function MerDerivationCard({
 			data-testid="mer-derivation-section"
 		>
 			{/* Left: Step-by-step MER Mathematical Derivation */}
-			<LayerCard className="lg:col-span-7">
+			<LayerCard className="min-w-0 lg:col-span-7">
 				<LayerCard.Header divided>
 					<div className="flex flex-wrap items-center gap-2">
 						<LayerCard.Title>{t('replay.derivation.title')}</LayerCard.Title>
@@ -701,7 +701,7 @@ export function MerDerivationCard({
 			</LayerCard>
 
 			{/* Right: Interactive Error Contributors, Entities & Diagnostic Signals */}
-			<LayerCard className="lg:col-span-5">
+			<LayerCard className="min-w-0 lg:col-span-5">
 				<LayerCard.Header divided>
 					<div className="flex items-center gap-2">
 						<LayerCard.Title>{t('replay.derivation.breakdownTitle')}</LayerCard.Title>
@@ -740,7 +740,7 @@ export function MerDerivationCard({
 										type="button"
 										size="sm"
 										variant="outline"
-										className="h-6 px-2 text-basalt-xs"
+										className="text-basalt-xs"
 										onClick={() => onSwitchTrack('formatted')}
 									>
 										{t('replay.derivation.switchToFmt')}
@@ -774,10 +774,10 @@ export function MerDerivationCard({
 													`${(item.clipStartMs / 1000).toFixed(2)}s–${(item.clipEndMs / 1000).toFixed(2)}s`,
 												)
 											}
-											className={`flex h-auto w-full items-center justify-between gap-2 rounded-basalt-sm px-3 py-2 text-left font-normal ${
+											className={`flex h-auto w-full shrink flex-wrap items-center justify-between gap-2 whitespace-normal px-3 py-2 text-left font-normal ${
 												isHovered
 													? 'border-basalt-primary bg-basalt-primary/10 ring-1 ring-basalt-primary'
-													: 'border-basalt-border/70 bg-basalt-background/50'
+													: 'bg-basalt-background/50'
 											}`}
 										>
 											<span className="flex min-w-0 items-center gap-2">

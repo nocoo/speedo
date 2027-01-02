@@ -328,7 +328,6 @@ export function TtsRunsView({
 							type="button"
 							variant="outline"
 							size="sm"
-							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							onClick={() => onOpenRunDetail(item.run.runId)}
 						>
 							{t('tts.runs.openBtn')}
@@ -337,7 +336,6 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleRescoreSingle(item.run.runId)}
 						>
@@ -347,7 +345,6 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleAudioJudge(item.run.runId)}
 						>
@@ -358,7 +355,6 @@ export function TtsRunsView({
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							disabled={busy}
 							onClick={() => void handleToggleExclude(item.run.runId, !excluded)}
 						>

@@ -249,7 +249,7 @@ export function SidebarTelemetryPanel({
 							variant="ghost"
 							size="sm"
 							onClick={() => onNavigate('run-progress')}
-							className="block h-auto w-full space-y-1 px-0 py-0 text-left"
+							className="block h-auto w-full shrink space-y-1 whitespace-normal px-0 py-0 text-left"
 						>
 							<div className="flex items-center justify-between gap-2">
 								<span className="truncate text-basalt-xs font-medium text-basalt-foreground">
@@ -294,7 +294,7 @@ export function SidebarTelemetryPanel({
 												size="sm"
 												aria-label={t('telemetry.openRunAria', { runId: bar.runId })}
 												onClick={() => onOpenRun(bar.runId)}
-												className="group flex h-full min-h-0 flex-1 items-end px-0 py-0"
+												className="group flex h-full min-h-0 flex-1 shrink items-end px-0 py-0"
 											>
 												<span
 													style={{ height: `${bar.heightPct}%` }}
@@ -326,7 +326,7 @@ export function SidebarTelemetryPanel({
 						variant="ghost"
 						size="sm"
 						onClick={() => onNavigate('suites')}
-						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
+						className="flex h-auto w-full shrink flex-col items-stretch justify-start whitespace-normal px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.suites')}
@@ -346,7 +346,7 @@ export function SidebarTelemetryPanel({
 						variant="ghost"
 						size="sm"
 						onClick={() => onNavigate('cases')}
-						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
+						className="flex h-auto w-full shrink flex-col items-stretch justify-start whitespace-normal px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.cases')}
@@ -366,7 +366,7 @@ export function SidebarTelemetryPanel({
 						variant="ghost"
 						size="sm"
 						onClick={() => onNavigate('models')}
-						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
+						className="flex h-auto w-full shrink flex-col items-stretch justify-start whitespace-normal px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.models')}
@@ -386,7 +386,7 @@ export function SidebarTelemetryPanel({
 						variant="ghost"
 						size="sm"
 						onClick={() => onNavigate('runs')}
-						className="flex h-auto w-full flex-col items-stretch justify-start px-3 py-1 text-left"
+						className="flex h-auto w-full shrink flex-col items-stretch justify-start whitespace-normal px-3 py-1 text-left"
 					>
 						<span className="font-mono text-basalt-xs leading-tight tracking-wider text-basalt-muted-foreground uppercase">
 							{t('telemetry.tile.runs')}

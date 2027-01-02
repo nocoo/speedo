@@ -557,7 +557,7 @@ export function RunProgressView({
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
 							placeholder={t('runs.progress.searchPlaceholder')}
-							className="w-56"
+							className="w-full sm:w-56"
 						/>
 					</div>
 				</LayerCard.Header>

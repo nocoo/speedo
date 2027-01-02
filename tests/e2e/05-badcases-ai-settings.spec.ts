@@ -102,15 +102,17 @@ test.describe('Bad Cases Diagnostics, AI Reports & Settings Probes', () => {
 		await page.getByRole('button', { name: 'Inspect', exact: true }).first().click()
 		const sheetDialog = page.getByRole('dialog')
 		await expect(sheetDialog).toBeVisible()
-		const sheetPadding = await sheetDialog.evaluate((el) => {
-			const header = el.querySelector('[data-slot="sheet-header"]')
+		const sheetLayout = await sheetDialog.evaluate((el) => {
+			const body = el.querySelector('[data-slot="sheet-body"]')
 			return {
 				sheetPaddingLeft: getComputedStyle(el).paddingLeft,
-				headerPaddingLeft: header ? getComputedStyle(header).paddingLeft : null,
+				hasSheetBody: Boolean(body),
+				bodyOverflowY: body ? getComputedStyle(body).overflowY : null,
 			}
 		})
-		expect(sheetPadding.sheetPaddingLeft).toBe('0px')
-		expect(sheetPadding.headerPaddingLeft).toBe('24px')
+		expect(sheetLayout.sheetPaddingLeft).toBe('24px')
+		expect(sheetLayout.hasSheetBody).toBe(true)
+		expect(sheetLayout.bodyOverflowY).toBe('auto')
 
 		await sheetDialog.getByRole('tab', { name: 'Integration', exact: true }).click()
 		await expect(sheetDialog.getByText('Protocol').first()).toBeVisible()
